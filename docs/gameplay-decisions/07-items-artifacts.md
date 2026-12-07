@@ -137,7 +137,35 @@ There is no swap screen for Artifacts. Pressing `a` in-game opens a **view-only*
 
 `data/artifacts.json` contains 101 definitions. Each equipped copy has its own instance ID, base definition ID and Forge grade. Rarity, drop rules and ending checks use the base definition. Equip, replacement, trade and Forge operate on the selected copy.
 
-An item can declare a static stat package, one or more event rules and an optional +1 profile. Static contributions add across equipped copies. Two copies of the same item share a rule’s cooldown or room allowance on one wearer and use the strongest equipped grade. Party-wide rules with a single allowance share it across the party. Ability effects remain documented in [Abilities](11-abilities.md).
+An item can declare a static stat package, one or more event rules and an optional +1 profile. Static contributions add across equipped copies. Two copies of the same item share a rule's cooldown or room allowance on one wearer and use the strongest equipped grade. Party-wide rules with a single allowance share it across the party. Ability effects remain documented in [Abilities](11-abilities.md).
+
+### 7.2.4 Catalog overview (1.3.0 rework)
+
+- **101 Artifact definitions** with 70 upgrade profiles and 31 forge exclusions.
+- **Rarity distribution**: Common 18, Rare 34, Unique 35, Epic 14.
+- **Stat packages**: 74 artifacts declare a `statPackage`; 0 have `aggro`; 5 have `speed` only.
+- **Mechanics**: all artifacts use the new artifact rules engine (see `src/data/artifactRules.ts`); cooldowns are tracked per wearer per artifact ID; room‑limited uses (`mode: roomUses`, `maxUses: 1..3`) apply to poison application and similar effects; grading and +1 upgrades are handled by the forge (`docs/specs/artifact-forge-1.3.0.md`).
+- **Exclusions**: 31 artifacts are marked `forgeExclusion` and cannot be promoted via the forge; these include 8 Cursed, 1 narrative, 9 build‑specific and 13 design‑excluded items.
+- **Upgrade profiles**: 70 artifacts have an `upgradeProfile` declaring +1 stat values; these are validated against the consolidated AF table and must retain a supported 1.20–1.30 value ratio in their reference scenarios.
+
+### 7.2.5 Forge (post‑boss)
+
+The persistent post‑boss forge allows each equipped Artifact copy to be upgraded once (grade0 → grade1) or rerolled, subject to exclusions and material/cost constraints.
+
+- **31/101 artifacts are forge‑excluded** (8 Cursed, 1 narrative, 9 build‑specific, 13 structural/balance); the remaining 70 are upgradeable.
+- **Each copy has grade0 or grade1 only**; no +2 or repeated success scaling.
+- **Payment**: the player chooses one of two mutually exclusive routes per attempt:
+  - **Coin payment**: pay the target‑tier fee (25/35/50/75 coins), consumed on all outcomes (success, ordinary failure, destruction).
+  - **Material payment**: sacrifice another equipped copy of the target’s base rarity; the material is consumed and the target is destroyed on all outcomes.
+- **Success**: 50% — target stays at grade0 (ordinary failure path leaves it at grade0, so it may be retried later).
+- **Ordinary failure** (45%): target remains at grade0; payment is spent; the attempt is spent and cannot be retried immediately.
+- **Destruction** (5%): target is destroyed; payment is spent; no coins or compensation granted.
+- **Mandatory exclusions**: Cursed and story‑required artifacts (Waystone Shard) are always blocked from upgrade; specialist exclusions (9 entries) may be blocked until their base mechanisms are finalized; structural/balance exclusions (13 entries) have explicit reasons.
+- **Upgrade validity**: the upgraded Artifact must reach 120–130% of its base total contribution (including both static stats and every useful part of its mechanism); the default design target is 125% relative value.
+- **Material allocation**: +25% bonus is applied to the combined budget of all equally valued stat contributions, not additively to the character's underlying base value.
+- **Receipts**: a saved receipt records payment kind, exact fee/tier or consumed material, target identity/grade/owner, outcome and opportunity state; it must explain the consumed material after that instance no longer exists in the registry.
+
+For detailed profile tables and numeric rulings, see [`artifact-forge-1.3.0.md`](artifact-forge-1.3.0.md).
 
 ### 7.2.4 Activation and combat resolution
 
