@@ -12,7 +12,7 @@ import { Game } from "../src/engine/game";
 import { SLOT_IDS, clearSlot, gameFromSave, isSaveStateValid, loadSave, saveRun } from "../src/engine/save";
 import { BALANCE } from "../src/data/balanceConfig";
 import { skillEntries } from "../src/ui/state";
-import { ARTIFACTS } from "../src/data/artifacts";
+import { getAbility } from "../src/data/abilities";
 import { spawnMonster } from "../src/data/monsters";
 import { makeCtx, pickAnyAction, spawnInto, withoutDamageRolls } from "./helpers";
 import { livingCharacterRefs } from "../src/engine/combat";
@@ -1156,14 +1156,14 @@ describe("shields", () => {
       expect(ally.hp).toBe(505);
     });
 
-    test("a thrown die's artifact lifesteal draws on the damage that got through", () => {
+    test("a thrown die's Ability lifesteal draws on the damage that got through", () => {
       const { ctx, caster, rat } = setup();
       const jester = ctx.party.find((c) => c.classId === "jester")!;
-      const cloak = ARTIFACTS.find((a) => a.id === "bloodthirsty-blade")!;
-      const percent = (cloak.effects[0] as { percent: number }).percent;
+      const cloak = getAbility("reapers-instinct");
+      const percent = cloak.effects.find((e) => e.kind === "lifesteal")!.percent;
       jester.maxHp = 1000;
       jester.hp = 500;
-      jester.equippedArtifactIds = [cloak.id];
+      jester.equippedAbilityId = cloak.id;
       const combat = startCombat("r1", [rat.id], ctx, false);
       jester.dice = 1;
       place("fx-ward", caster, rat);
@@ -1173,31 +1173,34 @@ describe("shields", () => {
       expect(jester.hp).toBe(500 + Math.round((10 * percent) / 100));
     });
 
-    test("an artifact reflect on a shielded bearer turns back the damage that got through", () => {
+    test("an Ability reflect on a shielded bearer turns back the damage that got through", () => {
       const { ctx, hero, caster, rat } = setup();
       const combat = startCombat("r1", [rat.id], ctx, false);
-      hero.equippedArtifactIds = ["spiked-cloak"];
+      hero.equippedAbilityId = "thornhide";
       place("fx-ward", caster, hero);
       applySkillEffects(skill("fx-sh-blow", 1, { effects: [{ kind: "damage", amount: 100, offenseMultiplierPercent: 0, ignoreDefensePercent: 100 }] }), rat, [hero], combat, ctx, []);
       expect(hero.hp).toBe(930);
-      expect(rat.hp).toBe(993);
+      expect(rat.hp).toBe(1000 - Math.round(70 * 0.15));
     });
 
     test("a monster's basic attack on a shielded bearer reflects only the damage that got through", () => {
       const { ctx, hero, caster, rat } = setup(4);
       rat.attack = 200;
-      ctx.party = [hero];
-      hero.defense = 0;
-      hero.equippedArtifactIds = ["spiked-cloak"];
-      place("fx-ward", caster, hero);
+      const target = ctx.party[0]!;
+      target.maxHp = target.hp = 1000;
+      target.defense = 0;
+      for (const c of ctx.party) {
+        c.equippedAbilityId = "thornhide";
+        place("fx-ward", caster, c);
+      }
       const combat = startCombat("r1", [rat.id], ctx, false);
       const hpBefore = rat.hp;
       const heroHpBefore = hero.hp;
       resolveRound(combat, ctx);
-      expect(remaining(hero, "fx-ward")).toBeUndefined();
-      const through = heroHpBefore - hero.hp;
-      expect(through).toBeGreaterThan(0);
-      expect(hpBefore - rat.hp).toBe(Math.round(through * 0.1));
+      const hit = ctx.party.filter((c) => remaining(c, "fx-ward") === undefined || remaining(c, "fx-ward")! < 30);
+      expect(hit.length).toBeGreaterThan(0);
+      const through = hit.reduce((sum, c) => sum + (c.maxHp - c.hp), 0);
+      expect(hpBefore - rat.hp).toBe(Math.round(through * 0.15));
     });
   });
 

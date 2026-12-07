@@ -2,7 +2,7 @@ import { StyledText, type TextChunk, type KeyEvent } from "@opentui/core";
 import type { Character, CombatantRef, CombatStat, Id, SkillDefinition, SkillEffect, SkillTarget, ItemDefinition, StatusEffectDefinition } from "../../types";
 import type { Game } from "../../engine/game";
 import { wearOverlay } from "../../engine/forms";
-import { getActorByRef, checkSkillUsable, checkItemUsable, channelStatus, commandableSummons, commandedSkill, isCommandSkill, rolledSummonCast, skillExcludesSummons, deployedDeviceCounts, previewTempoCrossings, summonCoreUsage, summonCastUnavailable } from "../../engine/combat";
+import { getActorByRef, checkSkillUsable, checkItemUsable, itemManaIsBlocked, channelStatus, commandableSummons, commandedSkill, isCommandSkill, rolledSummonCast, skillExcludesSummons, deployedDeviceCounts, previewTempoCrossings, summonCoreUsage, summonCastUnavailable } from "../../engine/combat";
 import { durationRange, formatFormMechanics, getForm } from "../../data/forms";
 import { getSkill, getClass, activeFormId, effectiveSkillRank, upgradedSkill, basicAttackUpgrade, rankTokenCost } from "../../data/classes";
 import { PALETTE, plainChunk, colorChunk, joinLines } from "../theme";
@@ -369,7 +369,7 @@ export function trySelectSkill(ctx: ScreenContext, actorRef: CombatantRef, skill
     ctx.reportUnusable(t("errors.summonChoiceNeeded"));
     return;
   }
-  const unusable = checkSkillUsable(actor, skill);
+  const unusable = checkSkillUsable(actor, skill, ctx.game.ctx);
   if (unusable) {
     ctx.reportUnusable(t("ui.skillUnusableNamed", { skill: skill.name, reason: unusable.reason }));
     return;
@@ -399,7 +399,14 @@ export function trySelectSkill(ctx: ScreenContext, actorRef: CombatantRef, skill
       return;
     }
     if (candidates.length === 0) {
-      ctx.reportUnusable(t("ui.skillUnusableNamed", { skill: skill.name, reason: t("errors.cannotTargetSelf") }));
+      if (skill.target === "singleEnemy" && skill.slot === 0 && skill.mpCost === 0) {
+        const error = ctx.game.queue(actorRef, skill.id, []);
+        if (error) ctx.reportUnusable(error.reason);
+        ctx.syncUiToGameState();
+      } else {
+        const reason = t(skill.target === "singleEnemy" ? "ui.noTargetReachable" : "errors.cannotTargetSelf");
+        ctx.reportUnusable(t("ui.skillUnusableNamed", { skill: skill.name, reason }));
+      }
       return;
     }
     ctx.setUi({ kind: "pickTarget", actorRef, source: { kind: "skill", skill, upgraded, summonCastId }, candidates });
@@ -468,7 +475,7 @@ export function handleKey(ctx: ScreenContext, ui: CombatUiState, key: KeyEvent, 
       const actor = getActorByRef(ui.actorRef, ctx.game.ctx) as Character;
       const skill = skillEntries(actor)[digit - 1];
       if (!skill) break;
-      const unusable = checkSkillUsable(actor, skill);
+      const unusable = checkSkillUsable(actor, skill, ctx.game.ctx);
       if (unusable) {
         ctx.reportUnusable(t("ui.skillUnusableNamed", { skill: skill.name, reason: unusable.reason }));
         break;
@@ -548,8 +555,11 @@ export function handleKey(ctx: ScreenContext, ui: CombatUiState, key: KeyEvent, 
       if (ui.kind === "combatOver") {
         const wasVictory = ctx.game.state.combat?.outcome === "victory";
         const wasBossRoomVictory = ctx.game.clearFinishedCombat();
-        ctx.setPendingFloorAdvance(wasBossRoomVictory);
-        ctx.setPendingCampOffer(wasVictory);
+        ctx.setPendingCampOffer(wasVictory && !wasBossRoomVictory);
+        if (wasBossRoomVictory) {
+          ctx.syncUiToGameState();
+          break;
+        }
         const drops = ctx.game.state.lastRoomDrops;
         ctx.game.state.lastRoomDrops = null;
         if (drops && (drops.itemIds.length > 0 || drops.artifactIds.length > 0 || drops.abilityIds.length > 0)) {
@@ -600,10 +610,11 @@ export function renderMain(game: Game, ui: CombatUiState, page = 0): string | St
       const actor = getActorByRef(ui.actorRef, game.ctx) as Character;
       const lines: TextChunk[][] = [[plainChunk(t("ui.turnOfChooseSkill", { actor: actor.name }))]];
       skillEntries(actor).forEach((sk, i) => {
-        const unusable = checkSkillUsable(actor, sk);
+        const unusable = checkSkillUsable(actor, sk, game.ctx);
         const { usesLeft } = skillMeta(actor, sk);
         const usesSuffix = usesLeft !== null ? t("ui.usesLeftSuffix", { count: usesLeft }) : "";
-        const head = skillMenuHead(i + 1, sk, usesSuffix);
+        const cost = game.ctx.artifactPayment?.(actor, sk, true).mp ?? sk.mpCost;
+        const head = skillMenuHead(i + 1, { ...sk, mpCost: cost }, usesSuffix);
         if (unusable) {
           lines.push([colorChunk(`${head} — ${unusable.reason}`, PALETTE.disabled)]);
         } else {
@@ -620,7 +631,7 @@ export function renderMain(game: Game, ui: CombatUiState, page = 0): string | St
       const overchargePercent = upgrade?.overchargePercent ?? 0;
       const shown = upgrade ? overchargedSkill(upgrade.skill, overchargePercent) : ui.skill;
       const { dmgAmount, usesLeft } = skillMeta(actor, shown);
-      const lines = [shown.name, "", t("ui.skillMpCostLine", { mp: shown.mpCost })];
+      const lines = [shown.name, "", t("ui.skillMpCostLine", { mp: game.ctx.artifactPayment?.(actor, shown, true).mp ?? shown.mpCost })];
       const basicUpgrade = ui.skill.slot === 0 ? basicAttackUpgrade(actor) : undefined;
       if (basicUpgrade) lines.push(t("ui.skillBasicUpgradeCooldown", { turns: basicUpgrade.cooldownTurns }));
       if (dmgAmount !== null) lines.push(t("ui.skillDamageLine", { amount: dmgAmount }));
@@ -709,7 +720,26 @@ export function renderMain(game: Game, ui: CombatUiState, page = 0): string | St
       const candidates = ui.candidates.map((ref) => ({ ref, actor: getActorByRef(ref, game.ctx) }));
       // Every enemy can be untargetable at once (an airborne Dragon): say so rather than show an empty list.
       const unreachable: TextChunk[][] = candidates.length === 0 ? [[colorChunk(t("ui.noTargetReachable"), PALETTE.dim)]] : [];
-      return joinLines([[plainChunk(t("ui.chooseTargetFor", { source: sourceName }))], ...targetChoiceLines(candidates, effects, sourceTarget === "singleAllyOrEnemy"), ...unreachable]);
+      const itemId = ui.source.kind === "item" ? ui.source.item.id : undefined;
+      const options = targetChoiceLines(candidates, effects, sourceTarget === "singleAllyOrEnemy");
+      if (itemId) {
+        candidates.forEach(({ actor }, index) => {
+          if (itemManaIsBlocked(itemId, actor)) options[index]?.push(colorChunk(` — ${t("errors.consumableMpBlocked")}`, PALETTE.disabled));
+        });
+      }
+      if (ui.source.kind === "skill" && sourceTarget === "singleAllyOrEnemy") {
+        const owner = getActorByRef(ui.actorRef, game.ctx) as Character;
+        const skill = ui.source.skill;
+        candidates.forEach(({ ref }, index) => {
+          const enemy = ref.kind === "monster";
+          const payment = game.ctx.artifactPayment?.(owner, skill, true, enemy);
+          if (!payment || payment.mp === skill.mpCost && !payment.hp) return;
+          const cost = t("ui.skillTargetCost", { mp: payment.mp, hp: payment.hp });
+          const unusable = checkSkillUsable(owner, skill, game.ctx, enemy);
+          options[index]?.push(unusable ? colorChunk(` — ${cost} · ${unusable.reason}`, PALETTE.disabled) : plainChunk(` — ${cost}`));
+        });
+      }
+      return joinLines([[plainChunk(t("ui.chooseTargetFor", { source: sourceName }))], ...options, ...unreachable]);
     }
   }
 }

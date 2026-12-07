@@ -1,9 +1,32 @@
-import type { Character, CombatantRef, CombatantSnapshot, CombatState, Id, Monster, PartyStateSnapshot, SkillTarget, Summon } from "../types";
+import type { ResolveContext } from "./actors";
+import type { ArtifactResolution } from "./combatHits";
+import type { ArtifactSkillPayment, LogEntry, SkillDefinition, Character, CombatantRef, CombatantSnapshot, CombatState, Id, Monster, PartyStateSnapshot, SkillTarget, Summon } from "../types";
 import { getStatusEffect, isInert } from "../data/statusEffects";
 import { Rng } from "./rng";
 import { isActorAlive, type Actor } from "./resolver";
 
 export interface EngineContext {
+  initializeCombatArtifacts?: (enemies: Monster[]) => void;
+  ignoreArtifactFearPenalty?: (owner: Character) => boolean;
+  monsterArtifactObservation?: ArtifactResolution;
+  artifactSummonMultiplier?: (ownerId: Id, departingId?: Id) => number;
+  reportSummonEnd?: (ownerId: Id, enemies: Monster[], log: LogEntry[], cause?: "enemyAttack" | "dot" | "expired" | "manualDismiss" | "selfCost" | "summonerDeath") => void;
+  summonEndCauses?: Map<Id, "enemyAttack" | "dot" | "expired" | "manualDismiss" | "selfCost" | "summonerDeath">;
+  artifactPayment?: (owner: Character, skill: SkillDefinition, pendingOwnerTurn: boolean, hasHostileTarget?: boolean) => ArtifactSkillPayment;
+  artifactNaturalDodge?: (ownerId: Id, attacker: Monster) => void;
+  artifactIncomingReaction?: ResolveContext["artifactIncomingReaction"];
+  recordArtifactDeathSource?: (targetId: Id, deathBy: "dot" | "direct" | "other", statusEffectId?: Id) => void;
+  hostileDamageByOwner?: Map<Id, Set<Id>>;
+  monstersThatBeganTurn?: Set<Id>;
+  directDamageHistory?: Map<Id, Id[]>;
+  allowArtifactDispel?: boolean;
+  reportArtifactEnemyDeaths?: (combat: CombatState) => void;
+  charactersThatActed?: Set<Id>;
+  ordinaryFear?: (target: Character, amount: number, hostile: boolean, log: LogEntry[]) => number;
+  cancelHostileStatus?: (wearer: Character, log: LogEntry[]) => boolean;
+  monsterActionStarted?: (targets: Actor[], singleTarget: boolean) => void;
+  monsterIntercepted?: (target: Character, guardian: Character) => void;
+  monsterArtifactGuard?: (ally: Character, candidates: Character[]) => Character | undefined;
   party: Character[];
   monsters: Monster[];
   summons: Summon[];

@@ -1,6 +1,7 @@
 import type { Game } from "../engine/game";
 import { getRoom } from "../engine/dungeon";
-import { eventUiState, type UiState } from "./state";
+import { activePostBoss } from "../engine/postBoss";
+import { buildRewardEntries, eventUiState, type UiState } from "./state";
 
 const RUNNER_TRADE_KINDS: readonly UiState["kind"][] = ["runnerShop", "runnerSell", "runnerBarter"];
 
@@ -22,6 +23,7 @@ export function nextUiState(game: Game, current: UiState): UiState | null {
 
 function roomUiState(game: Game, current: UiState): UiState | null {
   const s = game.state;
+  if (activePostBoss(s) && s.lastRoomDrops) return { kind: "roomReward", entries: buildRewardEntries(s.lastRoomDrops), viewing: null };
   if (s.pendingArtifactDecision) return { kind: "artifactDecision" };
   const journalWaiting = s.pendingJournalFind || s.pendingJournal || game.journalNoticeView();
   if (s.pendingEventExit && (s.pendingEventExit.withReflection || !journalWaiting)) return { kind: "eventExit" };
@@ -37,7 +39,7 @@ function roomUiState(game: Game, current: UiState): UiState | null {
   }
   if (room.type === "temple" && !room.cleared) return { kind: "temple" };
   if (room.type === "event" && !room.cleared && room.rolledEventId) return eventUiState(room.rolledEventId);
-  if (room.type === "boss" && room.cleared) return null;
+  if (activePostBoss(s)) return null;
   return { kind: "room" };
 }
 

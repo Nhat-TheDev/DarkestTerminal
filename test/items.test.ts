@@ -327,9 +327,10 @@ describe("consumable catalog data", () => {
 describe("status effect mechanics text", () => {
   // What formatStatusEffectMechanics reads, and the fields that are only bookkeeping. A status that
   // gains a field in neither list fails the first test until someone decides which it is.
-  const SHOWN = ["inert", "perTurnEffects", "volleyFalloffPercent", "uncleansable", "onHitStatusEffectId", "onHitAoeDamage", "accuracyPenaltyPercent", "vulnerableTo", "stuns", "untargetable", "breakBonus", "dodgePercent", "critChancePercent", "triggersOverwatch", "interruptChance", "overwatchShot", "stackable", "maxStacks", "perStackBonusPercent", "reflectDamagePercent", "counterAttack", "fearResistPercent", "debuffResistPercent", "onActStatus", "silences", "eliteBossMaxTurns", "forcesTargetOnSource", "interceptsForSource", "onLandedHitSourceStatus", "redirectToAlliesChance", "targetPull", "coinFlipWinChanceMultiplier", "endsWithCombat", "debuffsAttackerOnHit", "damageTakenPercent", "woundOnHit", "buffsAttackerOnHit", "reviveHpPercent", "healOnHitPercent", "channelSkillId", "basicAttackOverride", "onMaxStacks", "weakPercent", "endsWithChannel", "removeOnDirectHit", "selfHarmOnAct", "outlastsChannelBreak", "detonation", "stepTrigger", "shield"];
+  const SHOWN = ["inert", "perTurnEffects", "volleyFalloffPercent", "uncleansable", "onHitStatusEffectId", "onHitAoeDamage", "accuracyPenaltyPercent", "vulnerableTo", "stuns", "untargetable", "breakBonus", "dodgePercent", "critChancePercent", "triggersOverwatch", "interruptChance", "overwatchShot", "stackable", "maxStacks", "perStackBonusPercent", "reflectDamagePercent", "counterAttack", "fearResistPercent", "debuffResistPercent", "onActStatus", "silences", "eliteBossMaxTurns", "forcesTargetOnSource", "interceptsForSource", "onLandedHitSourceStatus", "redirectToAlliesChance", "targetPull", "coinFlipWinChanceMultiplier", "endsWithCombat", "debuffsAttackerOnHit", "damageTakenPercent", "artifactDirectExposurePercent", "woundOnHit", "buffsAttackerOnHit", "reviveHpPercent", "healOnHitPercent", "channelSkillId", "basicAttackOverride", "onMaxStacks", "weakPercent", "endsWithChannel", "removeOnDirectHit", "selfHarmOnAct", "outlastsChannelBreak", "detonation", "stepTrigger", "shield"];
   // `harmful` only decides whether the status reads as a debuff and is cleansable; it carries no number or rule of its own.
-  const BOOKKEEPING = ["id", "name", "description", "durationGroup", "rankOf", "rankLevel", "levelsStack", "separateInstances", "tickCategory", "harmful"];
+  const BOOKKEEPING = ["id", "name", "description", "durationGroup", "rankOf", "rankLevel", "levelsStack", "separateInstances", "tickCategory", "dotCategory", "trackStackSources", "harmful"];
+  const IN_DESCRIPTION = ["ignoreStatusResistance"];
   const PER_TURN_SHOWN = ["kind", "amount", "combatStat", "minPercent", "maxHpPercent", "offenseMultiplierPercent"];
   const PER_TURN_BOOKKEEPING = ["damageType", "animation"];
   const AOE_SHOWN = ["amount", "isMagic", "offenseMultiplierPercent", "ignoreDefensePercent"];
@@ -339,7 +340,8 @@ describe("status effect mechanics text", () => {
   test("every field a status carries is either shown in its text or known to be bookkeeping", () => {
     const known = (keys: string[], ...lists: string[][]) => keys.every((k) => lists.some((l) => l.includes(k)));
     for (const def of STATUS_EFFECTS) {
-      expect(known(Object.keys(def), SHOWN, BOOKKEEPING), `${def.id}: ${Object.keys(def).join(",")}`).toBe(true);
+      expect(known(Object.keys(def), SHOWN, BOOKKEEPING, IN_DESCRIPTION), `${def.id}: ${Object.keys(def).join(",")}`).toBe(true);
+      if (def.ignoreStatusResistance) expect(def.description).toMatch(/immunity and resistance do not/i);
       for (const e of def.perTurnEffects) expect(known(Object.keys(e), PER_TURN_SHOWN, PER_TURN_BOOKKEEPING), `${def.id}.perTurnEffects`).toBe(true);
       if (def.onHitAoeDamage) expect(known(Object.keys(def.onHitAoeDamage), AOE_SHOWN, AOE_BOOKKEEPING), `${def.id}.onHitAoeDamage`).toBe(true);
       if (def.breakBonus) expect(known(Object.keys(def.breakBonus), BREAK_SHOWN), `${def.id}.breakBonus`).toBe(true);

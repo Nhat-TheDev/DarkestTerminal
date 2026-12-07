@@ -12,7 +12,7 @@ import { noteAffected, noteBasicAttack, noteMiss, noteResisted, noteSkillTarget,
 import { expireStatusEffect, statusRole, type Actor } from "../src/engine/resolver";
 import { recomputeCharacterStats } from "../src/engine/party";
 import type { Character, CombatantRef, CombatState, SkillDefinition, SkillEffect, Summon } from "../src/types";
-import { makeCtx, NEUTRAL_FAITH, pinCombatBalance, spawnInto } from "./helpers";
+import { artifactFixtures, makeCtx, NEUTRAL_FAITH, pinCombatBalance, spawnInto } from "./helpers";
 
 function setup() {
   const { ctx } = makeCtx(5);
@@ -402,7 +402,7 @@ describe("applySkillEffects notes its targets", () => {
 
   test("a debuff the target throws off is a miss, not a debuff; one that lands stays a debuff", () => {
     const { ctx, combat, goblin, knight } = setup();
-    knight.equippedArtifactIds.push("bitter-root-charm");
+    knight.equippedAbilityId = "stubborn-blood";
     const resist = debuffResistPercent(knight);
     expect(resist).toBeGreaterThan(0);
     const weaken = skill({ target: "singleEnemy", effects: [weakenDebuff] });
@@ -461,7 +461,7 @@ describe("a status that lands on the opposing side", () => {
 
   test("a debuff the target throws off is not noted", () => {
     const { ctx, combat, goblin, knight } = setup();
-    knight.equippedArtifactIds.push("bitter-root-charm");
+    knight.equippedAbilityId = "stubborn-blood";
     ctx.rng.next = () => 1 - debuffResistPercent(knight) / 200;
     runInSession(combat, goblin.id, () => applySkillEffects(skill({ target: "singleEnemy", effects: [weakenDebuff] }), goblin, [knight], combat, ctx, combat.log));
     expect(combat.log.at(-1)!.session).toMatchObject({ debuffLandedIds: [], missedIds: [knight.id] });
@@ -612,9 +612,9 @@ describe("resolveRound tags what a round logs", () => {
   test("artifact auto-damage is one actor-less session lighting the bearer and its target", () => {
     const { ctx, combat } = fight();
     const mage = ctx.party.find((p) => p.classId === "mage")!;
-    mage.equippedArtifactIds.push("thunder-totem");
+    mage.equippedAbilityId = "thunderous-aura";
     resolveRound(combat, ctx);
-    const hit = combat.log.find((e) => e.text.includes("Thunder Totem"))!;
+    const hit = combat.log.find((e) => e.text.includes("Thunderous Aura"))!;
     expect(hit.session).toMatchObject({ actorId: null, cause: "artifact", affectedIds: [mage.id] });
     expect(hit.session!.attackedIds).toHaveLength(1);
   });
@@ -751,7 +751,7 @@ describe("sessions for the less common paths", () => {
       const knight = ctx.party.find((p) => p.classId === "knight")!;
       for (const c of ctx.party) if (c !== knight) c.isAlive = false;
       if (setupMiss === "blind") rat.activeStatusEffects.push({ statusEffectId: "blinded", turnsRemaining: 2 });
-      else knight.equippedArtifactIds.push("featherweight-boots");
+      else knight.equippedAbilityId = "phantom-reflexes";
       ctx.rng.next = () => 0;
       runInSession(combat, rat.id, () => runMonsterTurn({ kind: "monster", id: rat.id }, combat, ctx));
       const entry = combat.log.at(-1)!;
@@ -885,14 +885,15 @@ describe("lifesteal is recorded by the engine", () => {
     goblin.hp = goblin.maxHp = 1;
     const combat = startCombat("r1", [goblin.id], ctx, false);
     const knight = ctx.party.find((p) => p.classId === "knight")!;
-    knight.equippedArtifactIds.push(artifactId);
+    if (artifactId === "leechs-thirst") knight.equippedAbilityId = artifactId;
+    else knight.equippedArtifacts.push(...artifactFixtures(artifactId));
     knight.hp = 10;
     runInSession(combat, knight.id, () => applySkillEffects(skill({ target: "singleEnemy", effects: [{ kind: "damage", amount: 50 }] }), knight, [goblin], combat, ctx, combat.log));
     return { session: combat.log.at(-1)!.session!, knight };
   }
 
   test("an artifact's lifesteal marks the attacker", () => {
-    const { session, knight } = hit("vampiric-fang");
+    const { session, knight } = hit("leechs-thirst");
     expect(session.lifestealIds).toEqual([knight.id]);
   });
 

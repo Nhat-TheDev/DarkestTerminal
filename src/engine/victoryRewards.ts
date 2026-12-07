@@ -1,4 +1,5 @@
-import type { CombatState, GameState, PartyStateSnapshot, Id } from "../types";
+import { beginArtifactEvent, dispatchArtifactEvent } from "./artifactRuntime";
+import type { ArtifactEvent, CombatState, GameState, PartyStateSnapshot, Id } from "../types";
 import { FOUNDER_VICTORY_REMOVED_EVENT_IDS } from "../data/endings";
 import { FINAL_BOSS_ARCHETYPE } from "../data/monsters";
 import { leaveForm } from "./forms";
@@ -6,7 +7,7 @@ import { applyPartyExp, grantArtifact, recomputeAllPartyStats } from "./party";
 import { drainSatiety, addItem, SATIETY_DRAIN_COMBAT } from "./survival";
 import { derivedRng } from "./rng";
 import { type EngineContext, snapshotCombatants, tagLogRange, tagPartySnapshotRange } from "./combat";
-import { getRoom } from "./dungeon";
+import { applyRoomCompletionSatiety, getRoom } from "./dungeon";
 import { rollItemDrop } from "../data/items";
 import { rollArtifact } from "../data/artifacts";
 import { rollAbility } from "../data/abilities";
@@ -43,8 +44,7 @@ export function grantVictoryRewards(combat: CombatState, state: GameState, ctx: 
       }
     }
   }
-  drainSatiety(state, SATIETY_DRAIN_COMBAT, combat.log);
-  recomputeAllPartyStats(state);
+  applyRoomCompletionSatiety(state, room, SATIETY_DRAIN_COMBAT, combat.log);
   const baseExpGained = room.monsterIds.reduce((sum, id) => sum + (ctx.monsters.find((m) => m.id === id)?.expReward ?? 0), 0);
   const expGained = Math.round(baseExpGained * (1 + totalExpBoostPercent(state.party) / 100));
   const levelBefore = state.party[0]?.level ?? 1;
@@ -83,6 +83,9 @@ export function grantVictoryRewards(combat: CombatState, state: GameState, ctx: 
     }
   }
   if (coinsGained > 0) {
+    const loot: ArtifactEvent = { kind: "combatVictory", baseCoins: coinsGained, bonusCoins: 0, token: beginArtifactEvent(state) };
+    dispatchArtifactEvent(state, loot, combat.log);
+    coinsGained += loot.bonusCoins;
     state.coins += coinsGained;
     combat.log.push({ text: t("game.coinsEarned", { amount: coinsGained }), kind: "info" });
   }

@@ -1,11 +1,35 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { ARTIFACTS } from "../src/data/artifacts";
 import { BACKDROPS } from "../src/data/backdrops";
 import { BALANCE } from "../src/data/balanceConfig";
 import { BATTLEFIELD_CONTENT_WIDTH, DIVIDER_WIDTH, ICON_BAND_ROWS, SLOT_WIDTH, battlefieldSlotGap } from "../src/ui/layout";
 import { compositeSpriteRow, MAX_BOSS_HEIGHT, spriteForClass, spriteForMonster } from "../src/ui/sprites";
 import { previewScene } from "../tools/game-editor/backdropPreview";
 import { nestedBalanceError } from "../tools/game-editor/balanceCheck";
+const editor = readFileSync(new URL("../tools/game-editor/index.html", import.meta.url), "utf8");
+
+test("the Artifact editor round-trips equipment fields including survival, summon, and skill-cost rules", () => {
+  const start = editor.indexOf("  function renderArtifactForm(");
+  const end = editor.indexOf("  function renderItemForm(", start);
+  expect(start).toBeGreaterThan(-1);
+  expect(end).toBeGreaterThan(start);
+
+  const render: (entry: (typeof ARTIFACTS)[number]) => { collect(): unknown } = runInNewContext(`${editor.slice(start, end)}\nrenderArtifactForm`, {
+    el: (_tag: string, _attributes: object, children: string[] = []) => ({ value: children[0] }),
+    document: { createTextNode: (value: string) => value },
+    formEl: { replaceChildren() {} },
+    field: () => ({}),
+    textInput: (value: string) => ({ value }),
+    selectInput: (_options: string[], value: string) => ({ value }),
+    checkboxField: (_label: string, checked: boolean) => ({ _checkbox: { checked } }),
+    checkboxGroup: (_options: string[], values: string[]) => ({ _values: () => values }),
+    effectListEditor: (_label: string, effects: unknown[]) => ({ _collect: () => effects }),
+    artifactEffectRow: () => ({}),
+  });
+  for (const artifact of ARTIFACTS) expect(render(artifact).collect()).toEqual(artifact);
+});
 
 test("a full backdrop preview keeps every enemy pixel at its in-game position", () => {
   const party = ["knight", "plague-doctor", "viking", "paladin"];

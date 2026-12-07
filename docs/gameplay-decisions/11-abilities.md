@@ -18,7 +18,7 @@ What an Ability is, vs. an Item, vs. an Artifact:
 | Nature | Consumable | Permanent relic for 1 run | **Permanent talent, persists *across* runs** |
 | Slots | Inventory count | Up to 3 per character | **Exactly 1 per character, no more** |
 | When chosen | On pickup, used freely | On pickup, immediate equip/discard | **Before the run starts**, at character select |
-| Where it "lives" | `GameState.inventory` | `Character.equippedArtifactIds` | **The save slot's profile file, outside any single run's save** |
+| Where it "lives" | `GameState.inventory` | `Character.equippedArtifacts` | **The save slot's profile file, outside any single run's save** |
 | Lost when | Used up | Party wipe (with the run) | **Guaranteed on party wipe** if non-common — every non-common equipped ability is struck from the slot's profile the moment the run ends, no roll involved (recoverable only by spending that run's Stardust, §11.1 "Death flow") |
 | Rarity | None | Common/Rare/Unique/Epic | **Common/Rare/Unique/Epic** (reuses `ArtifactRarity`) |
 
@@ -104,7 +104,7 @@ fixed for the entire run (no mid-run swapping, no respec). The
 `ArtifactEffect`-derived part of `AbilityEffect` applies through the exact
 same engine hooks Artifacts already use (`07-items-artifacts.md` §7.2
 "Engine hooks for the Group 2-4 effects") — those hooks scan
-`equippedArtifactIds` plus the 1 `equippedAbilityId`. `alwaysHit` has its
+`equippedArtifacts` plus the 1 `equippedAbilityId`. `alwaysHit` has its
 own hook — see §11.1.1.
 
 #### 11.1.1 `alwaysHit` — pre-empts the game's own hit/proc rolls

@@ -226,7 +226,7 @@ export function renderMain(game: Game, ui: MonsterInfoUiState, width: number): S
       const def = getStatusEffect(active.statusEffectId);
       const stacks = active.stacks && active.stacks > 1 ? t("ui.statusStacksSuffix", { stacks: active.stacks }) : "";
       lines.push([colorChunk(`${t("ui.characterInfoListItem", { name: statusLabel(def, active) })}${statusTurnsSuffix(active.turnsRemaining)}${stacks}`, PALETTE.text)]);
-      lines.push(...detail(formatStatusEffectMechanics(def, { applied: active.appliedAmounts }), width));
+      lines.push(...detail(formatStatusEffectMechanics(def, { applied: active.appliedAmounts, artifactDirectExposurePercent: active.artifactDirectExposurePercent }), width));
     }
   }
   lines.push([]);

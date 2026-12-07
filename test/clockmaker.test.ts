@@ -1,3 +1,4 @@
+import { artifactFixtures } from "./helpers";
 import { skillEffectLine } from "../src/ui/screens/combat";
 import { tickSummonLife } from "../src/engine/combatSummons";
 import { tickField } from "../src/engine/combatDevices";
@@ -25,7 +26,7 @@ import { shownOptions, applyReflectionEffects } from "../src/engine/reflection";
 import { religionOf } from "../src/data/religions";
 import { bloodGift } from "../src/engine/temple";
 import { getRoom, moveToRoom } from "../src/engine/dungeon";
-import { ARTIFACTS, getArtifact } from "../src/data/artifacts";
+import { getAbility } from "../src/data/abilities";
 import type { Character, CombatantRef, Monster } from "../src/types";
 import { makeCtx, spawnInto, withoutDamageRolls } from "./helpers";
 
@@ -291,9 +292,9 @@ describe("Gear income and persistence", () => {
     }
   });
 
-  test("artifact reflect kills grant Gear", () => {
+  test("Ability reflect kills grant Gear", () => {
     const s = scene(5, 2);
-    s.clock.equippedArtifactIds = ["thorned-armor"];
+    s.clock.equippedAbilityId = "thornhide";
     s.monsters[0]!.hp = 1;
     applyArtifactReflectDamage(s.clock, s.monsters[0]!, 100, s.combat.log);
     resolveRound(s.combat, s.ctx);
@@ -301,15 +302,15 @@ describe("Gear income and persistence", () => {
     expect(held(s.clock)).toBe(1);
   });
 
-  test.each([false, true])("artifact auto-damage grants Gear with flat damage: %s", (flat) => {
+  test.each([false, true])("Ability auto-damage grants Gear with flat damage: %s", (flat) => {
     const s = scene(5, 2);
-    const artifact = getArtifact("thunder-totem");
+    const artifact = getAbility("thunderous-aura");
     const effect = artifact.effects.find((e) => e.kind === "autoDamage")!;
     if (effect.kind !== "autoDamage") throw new Error("Expected an auto-damage artifact");
     const percent = effect.offenseMultiplierPercent;
     try {
       if (flat) delete effect.offenseMultiplierPercent;
-      s.clock.equippedArtifactIds = [artifact.id];
+      s.clock.equippedAbilityId = artifact.id;
       s.monsters[0]!.hp = s.monsters[1]!.hp = 1;
       resolveRound(s.combat, s.ctx);
       expect(s.monsters.filter((m) => m.hp === 0)).toHaveLength(1);
@@ -614,10 +615,10 @@ describe("Overclock upgrade costs, Cores and death prevention", () => {
     expect(knight.isAlive).toBe(false);
   });
 
-  test("artifact reflect and dying damage also trigger the passive", () => {
+  test("Ability reflect and dying damage also trigger the passive", () => {
     const s = scene(35);
     const bearer = s.ctx.party.find((c) => c.id !== s.clock.id)!;
-    bearer.equippedArtifactIds = ["thorned-armor"];
+    bearer.equippedAbilityId = "thornhide";
     s.clock.hp = 1;
     applyArtifactReflectDamage(bearer, s.clock, HP, s.combat.log, s.ctx.party);
     expect(s.clock.isAlive).toBe(true);
@@ -756,10 +757,10 @@ describe("Reassembly", () => {
       ally.isAlive = false;
     }
     const hp = clock.hp;
-    game.state.pendingArtifactDecision = { artifactId: "thorned-armor", forceEquip: true };
+    game.state.pendingArtifactDecision = { artifact: artifactFixtures("thorned-armor")[0]!, forceEquip: true };
     expect(resolveArtifactEquip(game.state, clock.id)).toBeNull();
     expect(game.state.pendingArtifactDecision).toBeNull();
-    expect(clock.equippedArtifactIds).toContain("thorned-armor");
+    expect(clock.equippedArtifacts.map((item) => item.artifactId)).toContain("thorned-armor");
     expect(clock.hp).toBe(hp);
     expect(isInert(clock)).toBe(true);
     expect(eventParticipants(game.state)).toHaveLength(0);
@@ -798,7 +799,7 @@ describe("Reassembly", () => {
 
   test("direct healing, artifacts, native lifesteal and shared lifesteal cannot recover HP", () => {
     const s = scene(5);
-    s.clock.equippedArtifactIds = [ARTIFACTS.find((a) => a.effects.some((e) => e.kind === "lifesteal"))!.id, ARTIFACTS.find((a) => a.effects.some((e) => e.kind === "healOnKill"))!.id];
+    s.clock.equippedAbilityId = "reapers-instinct";
     recover(s);
     const hp = s.clock.hp;
     const caster = s.ctx.party.find((c) => c.id !== s.clock.id)!;
@@ -949,11 +950,11 @@ describe("Reassembly", () => {
   test("events treat inert members like dead ones for choices, artifacts, conditions and effects", () => {
     const game = new Game(66, [CLASS_ID, "knight", "mage", "acolyte"]);
     const clock = game.state.party[0]!;
-    clock.equippedArtifactIds = ["vampiric-fang"];
+    clock.equippedArtifacts = artifactFixtures("vampiric-fang");
     applyStatusEffectToActor(clock, "reassembly", 2, { log: [] });
     expect(findPartyMemberOrError(game.state, clock.id)).toHaveProperty("reason");
-    expect(findArtifactOwner(game.state, "vampiric-fang")).toBeUndefined();
-    game.state.pendingArtifactDecision = { artifactId: "thorned-armor", forceEquip: false };
+    expect(findArtifactOwner(game.state, clock.equippedArtifacts[0]!.instanceId)).toBeNull();
+    game.state.pendingArtifactDecision = { artifact: artifactFixtures("thorned-armor")[0]!, forceEquip: false };
     expect(resolveArtifactEquip(game.state, clock.id)).toBeNull();
     const religion = religionOf(clock).id;
     for (const c of game.state.party.slice(1)) c.isAlive = false;

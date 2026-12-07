@@ -3,6 +3,8 @@
 // so two runs on the same data give the same numbers and a run after a data change differs only by that change.
 import { Game } from "../../src/engine/game";
 import { enterRoom } from "../../src/engine/dungeon";
+import { createArtifactInstance } from "../../src/engine/artifactInstances";
+import { recomputeAllPartyStats } from "../../src/engine/party";
 import { channelStatus } from "../../src/engine/combat";
 import { FINAL_BOSS_ARCHETYPE, GUARD_ROOM_ARCHETYPES, spawnMonster } from "../../src/data/monsters";
 import { BALANCE } from "../../src/data/balanceConfig";
@@ -69,10 +71,28 @@ export interface FightResult {
 const sum = (party: Character[], value: (c: Character) => number) => party.reduce((total, c) => total + value(c), 0);
 const itemCount = (inventory: Record<Id, number>) => Object.values(inventory).reduce((a, b) => a + b, 0);
 
-export function guardFight(guard: GuardCase, team: Team, seed: number, level: number, faith = BALANCE.faith.typicalLevel, trace?: BenchOptions["trace"]): FightResult {
+export interface ArtifactFightSetup {
+  loadout: readonly { member: number; artifactId: Id; grade: 0 | 1 }[];
+  startingHpShare: number;
+  startingMpShare: number;
+}
+
+export function guardFight(guard: GuardCase, team: Team, seed: number, level: number, faith = BALANCE.faith.typicalLevel, setup?: ArtifactFightSetup, trace?: BenchOptions["trace"]): FightResult {
   const game = new Game(seed, team.members.map((m) => m.classId), undefined, team.members.map(() => null), false);
   applyDump(game, { level, floorDepth: guard.depth, roomArg: "entry", faith });
   game.state.combat = null;
+  if (setup) {
+    for (const { member, artifactId, grade } of setup.loadout) {
+      const instance = createArtifactInstance(game.state, artifactId);
+      instance.grade = grade;
+      game.state.party[member]!.equippedArtifacts.push(instance);
+    }
+    recomputeAllPartyStats(game.state);
+    for (const member of game.state.party) {
+      member.hp = Math.max(1, Math.round(member.maxHp * setup.startingHpShare));
+      member.mp = Math.round(member.maxMp * setup.startingMpShare);
+    }
+  }
   const room = game.state.floor.rooms.find((r) => r.type === "boss")!;
   const monster = spawnMonster(guard.id, guard.depth, { tier: guard.tier });
   game.ctx.monsters.push(monster);
@@ -209,7 +229,7 @@ export function benchRow(guard: GuardCase, options: BenchOptions): BenchRow {
   for (let batch = 0; ; batch++) {
     for (const team of options.teams) {
       for (let i = 0; i < batchPerTeam; i++) {
-        const result = guardFight(guard, team, batch * batchPerTeam + i + 1, level, options.faith, options.trace);
+        const result = guardFight(guard, team, batch * batchPerTeam + i + 1, level, options.faith, undefined, options.trace);
         results.get(team.name)!.push(result);
         fights++;
         if (result.won) wins++;

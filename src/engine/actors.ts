@@ -1,4 +1,5 @@
-import type { Character, Monster, Summon, ActiveStatusEffect, LogEntry, GameState, Id } from "../types";
+import type { ArtifactEffectSource, ArtifactObservation } from "./artifactEffects";
+import type { ArtifactDamageTarget, ArtifactEventToken, ArtifactOffense, ArtifactRecovery, Character, Monster, Summon, ActiveStatusEffect, LogEntry, GameState, Id } from "../types";
 import { BALANCE } from "../data/balanceConfig";
 import { getClass, passiveRankDef } from "../data/classes";
 
@@ -60,6 +61,13 @@ export function combatFearTier(actor: Character): FearTier {
 export interface ResolveContext {
   log: LogEntry[];
   party?: readonly Character[];
+  effectSource?: ArtifactEffectSource;
+  artifactEventToken?: ArtifactEventToken;
+  artifactStatusDamageBonus?: number;
+  artifactFirstTickBonus?: ActiveStatusEffect["artifactFirstTickBonus"];
+  periodicHealingBonus?: number;
+  ignoreStatusResistance?: boolean;
+  onArtifactObservation?: (observation: ArtifactObservation) => void;
   attackVisual?: string | null;
   animation?: string | null;
   removalVisuals?: boolean;
@@ -79,6 +87,28 @@ export interface ResolveContext {
   isCrit?: boolean;
   executeBonus?: { hpPercentThreshold: number; bonusDamagePercent?: number; bonusDamageFlat?: number };
   bonusDamagePercent?: number;
+  evadeIncomingArtifactHit?: (targetId: Id) => boolean;
+  onEvadedHit?: () => void;
+  splitIncomingHit?: (target: Character, rawDamage: number) => { recipient: Character; rawDamage: number }[] | undefined;
+  ignoreFearDamagePenalty?: boolean;
+  reduceIncomingArtifactHit?: (targetId: Id, damage: number, transferred?: true) => number;
+  artifactIncomingReaction?: {
+    mitigate(target: Character, damage: number): number;
+    resolved(source: Monster, hit: ArtifactDamageTarget): void;
+  };
+  artifactDirectDamageBonusPercent?: number;
+  artifactOffense?: ArtifactOffense;
+  fixedArtifactDamage?: number;
+  transferred?: true;
+  fromConsumable?: boolean;
+  fromSkillRecovery?: boolean;
+  artifactRecovery?: ArtifactRecovery;
+  nativeSummonMultiplier?: number;
+  applyOrdinaryFear?: (target: Character, gain: number, hostile: boolean) => number;
+  allowArtifactDispel?: boolean;
+  cancelHostileStatus?: (target: Character) => boolean;
+  stackSource?: Character;
+  artifactNoncriticalHealHp?: (targetId: Id) => number | undefined;
   /** Replaces the source's live attack/magicPower as the stat `offenseMultiplierPercent` scales. */
   offensiveStatOverride?: number;
   /** The effect came from the source's own class skill; only these heals get the Acolyte passive boost. */

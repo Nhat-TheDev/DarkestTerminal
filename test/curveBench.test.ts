@@ -3,7 +3,9 @@ import { CONFIGURED_TEMPLE_CHANCE, withTempleChance } from "./setup";
 import { benchRow, rowKey, FOUNDER_WIN_RATE_SLACK, BOSS_HP_LOST_TOLERANCE, findCurveIssues, findCurveWarnings, guardCases, bossBandAt, MIN_GUARD_WIN_RATE, type BenchRow } from "../tools/curve/bench";
 import { sampleIndices } from "../tools/curve/benchmark";
 import { runRows, workerCount } from "../tools/curve/pool";
+import { artifactGradeMeasurementPasses, verifyArtifactGradeCalibration } from "../tools/curve/artifacts";
 import { TEAMS } from "../tools/random-play/team";
+import { getArtifact } from "../src/data/artifacts";
 import { FINAL_BOSS_ARCHETYPE } from "../src/data/monsters";
 import { FOUNDER_FLOOR_DEPTH } from "../src/data/endings";
 
@@ -46,6 +48,25 @@ describe("curve benchmark & workers", () => {
     for (const row of serial) expect(row.fights).toBe(2);
     expect(await collect(2)).toEqual(serial);
   }, 20000);
+});
+
+test("each published Forge profile has measurements and meets its applicable grade contract", () => {
+  expect(withTempleChance(CONFIGURED_TEMPLE_CHANCE, () => verifyArtifactGradeCalibration())).toEqual([]);
+}, 90_000);
+
+test("reviewed profiles can cross the historical budget only with measured and approved mechanics", () => {
+  expect(artifactGradeMeasurementPasses("iron-gauntlet", [1.25], [1.25])).toBe(true);
+  expect(artifactGradeMeasurementPasses("iron-gauntlet", [1.25], [1.5])).toBe(false);
+  expect(artifactGradeMeasurementPasses("phantom-step", [], [1.5])).toBe(true);
+  for (const impact of [[], [0], [NaN]]) expect(artifactGradeMeasurementPasses("phantom-step", [], impact)).toBe(false);
+  const override = getArtifact("phantom-step").upgradeProfile!.rules!["phantom-evade"]!;
+  const approved = override.percent;
+  try {
+    override.percent = 125;
+    expect(artifactGradeMeasurementPasses("phantom-step", [], [1.5])).toBe(false);
+  } finally {
+    override.percent = approved;
+  }
 });
 
 describe("curve check rules", () => {

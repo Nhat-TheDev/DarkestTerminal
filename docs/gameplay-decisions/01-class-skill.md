@@ -743,7 +743,7 @@ How each skill works:
 
 | id | Name | Mechanics |
 |---|---|---|
-| `hexed` | Hexed | damage 4 or 1.5% max HP per turn; attack -3 (min -4%); stackable; maxStacks 4; perStackBonusPercent 100 |
+| `hexed` | Hexed | damage 4 or 1.5% max HP per turn; attack -3 (min -4%); stackable; maxStacks 4; perStackBonusPercent 100; dotCategory hex |
 | `pact` | Pact | magicPower +6 (min 20%) |
 | `pact-ii` | Pact | magicPower +9 (min 30%); rankOf pact; rankLevel 2 |
 | `pact-iii` | Pact | magicPower +12 (min 40%); rankOf pact; rankLevel 3 |
@@ -1245,9 +1245,9 @@ Every DoT (`perTurnEffects` with `kind: "damage"`) ticks for a flat `amount` plu
 | `poisoned-ii` | Poisoned | damage 6 or 3% max HP per turn; rankOf poisoned; rankLevel 2 |
 | `poisoned-iii` | Poisoned | damage 8 or 4% max HP per turn; rankOf poisoned; rankLevel 3 |
 | `burning` | Burning | damage 6 or 3% max HP per turn |
-| `bleeding` | Bleeding | damage 6 or 2% max HP per turn; stackable; maxStacks 5; perStackBonusPercent 100 |
+| `bleeding` | Bleeding | damage 6 or 2% max HP per turn; stackable; maxStacks 5; perStackBonusPercent 100; trackStackSources |
 | `acid-burn` | Acid Burn | damage 5 or 2.5% max HP per turn |
-| `hexed` | Hexed | damage 4 or 1.5% max HP per turn; attack -3 (min -4%); stackable; maxStacks 4; perStackBonusPercent 100 |
+| `hexed` | Hexed | damage 4 or 1.5% max HP per turn; attack -3 (min -4%); stackable; maxStacks 4; perStackBonusPercent 100; dotCategory hex |
 <!-- docs:end -->
 
 Where each comes from:

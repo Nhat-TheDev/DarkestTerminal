@@ -3668,12 +3668,21 @@ boot();
     const escapesLeaveAmbush = checkboxField("Escapes the Leave ending's ambush while equipped", entry.escapesLeaveAmbush);
     const restrictedDropSources = checkboxGroup(["boss", "hpGamble"], entry.restrictedDropSources || []);
     const effectsEditor = effectListEditor("Effects", entry.effects, artifactEffectRow);
+    const modern = [
+      "statPackage", "rules", "upgradeProfile", "forgeExclusion", "blocksConsumableMp",
+      "dotDamageReductionPercent", "skillHealingPenaltyPercent", "statusStackBonus",
+      "partyFaithLossReductionPercent", "satietyDrain", "summonActionBonus", "skillCostIncreasePercent",
+    ];
+    const rulesEditor = el("textarea", { rows: "12", style: "width:100%;font-family:monospace" }, [
+      document.createTextNode(JSON.stringify(Object.fromEntries(modern.filter((key) => key in entry).map((key) => [key, entry[key]])), null, 2)),
+    ]);
 
     formEl.replaceChildren(
       el("div", { class: "row" }, [field("ID", id), field("Name", name), field("Rarity", rarity)]),
       field("Description", description),
       el("fieldset", {}, [el("legend", { text: "Flags" }), isCursed, escapesLeaveAmbush]),
       el("fieldset", {}, [el("legend", { text: "Restricted drop sources (optional — leave unchecked for a normal roll-table drop)" }), restrictedDropSources]),
+      field("Rule and Forge data (JSON)", rulesEditor),
       effectsEditor
     );
 
@@ -3683,6 +3692,12 @@ boot();
         if (isCursed._checkbox.checked) out.isCursed = true;
         if (escapesLeaveAmbush._checkbox.checked) out.escapesLeaveAmbush = true;
         if (restrictedDropSources._values().length) out.restrictedDropSources = restrictedDropSources._values();
+        const authored = JSON.parse(rulesEditor.value || "{}");
+        if (!authored || typeof authored !== "object" || Array.isArray(authored)) throw new Error("Artifact rule data must be a JSON object.");
+        for (const [key, value] of Object.entries(authored)) {
+          if (!modern.includes(key)) throw new Error(`Unknown Artifact rule field: ${key}`);
+          out[key] = value;
+        }
         return out;
       },
     };

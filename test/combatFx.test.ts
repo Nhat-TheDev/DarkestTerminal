@@ -7,10 +7,11 @@ import { CLASSES, getSkill, getEffectiveSkill } from "../src/data/classes";
 import { MONSTER_SKILLS, MONSTER_ARCHETYPES, spawnMonster } from "../src/data/monsters";
 import { SUMMON_SKILLS, SUMMON_ARCHETYPES, getSummonArchetype } from "../src/data/summons";
 import { ITEMS } from "../src/data/items";
+import { getAbility } from "../src/data/abilities";
 import { ARTIFACTS } from "../src/data/artifacts";
 import { STATUS_EFFECTS } from "../src/data/statusEffects";
 import type { LogEntry, SkillEffect } from "../src/types";
-import { makeCtx, spawnInto } from "./helpers";
+import { artifactFixtures, makeCtx, spawnInto } from "./helpers";
 import { HIT_BEAT_TICKS, IMPACT_TICKS, RevealQueue } from "../src/ui/revealQueue";
 import { paintCombatFx, sideCombatFxAnchors, type CombatFxAnchor } from "../src/ui/combatFx";
 import { RGBA, type TextChunk, type TextRenderable } from "@opentui/core";
@@ -111,7 +112,7 @@ test("counterattacks, area follow-ups and Venomcraft keep their own impact visua
 });
 
 test("automatic damage covers scaled and flat damage without changing its target", () => {
-  const artifact = ARTIFACTS.find((entry) => entry.id === "thunder-totem")!;
+  const artifact = getAbility("thunderous-aura");
   const effect = artifact.effects.find((entry) => entry.kind === "autoDamage")!;
   if (effect.kind !== "autoDamage") throw new Error("autoDamage fixture");
   const original = effect.offenseMultiplierPercent;
@@ -119,7 +120,7 @@ test("automatic damage covers scaled and flat damage without changing its target
     for (const scaled of [true, false]) {
       effect.offenseMultiplierPercent = scaled ? original : undefined;
       const { ctx, source, target, combat } = fight();
-      source.equippedArtifactIds = [artifact.id];
+      source.equippedAbilityId = artifact.id;
       resolveRound(combat, ctx);
       expect(combat.log.some((entry) => scaled ? entry.hit?.visual === "storm" && entry.hit.targetId === target.id : entry.effect?.visual === "storm" && entry.effect.targetId === target.id && entry.effect.damage! > 0)).toBe(true);
     }
@@ -1264,11 +1265,21 @@ test("support painting is visible on opaque or empty cells but never mutates the
 });
 
 test.each(["vampiric-fang", "bloodthirsty-blade", "reapers-covenant"])("artifact recovery from %s receives an actual heal cue", (artifactId) => {
-  const { source, target, combat, ctx } = fight();
-  source.equippedArtifactIds.push(artifactId);
-  source.hp = 1;
-  target.hp = 1;
-  runInSession(combat, source.id, () => applySkillEffects({ ...getSkill("slash"), effects: [{ kind: "damage", amount: 100 }], alwaysHits: true }, source, [target], combat, ctx, combat.log));
+  const game = new Game(1, ["knight", "mage", "rogue", "acolyte"]);
+  const source = game.state.party[0]!;
+  const target = spawnInto(game.ctx, "dungeon-rat");
+  source.equippedArtifacts = artifactFixtures(artifactId);
+  source.hp = 60;
+  source.speed = 100;
+  if (artifactId === "reapers-covenant") target.hp = 1;
+  if (artifactId === "bloodthirsty-blade") {
+    target.hp = target.maxHp = 1000;
+    target.activeStatusEffects.push({ statusEffectId: "bleeding", turnsRemaining: 3, stacks: 1 });
+  }
+  const combat = game.state.combat = startCombat(game.state.currentRoomId, [target.id], game.ctx, false);
+  game.ctx.rng.next = () => 0.5;
+  expect(queueAction(combat, { kind: "character", id: source.id }, "slash", [{ kind: "monster", id: target.id }], game.ctx)).toBeNull();
+  game.resolve();
   const heals = combat.log.filter((entry) => entry.kind === "heal");
   expect(heals.length).toBeGreaterThan(0);
   expect(heals.every((entry) => entry.effect?.targetId === source.id && entry.effect.visual === COMBAT_FX.outcomes.heal)).toBe(true);
