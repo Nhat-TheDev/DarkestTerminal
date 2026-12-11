@@ -8,6 +8,7 @@ import { NESTED_BALANCE_SECTIONS, nestedBalanceError } from "../tools/game-edito
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { runInNewContext } from "node:vm";
+import { SKILL_RULES } from "../tools/game-editor/skillRules";
 
 const options = { effect: "thrust" as const, frameIndex: 0, reverse: false, classId: CLASSES[0]!.id, monsterId: MONSTER_ARCHETYPES.find((m) => m.roles.includes("normal"))!.id };
 
@@ -338,7 +339,7 @@ function editorServer(files: Record<string, unknown>, beforeRead?: (filename: st
     writeFile: async (filename: string, data: string) => { files[path.basename(filename)] = JSON.parse(data); },
     assertMonsterDataConsistent() {}, assertMonsterKitConsistent() {}, MONSTER_ARCHETYPES: [], MONSTER_SKILLS: [],
     mergeCombatFxDraft, mergeCombatFxEffect, editCombatFxPreset, editSkillEffectAnimation, validateAnimationReferences, validateReactionReferences, validateReactionAnimation,
-    NESTED_BALANCE_SECTIONS, nestedBalanceError,
+    NESTED_BALANCE_SECTIONS, nestedBalanceError, SKILL_RULES,
     parseBackdrops: (value: unknown) => value, parseRoomNames: (value: unknown) => value, propBoundsError: () => null,
   });
   return (endpoint: string, method: string, body?: unknown) => fetch(new Request("http://localhost" + endpoint, { method, body: JSON.stringify(body) }));
@@ -1088,6 +1089,172 @@ test.each(["monster-skills", "classes"] as const)("animation saves preserve conc
   }
 });
 
+test("rebalance skill saves preserve other class data and reject stale edits", async () => {
+  const classes = structuredClone(CLASSES);
+  const cls = classes[0]!;
+  const skill = structuredClone(cls.skills[0]!);
+  const files = { "classes.json": classes, "combat-fx.json": structuredClone(COMBAT_FX) };
+  const request = editorServer(files);
+  const edited = { ...skill, description: "Changed description" };
+  const body = { catalog: "classes", classId: cls.id, skillId: skill.id, base: skill, entry: edited };
+  expect((await request("/api/edit/skill", "POST", body)).status).toBe(200);
+  expect(files["classes.json"][0]!.skills[0]!.description).toBe("Changed description");
+  expect(files["classes.json"][0]!.skills).toHaveLength(7);
+  expect((await request("/api/edit/skill", "POST", body)).status).toBe(409);
+});
+
+test("rebalance skill saves reject identity changes and invalid passive ranks", async () => {
+  const classes = structuredClone(CLASSES);
+  const cls = classes[0]!;
+  const passive = structuredClone(cls.passiveSkill);
+  const files = { "classes.json": classes, "combat-fx.json": structuredClone(COMBAT_FX) };
+  const request = editorServer(files);
+  const save = (entry: unknown) => request("/api/edit/skill", "POST", { catalog: "passive", classId: cls.id, base: passive, entry });
+  expect((await save({ ...passive, id: "other" })).status).toBe(400);
+  expect((await save({ ...passive, ranks: [] })).status).toBe(400);
+  expect(files["classes.json"][0]!.passiveSkill).toEqual(passive);
+});
+
+
+test("rebalance summon skill rejects unknown status references", async () => {
+  const skill = { id: "fixture", name: "Fixture", description: "Fixture", slot: 1, target: "singleEnemy", effects: [{ kind: "applyStatusEffect", statusEffectId: "poisoned" }] };
+  const files = { "summons.json": { archetypes: [], casts: [], skills: [skill] }, "status-effects.json": [{ id: "poisoned" }], "combat-fx.json": structuredClone(COMBAT_FX) };
+  const request = editorServer(files);
+  const entry = structuredClone(skill);
+  entry.effects[0]!.statusEffectId = "missing";
+  expect((await request("/api/edit/skill", "POST", { catalog: "summons", skillId: skill.id, base: skill, entry })).status).toBe(400);
+  expect(files["summons.json"].skills[0]).toEqual(skill);
+});
+
+test("rebalance skill rejects invalid target and unlock level", async () => {
+  const classes = structuredClone(CLASSES), cls = classes[0]!;
+  const skill = structuredClone(cls.skills[0]!);
+  const files = { "classes.json": classes, "combat-fx.json": structuredClone(COMBAT_FX) };
+  const request = editorServer(files);
+  const save = (entry: unknown) => request("/api/edit/skill", "POST", { catalog: "classes", classId: cls.id, skillId: skill.id, base: skill, entry });
+  expect((await save({ ...skill, target: "nobody" })).status).toBe(400);
+  expect((await save({ ...skill, unlockLevel: -1 })).status).toBe(400);
+});
+
+test("rebalance skill rejects probability outside zero to one without writing", async () => {
+  const skill = { id: "fixture", name: "Fixture", description: "Fixture", slot: 1, target: "singleEnemy", effects: [{ kind: "damage", chance: 0.6, amount: 10 }] };
+  const files = { "summons.json": { archetypes: [], casts: [], skills: [skill] }, "combat-fx.json": structuredClone(COMBAT_FX) };
+  const request = editorServer(files);
+  const entry = structuredClone(skill);
+  entry.effects[0]!.chance = 60;
+  expect((await request("/api/edit/skill", "POST", { catalog: "summons", skillId: skill.id, base: skill, entry })).status).toBe(400);
+  expect(files["summons.json"].skills[0]!.effects[0]!.chance).toBe(0.6);
+});
+
+test("rebalance summon percent edits retain nested fields across rerender and save", async () => {
+  const html = readFileSync(new URL("../tools/game-editor/index.html", import.meta.url), "utf8");
+  const start = html.indexOf("const rebalanceSkillDrafts = new Map();");
+  const end = html.indexOf("// Rebalance tab — monster:", start);
+  class Element {
+    tag: string; children: (Element | string)[] = []; events: Record<string, () => unknown> = {}; value = ""; textContent = ""; disabled = false;
+    constructor(tag: string, attrs: Record<string, string> = {}, children: (Element | string)[] = []) { this.tag = tag; this.children = children; if (attrs.text) this.textContent = attrs.text; if (attrs.value) this.value = attrs.value; }
+    appendChild(child: Element | string) { this.children.push(child); return child; }
+    replaceChildren(...children: (Element | string)[]) { this.children = children; }
+    addEventListener(type: string, callback: () => unknown) { this.events[type] = callback; }
+    replaceWith() {}
+  }
+  const catalogs = { statuses: [], presets: {} };
+  const skill = { id: "fire", name: "Fire", slot: 0, effects: [{ kind: "damage", amount: 8, chance: 0.6, extra: { rare: 4 } }] };
+  const identity = { catalog: "summons", skillId: "fire" };
+  const submitted: { entry: typeof skill }[] = [];
+  const context = { window: { addEventListener() {} }, META: { skillRules: SKILL_RULES }, structuredClone, catalogs, skill, identity, el: (tag: string, attrs?: Record<string, string>, children?: (Element | string)[]) => new Element(tag, attrs, children), apiPost: async (_path: string, body: { entry: typeof skill }) => { submitted.push(structuredClone(body)); }, waitForServerRestart: async () => {} };
+  const api = runInNewContext(html.slice(start, end) + "\n({ rebalanceSkillCard })", context) as { rebalanceSkillCard: (s: typeof skill, i: typeof identity, c: typeof catalogs) => Element };
+  const nodes = (node: Element): Element[] => [node, ...node.children.flatMap((child) => typeof child === "string" ? [] : nodes(child))];
+  const input = (card: Element) => nodes(card).find((n) => n.tag === "label" && n.children[0] === "Chance (%)")!.children[1] as Element;
+  let card = api.rebalanceSkillCard(skill, identity, catalogs);
+  expect(input(card).value).toBe("60");
+  input(card).value = ""; input(card).events.input!();
+  await nodes(card).find((n) => n.tag === "button" && n.textContent === "Save")!.events.click!();
+  expect(submitted).toHaveLength(0);
+  input(card).value = "75"; input(card).events.input!();
+  card = api.rebalanceSkillCard(skill, identity, catalogs);
+  expect(input(card).value).toBe("75");
+  const save = nodes(card).find((n) => n.tag === "button" && n.textContent === "Save")!;
+  await save.events.click!();
+  expect(submitted[0]!.entry.effects[0]!.chance).toBe(0.75);
+  expect(submitted[0]!.entry.effects[0]!.extra).toEqual({ rare: 4 });
+});
+
+test("rebalance preserves ranked skill effects when changing MP cost", async () => {
+  const classes = structuredClone(CLASSES), cls = classes[0]!;
+  const skill = structuredClone(cls.skills.find((entry) => entry.ranks?.length)!);
+  const files = { "classes.json": classes, "combat-fx.json": structuredClone(COMBAT_FX) };
+  const request = editorServer(files);
+  const entry = structuredClone(skill);
+  entry.ranks![0]!.mpCost += 1;
+  expect((await request("/api/edit/skill", "POST", { catalog: "classes", classId: cls.id, skillId: skill.id, base: skill, entry })).status).toBe(200);
+  const saved = files["classes.json"][0]!.skills.find((row) => row.id === skill.id)!;
+  expect(saved.ranks![0]!.mpCost).toBe(skill.ranks![0]!.mpCost + 1);
+  expect(saved.ranks![0]!.effects).toEqual(skill.ranks![0]!.effects);
+  expect(saved.ranks!.slice(1)).toEqual(skill.ranks!.slice(1));
+});
+
+test("rebalance rejects impossible passive chance without altering other ranks", async () => {
+  const classes = structuredClone(CLASSES), cls = classes[0]!;
+  const passive = structuredClone(cls.passiveSkill);
+  const files = { "classes.json": classes, "combat-fx.json": structuredClone(COMBAT_FX) };
+  const entry = structuredClone(passive);
+  entry.ranks[0]!.interceptWeakestChancePercent = 101;
+  const response = await editorServer(files)("/api/edit/skill", "POST", { catalog: "passive", classId: cls.id, base: passive, entry });
+  expect(response.status).toBe(400);
+  expect(files["classes.json"][0]!.passiveSkill).toEqual(passive);
+});
+
+test("rebalance rejects a status whose ranked family cannot satisfy the skill", async () => {
+  const classes = structuredClone(CLASSES);
+  const cls = classes.find((c) => c.id === "plague-doctor")!;
+  const skill = structuredClone(cls.skills.find((s) => s.id === "spreading-toxic-fog")!);
+  const statuses = JSON.parse(readFileSync(new URL("../data/status-effects.json", import.meta.url), "utf8"));
+  const files = { "classes.json": classes, "status-effects.json": statuses, "combat-fx.json": structuredClone(COMBAT_FX) };
+  const request = editorServer(files);
+  const changed = structuredClone(skill);
+  changed.ranks![0]!.effects!.find((effect) => effect.rankWeights)!.statusEffectId = "interposed";
+  const result = await request("/api/edit/skill", "POST", { catalog: "classes", classId: cls.id, skillId: skill.id, base: skill, entry: changed });
+  expect(result.status).toBe(400);
+  expect(files["classes.json"].find((c) => c.id === cls.id)!.skills.find((s) => s.id === skill.id)).toEqual(skill);
+  const valid = structuredClone(skill);
+  valid.ranks![0]!.mpCost += 1;
+  expect((await request("/api/edit/skill", "POST", { catalog: "classes", classId: cls.id, skillId: skill.id, base: skill, entry: valid })).status).toBe(200);
+});
+
+test("rebalance prevents discard across rerenders until a pending save completes", async () => {
+  const html = readFileSync(new URL("../tools/game-editor/index.html", import.meta.url), "utf8");
+  const start = html.indexOf("const rebalanceSkillDrafts = new Map();"), end = html.indexOf("// Rebalance tab — monster:", start);
+  class Element {
+    tag: string; children: (Element | string)[] = []; events: Record<string, () => unknown> = {}; value = ""; textContent = ""; disabled = false; replacement?: Element;
+    constructor(tag: string, attrs: Record<string, string> = {}, children: (Element | string)[] = []) { this.tag = tag; this.children = children; this.textContent = attrs.text ?? ""; this.value = attrs.value ?? ""; }
+    appendChild(child: Element | string) { this.children.push(child); return child; }
+    replaceChildren(...children: (Element | string)[]) { this.children = children; }
+    addEventListener(type: string, callback: () => unknown) { this.events[type] = callback; }
+    replaceWith(next: Element) { this.replacement = next; }
+  }
+  const skill = { id: "fire", name: "Fire", slot: 0, effects: [{ kind: "damage", amount: 8 }] };
+  const identity = { catalog: "summons", skillId: "fire" }, catalogs = { statuses: [], presets: {} };
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  const context = { window: { addEventListener() {} }, META: { skillRules: SKILL_RULES }, structuredClone, el: (tag: string, attrs?: Record<string, string>, children?: (Element | string)[]) => new Element(tag, attrs, children), apiPost: async () => { await pending; }, waitForServerRestart: async () => {} };
+  const api = runInNewContext(html.slice(start, end) + "\n({ rebalanceSkillCard })", context) as { rebalanceSkillCard: (s: typeof skill, i: typeof identity, c: typeof catalogs) => Element };
+  const nodes = (node: Element): Element[] => [node, ...node.children.flatMap((child) => typeof child === "string" ? [] : nodes(child))];
+  const button = (card: Element, text: string) => nodes(card).find((element) => element.tag === "button" && element.textContent === text)!;
+  const card = api.rebalanceSkillCard(skill, identity, catalogs);
+  const amount = nodes(card).find((element) => element.tag === "label" && element.children[0] === "Amount")!.children[1] as Element;
+  amount.value = "9"; amount.events.input!();
+  const saving = button(card, "Save").events.click!() as Promise<void>;
+  expect(button(card, "Discard changes").disabled).toBe(true);
+  const rerender = api.rebalanceSkillCard(skill, identity, catalogs);
+  expect(button(rerender, "Discard changes").disabled).toBe(true);
+  expect(button(rerender, "Save").disabled).toBe(true);
+  button(rerender, "Discard changes").events.click!();
+  expect(rerender.replacement).toBeUndefined();
+  release(); await saving;
+  expect(button(rerender, "Save").disabled).toBe(false);
+  expect(button(rerender, "Discard changes").disabled).toBe(true);
+});
 
 test("balance editor saves survival thresholds and party coins without changing starting items", async () => {
   const balance = JSON.parse(readFileSync(new URL("../data/balance-config.json", import.meta.url), "utf8"));
@@ -1101,6 +1268,17 @@ test("balance editor saves survival thresholds and party coins without changing 
   expect(files["balance-config.json"].party.startingCoins).toBe(55);
   expect(files["balance-config.json"].party.startingItems).toEqual(originalItems);
   expect((await request("/api/edit/balance", "POST", { survival: { campReflectionTier1Threshold: 99 } })).status).toBe(400);
+});
+
+test("skill editor rejects unknown damage types before writing", async () => {
+  const classes = structuredClone(CLASSES), cls = classes.find((c) => c.id === "mage")!;
+  const skill = structuredClone(cls.skills.find((s) => s.id === "fireball")!);
+  const files = { "classes.json": classes, "combat-fx.json": structuredClone(COMBAT_FX) };
+  const changed = structuredClone(skill);
+  changed.ranks![0]!.effects!.find((effect) => effect.damageType === "fire")!.damageType = "firee" as never;
+  const response = await editorServer(files)("/api/edit/skill", "POST", { catalog: "classes", classId: cls.id, skillId: skill.id, base: skill, entry: changed });
+  expect(response.status).toBe(400);
+  expect(files["classes.json"].find((c) => c.id === cls.id)!.skills.find((s) => s.id === skill.id)).toEqual(skill);
 });
 
 test("coin drop editor accepts tiers present in JSON and rejects new tiers", async () => {
