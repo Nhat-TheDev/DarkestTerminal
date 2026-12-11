@@ -26,6 +26,7 @@ import { STATUS_EFFECTS, getStatusEffect } from "../../src/data/statusEffects";
 import { BALANCE, TARGETING_FACTORS } from "../../src/data/balanceConfig";
 import { t } from "../../src/data/strings";
 import type { CharacterClass, MonsterArchetype, MonsterPhase, MonsterTier, SkillDefinition, SkillEffect } from "../../src/types";
+import { SKILL_RULES } from "./skillRules";
 
 const GROWTH_STATS: GrowthStat[] = ["attack", "defense", "maxHp", "maxMp", "magicPower"];
 
@@ -83,6 +84,8 @@ export function getCatalog() {
     statusEffects: STATUS_EFFECTS,
     levelGrowth: {
       maxLevel: MAX_LEVEL,
+      balancePointRates: Object.fromEntries(GROWTH_STATS.map((stat) => [stat, balancePointsRate(stat)])),
+      balancePointSpeedRate: BALANCE_POINTS_SPEED_RATE,
       eliteMultiplier: ELITE_MULTIPLIER,
       bossMultiplier: BOSS_MULTIPLIER,
       expRewardDepthRate: EXP_REWARD_DEPTH_RATE,
@@ -90,6 +93,7 @@ export function getCatalog() {
       monsterTypeMultiplier: MONSTER_TYPE_MULTIPLIER,
     },
     balance: BALANCE,
+    skillRules: SKILL_RULES,
     targetingFactors: TARGETING_FACTORS,
     fearTiers: ([1, 2, 3, 4] as FearTier[]).map((tier) => ({
       tier,
