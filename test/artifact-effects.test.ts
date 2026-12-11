@@ -406,7 +406,7 @@ describe("artifacts", () => {
     expect(combat.log.some((l) => l.text.includes("recovers") && l.text.includes("thanks to an artifact") && !l.text.includes("after a kill"))).toBe(true);
   });
 
-  test("lifesteal heals off the full damage of a multi-hit skill, not just its last hit", () => {
+  test("lifesteal rounds separately for each hit of a multi-hit skill", () => {
     const { ctx } = makeCtx();
     const knight = ctx.party.find((p) => p.classId === "knight")!;
     knight.equippedArtifactIds.push("reapers-covenant"); // 8% lifesteal
@@ -428,8 +428,7 @@ describe("artifacts", () => {
     };
     const hpBefore = knight.hp;
     applySkillEffects(multiHitSkill, knight, [rat], combat, ctx, combat.log);
-    // round(60 * 0.08) = 5: lifesteal scales off all 3 hits, not the last.
-    expect(knight.hp - hpBefore).toBe(5);
+    expect(knight.hp - hpBefore).toBe(6);
   });
 
   test("autoDamage fires at the start of the round, independent of turn order", () => {

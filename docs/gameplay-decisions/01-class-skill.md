@@ -2,7 +2,7 @@
 
 *(section 1 of `00-index.md` — see that file for the full table of contents)*
 
-Each class has a shared basic attack (slot 0) + several class-specific skills, plus 4 engine mechanics (percentage-based procs, self-buffs applied on a successful hit, stun that skips a turn, and skills whose effect differs depending on the target's side), and cooldowns measured in turns for some of the stronger skills. The roster is 12 classes (section 1.3): Knight, Mage, Rogue, Acolyte, Viking, Plague Doctor, Archer, Ninja, Summoner, Jester, Paladin and Warlock. Every class has 5 class skills in slots 1-5 and its ultimate in slot 6; section 1.3.13 covers the slot-5 skills and the mechanics they brought. Every class-specific skill has 3 ranks of power scaling (section 1.4), and every class has 1 always-on passive skill (section 1.5). Archer and Ninja carry their own reactive and stealth mechanics (an interrupt/overwatch reaction, untargetable stealth). Section 1.7 covers the engine fields a skill opts into that are described once rather than under one class: critical hits, a summoned-combatant primitive, an execute/low-HP damage bonus, stackable status effects, a per-skill offense multiplier, and a summon death-burst.
+Each class has a shared basic attack (slot 0) + several class-specific skills, plus 4 engine mechanics (percentage-based procs, self-buffs applied on a successful hit, stun that skips a turn, and skills whose effect differs depending on the target's side), and cooldowns measured in turns for some of the stronger skills. The roster is 15 classes (section 1.3): Knight, Mage, Rogue, Acolyte, Viking, Plague Doctor, Archer, Ninja, Summoner, Jester, Paladin, Warlock, Bard, Clockmaker and Druid. Every class has 5 class skills in slots 1-5 and its ultimate in slot 6 (the Druid fills slots 2-4 once per form, section 1.3.15); section 1.3.16 covers the slot-5 skills and the mechanics they brought. Every class-specific skill has 3 ranks of power scaling (section 1.4), and every class has 1 always-on passive skill (section 1.5). Archer and Ninja carry their own reactive and stealth mechanics (an interrupt/overwatch reaction, untargetable stealth). Section 1.7 covers the engine fields a skill opts into that are described once rather than under one class: critical hits, a summoned-combatant primitive, an execute/low-HP damage bonus, stackable status effects, a per-skill offense multiplier, and a summon death-burst.
 
 **Source of truth for every number below**: `data/classes.json`. This document describes the *shape* of each class's kit (which stat/target/mechanic each skill uses) — not the actual MP costs, damage/heal amounts, proc chances, or cooldown lengths, which live only in the JSON and get tuned there without needing a doc update.
 
@@ -40,6 +40,9 @@ Current values for every class, generated from `data/classes.json`:
 | Jester | 95 | 40 | 10 | 6 | 10 | 10 | 18 |
 | Paladin | 125 | 30 | 8 | 10 | 8 | 22 | 5 |
 | Warlock | 80 | 55 | 3 | 6 | 15 | 8 | 10 |
+| Bard | 90 | 60 | 0 | 7 | 9 | 7 | 15 |
+| Clockmaker | 105 | 48 | 14 | 7 | 0 | 8 | 11 |
+| Druid | 90 | 55 | 7 | 7 | 7 | 8 | 10 |
 <!-- docs:end -->
 
 #### The `magicPower` stat and the `isMagic` flag
@@ -88,18 +91,21 @@ Balance Points of each class against the roster average, scored with the formula
 
 | Class | Balance points | Against the roster average |
 |---|---|---|
-| Knight | 24.5 | −0.8% |
-| Mage | 24.7 | +0.1% |
-| Rogue | 24.5 | −0.7% |
-| Acolyte | 24.8 | +0.8% |
-| Viking | 24.7 | +0.3% |
-| Plague Doctor | 24.6 | −0.1% |
-| Archer | 24.7 | +0.1% |
-| Ninja | 24.7 | +0.2% |
-| Summoner | 24.5 | −0.4% |
-| Jester | 24.6 | −0.1% |
-| Paladin | 24.7 | +0.1% |
-| Warlock | 24.7 | +0.3% |
+| Knight | 24.5 | −0.6% |
+| Mage | 24.7 | +0.2% |
+| Rogue | 24.5 | −0.5% |
+| Acolyte | 24.8 | +1.0% |
+| Viking | 24.7 | +0.5% |
+| Plague Doctor | 24.6 | +0.1% |
+| Archer | 24.7 | +0.3% |
+| Ninja | 24.7 | +0.3% |
+| Summoner | 24.5 | −0.2% |
+| Jester | 24.6 | +0.1% |
+| Paladin | 24.7 | +0.3% |
+| Warlock | 24.7 | +0.4% |
+| Bard | 24.2 | −1.7% |
+| Clockmaker | 24.6 | −0.1% |
+| Druid | 24.6 | −0.0% |
 | Roster average | 24.6 | — |
 <!-- docs:end -->
 
@@ -124,9 +130,12 @@ Free (`mpCost 0`), always available from level 1, unlimited uses, no cooldown, `
 | Jester | `knife-flick` | Knife Flick | attack |
 | Paladin | `mace-strike` | Mace Strike | attack |
 | Warlock | `eldritch-bolt` | Eldritch Bolt | magicPower |
+| Bard | `snapped-string` | Snapped String | magicPower |
+| Clockmaker | `flung-cog` | Flung Cog | attack |
+| Druid | `thorn-lash` | Thorn Lash | magicPower |
 <!-- docs:end -->
 
-*Most basic attacks are physical and scale off their full `attack`. The exceptions: the **magic basics** — Mage's Arcane Bolt, Acolyte's Smite, Summoner's Hollow Pulse, Warlock's Eldritch Bolt (`isMagic: true` + `damageType: "magic"`, each with a reduced `offenseMultiplierPercent`) and Plague Doctor's Vial Toss (`isMagic: true` only, full multiplier) — draw their baseline damage from `magicPower` instead of `attack`; and the **ranged basics** — Archer's Quick Shot, Ninja's Kunai Strike and Jester's Knife Flick — which stay physical but carry a reduced `offenseMultiplierPercent` because they attack from range, while the melee basics keep the full multiplier. Exact values: `data/classes.json`.*
+*Most basic attacks deal physical damage and scale from `attack`. Magic basics use `magicPower` instead; Vial Toss is magic but has no explicit damage type. Each attack's `offenseMultiplierPercent` sets its share of the relevant stat; an absent value means the full stat. Exact values are in `data/classes.json`.*
 
 ## 1.3 Classes
 
@@ -146,12 +155,12 @@ name, no numbers/stat references) applies to every skill's `description` field, 
 
 | Slot | Skill id | Name | Target | Cooldown | MP cost (R1/R2/R3) | Unlock level (R1/R2/R3) | Effects (R1/R2/R3) | Flags |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `interpose` | Interpose | singleAlly | 3 | 6 / 7 / 8 | 1 / 7 / 15 | status interposed (2 / 3 / 4 turns); not on the caster | buff |
-| 2 | `breach` | Breach | singleEnemy | 3 | 5 / 6 / 7 | 1 / 7 / 15 | damage 6 / 9 / 12 + 70 / 80 / 90% ATK; status breached / breached-ii / breached-iii (1 turn); +15 speed for turn order this round | — |
-| 3 | `rally` | Rally | allAllies | 3 | 9 / 10 / 11 | 10 / 25 / 45 | fear -8 / -10 / -12 (9 / 11 / 14% of current); status rallied / rallied-ii / rallied-iii (2 turns) | buff |
-| 4 | `heavy-charge` | Heavy Charge | allEnemies | 3 | 12 / 13 / 14 | 15 / 40 / 65 | damage 20 / 30 / 40 + 70 / 80 / 90% ATK; status stunned (1 turn, 40 / 55 / 60% chance) | — |
-| 5 | `engage` | Engage | singleEnemy | 4 | 10 / 11 / 12 | 25 / 50 / 75 | damage 12 / 16 / 20 + 80 / 90 / 100% ATK; status taunt (1 turn, target self); status engaged / engaged-ii / engaged-iii (1 turn, target self) | — |
-| 6 | `sword-judgment` | Sword Judgment | singleEnemy | 5 | 14 / 15 / 16 | 35 / 70 / 100 | damage 30 / 40 / 50 + 95 / 105 / 120% ATK; status weakened-ii (2 turns, 40 / 60 / 80% chance) | ultimate |
+| 1 | `interpose` | Interpose | singleAlly | 3 | 5 / 10 / 14 | 1 / 7 / 15 | status interposed (2 / 3 / 4 turns); not on the caster | buff |
+| 2 | `breach` | Breach | singleEnemy | 3 | 5 / 11 / 16 | 1 / 7 / 15 | damage 6 / 9 / 12 + 70 / 80 / 90% ATK; status breached / breached-ii / breached-iii (1 turn); +15 speed for turn order this round | — |
+| 3 | `rally` | Rally | allAllies | 3 | 14 / 21 / 28 | 10 / 25 / 45 | fear -8 / -10 / -12 (9 / 11 / 14% of current); status rallied / rallied-ii / rallied-iii (2 turns) | buff |
+| 4 | `heavy-charge` | Heavy Charge | allEnemies | 3 | 22 / 35 / 41 | 15 / 40 / 65 | damage 21 / 33 / 46 + 74 / 88 / 104% ATK; status stunned (1 turn, 40 / 55 / 60% chance) | — |
+| 5 | `engage` | Engage | singleEnemy | 4 | 36 / 49 / 52 | 25 / 50 / 75 | damage 13 / 18 / 23 + 84 / 99 / 115% ATK; status taunt (1 turn, target self); status engaged / engaged-ii / engaged-iii (1 turn, target self) | — |
+| 6 | `sword-judgment` | Sword Judgment | singleEnemy | 5 | 50 / 67 / 67 | 35 / 70 / 100 | damage 36 / 50 / 65 + 114 / 132 / 156% ATK; status weakened-ii (2 turns, 40 / 60 / 80% chance) | ultimate |
 <!-- docs:end -->
 
 How each skill works:
@@ -160,7 +169,7 @@ How each skill works:
 - `breach` — a `damage` hit on one enemy, then `applyStatusEffect "breached"` (rank variants `-ii`/`-iii`, 1 turn) on it. `turnOrderSpeedBonus` moves the Knight up the turn order in the round it is cast, so the rest of the party usually acts after it. `breached` ticks as `statMod`, so it lasts to the end of that round: every direct hit on the foe deals `damageTakenPercent` more (skills, summons, items, artifact/ability `autoDamage` and reflects alike), and each damaging skill a party member other than the Knight lands on it rolls `buffsAttackerOnHit.chance` once to give that attacker `through-the-breach` (attack and magic power, 2 turns: the rest of this round and the next)
 - `rally` — `modifyStat fear` (instant, whole party; `percentOfCurrent` also takes that share of each character's current fear) + `applyStatusEffect "rallied"` (temporary attack and magic power buff, same amount for both, whole party)
 - `heavy-charge` — `damage`/enemy — accuracy rolled **separately per enemy** (`04-fear-combat.md` section 4)
-- `engage` — a `damage` hit on one enemy, then `applyStatusEffect "taunt"` + `applyStatusEffect "engaged"` (rank variants `-ii`/`-iii`) on the Knight for 1 turn (per-effect `target: "self"`): while it lasts, each monster hit that lands on the Knight is answered with a strike at that monster alone; the second counter ends it at once (`counterAttack`, section 1.3.13)
+- `engage` — a `damage` hit on one enemy, then `applyStatusEffect "taunt"` + `applyStatusEffect "engaged"` (rank variants `-ii`/`-iii`) on the Knight for 1 turn (per-effect `target: "self"`): while it lasts, each monster hit that lands on the Knight is answered with a strike at that monster alone; the second counter ends it at once (`counterAttack`, section 1.3.16)
 - `sword-judgment` — `damage` — **always hits**, its effectiveness scales down with fear via a dedicated ultimate formula (`04-fear-combat.md` section 4)
 
 *Interpose protects one ally from single-target hits, while Rally is a whole-party buff. The Flags column marks skills that receive `isBuff: true` — see the `durationTurns` rule for buffs in section 1.6, the cooldown and speed rules in section 1.8, and `docs/technical-decisions.md` §4.7. MP costs, effects and cooldowns are in the table above, generated from `data/classes.json`.*
@@ -172,12 +181,12 @@ How each skill works:
 
 | Slot | Skill id | Name | Target | Cooldown | MP cost (R1/R2/R3) | Unlock level (R1/R2/R3) | Effects (R1/R2/R3) | Flags |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `fireball` | Fireball | singleEnemy | — | 5 / 6 / 7 | 1 / 7 / 15 | damage 10 / 13 / 16 + 100 / 105 / 110% MAG (fire); status burning (2 turns, 30 / 40 / 50% chance) | magic |
-| 2 | `lightning-bolt` | Lightning Bolt | singleEnemy | — | 6 / 7 / 8 | 1 / 7 / 15 | damage 12 / 15 / 19 + 100 / 110 / 115% MAG (lightning); status stunned (1 turn, 20 / 28 / 35% chance) | magic |
-| 3 | `fire-pillar` | Fire Pillar | allEnemies | 2 | 14 / 15 / 16 | 10 / 25 / 45 | damage 12 / 15 / 19 + 80 / 85 / 90% MAG (fire); status burning (2 turns, 50 / 60 / 70% chance) | magic |
-| 4 | `lightning-storm` | Lightning Storm | allEnemies | 3 | 16 / 17 / 18 | 15 / 40 / 65 | damage 15 / 20 / 30 + 80 / 90 / 100% MAG (lightning); status stunned (1 turn, 30 / 38 / 45% chance) | magic |
-| 5 | `frost-lance` | Frost Lance | singleEnemy | 3 | 15 / 16 / 17 | 25 / 50 / 75 | damage 16 / 22 / 28 + 120 / 135 / 150% MAG (ice); status chilled (2 turns) | magic |
-| 6 | `ice-age` | Ice Age | allEnemies | 5 | 20 / 21 / 22 | 35 / 70 / 100 | damage 20 / 25 / 35 + 110 / 120 / 130% MAG (ice); status chilled (2 turns) | ultimate · magic |
+| 1 | `fireball` | Fireball | singleEnemy | — | 8 / 15 / 20 | 1 / 7 / 15 | damage 10 / 13 / 16 + 100 / 105 / 110% MAG (fire); status burning (2 turns, 30 / 40 / 50% chance) | magic |
+| 2 | `lightning-bolt` | Lightning Bolt | singleEnemy | — | 10 / 18 / 24 | 1 / 7 / 15 | damage 12 / 15 / 19 + 100 / 110 / 115% MAG (lightning); status stunned (1 turn, 20 / 28 / 35% chance) | magic |
+| 3 | `fire-pillar` | Fire Pillar | allEnemies | 2 | 23 / 34 / 43 | 10 / 25 / 45 | damage 12 / 15 / 19 + 80 / 85 / 90% MAG (fire); status burning (2 turns, 50 / 60 / 70% chance) | magic |
+| 4 | `lightning-storm` | Lightning Storm | allEnemies | 3 | 37 / 59 / 67 | 15 / 40 / 65 | damage 16 / 22 / 35 + 84 / 99 / 115% MAG (lightning); status stunned (1 turn, 30 / 38 / 45% chance) | magic |
+| 5 | `frost-lance` | Frost Lance | singleEnemy | 3 | 61 / 81 / 86 | 25 / 50 / 75 | damage 17 / 24 / 32 + 126 / 148 / 172% MAG (ice); status chilled (2 turns) | magic |
+| 6 | `ice-age` | Ice Age | allEnemies | 5 | 84 / 110 / 110 | 35 / 70 / 100 | damage 24 / 31 / 46 + 132 / 150 / 170% MAG (ice); status chilled (2 turns) | ultimate · magic |
 <!-- docs:end -->
 
 How each skill works:
@@ -186,7 +195,7 @@ How each skill works:
 - `lightning-bolt` — `damage` + chance to `applyStatusEffect "stunned"`
 - `fire-pillar` — `damage`/enemy + chance to `applyStatusEffect "burning"` **per enemy** (rolled separately for each target, both accuracy and proc)
 - `lightning-storm` — `damage`/enemy + chance to `applyStatusEffect "stunned"` **per enemy**
-- `frost-lance` — heavy single-target `damage` (`ice`) + a guaranteed `applyStatusEffect "chilled"`: a stackable speed cut; the second stack clears both and leaves the target `frozen`, which costs it its next turn like a stun (`onMaxStacks`, section 1.3.13)
+- `frost-lance` — heavy single-target `damage` (`ice`) + a guaranteed `applyStatusEffect "chilled"`: a stackable speed cut; the second stack clears both and leaves the target `frozen`, which costs it its next turn like a stun (`onMaxStacks`, section 1.3.16)
 - `ice-age` — `damage`/enemy + a guaranteed `chilled` on each, stacking with Frost Lance's — **always hits**, its effectiveness scales down with fear via a dedicated ultimate formula (`04-fear-combat.md` section 4)
 
 *All of Mage's skills are `isMagic: true`, so the engine substitutes `magicPower` for `attack` in the same formula (`amount + mitigatedOffense(magicPower * offenseMultiplier, defense)`) — see the "Reading the Effects column" note under section 1.3 for how `offenseMultiplier` is read per skill/rank from `data/classes.json`.*
@@ -202,12 +211,12 @@ The Rogue is the team's main damage source by design. Backstab and Flurry Assaul
 
 | Slot | Skill id | Name | Target | Cooldown | MP cost (R1/R2/R3) | Unlock level (R1/R2/R3) | Effects (R1/R2/R3) | Flags |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `poison-coat` | Poison Coat | self | 4 | 3 / 4 / 5 | 1 / 7 / 15 | status poison-coated (3 turns, onHitDurationTurns 3); status venom-edge / venom-edge-ii (3 turns) | buff |
-| 2 | `knife-throw` | Knife Throw | singleEnemy | — | 4 / 5 / 6 | 1 / 7 / 15 | damage 12 / 15 / 19 + 90 / 100 / 110% ATK | — |
-| 3 | `backstab` | Backstab | singleEnemy | 1 | 8 / 9 / 10 | 10 / 25 / 45 | damage 15 / 20 / 25 + 115 / 125 / 140% ATK | — |
-| 4 | `poison-bomb` | Poison Bomb | allEnemies | 3 | 10 / 11 / 12 | 15 / 40 / 65 | damage 10 / 20 / 30 + 50 / 55 / 60% ATK; status poisoned / poisoned-ii / poisoned-iii (3 turns) | — |
-| 5 | `venom-brand` | Venom Brand | singleEnemy | 3 | 8 / 9 / 10 | 25 / 50 / 75 | damage 8 / 11 / 14 + 60 / 70 / 80% ATK; status poison-vulnerable (3 / 3 / 4 turns) | — |
-| 6 | `flurry-assault` | Flurry Assault | singleEnemy | 5 | 16 / 17 / 18 | 35 / 70 / 100 | damage 12 / 15 / 20 + 45 / 55 / 65% ATK ×3 | ultimate |
+| 1 | `poison-coat` | Poison Coat | self | 4 | 6 / 11 / 14 | 1 / 7 / 15 | status poison-coated (3 turns, onHitDurationTurns 3); status venom-edge / venom-edge-ii (3 turns) | buff |
+| 2 | `knife-throw` | Knife Throw | singleEnemy | — | 6 / 11 / 14 | 1 / 7 / 15 | damage 12 / 15 / 19 + 90 / 100 / 110% ATK | — |
+| 3 | `backstab` | Backstab | singleEnemy | 1 | 14 / 20 / 25 | 10 / 25 / 45 | damage 15 / 20 / 25 + 115 / 125 / 140% ATK | — |
+| 4 | `poison-bomb` | Poison Bomb | allEnemies | 3 | 22 / 34 / 39 | 15 / 40 / 65 | damage 11 / 22 / 35 + 52 / 60 / 69% ATK; status poisoned / poisoned-ii / poisoned-iii (3 turns) | — |
+| 5 | `venom-brand` | Venom Brand | singleEnemy | 3 | 36 / 47 / 50 | 25 / 50 / 75 | damage 8 / 12 / 16 + 63 / 78 / 92% ATK; status poison-vulnerable (3 / 3 / 4 turns) | — |
+| 6 | `flurry-assault` | Flurry Assault | singleEnemy | 5 | 49 / 63 / 63 | 35 / 70 / 100 | damage 14 / 19 / 26 + 54 / 69 / 85% ATK ×3 | ultimate |
 <!-- docs:end -->
 
 How each skill works:
@@ -216,7 +225,7 @@ How each skill works:
 - `knife-throw` — `damage`
 - `backstab` — `damage`
 - `poison-bomb` — `damage`/enemy + `applyStatusEffect "poisoned"` per enemy — accuracy rolled separately per enemy
-- `venom-brand` — light `damage` + a guaranteed `applyStatusEffect "poison-vulnerable"`: every rank of `poisoned` on the target ticks harder while it lasts (section 1.3.13)
+- `venom-brand` — light `damage` + a guaranteed `applyStatusEffect "poison-vulnerable"`: every rank of `poisoned` on the target ticks harder while it lasts (section 1.3.16)
 - `flurry-assault` — several consecutive `damage` hits — **always hits**, its effectiveness scales down with fear via a dedicated ultimate formula (`04-fear-combat.md` section 4)
 
 *Poison Coat is a self-buff that "coats the weapon in poison" — its value comes indirectly through subsequent hits. Rogue has no dedicated defensive skill — the kit is 100% offense/debuff. MP costs, damage amounts, and cooldowns: `data/classes.json`.*
@@ -230,12 +239,12 @@ How each skill works:
 
 | Slot | Skill id | Name | Target | Cooldown | MP cost (R1/R2/R3) | Unlock level (R1/R2/R3) | Effects (R1/R2/R3) | Flags |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `prayer` | Prayer | singleAlly | 2 | 4 / 5 / 6 | 1 / 7 / 15 | fear -14 / -20 / -26; status fortify (2 turns) | — |
-| 2 | `heal` | Heal | singleAlly | — | 6 / 7 / 8 | 1 / 7 / 15 | heal 16 / 22 / 30 + 90 / 100 / 110% MAG (up to +40% as the target's fear rises to 70); status consoled (2 turns, not on summons) | magic |
-| 3 | `purify` | Purify | singleAllyOrEnemy | 1 | 9 / 10 / 11 | 10 / 25 / 45 | remove one harmful status (on allies); status absolved / absolved-ii / absolved-iii (2 turns, on allies, not on summons); damage 15 / 20 / 27 + 100 / 110 / 120% MAG (on enemies, holy) | magic |
-| 4 | `mass-heal` | Mass Heal | allAllies | 2 | 10 / 11 / 12 | 15 / 40 / 65 | heal 20 / 25 / 35 + 60 / 70 / 85% MAG (up to +40% as the target's fear rises to 70); status consoled (2 turns, not on summons); remove every harmful damage-over-time status | magic |
-| 5 | `sanctuary` | Sanctuary | allAllies | 4 | 12 / 13 / 14 | 25 / 50 / 75 | status sanctified / sanctified-ii / sanctified-iii (3 turns); status steadfast (2 turns); status cleansing-light / cleansing-light-ii / cleansing-light-iii (2 turns, target self) | buff · magic |
-| 6 | `divine-descent` | Divine Descent | allAlliesAndEnemies | 5 | 20 / 21 / 22 | 35 / 70 / 100 | heal 25 / 30 / 40 + 75 / 85 / 95% MAG (on allies, up to +40% as the target's fear rises to 70); fear -15 / -20 / -25 (on allies); status consoled (2 turns, on allies, not on summons); damage 20 / 25 / 30 + 80 / 90 / 100% MAG (on enemies, holy) | ultimate · magic |
+| 1 | `prayer` | Prayer | singleAlly | 2 | 8 / 14 / 19 | 1 / 7 / 15 | fear -14 / -20 / -26; status fortify (2 turns) | — |
+| 2 | `heal` | Heal | singleAlly | — | 8 / 15 / 21 | 1 / 7 / 15 | heal 16 / 22 / 30 + 90 / 100 / 110% MAG (up to +40% as the target's fear rises to 70); status consoled (2 turns, not on summons) | magic |
+| 3 | `purify` | Purify | singleAllyOrEnemy | 1 | 17 / 26 / 32 | 10 / 25 / 45 | remove one harmful status (on allies); status absolved / absolved-ii / absolved-iii (2 turns, on allies, not on summons); damage 15 / 20 / 27 + 100 / 110 / 120% MAG (on enemies, holy) | magic |
+| 4 | `mass-heal` | Mass Heal | allAllies | 2 | 28 / 44 / 50 | 15 / 40 / 65 | heal 20 / 25 / 35 + 60 / 70 / 85% MAG (up to +40% as the target's fear rises to 70); status consoled (2 turns, not on summons); remove every harmful damage-over-time status | magic |
+| 5 | `sanctuary` | Sanctuary | allAllies | 4 | 48 / 64 / 69 | 25 / 50 / 75 | status sanctified / sanctified-ii / sanctified-iii (3 turns); status steadfast (2 turns); status cleansing-light / cleansing-light-ii / cleansing-light-iii (2 turns, target self) | buff · magic |
+| 6 | `divine-descent` | Divine Descent | allAlliesAndEnemies | 5 | 73 / 96 / 96 | 35 / 70 / 100 | heal 25 / 30 / 40 + 75 / 85 / 95% MAG (on allies, up to +40% as the target's fear rises to 70); fear -15 / -20 / -25 (on allies); status consoled (2 turns, on allies, not on summons); damage 24 / 31 / 39 + 96 / 112 / 130% MAG (on enemies, holy) | ultimate · magic |
 <!-- docs:end -->
 
 How each skill works:
@@ -244,7 +253,7 @@ How each skill works:
 - `heal` — `heal`, raised by `highFearHealBonus` the greater the recipient's fear (nothing at 0, the full bonus at its threshold and above), then `consoled`: a small `fearResistPercent` status that ends with the fight, refreshed rather than stacked and skipped on summons, which carry no fear. The status lands even on an ally at full HP
 - `purify` — targeting an ally → `removeStatusEffect` (strips 1 debuff) + `absolved` (rank variants `-ii`/`-iii`), a debuff resist that ends with the fight. It lands whether or not there was a debuff to strip, and summons don't get it; targeting an enemy → `damage`
 - `mass-heal` — `heal` with `highFearHealBonus` and `consoled` like Heal, + `removeStatusEffect` with `removesHarmfulDots`: every damage-over-time status on each ally goes
-- `sanctuary` — every ally gets `sanctified` (a heal over time off the Acolyte's magic power, rank variants `-ii`/`-iii`) and `steadfast` (a `fearResistPercent` status, section 1.3.13); the Acolyte also gets `cleansing-light` (rank variants `-ii`/`-iii`) for 2 turns, which turns its basic attack into Cleansing Smite, a holy strike off magic power (`basicAttackOverride`, section 1.3.13)
+- `sanctuary` — every ally gets `sanctified` (a heal over time off the Acolyte's magic power, rank variants `-ii`/`-iii`) and `steadfast` (a `fearResistPercent` status, section 1.3.16); the Acolyte also gets `cleansing-light` (rank variants `-ii`/`-iii`) for 2 turns, which turns its basic attack into Cleansing Smite, a holy strike off magic power (`basicAttackOverride`, section 1.3.16)
 - `divine-descent` — allies → `heal` with `highFearHealBonus` + `modifyStat fear` + `consoled`; enemies → `damage` — **always hits**, its effectiveness scales down with fear via a dedicated ultimate formula (`04-fear-combat.md` section 4)
 
 *Sanctuary is the only Acolyte skill with the buff flag. Prayer's `fortify` is a stat modifier like any other, but Prayer itself resolves in plain speed order (Acolyte is slow), so on the round it's cast a faster monster can act before the ally is fortified.*
@@ -264,12 +273,12 @@ Basic attack (slot 0, same as every class — section 1.2): **Axe Slash** (`axe-
 
 | Slot | Skill id | Name | Target | Cooldown | MP cost (R1/R2/R3) | Unlock level (R1/R2/R3) | Effects (R1/R2/R3) | Flags |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `lightning-axe` | Lightning Axe | self | 4 | 8 / 9 / 10 | 1 / 7 / 15 | status storm-empowered / storm-empowered-ii / storm-empowered-iii (3 turns); status storm-recoil (1 turn) | buff |
-| 2 | `frenzied-slash` | Frenzied Slash | singleEnemy | — | 5 / 6 / 7 | 1 / 7 / 15 | damage 10 / 14 / 17 + 95 / 100 / 105% ATK; status deep-wound (3 turns, 70 / 85 / 100% chance); with status storm-empowered: ignores 30% defense | — |
-| 3 | `throw-axe` | Throw Axe | singleEnemy | 2 | 9 / 10 / 11 | 10 / 25 / 45 | damage 16 / 20 / 25 + 100 / 107 / 115% ATK; with status storm-empowered: ignores 30% defense | — |
-| 4 | `spinning-axe` | Spinning Axe | allEnemies | 3 | 14 / 15 / 16 | 15 / 40 / 65 | damage 15 / 20 / 30 + 70 / 77 / 85% ATK; status deep-wound (3 turns, 40 / 55 / 70% chance); with status storm-empowered: ignores 30% defense | — |
-| 5 | `desperate-cleave` | Desperate Cleave | singleEnemy | 3 | 12 / 13 / 14 | 25 / 50 / 75 | damage 15 / 20 / 25 + 110 / 125 / 140% ATK; with status storm-empowered: ignores 30% defense; caster below 50% HP: +60% offense, 40% lifesteal | — |
-| 6 | `thunder-gods-fury` | Thunder God's Fury | allEnemies | 5 | 20 / 21 / 22 | 35 / 70 / 100 | damage 30 / 40 / 50 + 80 / 100 / 120% ATK (lightning); with status storm-empowered: ignores 60% defense, consumes it | ultimate |
+| 1 | `lightning-axe` | Lightning Axe | self | 4 | 5 / 8 / 11 | 1 / 7 / 15 | status storm-empowered / storm-empowered-ii / storm-empowered-iii (3 turns); status storm-recoil (1 turn) | buff |
+| 2 | `frenzied-slash` | Frenzied Slash | singleEnemy | — | 5 / 8 / 11 | 1 / 7 / 15 | damage 10 / 14 / 17 + 95 / 100 / 105% ATK; status deep-wound (3 turns, 70 / 85 / 100% chance); with status storm-empowered: ignores 30% defense | — |
+| 3 | `throw-axe` | Throw Axe | singleEnemy | 2 | 11 / 16 / 19 | 10 / 25 / 45 | damage 16 / 20 / 25 + 100 / 107 / 115% ATK; with status storm-empowered: ignores 30% defense | — |
+| 4 | `spinning-axe` | Spinning Axe | allEnemies | 3 | 17 / 26 / 30 | 15 / 40 / 65 | damage 16 / 22 / 35 + 74 / 85 / 98% ATK; status deep-wound (3 turns, 40 / 55 / 70% chance); with status storm-empowered: ignores 30% defense | — |
+| 5 | `desperate-cleave` | Desperate Cleave | singleEnemy | 3 | 25 / 33 / 35 | 25 / 50 / 75 | damage 16 / 22 / 29 + 116 / 138 / 162% ATK; with status storm-empowered: ignores 30% defense; caster below 50% HP: +60% offense, 40% lifesteal | — |
+| 6 | `thunder-gods-fury` | Thunder God's Fury | allEnemies | 5 | 38 / 49 / 49 | 35 / 70 / 100 | damage 36 / 50 / 65 + 96 / 125 / 156% ATK (lightning); with status storm-empowered: ignores 60% defense, consumes it | ultimate |
 <!-- docs:end -->
 
 How each skill works:
@@ -280,7 +289,7 @@ How each skill works:
 - `spinning-axe` — `damage`/enemy + chance to `applyStatusEffect "deep-wound"` — same `storm-empowered` conditionalBonus
 
 `deep-wound` has no tick of its own: each direct hit its bearer survives tears it for more `bleed` damage, a flat amount plus a share of its max HP that grows as its HP falls (`woundOnHit`, `docs/developer-guide.md`). A monster's defense blunts it the same way it blunts a DoT tick (section 1.6, "Damage over time"). It does not stack, and a race fully resistant to `bleed` never takes it.
-- `desperate-cleave` — heavy single-target `damage`; while the Viking is below its `casterHpBelowBonus` threshold the hit gains extra offense and lifesteal (section 1.3.13); under `storm-empowered` it also ignores part of the target's defense (`conditionalBonus`)
+- `desperate-cleave` — heavy single-target `damage`; while the Viking is below its `casterHpBelowBonus` threshold the hit gains extra offense and lifesteal (section 1.3.16); under `storm-empowered` it also ignores part of the target's defense (`conditionalBonus`)
 - `thunder-gods-fury` — `damage`/enemy — **always hits** (isUltimate), a bigger `storm-empowered` conditionalBonus, **and consumes `storm-empowered`** after use
 
 *Skills 2-6 are all purely physical (not `isMagic`) — the Viking's magic damage only comes indirectly through the `storm-empowered` proc (1.3.5.1), not directly through the skill formula the way Mage/Acolyte work.*
@@ -289,7 +298,7 @@ How each skill works:
 
 Two schema fields (`src/types.ts`) exist only for the Viking:
 
-**a) `onHitAoeDamage` on `StatusEffectDefinition`** — a buff that deals its own AoE damage every time the bearer lands a hit (basic attack or skill), similar to the on-hit rider mechanic (`onHitStatusEffectId`, used by `poison-coated` — section 1.3.3, `docs/technical-decisions.md` §4.2) but dealing AoE damage instead of applying a status to a single target:
+**a) `onHitAoeDamage` on `StatusEffectDefinition`** — a buff that deals its own AoE damage once per basic attack or skill cast that lands at least one hit, regardless of how many hits or targets the cast has. It does not trigger if the cast lands no hit:
 
 ```ts
 onHitAoeDamage?: { amount: number; isMagic?: boolean; ignoreDefensePercent?: number; offenseMultiplierPercent?: number; damageType?: DamageType };
@@ -330,12 +339,12 @@ Basic attack (slot 0): **Vial Toss** (`vial-toss`), `isMagic: true` (see the foo
 
 | Slot | Skill id | Name | Target | Cooldown | MP cost (R1/R2/R3) | Unlock level (R1/R2/R3) | Effects (R1/R2/R3) | Flags |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `fire-vial` | Fire Vial | singleEnemy | — | 4 / 5 / 6 | 1 / 7 / 15 | damage 10 / 12 / 16 + 90 / 95 / 105% MAG (fire); status burning (2 turns, 60 / 70 / 80% chance) | magic |
-| 2 | `healing-draught` | Healing Draught | singleAlly | — | 6 / 7 / 8 | 1 / 7 / 15 | heal 7 / 10 / 15 + 40 / 45 / 50% MAG; status mending / mending-ii / mending-iii (2 turns) | magic |
-| 3 | `blinding-vial` | Blinding Vial | singleEnemy | 2 | 7 / 8 / 9 | 10 / 25 / 45 | damage 10 / 13 / 18 + 80 / 85 / 90% MAG; status blinded / blinded-ii / blinded-iii (2 turns, 80 / 85 / 90% chance) | magic |
-| 4 | `spreading-toxic-fog` | Spreading Toxic Fog | allEnemies | 3 | 12 / 13 / 14 | 15 / 40 / 65 | damage 15 / 25 / 40 + 50 / 60 / 70% MAG (poison); status poisoned (3 turns, 85% chance, level I/II/III odds 70/25/5 / 40/40/20 / 15/40/45%); status weakened (2 turns, 70% chance, level I/II odds 80/20 / 55/45 / 30/70%) | magic |
-| 5 | `volatile-flask` | Volatile Flask | allEnemies | 4 | 14 / 15 / 16 | 25 / 50 / 75 | damage 3 / 4 / 5 + 20 / 23 / 26% MAG (fire, 2–6 hits, +10% per debuff on the target / +12% per debuff on the target / +15% per debuff on the target) | magic |
-| 6 | `total-plague` | Total Plague | allAlliesAndEnemies | 5 | 22 / 23 / 24 | 35 / 70 / 100 | damage 10 / 13 / 16 + 70 / 75 / 85% MAG (on enemies); status poisoned (3 turns, on enemies, 80 / 85 / 90% chance); status burning (2 turns, on enemies, 80 / 85 / 90% chance); heal 20 / 25 / 31 + 60 / 65 / 70% MAG (on allies); remove one harmful status (on allies) | ultimate · magic |
+| 1 | `fire-vial` | Fire Vial | singleEnemy | — | 8 / 13 / 17 | 1 / 7 / 15 | damage 10 / 12 / 16 + 90 / 95 / 105% MAG (fire); status burning (2 turns, 60 / 70 / 80% chance) | magic |
+| 2 | `healing-draught` | Healing Draught | singleAlly | — | 10 / 16 / 21 | 1 / 7 / 15 | heal 7 / 10 / 15 + 40 / 45 / 50% MAG; status mending / mending-ii / mending-iii (2 turns) | magic |
+| 3 | `blinding-vial` | Blinding Vial | singleEnemy | 2 | 18 / 26 / 31 | 10 / 25 / 45 | damage 10 / 13 / 18 + 80 / 85 / 90% MAG; status blinded / blinded-ii / blinded-iii (2 turns, 80 / 85 / 90% chance) | magic |
+| 4 | `spreading-toxic-fog` | Spreading Toxic Fog | allEnemies | 3 | 30 / 45 / 51 | 15 / 40 / 65 | damage 16 / 28 / 46 + 52 / 66 / 81% MAG (poison); status poisoned (3 turns, 85% chance, level I/II/III odds 70/25/5 / 40/40/20 / 15/40/45%); status weakened (2 turns, 70% chance, level I/II odds 80/20 / 55/45 / 30/70%) | magic |
+| 5 | `volatile-flask` | Volatile Flask | allEnemies | 4 | 48 / 63 / 67 | 25 / 50 / 75 | damage 3 / 4 / 6 + 21 / 25 / 30% MAG (fire, 2–6 hits, +10% per debuff on the target / +12% per debuff on the target / +15% per debuff on the target) | magic |
+| 6 | `total-plague` | Total Plague | allAlliesAndEnemies | 5 | 72 / 92 / 92 | 35 / 70 / 100 | damage 12 / 16 / 21 + 84 / 94 / 111% MAG (on enemies); status poisoned (3 turns, on enemies, 80 / 85 / 90% chance); status burning (2 turns, on enemies, 80 / 85 / 90% chance); heal 20 / 25 / 31 + 60 / 65 / 70% MAG (on allies); remove one harmful status (on allies) | ultimate · magic |
 <!-- docs:end -->
 
 How each skill works:
@@ -344,7 +353,7 @@ How each skill works:
 - `healing-draught` — `heal` on cast, plus `applyStatusEffect "mending"` (2 turns) that repeats the same heal at the start of each of the next 2 rounds — 3 heals in total. See `mending` below
 - `blinding-vial` — `damage` + chance to `applyStatusEffect "blinded"`
 - `spreading-toxic-fog` — `damage`/enemy + chance to `applyStatusEffect "poisoned"` + chance to `applyStatusEffect "weakened"`, each landing at a level picked by its `rankWeights` (`poisoned`/`-ii`/`-iii`, `weakened`/`-ii`)
-- `volatile-flask` — `damage`/enemy struck 2-6 times each (`hitCountRange`), every strike growing with the number of debuffs on that enemy (`scalesWithDebuffCount`, section 1.3.13)
+- `volatile-flask` — `damage`/enemy struck 2-6 times each (`hitCountRange`), every strike growing with the number of debuffs on that enemy (`scalesWithDebuffCount`, section 1.3.16)
 - `total-plague` — allies → `heal` + `removeStatusEffect`; enemies → `damage` + chance to `applyStatusEffect "poisoned"` + chance to `applyStatusEffect "burning"` — **always hits** (isUltimate)
 
 *All skills are `isMagic: true`. The ultimate (slot 6) splits its effects by `appliesToRelation: "ally" | "enemy"` (2 sides) — the same mechanic as `divine-descent` (section 1.3.4).*
@@ -393,12 +402,12 @@ Basic attack (slot 0): **Quick Shot** (`quick-shot`), physical, bow, sub-100% of
 
 | Slot | Skill id | Name | Target | Cooldown | MP cost (R1/R2/R3) | Unlock level (R1/R2/R3) | Effects (R1/R2/R3) | Flags |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `aimed-shot` | Aimed Shot | singleEnemy | — | 5 / 6 / 7 | 1 / 7 / 15 | damage 16 / 21 / 26 + 90 / 95 / 105% ATK (crit 30 / 35 / 40%) | — |
-| 2 | `overwatch` | Overwatch | self | 2 | 6 / 7 / 8 | 1 / 7 / 15 | status overwatched / overwatched-ii / overwatched-iii (1 turn) | buff |
-| 3 | `volley-shot` | Volley Shot | allEnemies | 2 | 9 / 10 / 11 | 10 / 25 / 45 | damage 10 / 14 / 19 + 60 / 66 / 75% ATK | — |
-| 4 | `crippling-shot` | Crippling Shot | singleEnemy | 2 | 10 / 11 / 12 | 15 / 40 / 65 | damage 16 / 21 / 27 + 80 / 90 / 100% ATK; status stagger (1 turn, 30 / 40 / 45% chance); status weakened (2 turns, 50 / 60 / 70% chance) | — |
-| 5 | `piercing-arrow` | Piercing Arrow | singleEnemy | 2 | 11 / 12 / 13 | 25 / 50 / 75 | damage 14 / 19 / 24 + 100 / 112 / 125% ATK (crit 25%, ignores 50 / 55 / 60% defense) | — |
-| 6 | `deadeye-shot` | Deadeye Shot | singleEnemy | 5 | 16 / 17 / 18 | 35 / 70 / 100 | damage 20 / 27 / 34 + 90 / 100 / 110% ATK (crit 100%) | ultimate |
+| 1 | `aimed-shot` | Aimed Shot | singleEnemy | — | 6 / 11 / 15 | 1 / 7 / 15 | damage 16 / 21 / 26 + 90 / 95 / 105% ATK (crit 30 / 35 / 40%) | — |
+| 2 | `overwatch` | Overwatch | self | 2 | 8 / 15 / 21 | 1 / 7 / 15 | status overwatched / overwatched-ii / overwatched-iii (1 turn) | buff |
+| 3 | `volley-shot` | Volley Shot | allEnemies | 2 | 18 / 27 / 34 | 10 / 25 / 45 | damage 10 / 14 / 19 + 60 / 66 / 75% ATK | — |
+| 4 | `crippling-shot` | Crippling Shot | singleEnemy | 2 | 28 / 45 / 51 | 15 / 40 / 65 | damage 17 / 23 / 31 + 84 / 99 / 115% ATK; status stagger (1 turn, 30 / 40 / 45% chance); status weakened (2 turns, 50 / 60 / 70% chance) | — |
+| 5 | `piercing-arrow` | Piercing Arrow | singleEnemy | 2 | 46 / 62 / 67 | 25 / 50 / 75 | damage 15 / 21 / 28 + 105 / 123 / 144% ATK (crit 25%, ignores 50 / 55 / 60% defense) | — |
+| 6 | `deadeye-shot` | Deadeye Shot | singleEnemy | 5 | 67 / 89 / 89 | 35 / 70 / 100 | damage 24 / 34 / 44 + 108 / 125 / 144% ATK (crit 100%) | ultimate |
 <!-- docs:end -->
 
 How each skill works:
@@ -452,12 +461,12 @@ Basic attack (slot 0): **Kunai Strike** (`kunai-strike`), physical, kunai, sub-1
 
 | Slot | Skill id | Name | Target | Cooldown | MP cost (R1/R2/R3) | Unlock level (R1/R2/R3) | Effects (R1/R2/R3) | Flags |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `smoke-bomb` | Smoke Bomb | self | 3 | 6 / 8 / 10 | 1 / 7 / 15 | status stealthed / stealthed-ii / stealthed-iii (2 turns); status smoke-cover / smoke-cover-ii / smoke-cover-iii (2 turns, target allAllies, not on summons) | buff |
-| 2 | `shadow-strike` | Shadow Strike | singleEnemy | 4 | 8 / 10 / 12 | 1 / 7 / 15 | summon shadow-clone; damage 6 / 9 / 12 + 50 / 57 / 65% ATK | — |
-| 3 | `throwing-knives` | Throwing Knives | singleEnemy | 2 | 6 / 7 / 8 | 10 / 25 / 45 | damage 10 / 14 / 18 + 80 / 85 / 90% ATK (40 / 45 / 50% extra hit); status bleeding (3 turns, 60 / 70 / 80% chance) | — |
-| 4 | `shuriken-storm` | Shuriken Storm | allEnemies | 3 | 12 / 14 / 18 | 15 / 40 / 65 | damage 8 / 15 / 12 + 55 / 60 / 65% ATK (1–2 hits / 1–3 hits / 2–3 hits); status bleeding (3 turns, 60 / 70 / 80% chance) | — |
-| 5 | `barbed-net` | Barbed Net | allEnemies | 4 | 14 / 15 / 16 | 25 / 50 / 75 | damage 5 / 7 / 9 + 40 / 45 / 50% ATK; status stagger (1 turn, 35 / 40 / 45% chance); status netted (3 turns) | — |
-| 6 | `death-mark` | Death Mark | singleEnemy | 5 | 16 / 17 / 18 | 35 / 70 / 100 | damage 14 / 19 / 24 + 100 / 115 / 135% ATK (+5% per bleeding stack); status bleeding (3 turns); below 30% HP: +30 damage | ultimate |
+| 1 | `smoke-bomb` | Smoke Bomb | self | 3 | 7 / 14 / 19 | 1 / 7 / 15 | status stealthed / stealthed-ii / stealthed-iii (2 turns); status smoke-cover / smoke-cover-ii / smoke-cover-iii (2 turns, target allAllies, not on summons) | buff |
+| 2 | `shadow-strike` | Shadow Strike | singleEnemy | 4 | 8 / 16 / 22 | 1 / 7 / 15 | summon shadow-clone; damage 6 / 9 / 12 + 50 / 57 / 65% ATK | — |
+| 3 | `throwing-knives` | Throwing Knives | singleEnemy | 2 | 18 / 27 / 34 | 10 / 25 / 45 | damage 10 / 14 / 18 + 80 / 85 / 90% ATK (40 / 45 / 50% extra hit); status bleeding (3 turns, 60 / 70 / 80% chance) | — |
+| 4 | `shuriken-storm` | Shuriken Storm | allEnemies | 3 | 30 / 47 / 54 | 15 / 40 / 65 | damage 8 / 17 / 14 + 58 / 66 / 75% ATK (1–2 hits / 1–3 hits / 2–3 hits, 60% bleeding per hit (3 turns) / 70% bleeding per hit (3 turns) / 80% bleeding per hit (3 turns)) | — |
+| 5 | `barbed-net` | Barbed Net | allEnemies | 4 | 48 / 65 / 69 | 25 / 50 / 75 | damage 5 / 8 / 10 + 42 / 50 / 63% ATK; status stagger (1 turn, 35 / 40 / 45% chance); status netted (3 turns) | — |
+| 6 | `death-mark` | Death Mark | singleEnemy | 5 | 67 / 89 / 89 | 35 / 70 / 100 | damage 17 / 24 / 31 + 120 / 144 / 176% ATK (+5% per bleeding stack); status bleeding (3 turns); below 30% HP: +30 damage | ultimate |
 <!-- docs:end -->
 
 How each skill works:
@@ -466,7 +475,7 @@ How each skill works:
 - `shadow-strike` (Shadow Strike) — `damage` to the target, plus a `summon` that always lands on the Ninja regardless of the hit (resolved first, so a miss or dodge still leaves a clone). The hit itself can roll Afterimage's 2nd-clone chance, so a single cast can end with 2 clones: the cast's own `Shadow Clone` and the passive's `Shadow Clone II` (`secondCloneName`). The clone is combatant `shadow-clone` (flat, level/stat-independent `maxHp` — does **not** scale with the Ninja's own `maxHp`; high `aggro` — weighted only, not a forced taunt) — vanishes after a fixed number of actions taken (the cast's `maxActions`). Each basic attack the clone lands has a chance to apply `bleeding` (`SummonArchetype.basicAttackOnHit`, `data/summons.json`; rolled in `runSummonTurn`, `src/engine/combat.ts`). Whenever it's removed by dying or running out of actions (not by being dismissed/recast), it detonates: AoE `damage` to every enemy + a chance to apply `bleeding`. See section 1.7.2 and 1.7.6
 - `throwing-knives` — `damage` + chance to `applyStatusEffect "bleeding"` (stacking — 1.7.4) + a chance to throw a 2nd knife (independent damage + bleeding roll) — no `executeBonus`; Death Mark alone carries the ninja's execute mechanic
 - `shuriken-storm` — `damage`/enemy, each enemy struck several times — the hit count per rank is in the Effects column, rolled per enemy — each individual hit has a chance to `applyStatusEffect "bleeding"`
-- `barbed-net` — light `damage`/enemy + chance to `applyStatusEffect "stagger"` + a guaranteed `netted`: each time a netted enemy acts, it may open a `bleeding` stack on itself (`onActStatus`, section 1.3.13)
+- `barbed-net` — light `damage`/enemy + chance to `applyStatusEffect "stagger"` + a guaranteed `netted`: each time a netted enemy acts, it may open a `bleeding` stack on itself (`onActStatus`, section 1.3.16)
 - `death-mark` — `damage`, scaling per existing `bleeding` stack on the target (via `scalesWithStatusStacks`, 1.7.4), plus a flat `executeBonus` below an HP threshold — **always hits**, effectiveness scales down with fear via the ultimate formula, applies/refreshes 1 `bleeding` stack
 
 Throwing Knives and Shuriken Storm use `offenseMultiplierPercent` (1.7.5). Death Mark's multiplier is dynamic: it grows with each existing `bleeding` stack on the target, read via `scalesWithStatusStacks` (1.7.4), on top of its own rank-scaled base — not a fixed multiplier.
@@ -504,22 +513,22 @@ Basic attack (slot 0): **Hollow Pulse** (`hollow-pulse`), magic (`isMagic`, scal
 
 | Slot | Skill id | Name | Target | Cooldown | MP cost (R1/R2/R3) | Unlock level (R1/R2/R3) | Effects (R1/R2/R3) | Flags |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `summon-goblin` | Summon Goblin | self | 3 | 10 / 11 / 12 | 1 / 7 / 15 | summon summon-goblin; status skittish (2 turns) | buff |
-| 2 | `summon-spirit` | Summon Spirit | self | 3 | 10 / 11 / 12 | 1 / 7 / 15 | summon summon-spirit; status spirit-bound (2 turns) | buff |
-| 3 | `summon-golem` | Summon Golem | singleEnemy | 4 | 12 / 13 / 14 | 10 / 25 / 45 | summon summon-golem (target self); damage 12 / 18 / 26 + 90 / 105 / 120% ATK; status stone-skin (2 turns, target self) | buff |
-| 4 | `totem-recall` | Totem Recall | self | 6 | 10 / 11 / 12 | 15 / 40 / 65 | summon totem-recall; status totems-strength (99 turns, target allAllies, min 10 / 15 / 20%, not on summons, lasts while the summon lives, amount 8 / 14 / 20) | buff |
-| 5 | `command` | Command | self | 3 | 12 / 13 / 14 | 25 / 50 / 75 | cast one minion's signature skill as your own, off MAG, at 100 / 115 / 130% of its damage and healing (target self) | magic |
-| 6 | `summon-hellfire-imp` | Summon Hellfire Imp | allEnemies | 4 | 20 / 21 / 22 | 35 / 70 / 100 | summon summon-hellfire-imp (target self); damage 8 / 13 / 18 + 80% MAG; status hellfire-kindled (2 turns, target self) | ultimate · magic |
+| 1 | `summon-goblin` | Summon Goblin | self | 3 | 9 / 16 / 21 | 1 / 7 / 15 | summon summon-goblin; status skittish (2 turns) | buff |
+| 2 | `summon-spirit` | Summon Spirit | self | 3 | 11 / 19 / 25 | 1 / 7 / 15 | summon summon-spirit; status spirit-bound (2 turns) | buff |
+| 3 | `summon-golem` | Summon Golem | singleEnemy | 4 | 22 / 32 / 40 | 10 / 25 / 45 | summon summon-golem (target self); damage 12 / 18 / 26 + 90 / 105 / 120% ATK; status stone-skin (2 turns, target self) | buff |
+| 4 | `totem-recall` | Totem Recall | self | 6 | 35 / 54 / 62 | 15 / 40 / 65 | summon totem-recall; status totems-strength (99 turns, target allAllies, min 10 / 15 / 20%, not on summons, lasts while the summon lives, amount 8 / 14 / 20) | buff |
+| 5 | `command` | Command | self | 3 | 54 / 71 / 76 | 25 / 50 / 75 | cast one minion's signature skill as your own, off MAG, at 100 / 115 / 130% of its damage and healing (target self) | magic |
+| 6 | `summon-hellfire-imp` | Summon Hellfire Imp | allEnemies | 4 | 72 / 94 / 94 | 35 / 70 / 100 | summon summon-hellfire-imp (target self); damage 10 / 16 / 23 + 96 / 100 / 104% MAG; status hellfire-kindled (2 turns, target self) | ultimate · magic |
 <!-- docs:end -->
 
 How each skill works:
 
 - Every summon skill except Totem Recall also buffs the Summoner alone (not the party, not the minions) for 2 turns: Summon Goblin → `skittish` (`speed`), Summon Spirit → `spirit-bound` (`maxHp`), Summon Golem → `stone-skin` (`defense`), Summon Hellfire Imp → `hellfire-kindled` (`magicPower`); amounts are in the status table below. `spirit-bound` uses the `maxHp` combat stat: gaining it raises current HP by the same amount, so the HP already lost stays the same; when it fades max HP drops back and current HP is only trimmed if it would sit above the new max (`applyCombatStatDelta`, `src/engine/resolver.ts`).
 - `summon-goblin` — summons `goblin-thrower` — low HP, low `aggro`, moderate `attack` (all scaled off the Summoner's own stats, 1.7.2). Each of its own turns it rolls between Rock Throw (ranged `damage`, singleEnemy) and a basic attack, weighted as in the table in 1.3.9.1. Vanishes after its `maxActions` actions.
-- `summon-spirit` — summons `healer-spirit` — low HP/`aggro`. Each turn: by default heals the party character with the lowest %HP (never itself or another minion); it sometimes instead casts a party-wide heal (`allAllies`, characters only) that turn, weighted as in the table in 1.3.9.1. Vanishes after its `maxActions` actions.
+- `summon-spirit` — summons a low-HP, low-aggro healer that heals only living characters. Rank I uses the archetype's weighted choice. From rank II, `healTriage` in `data/summons.json` selects the stronger single heal for the lowest-HP ally when anyone is critical; otherwise it uses the group heal only when enough allies are meaningfully hurt. This changes neither the spirit's actions nor the heal formulas, and Command still lets the player choose either heal. The spirit vanishes after its `maxActions` actions.
 - `summon-golem` — summons `stone-golem` — high HP, moderate `attack`, **high `aggro`**. Each turn: Stomp (`damage`, allEnemies) or a basic attack, weighted as in the table in 1.3.9.1. Vanishes after its `maxActions` actions. **On cast, also deals `damage` directly to the chosen enemy**
 - `totem-recall` — Plants a passive totem (`recall-totem` — never acts, only leaves combat by actually dying; 1.3.9.2's `SummonArchetype.passive`) and applies an `attack` buff to every ally except summons, lasting **until the totem dies**, not a fixed duration — see 1.3.9.2 for the mechanism.
-- `command` — `commandSummons` only: the player picks one of the Summoner's minions, then one of its signature skills, and the Summoner casts that skill as its own, off its magic power, at the rank's `powerPercent`; the minion gives up its own turn that round to the order, spends one of its `maxActions` and leaves if that was its last; a stunned minion can't take an order, and one stunned before the order lands cancels it; either way, or when the minion is killed first, the order costs no MP or cooldown. The Recall Totem takes no turns and can't be commanded (section 1.3.13)
+- `command` — `commandSummons` only: the player picks one of the Summoner's minions, then one of its signature skills, and the Summoner casts that skill as its own, off its magic power, at the rank's `powerPercent`; the minion gives up its own turn that round to the order, spends one of its `maxActions` and leaves if that was its last; a stunned minion can't take an order, and one stunned before the order lands cancels it; either way, or when the minion is killed first, the order costs no MP or cooldown. The Recall Totem takes no turns and can't be commanded (section 1.3.16)
 - `summon-hellfire-imp` — summons `hellfire-imp` — moderate HP, high `attack`, low `aggro`; every attack it lands (basic or skill) has a chance to `applyStatusEffect "burning"`. Each turn: Hellfire Strike (high single-target `damage` + status `agony` = DoT + `attack` debuff) or a basic attack, weighted as in the table in 1.3.9.1. Vanishes after its `maxActions` actions. **On cast, also deals `damage` to allEnemies directly** — **always hits** (isUltimate), effectiveness scales down with fear via the ultimate formula
 
 - Default cap (before the Bound Legion passive reaches its second rank, see §1.5): **1 minion** active at a time — casting a new summon skill dismisses whichever minion is currently active. Each later rank of the passive raises the cap (`maxActiveMinions` in the passive table in §1.5), for minions of **different types** simultaneously. Purely level-gated (the unlock levels are in that table), independent of anything being cast, with no separate "cast the buff to raise the cap" step (see §1.5 for the Bound Legion passive).
@@ -553,6 +562,9 @@ Each minion's cast configuration (`SummonCast`: `skillId`, `archetypeId`, `maxAc
 | `summon-golem` | Stone Golem | 6 | 3 | 15 | 110% owner maxHp + 30 | 80% owner defense + 8 | 70 / 80 / 90% owner magicPower + 15 | 0 | stomp 40, basicAttack 60 |
 | `summon-hellfire-imp` | Hellfire Imp | 16 | 3 | 5 | 80% owner maxHp + 19 | 80% owner defense + 8 | 0 | 80 / 90 / 110% owner magicPower + 21 | hellfire-strike 40, basicAttack 60 |
 | `totem-recall` | Recall Totem | 1 | 1 | 10 | 50% owner maxHp + 20 | 0 | 0 | 0 | — |
+| `cog-brawler` | Cog Brawler | 8 | 3 | 8 | 30 / 35 / 40 / 45% owner maxHp + 16 | 25 / 28 / 32 / 36% owner defense + 2 | 60 / 75 / 90 / 105% owner attack + 5 | 0 | basicAttack 1 |
+| `anvil` | Anvil | 5 | 3 | 16 | 45 / 50 / 55 / 60% owner maxHp + 30 | 120 / 140 / 160 / 180% owner defense + 6 | 18 / 22 / 25 / 28% owner attack + 1 | 0 | basicAttack 1 |
+| `skitterer` | Skitterer | 18 | 3 | 4 | 20 / 25 / 30 / 35% owner maxHp + 8 | 12 / 15 / 18 / 21% owner defense | 30 / 35 / 45 / 55% owner attack + 2 | 0 | basicAttack 1 |
 <!-- docs:end -->
 
 The minions' own skills:
@@ -598,12 +610,12 @@ Basic attack (slot 0): **Knife Flick** (`knife-flick`), physical, sub-100% offen
 
 | Slot | Skill id | Name | Target | Cooldown | MP cost (R1/R2/R3) | Unlock level (R1/R2/R3) | Effects (R1/R2/R3) | Flags |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `loaded-dice` | Loaded Dice | singleEnemy | — | 5 / 6 / 7 | 1 / 7 / 15 | damage 10 / 13 / 16 + 100 / 108 / 116% ATK (die faces 30%/60%/90%/120%/150%/180%); +1 dice | — |
-| 2 | `jeer` | Jeer | singleEnemy | — | 5 / 6 / 7 | 1 / 7 / 15 | status weakened (2 turns); status provoked (1 turn, 75 / 80 / 85% chance); status confused (2 turns, 40 / 50 / 65% chance); +1 dice | — |
-| 3 | `battle-ballad` | Battle Ballad | allAllies | 2 | 10 / 11 / 12 | 10 / 25 / 45 | status ballad / ballad-ii / ballad-iii (1 turn, not on the caster, not on summons); the rest of the party +10 speed for turn order this round | buff |
-| 4 | `rigged-game` | Rigged Game | allEnemies | 3 | 12 / 13 / 14 | 15 / 40 / 65 | damage 12 / 15 / 20 + 75 / 85 / 100% MAG (magic); status confused (2 turns, 65 / 75 / 85% chance); +1 dice | magic |
-| 5 | `double-or-nothing` | Double or Nothing | singleEnemy | 3 | 12 / 13 / 14 | 25 / 50 / 75 | damage 20 / 30 / 40 + 160 / 175 / 190% ATK; coin flip: 50% to resolve, on a loss no damage, status slowed on the caster (2 turns), status rigged on the caster (1 turns), cooldown reset; +2 dice | — |
-| 6 | `finale` | Finale | allEnemies | 5 | 16 / 17 / 18 | 35 / 70 / 100 | every die in hand: 10 / 12 / 15 + 40 / 50 / 60% ATK each (die faces 50%/75%/100%/125%/150%/175%, alternatesWithMagic true) | ultimate |
+| 1 | `loaded-dice` | Loaded Dice | singleEnemy | — | 5 / 10 / 13 | 1 / 7 / 15 | damage 10 / 13 / 16 + 100 / 108 / 116% ATK (die faces 30%/60%/90%/120%/150%/180%); +1 dice | — |
+| 2 | `jeer` | Jeer | singleEnemy | — | 6 / 12 / 16 | 1 / 7 / 15 | status weakened (2 turns); status provoked (1 turn, 75 / 80 / 85% chance); status confused (2 turns, 40 / 50 / 65% chance); +1 dice | — |
+| 3 | `battle-ballad` | Battle Ballad | allAllies | 2 | 15 / 23 / 29 | 10 / 25 / 45 | status ballad / ballad-ii / ballad-iii (1 turn, not on the caster, not on summons); the rest of the party +10 speed for turn order this round | buff |
+| 4 | `rigged-game` | Rigged Game | allEnemies | 3 | 25 / 40 / 46 | 15 / 40 / 65 | damage 13 / 17 / 23 + 78 / 94 / 115% MAG (magic); status confused (2 turns, 65 / 75 / 85% chance); +1 dice | magic |
+| 5 | `double-or-nothing` | Double or Nothing | singleEnemy | 3 | 41 / 55 / 59 | 25 / 50 / 75 | damage 21 / 33 / 46 + 168 / 192 / 218% ATK; coin flip: 50% to resolve, on a loss no damage, status slowed on the caster (2 turns), status rigged on the caster (1 turns), cooldown reset; +2 dice | — |
+| 6 | `finale` | Finale | allEnemies | 5 | 57 / 75 / 75 | 35 / 70 / 100 | every die in hand: 12 / 15 / 20 + 48 / 63 / 78% ATK each (die faces 50%/75%/100%/125%/150%/175%, alternatesWithMagic true) | ultimate |
 <!-- docs:end -->
 
 How each skill works:
@@ -650,12 +662,12 @@ Basic attack (slot 0): **Mace Strike** (`mace-strike`), physical, full offense.
 
 | Slot | Skill id | Name | Target | Cooldown | MP cost (R1/R2/R3) | Unlock level (R1/R2/R3) | Effects (R1/R2/R3) | Flags |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `lay-on-hands` | Lay on Hands | singleAlly | — | 5 / 6 / 8 | 1 / 7 / 15 | heal 10 / 12 / 15 (+10% of the caster's max HP / +11% of the caster's max HP / +12% of the caster's max HP, up to +40% as the target's HP falls to 20%) | — |
-| 2 | `defiance` | Defiance | self | 3 | 6 / 8 / 8 | 1 / 7 / 15 | status challenge (2 turns); status defiance / defiance-ii / defiance-iii (2 turns); status enfeebled (2 turns) | buff |
-| 3 | `cross-slash` | Cross Slash | singleEnemy | 2 | 9 / 10 / 11 | 10 / 25 / 45 | damage 7 / 10 / 14 + 60 / 65 / 70% ATK+MAG (holy); damage 6 / 8 / 10 + 50 / 55 / 60% ATK+MAG (holy); status condemned / condemned-ii / condemned-iii (3 turns) | — |
-| 4 | `guardian-angel` | Guardian Angel | singleAlly | 5 | 12 / 13 / 14 | 15 / 40 / 65 | status guardian-angel / guardian-angel-ii / guardian-angel-iii (1 turn); not on the caster | buff |
-| 5 | `vigil` | Vigil | allAlliesAndEnemies | 4 | 15 / 16 / 17 | 25 / 50 / 75 | heal 10 / 12 / 15 (on allies, +3% of the caster's max HP / +3.5% of the caster's max HP / +4% of the caster's max HP, up to +40% as the target's HP falls to 20%); damage 8 / 12 / 16 + 60 / 70 / 80% MAG (on enemies, holy); status searing-light (2 turns, on enemies, repeats on each channel pulse); status vigil-light (3 turns, on allies, not on summons); status vigil-channel (2 turns, target self); cannot miss or be dodged | magic |
-| 6 | `martyrs-oath` | Martyr's Oath | allAllies | 5 | 16 / 17 / 18 | 35 / 70 / 100 | status martyrs-grace / martyrs-grace-ii / martyrs-grace-iii (1 turn) | buff · ultimate |
+| 1 | `lay-on-hands` | Lay on Hands | singleAlly | — | 5 / 7 / 10 | 1 / 7 / 15 | heal 10 / 12 / 15 (+10% of the caster's max HP / +11% of the caster's max HP / +12% of the caster's max HP, up to +40% as the target's HP falls to 20%) | — |
+| 2 | `defiance` | Defiance | self | 3 | 5 / 11 / 15 | 1 / 7 / 15 | status challenge (2 turns); status defiance / defiance-ii / defiance-iii (2 turns); status enfeebled (2 turns) | buff |
+| 3 | `cross-slash` | Cross Slash | singleEnemy | 2 | 12 / 19 / 24 | 10 / 25 / 45 | damage 7 / 10 / 14 + 60 / 65 / 70% ATK+MAG (holy); damage 6 / 8 / 10 + 50 / 55 / 60% ATK+MAG (holy); status condemned / condemned-ii / condemned-iii (3 turns) | — |
+| 4 | `guardian-angel` | Guardian Angel | singleAlly | 5 | 21 / 34 / 39 | 15 / 40 / 65 | status guardian-angel / guardian-angel-ii / guardian-angel-iii (1 turn); not on the caster | buff |
+| 5 | `vigil` | Vigil | allAlliesAndEnemies | 4 | 33 / 45 / 48 | 25 / 50 / 75 | heal 10 / 12 / 15 (on allies, +3% of the caster's max HP / +3.5% of the caster's max HP / +4% of the caster's max HP, up to +40% as the target's HP falls to 20%); damage 8 / 13 / 18 + 63 / 78 / 92% MAG (on enemies, holy); status searing-light (2 turns, on enemies, repeats on each channel pulse); status vigil-light (3 turns, on allies, not on summons); status vigil-channel (2 turns, target self); cannot miss or be dodged | magic |
+| 6 | `martyrs-oath` | Martyr's Oath | allAllies | 5 | 46 / 61 / 61 | 35 / 70 / 100 | status martyrs-grace / martyrs-grace-ii / martyrs-grace-iii (1 turn) | buff · ultimate |
 <!-- docs:end -->
 
 How each skill works:
@@ -667,7 +679,7 @@ How each skill works:
 - `vigil` — a zone: allies `heal` (a flat amount plus `casterMaxHpPercent` of the Paladin's max HP, raised by `lowHpHealBonus` like Lay on Hands) and get `vigil-light` (`fearResistPercent`); enemies take `holy` magic `damage` that cannot miss or be dodged (`alwaysHits`) and a stack of `searing-light` (a defense debuff, up to 3 stacks). The Paladin gets `vigil-channel` (`channelSkillId`): on each of its next turns it repeats the skill's heal, damage and `repeatsOnChannelPulse` effects instead of acting, so the zone pulses three times in all and `searing-light` reaches 3 stacks
 - `martyrs-oath` — `martyrs-grace` (rank variants `-ii`/`-iii`) on the party for the round: each direct hit an ally survives heals back the status's `healOnHitPercent` of the HP it took; a killing hit heals nothing (isUltimate)
 
-**Channeling.** A character carrying a `channelSkillId` status needs no order: each round the command screen asks once — `[1] Hold` keeps it channeling (`holdChannel`), `[2] Break` ends the channel at once, takes the channeled skill's statuses off the party (`breakChannel`) and lets the character choose an action. Left alone, a channel holds; the engine counts a channeling character as ready (`allLivingCharactersHaveQueuedActions`) and runs the pulse on its turn (`runChannelPulse`, `src/engine/combat.ts`). A stunned channeler loses the pulse but not the channel's countdown. `vigil-channel` and `vigil-light` end with the fight (`endsWithCombat`). A status with `endsWithChannel` (`searing-light`) remembers who applied it and comes off every bearer at the end of the round in which that caster stopped channeling or fell, or at once when the channel is broken (`endChannelBoundStatuses`, `src/engine/combat.ts`).
+**Channeling.** A character carrying a `channelSkillId` status needs no order: each round the command screen asks once — `[1] Hold` keeps it channeling (`holdChannel`), `[2] Break` ends the channel at once, takes the channeled skill's statuses off the party, except those with `outlastsChannelBreak`, which run out on their own (`breakChannel`) and lets the character choose an action. Left alone, a channel holds; the engine counts a channeling character as ready (`allLivingCharactersHaveQueuedActions`) and runs the pulse on its turn (`runChannelPulse`, `src/engine/combat.ts`). A stunned channeler loses the pulse but not the channel's countdown. `vigil-channel` and `vigil-light` end with the fight (`endsWithCombat`). A status with `endsWithChannel` (`searing-light`) remembers who applied it and comes off every bearer at the end of the round in which that caster stopped channeling or fell, or at once when the channel is broken (`endChannelBoundStatuses`, `src/engine/combat.ts`).
 
 <!-- docs:begin statusEffects ids=defiance,defiance-ii,defiance-iii,condemned,condemned-ii,condemned-iii,guardian-angel,guardian-angel-ii,guardian-angel-iii,vigil-channel,vigil-light,searing-light,martyrs-grace,martyrs-grace-ii,martyrs-grace-iii -->
 *Generated from `data/status-effects.json` by `bun run docs:sync`. Do not edit.*
@@ -702,12 +714,12 @@ Basic attack (slot 0): **Eldritch Bolt** (`eldritch-bolt`), `isMagic: true` + `d
 
 | Slot | Skill id | Name | Target | Cooldown | MP cost (R1/R2/R3) | Unlock level (R1/R2/R3) | Effects (R1/R2/R3) | Flags |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `hex` | Hex | singleEnemy | — | 5 / 6 / 7 | 1 / 7 / 15 | damage 6 / 8 / 10 + 60 / 66 / 72% MAG (magic); status hexed (3 turns) | magic |
-| 2 | `blood-pact` | Blood Pact | singleAlly | 4 | 4 / 5 / 6 | 1 / 7 / 15 | status pact / pact-ii / pact-iii (3 turns); restoreMp 10 / 18 / 28; HP cost 10% max HP at full health, down to 3% below 20% | buff |
-| 3 | `bind-tongue` | Bind Tongue | singleEnemy | 4 | 10 / 11 / 12 | 10 / 25 / 45 | damage 6 / 8 / 10 + 50 / 55 / 60% MAG (magic); status silenced (2 turns); status hexed (3 turns, 80% chance) | magic |
-| 4 | `soul-rend` | Soul Rend | singleEnemy | 3 | 13 / 14 / 15 | 15 / 40 / 65 | damage 12 / 16 / 20 + 90 / 100 / 115% MAG (magic, +12% per hexed stack / +15% per hexed stack / +18% per hexed stack, 40% lifesteal, the rest of the party heals 33% of the lifesteal); remove hexed (1 stack) | magic |
-| 5 | `withering-curse` | Withering Curse | allEnemies | 3 | 14 / 15 / 16 | 25 / 50 / 75 | damage 10 / 15 / 20 + 60 / 70 / 80% MAG (magic); status hexed (3 turns, 1–2 stacks); status enfeebled (2 turns, 40 / 50 / 60% chance) | magic |
-| 6 | `doom` | Doom | singleEnemy | 5 | 20 / 21 / 22 | 35 / 70 / 100 | damage 40 / 50 / 60 + 120 / 135 / 160% MAG (magic); status hexed (3 turns, 4 stacks, each stack past the cap strikes another enemy for 20 + 70% MAG, at most 2× each / each stack past the cap strikes another enemy for 25 + 75% MAG, at most 2× each / each stack past the cap strikes another enemy for 30 + 80% MAG, at most 2× each) | ultimate · magic |
+| 1 | `hex` | Hex | singleEnemy | — | 7 / 14 / 18 | 1 / 7 / 15 | damage 6 / 8 / 10 + 60 / 66 / 72% MAG (magic); status hexed (3 turns) | magic |
+| 2 | `blood-pact` | Blood Pact | singleAlly | 4 | 9 / 17 / 24 | 1 / 7 / 15 | status pact / pact-ii / pact-iii (3 turns); restoreMp 10 / 18 / 28; HP cost 10% max HP at full health, down to 3% below 20% | buff |
+| 3 | `bind-tongue` | Bind Tongue | singleEnemy | 4 | 22 / 33 / 42 | 10 / 25 / 45 | damage 6 / 8 / 10 + 50 / 55 / 60% MAG (magic); status silenced (2 turns); status hexed (3 turns, 80% chance) | magic |
+| 4 | `soul-rend` | Soul Rend | singleEnemy | 3 | 35 / 55 / 63 | 15 / 40 / 65 | damage 13 / 18 / 23 + 95 / 110 / 132% MAG (magic, +12% per hexed stack / +15% per hexed stack / +18% per hexed stack, 40% lifesteal, the rest of the party heals 33% of the lifesteal); remove hexed (1 stack) | magic |
+| 5 | `withering-curse` | Withering Curse | allEnemies | 3 | 57 / 75 / 81 | 25 / 50 / 75 | damage 11 / 17 / 23 + 63 / 78 / 92% MAG (magic); status hexed (3 turns, 1–2 stacks); status enfeebled (2 turns, 40 / 50 / 60% chance) | magic |
+| 6 | `doom` | Doom | singleEnemy | 5 | 84 / 110 / 110 | 35 / 70 / 100 | damage 48 / 63 / 78 + 144 / 168 / 208% MAG (magic); status hexed (3 turns, 4 stacks, each stack past the cap strikes another enemy for 24 + 84% MAG, at most 2× each / each stack past the cap strikes another enemy for 31 + 94% MAG, at most 2× each / each stack past the cap strikes another enemy for 39 + 104% MAG, at most 2× each) | ultimate · magic |
 <!-- docs:end -->
 
 How each skill works:
@@ -735,9 +747,234 @@ How each skill works:
 | `silenced` | Silenced | harmful; silences; eliteBossMaxTurns 1 |
 <!-- docs:end -->
 
-### 1.3.13 Slot 5 — the fifth class skill
+### 1.3.13 Bard — a pure support: slow heals, role-based buffs, and a party-wide fear pool
 
-Every class has a fifth class skill in slot 5, between its slot-4 skill and its ultimate (slot 6). Slot 5 unlocks each of its ranks between slot 4's and the ultimate's (the Unlock level column of each class table). Each skill's row is in its class's table above (sections 1.3.1-1.3.12).
+**Base stats (`data/classes.json`)**: see the class stats table in section 1.1 — the lowest base attack, with magic power for its heals and damaging skills. Ranged.
+
+Basic attack (slot 0): **Snapped String** (`snapped-string`), `magicPower`-based, reduced offense like the other magic basics (see the footnote under section 1.2).
+
+<!-- docs:begin classSkills class=bard -->
+*Generated from `data/classes.json` by `bun run docs:sync`. Do not edit.*
+
+| Slot | Skill id | Name | Target | Cooldown | MP cost (R1/R2/R3) | Unlock level (R1/R2/R3) | Effects (R1/R2/R3) | Flags |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `ode-to-the-unbroken` | Ode to the Unbroken | singleAlly | 2 | 8 / 14 / 19 | 1 / 7 / 15 | status by role: attack odes-edge / magic odes-fire / guard odes-ward / attack odes-edge-ii / magic odes-fire-ii / guard odes-ward-ii / attack odes-edge-iii / magic odes-fire-iii / guard odes-ward-iii (2 turns, not on summons); status unbroken (1 turn, not on summons); not on the caster | buff |
+| 2 | `hearthside-refrain` | Hearthside Refrain | allAllies | 4 | 10 / 18 / 24 | 1 / 7 / 15 | status hearth-warmed / hearth-warmed-ii / hearth-warmed-iii (3 turns, also heals for one tick immediately) | magic |
+| 3 | `reel-of-stamping-boots` | Reel of Stamping Boots | allAlliesAndEnemies | 3 | 21 / 31 / 38 | 10 / 25 / 45 | status quickstep (2 turns, on allies); status slowed (2 turns, on enemies); damage 5 / 8 / 11 + 25 / 30 / 38% MAG (on enemies, magic, +10% per extra enemy, up to +20%) | magic |
+| 4 | `lullaby-for-the-restless` | Lullaby for the Restless | singleEnemy | 3 | 32 / 51 / 58 | 15 / 40 / 65 | status asleep (2 turns, 85 / 90 / 95% chance); status lowered-guard / lowered-guard-ii / lowered-guard-iii (2 turns) | — |
+| 5 | `ballad-of-the-long-march` | Ballad of the Long March | allAlliesAndEnemies | 5 | 55 / 73 / 78 | 25 / 50 / 75 | status keeping-time / keeping-time-ii / keeping-time-iii (2 turns, on allies, repeats on each channel pulse, min 10 / 12 / 15%, not on summons, amount 5 / 6 / 7); status frenzied (1 turn, on allies, 10% chance, not on the caster, repeats on each channel pulse, not on summons); status frenzied (1 turn, on enemies, 50 / 55 / 60% chance, repeats on each channel pulse); status long-march (2 turns, target self); cannot miss or be dodged | — |
+| 6 | `last-encore` | Last Encore | allEnemies | 5 | 80 / 104 / 104 | 35 / 70 / 100 | damage 12 / 16 / 22 + 78 / 94 / 117% MAG (magic, +20% per extra enemy, up to +40%, 200% damage to summoned monsters); status stunned (1 turn, 50 / 60 / 70% chance) | ultimate · magic |
+<!-- docs:end -->
+
+How each skill works:
+
+- `ode-to-the-unbroken` — one other ally (`targetsOtherAlliesOnly`, never a summon) gets the buff its class's `combatRole` calls for (`SkillEffect.statusByTargetRole`): `odes-edge` for an `attack` class, `odes-fire` for a `magic` class, `odes-ward` for a `guard` class, each in the rank variant (`-ii`, `-iii`) of the Ode's own rank. The same cast adds `unbroken` for a turn, which blocks every fear gain the ally takes while it lasts (`fearResistPercent`). It runs out with the turn it was cast in, so the fear the round adds at its end is not covered, and neither is anything in the next round. A summon is never offered as the target (`excludesSummonTargets` on every effect of the skill)
+- `hearthside-refrain` — one heal as the song lands, then the `hearth-warmed` heal over time on every ally for three round starts. Both use the Bard's magic power and Fervor as they were at the cast and cannot crit.
+- `reel-of-stamping-boots` — allies get `quickstep` (speed), every enemy gets `slowed` and takes magic `damage` that grows with the number of living enemies (`scalesWithEnemyCount`, capped). Speed changes do not reorder an already queued round. The skill detail identifies characters who could move ahead of a foe next round if the tempo effects land, without assuming future action bonuses.
+- `lullaby-for-the-restless` — one enemy may fall `asleep`: it is stunned until the first direct hit wakes it (see below). Every cast also applies the rank's `lowered-guard` variant for 2 turns, whether or not the enemy falls asleep. It reduces defense by the larger of the status's flat amount and percentage, and Fervor scales the reduction.
+- `ballad-of-the-long-march` — a channel, see below
+- `last-encore` — magic `damage` on every enemy that grows with the number of living enemies (`scalesWithEnemyCount`, capped) and is multiplied against summoned monsters (`summonedMonsterDamagePercent`), plus a chance to stun each enemy hit (isUltimate: always hits, scaled by fear like every ultimate)
+
+The Bard's mechanics, all read from `data/*.json`:
+
+- **Fervor** (`PassiveSkillDefinition.partyResource`, the passive Kindled Hearts) — a party-wide pool that starts each fight at the passive's starting value if the Bard is alive and has Kindled Hearts unlocked. It never carries into another fight. It does three things:
+  - *Shares the fear.* Fervor splits the part of each combat fear gain that fits below the character's fear cap. Fervor absorbs the passive's `absorbedFearPercent` share, up to `fearPerPoint` fear per available point. The rest lands on the character (§4.3). Fear relief is never touched. At 0 the whole gain lands as fear again.
+  - *Is drained and fed.* Each direct monster hit on a party character drains `drainPerHit` (damage-over-time ticks and hits on summons do not); each cast of the Bard's skills in slots 1-6 adds `gainPerCast`, up to the maximum (the basic attack does not; a channel pulse counts as a cast). Under sustained hits it runs dry within a fight.
+  - *Powers the Bard.* Each point raises the Bard's damage, direct heals and statuses by the rank's `partyResourcePowerPercentPerPoint`. A status the Bard applies takes the multiplier when it is applied and keeps it (`ActiveStatusEffect.potencyPercent`, like `sourceMagicPower`), so a heal over time already running does not change as Fervor moves.
+  - If the Bard falls, Fervor keeps its value for the rest of the fight and stops absorbing fear or strengthening effects. It is shown at the end of the combat header's first line, after Faith. It is stored as `CombatState.partyResource`, optional, so older saves load unchanged.
+- **`CharacterClass.combatRole`** (`attack`, `magic` or `guard`) — declared on every class; Ode to the Unbroken reads it to pick the buff.
+- **Lullaby** — `asleep` has `stuns` and `StatusEffectDefinition.removeOnDirectHit`: the first direct hit on the sleeper removes it, and a sleeper hit before its turn acts on that turn as normal. Damage-over-time ticks do not wake it. On an Elite or Boss `eliteBossMaxTurns` caps it, and the usual chance and debuff-resist roll decide whether it lands.
+- **The Ballad channel** — built on the channel system described under the Paladin's Vigil. The cast is the first pulse; it lasts at most the skill's pulse count, and while it holds the Bard can only Hold or Break. Each pulse adds a stack of `keeping-time` (an attack and magic power buff on the party, up to `maxStacks`) and rolls separately for every other living ally and every living enemy whether it becomes `frenzied`, at the chances the skill declares (`repeatsOnChannelPulse`). The first pulse lands the moment the Bard acts in the round's speed order; each later pulse lands on the Bard's own later turns.
+- **Frenzied** (`StatusEffectDefinition.selfHarmOnAct`) — each time the bearer uses a skill, basic attack included, it may hurt itself for a flat amount plus a share of its max HP and lose that action, with no MP or cooldown spent. Items and channel pulses never trigger it. A monster that hurts itself loses its action. A boss still fills its telegraph meter at the start of that turn and can release only on a later turn when it acts. It counts down on the bearer's own actions rather than at the round's end, so it always reaches the bearer's next action, later in the same round or in the next.
+- **Breaking the song** (`outlastsChannelBreak`) — Break only stops the channel. `keeping-time` and `frenzied` carry the flag, so they stay until they run out; Vigil's statuses do not, so Vigil's light is still stripped.
+
+The Bard's basic attack and damaging skills scale off magic power; the class also strengthens and supports the party.
+
+<!-- docs:begin statusEffects ids=odes-edge,odes-edge-ii,odes-edge-iii,odes-fire,odes-fire-ii,odes-fire-iii,odes-ward,odes-ward-ii,odes-ward-iii,unbroken,hearth-warmed,hearth-warmed-ii,hearth-warmed-iii,quickstep,asleep,lowered-guard,lowered-guard-ii,lowered-guard-iii,long-march,keeping-time,keeping-time-ii,keeping-time-iii,frenzied -->
+*Generated from `data/status-effects.json` by `bun run docs:sync`. Do not edit.*
+
+| id | Name | Mechanics |
+|---|---|---|
+| `odes-edge` | Ode's Edge | attack +8 (min 15%) |
+| `odes-edge-ii` | Ode's Edge | attack +12 (min 22%); rankOf odes-edge; rankLevel 2 |
+| `odes-edge-iii` | Ode's Edge | attack +16 (min 30%); rankOf odes-edge; rankLevel 3 |
+| `odes-fire` | Ode's Fire | magicPower +10 (min 16%) |
+| `odes-fire-ii` | Ode's Fire | magicPower +15 (min 24%); rankOf odes-fire; rankLevel 2 |
+| `odes-fire-iii` | Ode's Fire | magicPower +20 (min 32%); rankOf odes-fire; rankLevel 3 |
+| `odes-ward` | Ode's Ward | defense +6 (min 12%) |
+| `odes-ward-ii` | Ode's Ward | defense +9 (min 18%); rankOf odes-ward; rankLevel 2 |
+| `odes-ward-iii` | Ode's Ward | defense +12 (min 25%); rankOf odes-ward; rankLevel 3 |
+| `unbroken` | Unbroken | fearResistPercent 100 |
+| `hearth-warmed` | Hearth-Warmed | heal 5 + 25% caster MAG per turn |
+| `hearth-warmed-ii` | Hearth-Warmed | heal 8 + 30% caster MAG per turn; rankOf hearth-warmed; rankLevel 2 |
+| `hearth-warmed-iii` | Hearth-Warmed | heal 12 + 35% caster MAG per turn; rankOf hearth-warmed; rankLevel 3 |
+| `quickstep` | Quickstep | speed +5 |
+| `asleep` | Asleep | harmful; stuns; removeOnDirectHit; eliteBossMaxTurns 1 |
+| `lowered-guard` | Lowered Guard | defense -8 (min -20%); harmful |
+| `lowered-guard-ii` | Lowered Guard | defense -10 (min -26%); rankOf lowered-guard; rankLevel 2; harmful |
+| `lowered-guard-iii` | Lowered Guard | defense -12 (min -32%); rankOf lowered-guard; rankLevel 3; harmful |
+| `long-march` | Long March | channelSkillId ballad-of-the-long-march; endsWithCombat |
+| `keeping-time` | Keeping Time | attack +5 (min 10%); magicPower +5 (min 10%); stackable; maxStacks 3; outlastsChannelBreak |
+| `keeping-time-ii` | Keeping Time | attack +6 (min 12%); magicPower +6 (min 12%); stackable; maxStacks 3; rankOf keeping-time; rankLevel 2; outlastsChannelBreak |
+| `keeping-time-iii` | Keeping Time | attack +7 (min 14%); magicPower +7 (min 14%); stackable; maxStacks 3; rankOf keeping-time; rankLevel 3; outlastsChannelBreak |
+| `frenzied` | Frenzied | harmful; outlastsChannelBreak; selfHarmOnAct chance 0.6, amount 10, maxHpPercent 5 |
+<!-- docs:end -->
+
+### 1.3.14 Clockmaker — bombs, mines and wind-up automata, paid for with Gears
+
+**Base stats (`data/classes.json`)**: see the class stats table in section 1.1 — high attack and no magic power, middling HP, ranged. `combatRole` is `attack`.
+
+The Clockmaker is a setup class. It fights through what it builds, and everything it builds is on a timer and goes off: a bomb after a few turns or when its bearer falls, a mine when a monster steps on it, an automaton when it runs down. The ultimate sets every device off at once. Unlike the Summoner, whose minions fight for as long as they live, an automaton never outlasts its last action.
+
+Basic attack (slot 0): **Flung Cog** (`flung-cog`), `attack`-based. Each landed hit gives a Gear, and so does the Piston Strike that replaces it.
+
+<!-- docs:begin classSkills class=clockmaker -->
+*Generated from `data/classes.json` by `bun run docs:sync`. Do not edit.*
+
+| Slot | Skill id | Name | Target | Cooldown | MP cost (R1/R2/R3) | Unlock level (R1/R2/R3) | Effects (R1/R2/R3) | Flags |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `limpet-charge` | Limpet Charge | singleEnemy | 2 | 7 / 13 / 18 | 1 / 7 / 15 | status limpet / limpet-ii / limpet-iii (3 turns); cannot miss or be dodged | — |
+| 2 | `underfoot-mines` | Underfoot Mines | self | 3 | 9 / 17 / 23 | 1 / 7 / 15 | lay on the field: status underfoot-mine / underfoot-mine-ii / underfoot-mine-iii (3 turns) | — |
+| 3 | `key-wound-automaton` | Key-Wound Automaton | self | 3 | 19 / 29 / 36 | 10 / 25 / 45 | summon one of cog-brawler / anvil / skitterer | buff |
+| 4 | `riveted-line` | Riveted Line | allAllies | 4 | 30 / 48 / 55 | 15 / 40 / 65 | status riveted / riveted-ii / riveted-iii (3 turns) | buff |
+| 5 | `walking-engine` | Walking Engine | self | 6 | 51 / 68 / 73 | 25 / 50 / 75 | status brass-shell / brass-shell-ii / brass-shell-iii (3 / 3 / 4 turns) | buff |
+| 6 | `midnight-salvo` | Midnight Salvo | allEnemies | 4 | 66 / 86 / 86 | 35 / 70 / 100 | damage 26 / 43 / 55 + 126 / 156 / 166% ATK (fire, ignores 35 / 55 / 60% defense); set off your bombs, mines and summoned automata | ultimate |
+<!-- docs:end -->
+
+How each skill works:
+
+- `limpet-charge` — applies the `limpet` status (rank variants `-ii`/`-iii`) to one enemy: a bomb, see below
+- `underfoot-mines` — lays the `underfoot-mine` status (rank variants `-ii`/`-iii`) on the battlefield (`placeFieldStatus`): a mine, see below
+- `key-wound-automaton` — a `summon` effect that carries `summonCastIds` instead of one cast: an automaton, see below
+- `riveted-line` — `riveted` (rank variants `-ii`/`-iii`), a defense buff on the whole party
+- `walking-engine` — `brass-shell` (rank variants `-ii`/`-iii`) on the Clockmaker, see below
+- `midnight-salvo` — `damage` on every enemy, then a `detonateDevices` effect; the ultimate always hits and is scaled by fear like every ultimate. The skill detail counts currently deployed bombs, mines and automata belonging to the caster; devices can expire or go off before the cast resolves.
+
+The Clockmaker's mechanics, all read from `data/*.json`:
+
+- **Bombs** (`StatusEffectDefinition.detonation`, the `limpet` status) — a status on one monster that blows, hitting **every** enemy of the side that applied it. The bearer takes the whole blast (`amount` plus `offenseMultiplierPercent` of the Clockmaker's attack) and every other enemy `splashPercent` of it, both parts scaled alike. Every cast adds a bomb of its own (`separateInstances`), so a monster can carry several, each with its own turns, rank and strength, and casting again resets nothing. The bombs on one monster go off together, as one volley, when the first of these happens to any of them: it runs out, its bearer dies (the volley still hits the survivors), or it is set off. They blow in the order they were placed, and each one after the first deals `volleyFalloffPercent` less than the one before it. Bombs on other monsters are not set off with them. A bomb's offense and potency are frozen onto the status when it is placed (`sourceOffense`, `potencyPercent`), so it blows at the strength it was placed with, not the Clockmaker's current one. The Clockmaker's fear is the exception: its damage penalty (`04-fear-combat.md`) is read when the bomb goes off, as for any hit the character deals. A cleanse never takes a bomb off (`uncleansable`); a bomb that is still on a monster when the fight ends vanishes without blowing.
+- **Mines** (`StatusEffectDefinition.stepTrigger`, the `underfoot-mine` status) — a status laid on the battlefield itself (`CombatState.field`), not on any monster, and drawn as a row of marks on the ground in front of the enemies with the turns each has left. Every cast lays a new mine with its own turns, replacing nothing; a mine counts down once at the end of every round, like a status on a monster would, and runs out without going off. After each damaging action a monster takes (a basic attack or a damaging skill, including an action aimed at an automaton), **each** mine on the field rolls its step `chance`, so the more mines are out the likelier it is that one goes off. On a hit, the monster that acted takes all the Clockmaker's mines as one volley, each after the first `volleyFalloffPercent` weaker than the one before, every other enemy takes `splashPercent` of each, and those mines leave the field. A monster that joins the fight later steps on mines already laid; one that loses its turn (stunned, asleep, Frenzied) takes no action and never steps on them. A cleanse or a dispel cannot reach a mine. Offense is frozen onto the mine like a bomb's.
+- **Automata** (`SkillEffect.summonCastIds`, the casts `cog-brawler`, `anvil` and `skitterer` in `data/summons.json`; stats in the minion table under section 1.3.9) — the cast does not pick its automaton: a pool of casts is rolled again at the start of every round and stored (`CombatState.rolledSummonCasts`), and the skill's info screen names the automaton this round will give, so the player knows what a cast will make before queuing it. An automaton has a life in turns (`SummonCast.lifeTurns`) and a number of actions (`maxActions`), and it bursts (`onDeath`, section 1.7.6) when the first of them runs out, when it is killed, when it is pushed out by a newer automaton, or when set off. Two fields of `SummonCast` change how automata stack: `stacksWithSameType` keeps an automaton of a type already out (the Summoner's same-type replacement does not apply), and `burstsWhenEvicted` makes the oldest automaton burst, rather than vanish, when the cap (`maxActiveMinions` on the passive) is reached. `onDeath.target` is `"all"` (absent means the same) for a burst on every enemy, or `"random"` for one living, targetable enemy. Monsters attack automata like any summon.
+- **Midnight Salvo's order** — after its damage, `detonateDevices` sets off everything the caster has out in a fixed order: bombs on monsters (each monster's bombs as one volley), then the mines (as one volley on a random enemy), then automata, so a bomb's blast cannot kill the monster a mine would have picked first. A mine set off this way hits a random enemy as the one that stepped on it. Each device goes off at the strength it was placed with, and the Clockmaker's fear penalty applies to a bomb or mine as it goes off; the ultimate's own fear scaling applies to the rocket only.
+- **Gears** (`PassiveSkillDefinition.rankTokens`, the passive Overclock and the stackable status `gear`) — a pool that exists only inside a fight, starts empty and is capped by the status's `maxStacks`. The Clockmaker gains `gainOnBasicAttackHit` from each landed basic attack (Flung Cog, or the Piston Strike that replaces it) and `gainPerRound` at the end of every round. When queuing a skill in slots 1-6 it may spend one Gear: that one cast resolves at the skill's next rank, at the MP cost of its normal rank. At the top normal rank, a skill with `upgradeEffects` uses its authored fourth rank; other skills use an **overcharge** (`overchargePercent`) on their damage, healing and status strength instead. The upgrade is toggled on the skill's info screen: while on, the screen shows the skill as it will resolve; pressing the key again turns it off, and [Enter] uses the skill as shown. The Gear is spent when the action resolves (`QueuedAction.upgraded`), so an action lost to a stun or a cancelled turn keeps it; the basic attack cannot be upgraded. What the cast creates carries the raised rank: a bomb, a mine or an automaton keeps it until it goes off. The passive's ranks raise `minionMaxHpPercent` and `minionAttackPercent`, the strength of every automaton, and `maxActiveMinions` is its safety cap.
+- **Walking Engine** — `brass-shell` carries `spriteId`, which swaps the Clockmaker's sprite on the battlefield for the brass automaton until the status ends, `attackRange: "melee"`, which makes the Clockmaker count as melee for monster targeting while it lasts, `targetPull`, the share of every monster's targeting that goes to it, and a `basicAttackOverride`, the piston strike that replaces Flung Cog. It is the only time the Clockmaker stands in front.
+
+Every new field is optional, so older saves load unchanged.
+
+<!-- docs:begin statusEffects ids=limpet,limpet-ii,limpet-iii,limpet-iiii,underfoot-mine,underfoot-mine-ii,underfoot-mine-iii,underfoot-mine-iiii,riveted,riveted-ii,riveted-iii,riveted-iiii,brass-shell,brass-shell-ii,brass-shell-iii,brass-shell-iiii,gear -->
+*Generated from `data/status-effects.json` by `bun run docs:sync`. Do not edit.*
+
+| id | Name | Mechanics |
+|---|---|---|
+| `limpet` | Limpet Charge | harmful; detonation amount 10, offenseMultiplierPercent 60, damageType fire, statusEffectId burning, statusChance 0.25, statusDurationTurns 2, splashPercent 65; separateInstances; volleyFalloffPercent 20; uncleansable |
+| `limpet-ii` | Limpet Charge | harmful; detonation amount 14, offenseMultiplierPercent 70, damageType fire, statusEffectId burning, statusChance 0.3, statusDurationTurns 2, splashPercent 65; rankOf limpet; rankLevel 2; separateInstances; volleyFalloffPercent 20; uncleansable |
+| `limpet-iii` | Limpet Charge | harmful; detonation amount 18, offenseMultiplierPercent 80, damageType fire, statusEffectId burning, statusChance 0.35, statusDurationTurns 2, splashPercent 65; rankOf limpet; rankLevel 3; separateInstances; volleyFalloffPercent 20; uncleansable |
+| `limpet-iiii` | Limpet Charge | harmful; detonation amount 22, offenseMultiplierPercent 95, damageType fire, statusEffectId burning, statusChance 0.4, statusDurationTurns 2, splashPercent 65; rankOf limpet; rankLevel 4; separateInstances; volleyFalloffPercent 20; uncleansable |
+| `underfoot-mine` | Underfoot Mine | harmful; stepTrigger chance 0.6, primary (amount 18, offenseMultiplierPercent 80), damageType physical, splashPercent 65; volleyFalloffPercent 20 |
+| `underfoot-mine-ii` | Underfoot Mine | harmful; stepTrigger chance 0.6, primary (amount 24, offenseMultiplierPercent 90), damageType physical, splashPercent 65; rankOf underfoot-mine; rankLevel 2; volleyFalloffPercent 20 |
+| `underfoot-mine-iii` | Underfoot Mine | harmful; stepTrigger chance 0.6, primary (amount 30, offenseMultiplierPercent 105), damageType physical, splashPercent 65; rankOf underfoot-mine; rankLevel 3; volleyFalloffPercent 20 |
+| `underfoot-mine-iiii` | Underfoot Mine | harmful; stepTrigger chance 0.6, primary (amount 36, offenseMultiplierPercent 120), damageType physical, splashPercent 65; rankOf underfoot-mine; rankLevel 4; volleyFalloffPercent 20 |
+| `riveted` | Riveted | defense +6 (min 15%) |
+| `riveted-ii` | Riveted | defense +9 (min 20%); rankOf riveted; rankLevel 2 |
+| `riveted-iii` | Riveted | defense +12 (min 25%); rankOf riveted; rankLevel 3 |
+| `riveted-iiii` | Riveted | defense +15 (min 30%); rankOf riveted; rankLevel 4 |
+| `brass-shell` | Brass Shell | attack +6 (min 15%); defense +8 (min 20%); aggro +30; targetPull 0.15; basicAttackOverride name Piston Strike, amount 10, offenseMultiplierPercent 110, damageType physical; spriteId brass-shell; attackRange melee; endsWithCombat |
+| `brass-shell-ii` | Brass Shell | attack +8 (min 20%); defense +10 (min 25%); aggro +30; targetPull 0.15; basicAttackOverride name Piston Strike, amount 12, offenseMultiplierPercent 120, damageType physical; spriteId brass-shell; attackRange melee; endsWithCombat; rankOf brass-shell; rankLevel 2 |
+| `brass-shell-iii` | Brass Shell | attack +10 (min 25%); defense +12 (min 30%); aggro +30; targetPull 0.15; basicAttackOverride name Piston Strike, amount 14, offenseMultiplierPercent 130, damageType physical; spriteId brass-shell; attackRange melee; endsWithCombat; rankOf brass-shell; rankLevel 3 |
+| `brass-shell-iiii` | Brass Shell | attack +12 (min 30%); defense +14 (min 35%); aggro +30; targetPull 0.15; basicAttackOverride name Piston Strike, amount 16, offenseMultiplierPercent 140, damageType physical; spriteId brass-shell; attackRange melee; endsWithCombat; rankOf brass-shell; rankLevel 4 |
+| `gear` | Gear | stackable; maxStacks 5; endsWithCombat |
+<!-- docs:end -->
+
+### 1.3.15 Druid — three shapes with a skill bar each, Feral as the climax, and shields
+
+**Base stats (`data/classes.json`)**: see the class stats table in section 1.1 — the stats of the own shape, built around magic power, with little attack and middling HP. Ranged. `combatRole` is `magic` and `defaultFormId` is `own-shape`.
+
+The Druid is a shapeshifter. It fights as one of three shapes, and slots 2-4 hold a different skill in each: the **own shape** (support and magic: a heal, a root, a ward), the **Bear** (attack and tank: a stun, a roar that frightens, a charge) and the **Lynx** (attack and speed: a bleeding bite, a flurry, a poise that dodges and crits). Slot 1 (Change of Skin) changes the shape and takes the turn. From the Bear or the Lynx the Druid can go **Feral**, a short window in which it is much stronger, can do nothing but its basic attack and its ultimate, and where its ultimate, Thorn Tempest, exists at all. No shape beats a dedicated class at its own job: the Bear tanks worse than the Knight and the Lynx strikes worse than the Rogue, and what the class offers is that one Druid can cover whatever the party is short of this fight.
+
+Basic attack (slot 0): **Thorn Lash** (`thorn-lash`), `magicPower`-based, reduced offense like the other magic basics (see the footnote under section 1.2). It is the own shape's basic attack. The Bear's **Heavy Paw** and the Lynx's **Raking Claws** are not skills: each is the `basicAttackOverride` of its form status, and they replace Thorn Lash in the skill list and in combat while that shape is worn.
+
+<!-- docs:begin classSkills class=druid -->
+*Generated from `data/classes.json` by `bun run docs:sync`. Do not edit.*
+
+| Slot | Skill id | Name | Target | Forms | Cooldown | MP cost (R1/R2/R3) | Unlock level (R1/R2/R3) | Effects (R1/R2/R3) | Flags |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | `change-of-skin` | Change of Skin | self | `own-shape`, `bear`, `lynx` | 2 | 8 / 15 / 20 | 1 / 7 / 15 | shape of the caster's choice, buff for 2 turns: bear (thick-hide / thick-hide-ii / thick-hide-iii), lynx (light-feet / light-feet-ii / light-feet-iii), own shape (clear-mind / clear-mind-ii / clear-mind-iii) | buff |
+| 2 | `sap-of-the-old-root` | Sap of the Old Root | singleAlly | `own-shape` | 2 | 10 / 18 / 24 | 1 / 7 / 15 | heal 12 / 18 / 24 + 80 / 90 / 100% MAG | magic |
+| 2 | `skull-cuff` | Skull Cuff | singleEnemy | `bear` | 2 | 11 / 20 / 26 | 1 / 7 / 15 | damage 6 / 9 / 12 + 80 / 90 / 100% ATK; status stunned (1 turn, 25 / 30 / 35% chance) | — |
+| 2 | `hamstring-bite` | Hamstring Bite | singleEnemy | `lynx` | 1 | 9 / 16 / 23 | 1 / 7 / 15 | damage 6 / 9 / 12 + 85 / 95 / 105% ATK; status bleeding (3 turns, 60 / 75 / 90% chance) | — |
+| 3 | `bramble-bolt` | Bramble Bolt | singleEnemy | `own-shape` | 2 | 22 / 32 / 40 | 10 / 25 / 45 | damage 10 / 14 / 18 + 80 / 95 / 110% MAG (magic); status slowed (2 turns) | magic |
+| 3 | `cave-roar` | Cave Roar | allEnemies | `bear` | 2 | 20 / 29 / 37 | 10 / 25 / 45 | damage 5 / 8 / 11 + 35 / 40 / 50% ATK; status terrified (2 turns, 80 / 90 / 100% chance) | — |
+| 3 | `rending-frenzy` | Rending Frenzy | singleEnemy | `lynx` | 2 | 23 / 34 / 43 | 10 / 25 / 45 | damage 5 / 8 / 11 + 45 / 50 / 55% ATK (2 hits, 40% bleeding per hit (3 turns) / 50% bleeding per hit (3 turns) / 65% bleeding per hit (3 turns), +8% per bleeding stack / +10% per bleeding stack / +13% per bleeding stack); damage 5 / 8 / 11 + 45 / 50 / 55% ATK (on a random other enemy, 1 hits, 40% bleeding per hit (3 turns) / 50% bleeding per hit (3 turns) / 65% bleeding per hit (3 turns), +8% per bleeding stack / +10% per bleeding stack / +13% per bleeding stack) | — |
+| 4 | `bark-ward` | Bark Ward | allAllies | `own-shape` | 3 | 33 / 52 / 59 | 15 / 40 / 65 | status bark-ward / bark-ward-ii / bark-ward-iii (3 turns) | buff · magic |
+| 4 | `trampling-charge` | Trampling Charge | allEnemies | `bear` | 3 | 33 / 52 / 59 | 15 / 40 / 65 | damage 8 / 11 / 16 + 95 / 110 / 126% ATK (+20% per terrified stack / +25% per terrified stack / +28% per terrified stack) | — |
+| 4 | `stalkers-poise` | Stalker's Poise | self | `lynx` | 3 | 33 / 52 / 59 | 15 / 40 / 65 | status stalkers-poise / stalkers-poise-ii / stalkers-poise-iii (2 turns) | buff |
+| 5 | `feral-surge` | Feral Surge | allEnemies | `bear`, `lynx` | 7 | 56 / 74 / 79 | 25 / 50 / 75 | damage 11 / 18 / 25 + 48 / 60 / 75% ATK; status terrified (2 turns); status feral (2 turns, target self) | — |
+| 6 | `thorn-tempest` | Thorn Tempest | allAlliesAndEnemies | `feral` | 3 | 72 / 94 / 94 | 35 / 70 / 100 | damage 17 / 30 / 44 + 66 / 81 / 98% ATK (on enemies); status bleeding (3 / 3 / 4 turns, on enemies); status enfeebled (2 / 2 / 3 turns, on enemies); status weakened / weakened-ii / weakened-ii (2 / 2 / 3 turns, on enemies); status thorn-mantle / thorn-mantle-ii / thorn-mantle-iii (3 turns, on allies) | ultimate |
+<!-- docs:end -->
+
+How each skill works:
+
+- `change-of-skin` — a `shiftForm` effect: the Druid takes the shape the player picks (the Bear, the Lynx or the own shape, never the one it already wears) and gets that shape's buff for a few turns: `thick-hide` (defense) with the Bear, `light-feet` (speed) with the Lynx, `clear-mind` (magic power) with the own shape. The buff and the shape are paired by the skill, and the buff follows the skill's rank (rank variants `-ii`/`-iii`). The skill is on every bar except Feral's
+- `sap-of-the-old-root` (own shape) — a heal on one ally, off the Druid's magic power
+- `skull-cuff` (Bear) — a blunt `damage` hit on one enemy with a chance to stun it
+- `hamstring-bite` (Lynx) — `damage` on one enemy and a chance to open a `bleeding` stack
+- `bramble-bolt` (own shape) — magic `damage` on one enemy and `slowed` when the cast lands. Later ranks increase its magic-power scaling without changing the root.
+- `cave-roar` (Bear) — a chance on every enemy to apply `terrified`, see below
+- `rending-frenzy` (Lynx) — the target is struck twice and one random other enemy once, each strike with its own chance to open a `bleeding` stack (the `randomOtherEnemy` target, see below)
+- `bark-ward` (own shape) — a `bark-ward` shield (rank variants `-ii`/`-iii`) on every ally, see below
+- `trampling-charge` (Bear) — `damage` on every enemy that hits harder against an enemy that is Terrified (`scalesWithStatusStacks`, see below)
+- `stalkers-poise` (Lynx) — a light pounce on one foe. The Druid enters `stalkers-poise` for speed, dodge and critical chance even if the pounce misses.
+- `feral-surge` (Bear and Lynx) — takes the turn: `damage` on every enemy, `terrified` on each, and the `feral` status on the Druid, see below
+- `thorn-tempest` (Feral only) — the ultimate: `damage` on every enemy with `bleeding`, `enfeebled` and `weakened` on each, and a `thorn-mantle` shield on every ally (`appliesToRelation` picks which side gets what, as in Vigil's two-sided effects). Its damage always hits and is scaled by fear like every ultimate's; the debuffs and the shield are not scaled
+
+The Druid's mechanics, all read from `data/*.json`:
+
+- **Forms** (`StatusEffectDefinition.formId`, `CharacterClass.defaultFormId`, `SkillDefinition.forms`). A form is a status that declares a `formId`; there are three form statuses (`bear`, `lynx`, `feral`) and the own shape has none, because it is the class's `defaultFormId` and is active whenever no form status is on. The *active form* is the form of the **latest** form status the Druid carries, so a form status layered on another (Feral on the Bear) takes over while it lasts and the one beneath is active again when it ends. A skill with `forms` is on the bar only while one of them is active; a skill without `forms` (Thorn Lash) is on every bar. Skills that fill the same slot in different forms share that slot's unlock levels and rank schedule, so the Druid ranks up slot 3, not three separate skills. A hidden skill cannot be queued, and its cooldown keeps counting down while it is hidden, so shifting never "refreshes" or "loses" a skill. The combat skill list, the character sheet and the party-select preview (which shows the own shape's bar) all show one form's skills.
+- **Shifting.** Change of Skin is queued with a pick. The skill menu does not go to a target screen but to a shape picker that lists the shapes on offer, each with the buff it brings; the picker never offers the shape the Druid is already in. The cast takes the turn like any other and resolves in speed order. Resolving it takes every form status off the Druid, puts on the picked shape (nothing for the own shape) and applies that shape's buff. Bear and Lynx have no turn limit and last until the next shift or the end of the fight. Cleanse leaves both intact. Each fight starts in the own shape. The shift buff lasts a few of the Druid's own actions. Shifting while Feral is not possible, since Change of Skin is not on Feral's bar.
+- **The stat profile** (`StatusEffectDefinition.statProfile`). A form status reshapes the Druid's stats as a percent of the own-shape value for each stat, plus conversions: the Bear and the Lynx each turn most of the Druid's magic power into attack, the Bear adds HP, defense and aggro and loses speed, the Lynx gains speed and loses defense. The percents are read from the Druid's stats **without any status** (class, level, artifacts, ability), so a buff the Druid already carries is never copied into the form; buffs land on top of the form as usual. The change is computed once when the form lands and undone exactly when it ends. HP keeps its share of max HP across a shift: moving into the Bear never heals for free and leaving it never kills (a living Druid keeps at least 1 HP), and a round trip never gives a point back. The numbers of every form are in the status table below.
+- **What a shape counts as.** A form status also carries its own `spriteId` (the battlefield draws that shape in place of the class sprite), its `attackRange` (the Bear and the Lynx are melee, the own shape is ranged, which changes how monsters pick targets) and its `combatRole`: the own shape is `magic`, the Bear `guard`, the Lynx `attack`. The role is the one the Bard's Ode to the Unbroken reads (`effectiveCombatRole`), so the same Druid gets Ode's Fire as the own shape, Ode's Ward as the Bear and Ode's Edge as the Lynx. Feral declares none of the three, so it keeps those of the animal beneath it.
+- **Feral** (the `feral` form status, `feral-surge` and `thorn-tempest`). Feral Surge is only on the Bear's and the Lynx's bars. It puts `feral` on the Druid **on top of** the animal's form: the animal's profile, range, role and basic-attack override stay (Feral keeps the Bear's Heavy Paw or the Lynx's Raking Claws), and Feral adds a large flat boost to attack, defense and speed and its own sprite. While it lasts the Druid's bar holds only slot 0 and slot 6: the basic attack and Thorn Tempest, which has `forms: ["feral"]` and so does not exist in any other form. Feral lasts the Druid's next two actions (its status counts down on the Druid's own actions, not on the round), so the usual shape is to open with the basic attack and spend the second action on the ultimate. When Feral ends the Druid is the animal it came from. Feral Surge has the longest cooldown on the bar, which is what keeps Feral a climax and not a stance. Feral Surge itself puts `feral` on the Druid first, so its own damage already uses Feral's attack, then hits every enemy and puts Terrified on it with no chance of its own, so an enemy that was already Terrified turns Panic-Stricken instead. Many Skins keeps the animal's bonus while Feral is on, since Feral has none of its own.
+- **Terrified and Panic-Stricken** (`cave-roar`, `feral-surge`; `terrified` and `panic-stricken` in the status table). `terrified` is harmful, lasts a couple of turns and carries `accuracyPenaltyPercent`: its bearer's attacks miss more often. It is stackable up to 2, and the moment it reaches 2 stacks (`onMaxStacks`, the same way Chilled becomes Frozen) every stack goes and the bearer gets `panic-stricken`: it cannot act for a turn (`stuns`). Panic-Stricken is capped by `eliteBossMaxTurns` on an Elite or Boss, so a single turn is the most a guard room loses to it, and the usual chance and debuff-resist rolls decide whether Terrified lands in the first place. So a first Cave Roar frightens, a second one (or Feral Surge on top of it) scatters the room.
+- **Shields** (`StatusEffectDefinition.shield`, the statuses `bark-ward` and `thorn-mantle`). A shield status carries an `amount` and a `percent` of one of the **placing** character's stats (`stat`: Bark Ward reads magic power, Thorn Mantle reads attack). The size is worked out when the status lands, scaled by the cast's potency, and kept on the active status (`shieldRemaining`): raising or lowering the Druid's stats afterwards does not change a shield already placed. Direct hits take from it first and only the rest reaches HP; the status ends when the shield is spent or when its turns run out, whichever comes first. Damage-over-time ticks and other self ticks bypass it. A hit a shield took whole **still counts as landed**: fear from the hit, on-hit statuses, counters, the wake of a sleeper and the Bard's Fervor drain all still happen, while amounts derived from the damage dealt (reflect, lifesteal) use only what got through. Two shields do not add: when a second lands the larger remaining amount stays, a tie keeps the existing one, and the log says the new ward did not take. The status line shows what is left of the shield next to its name and turns. During the command phase, [b] Party shows the shield even if the Party panel has no room for it.
+- **Many Skins** (`PassiveSkillDefinition`, `formBonuses` on each rank, shown in the passives table of section 1.5). A bonus per form that applies only while that form is active, and each rank raises it: the **own shape** heals and shields more (`healBoostPercent`: the Druid's own heals and the shields it places), the **Bear** has more max HP (`maxHpPercent`, added to the Bear's own HP percent, so it is part of what the profile does when the status lands) and the **Lynx** crits more often (`critChancePercent`, added to the crit chance of its damage). The character sheet writes it out form by form.
+- **`scalesWithStatusStacks`** (`{ statusEffectId, percentPerStack }`, Trampling Charge). Each stack of the status on the target when the hit lands adds `percentPerStack` **percentage points** to the effect's `offenseMultiplierPercent`, not a percent of it. Terrified never holds more than 1 stack when the charge lands (a second stack turns into Panic-Stricken), so the bonus is exactly one `percentPerStack`. The data therefore chooses `percentPerStack` as **a fifth of the effect's own offense at that rank**: the charge hits a fifth harder against a Terrified enemy at every rank. Change the offense of the charge and `percentPerStack` has to follow it.
+- **`target: "randomOtherEnemy"`** (Rending Frenzy). An effect with this target lands once on a random living, targetable enemy other than the skill's main target, or on the main target when it is the only enemy left. The main target takes `hitCount` strikes first, each followed by its own `onHitStatus` roll; then the `randomOtherEnemy` effects resolve against the extra target, which rolls its own accuracy and dodge.
+
+Every new field is optional, so older saves load unchanged: forms and shields are statuses.
+
+<!-- docs:begin statusEffects ids=bear,lynx,feral,clear-mind,clear-mind-ii,clear-mind-iii,thick-hide,thick-hide-ii,thick-hide-iii,light-feet,light-feet-ii,light-feet-iii,stalkers-poise,stalkers-poise-ii,stalkers-poise-iii,terrified,panic-stricken,bark-ward,bark-ward-ii,bark-ward-iii,thorn-mantle,thorn-mantle-ii,thorn-mantle-iii -->
+*Generated from `data/status-effects.json` by `bun run docs:sync`. Do not edit.*
+
+| id | Name | Mechanics |
+|---|---|---|
+| `bear` | Bear | statProfile percent (maxHp 120, defense 100, speed 60, attack 110, magicPower 30, aggro 180); combatRole guard; basicAttackOverride name Heavy Paw, amount 0, offenseMultiplierPercent 90, damageType physical, isMagic false; spriteId bear; attackRange melee; endsWithCombat; formId bear |
+| `lynx` | Lynx | statProfile percent (maxHp 100, defense 70, speed 165, attack 140, magicPower 25, aggro 100); combatRole attack; basicAttackOverride name Raking Claws, amount 0, offenseMultiplierPercent 95, damageType physical, isMagic false; spriteId lynx; attackRange melee; endsWithCombat; formId lynx |
+| `feral` | Feral | attack +20 (min 40%); defense +10 (min 25%); speed +4 (min 30%); spriteId feral; tickCategory special; endsWithCombat; formId feral |
+| `clear-mind` | Clear Mind | magicPower +6 (min 12%); tickCategory special |
+| `clear-mind-ii` | Clear Mind | magicPower +8 (min 16%); tickCategory special; rankOf clear-mind; rankLevel 2 |
+| `clear-mind-iii` | Clear Mind | magicPower +10 (min 20%); tickCategory special; rankOf clear-mind; rankLevel 3 |
+| `thick-hide` | Thick Hide | defense +5 (min 8%); tickCategory special |
+| `thick-hide-ii` | Thick Hide | defense +6 (min 10%); tickCategory special; rankOf thick-hide; rankLevel 2 |
+| `thick-hide-iii` | Thick Hide | defense +7 (min 12%); tickCategory special; rankOf thick-hide; rankLevel 3 |
+| `light-feet` | Light Feet | speed +2 (min 20%); tickCategory special |
+| `light-feet-ii` | Light Feet | speed +3 (min 25%); tickCategory special; rankOf light-feet; rankLevel 2 |
+| `light-feet-iii` | Light Feet | speed +4 (min 30%); tickCategory special; rankOf light-feet; rankLevel 3 |
+| `stalkers-poise` | Stalker's Poise | speed +3 (min 15%); dodgePercent 32; critChancePercent 40; tickCategory special |
+| `stalkers-poise-ii` | Stalker's Poise | speed +4 (min 20%); dodgePercent 36; critChancePercent 45; tickCategory special; rankOf stalkers-poise; rankLevel 2 |
+| `stalkers-poise-iii` | Stalker's Poise | speed +5 (min 25%); dodgePercent 40; critChancePercent 50; tickCategory special; rankOf stalkers-poise; rankLevel 3 |
+| `terrified` | Terrified | harmful; accuracyPenaltyPercent 30; stackable; maxStacks 2; onMaxStacks statusEffectId panic-stricken, durationTurns 1 |
+| `panic-stricken` | Panic-Stricken | harmful; stuns; eliteBossMaxTurns 1 |
+| `bark-ward` | Bark Ward | shield amount 10, percent 65, stat magicPower; tickCategory statMod |
+| `bark-ward-ii` | Bark Ward | shield amount 14, percent 80, stat magicPower; tickCategory statMod; rankOf bark-ward; rankLevel 2 |
+| `bark-ward-iii` | Bark Ward | shield amount 18, percent 100, stat magicPower; tickCategory statMod; rankOf bark-ward; rankLevel 3 |
+| `thorn-mantle` | Thorn Mantle | defense +5 (min 8%); shield amount 8, percent 45, stat attack; tickCategory statMod |
+| `thorn-mantle-ii` | Thorn Mantle | defense +7 (min 12%); shield amount 15, percent 52, stat attack; tickCategory statMod; rankOf thorn-mantle; rankLevel 2 |
+| `thorn-mantle-iii` | Thorn Mantle | defense +10 (min 16%); shield amount 24, percent 60, stat attack; tickCategory statMod; rankOf thorn-mantle; rankLevel 3 |
+<!-- docs:end -->
+
+### 1.3.16 Slot 5 — the fifth class skill
+
+Every class has a fifth class skill in slot 5, between its slot-4 skill and its ultimate (slot 6). Slot 5 unlocks each of its ranks between slot 4's and the ultimate's (the Unlock level column of each class table). Each skill's row is in its class's table above (sections 1.3.1-1.3.15).
 
 | Class | Slot 5 | What it does |
 |---|---|---|
@@ -753,8 +990,11 @@ Every class has a fifth class skill in slot 5, between its slot-4 skill and its 
 | Jester | Double or Nothing | A heavy hit behind a coin flip; a lost flip slows the Jester and loads the next flip |
 | Paladin | Vigil | A channeled zone that heals allies and sears enemies each turn it holds |
 | Warlock | Withering Curse | Damage and 1-2 `hexed` stacks on every enemy, with a chance to enfeeble |
+| Bard | Ballad of the Long March | A channeled song: stacking attack and magic power for the party, and a chance each pulse to turn allies and enemies Frenzied |
+| Clockmaker | Walking Engine | A brass shell that draws a share of enemy attacks, raises defense and strikes in melee with Piston Strike |
+| Druid | Feral Surge | In the Bear or the Lynx only: hits every enemy, frightens them and turns the Druid Feral for two actions |
 
-The mechanics these skills needed, all read from `data/*.json` (`src/types.ts`; the Jester's, Paladin's and Warlock's are in their own sections):
+The mechanics these skills needed, all read from `data/*.json` (`src/types.ts`; the Jester's, Paladin's, Warlock's, Bard's, Clockmaker's and Druid's are in their own sections):
 
 - **`StatusEffectDefinition.counterAttack`** `{ maxCounters, amount, offenseMultiplierPercent, target? }` (Engage's `engaged`/`-ii`/`-iii`). When a monster's direct hit lands on the bearer — a basic attack or a skill — the bearer strikes back, no accuracy roll: `target: "attacker"` hits only the monster that landed the blow (spending no counter if it is dead or untargetable), absent or `"allEnemies"` hits every targetable enemy. The count lives on the active status (`ActiveStatusEffect.countersStruck`); the counter that reaches `maxCounters` ends the status on the spot. The counter is the bearer's own session in the log. Engine hook: `triggerCounterAttack`, `src/engine/combat.ts`, called from `applySkillEffects` and the monster basic attack (`src/engine/monsterAI.ts`).
 - **`StatusEffectDefinition.fearResistPercent`** (Sanctuary's `steadfast`, the Acolyte heals' `consoled`). Every fear gain on the bearer is cut by it, combined multiplicatively with its `fearResist` from Artifacts and Ability. Engine hook: `resistedFearGain`, `src/engine/survival.ts`.
@@ -769,11 +1009,11 @@ The mechanics these skills needed, all read from `data/*.json` (`src/types.ts`; 
 
 ## 1.4 Skill Rank system — 3 ranks per skill, unlocked by character level
 
-`SkillDefinition.ranks` exists in `data/classes.json` for every class-specific skill across all 12 classes.
+`SkillDefinition.ranks` exists in `data/classes.json` for every class-specific skill across all 15 classes.
 
 ### Concept
 
-Each of the 72 class-specific skills (6 per class × 12 classes; the shared basic attack in slot 0 is excluded — it stays a single fixed version) has **3 ranks**. Rank 1 is unlocked at the skill's `unlockLevel` (section 1.3). Ranks 2 and 3 unlock automatically at higher character levels — no separate "learn"/"choose" action, consistent with the game's "leveling up just makes you stronger" design (`05-character-stats.md`: level-up fully restores HP/MP with no player choice involved).
+Each of the 96 class-specific skills (6 per class × 14 classes, plus the Druid's 12: one skill in slots 1, 5 and 6 and one per form in slots 2-4; the shared basic attack in slot 0 is excluded — it stays a single fixed version) has **3 ranks**. Rank 1 is unlocked at the skill's `unlockLevel` (section 1.3). Ranks 2 and 3 unlock automatically at higher character levels — no separate "learn"/"choose" action, consistent with the game's "leveling up just makes you stronger" design (`05-character-stats.md`: level-up fully restores HP/MP with no player choice involved).
 
 **Rank-up does not change `cooldownTurns`** — cooldowns stay identical across every rank of a skill, to avoid disturbing combat pacing. Where a rank has more effect, `mpCost` is allowed to increase slightly to keep the mana economy proportional to the stronger output. Effect magnitudes (damage/heal/proc chance) are **hand-tuned per skill** for rank 2/3, matching the rule of assigning skill numbers "by hand based on power level, not a fixed formula" (see "Design notes" below) — there is no global "+X% per rank" formula applied uniformly.
 
@@ -862,13 +1102,13 @@ No rank variants. `blinded` (Blinding Vial's debuff, section 1.3.6.2) follows th
 
 ### Rank tables — every class skill
 
-Per-rank `mpCost`/`effects`/`unlockLevel` for every skill of every class (all 12): `data/classes.json`, under each skill's `ranks` array. The rank-variant statuses described above (`guard-ii/iii`, `rallied-ii/iii`, `venom-edge/venom-edge-ii`, `poisoned-ii/iii`, `storm-empowered-ii/iii`) live in `data/status-effects.json`. This document does not hand-maintain a copy of those tables — read the JSON directly for current numbers, since rank tuning changes independently of this doc.
+Per-rank `mpCost`/`effects`/`unlockLevel` for every skill of every class (all 15): `data/classes.json`, under each skill's `ranks` array. The rank-variant statuses described above (`guard-ii/iii`, `rallied-ii/iii`, `venom-edge/venom-edge-ii`, `poisoned-ii/iii`, `storm-empowered-ii/iii`) live in `data/status-effects.json`. This document does not hand-maintain a copy of those tables — read the JSON directly for current numbers, since rank tuning changes independently of this doc.
 
 ## 1.5 Passive skills — 1 per class, always-on, level-gated
 
-Every class has exactly 1 passive skill in addition to its 7 active skills (slots 0-6) — a `CharacterClass.passiveSkill: PassiveSkillDefinition` field, deliberately **not** an 8th entry in `skills[]` (`data/classes.ts` throws if any class doesn't have exactly `SKILLS_PER_CLASS`). A passive is never queued, cast, or chosen by the player — it's read purely off the character's current level via `getUnlockedPassiveRank(passive, level)` (`src/data/classes.ts`), which mirrors the `effectiveSkillRank` lookup but has no "has this been cast" concept at all, unlike a normal skill's rank.
+Every class has exactly 1 passive skill in addition to its 7 active skill slots (slots 0-6; a class with forms fills a slot once per form, section 1.3.15) — a `CharacterClass.passiveSkill: PassiveSkillDefinition` field, deliberately **not** an 8th entry in `skills[]` (`data/classes.ts` throws if a class with no forms doesn't have exactly `SKILLS_PER_CLASS`). A passive is never queued, cast, or chosen by the player — it's read purely off the character's current level via `getUnlockedPassiveRank(passive, level)` (`src/data/classes.ts`), which mirrors the `effectiveSkillRank` lookup but has no "has this been cast" concept at all, unlike a normal skill's rank.
 
-**Unlock schedule — the same for all 12 classes**: rank 1 at level 5, rank 2 at level 20, rank 3 at level 35. This is a separate, uniform schedule from each class's own active-skill rank thresholds (section 1.4, which vary per skill/slot) — a passive's rank never depends on which active skills are unlocked or what's been cast this combat.
+**Unlock schedule — the same for all 15 classes**: rank 1 at level 5, rank 2 at level 20, rank 3 at level 35. This is a separate, uniform schedule from each class's own active-skill rank thresholds (section 1.4, which vary per skill/slot) — a passive's rank never depends on which active skills are unlocked or what's been cast this combat.
 
 <!-- docs:begin passives -->
 *Generated from `data/classes.json` by `bun run docs:sync`. Do not edit.*
@@ -887,6 +1127,9 @@ Every class has exactly 1 passive skill in addition to its 7 active skills (slot
 | Jester | Two-Faced | 5 / 20 / 35 | growthSwapWeights low 0.6, high 1.4 / low 0.55, high 1.5 / low 0.5, high 1.6 |
 | Paladin | Retribution | 5 / 20 / 35 | reflectPercent 4 / 6 / 8 |
 | Warlock | Ripened Curse | 5 / 20 / 35 | stackBurstPowerPercent 70 / 85 / 100, deathSpreadChancePercentPerStack 12 / 17 / 20 |
+| Bard | Kindled Hearts | 5 / 20 / 35 | partyResourcePowerPercentPerPoint 1 / 1.5 / 2 |
+| Clockmaker | Overclock | 5 / 20 / 35 | minionMaxHpPercent 10 / 15 / 20, minionAttackPercent 10 / 15 / 20, maxActiveMinions 5 |
+| Druid | Many Skins | 5 / 20 / 35 | Own shape healBoostPercent 10 / 15 / 20; Bear maxHpPercent 15 / 20 / 25; Lynx critChancePercent 3 / 4 / 5 |
 <!-- docs:end -->
 
 How each passive works:
@@ -903,6 +1146,8 @@ How each passive works:
 - **Jester — Two-Faced.** At the start of every round — after the party's actions are chosen, so the player never knows which way it will go — the two `growthSwapStats` (attack and magic power) trade growth weights at random: one grows at the rank's `growthSwapWeights.high`, the other at its `low`, in place of the class's own even weights (`data/growth-weights.json`). The log names the turn ("turns a new face") and each stat's difference from the class's own growth rides on a round-long status from `growthSwapStatusIds` (`sharp-face`/`dull-face` for attack, `bright-face`/`dim-face` for magic power), whose magnitude is that difference; the status ends with the round, or with the fight (`endsWithCombat`). The base stats, and the Character Info screen's base column, stay at the class's own 1:1 growth. At level 1 there is no growth yet, so the swap moves nothing until levels add up. Engine hook: `rollGrowthSwap` (`resolveRound`), `src/engine/combat.ts`
 - **Paladin — Retribution.** A share (`reflectPercent`) of every direct hit taken is dealt back to the attacker, added to any `reflectDamagePercent` status the Paladin carries; a status tick is never reflected. With `ignoresFearEffects`, fear still builds on the Paladin but none of its combat penalties apply from rank 1: no accuracy or damage penalty, no lost control, no weaker ultimate. Engine hooks: `passiveReflectPercent`, `ignoresFearEffects` / `combatFearTier`, `src/engine/resolver.ts`
 - **Warlock — Ripened Curse.** Once a target reaches `stackBurst.atStacks` of `hexed`, it loses `removeStacks` of them, then takes a free cast of `stackBurst.skillId` (Hex) at the rank's `stackBurstPowerPercent` of that skill's damage; the free cast cannot ripen the curse again. When an enemy carrying `deathSpread.statusEffectId` falls, from any cause, it rolls once at the rank's `deathSpreadChancePercentPerStack` times the stacks it carried (capped at a sure thing) to pass `deathSpread.stacks` stack(s) to another random living enemy of the same fight for `deathSpread.durationTurns`, where it can ripen like any other stack; the status leaves the body either way. A living Warlock with the passive unlocked is needed, and the best rank in the party rolls. Engine hooks: `stackBurst`, `spreadCurseFromFallen`, `src/engine/combat.ts`
+- **Bard — Kindled Hearts.** Declares the party resource Fervor (`partyResource`): its name, starting value, maximum, absorbed fear share, fear per point, drain per hit and gain per cast. The ranks raise only `partyResourcePowerPercentPerPoint`, how much each point strengthens the Bard's damage, heals and statuses. Details in section 1.3.13 and `04-fear-combat.md` §4.3.
+- **Clockmaker — Overclock.** Declares the Gear pool (`rankTokens`): the status, the gain per landed basic attack and per round, and the overcharge percent. The ranks raise the strength of the Clockmaker's automata and set their safety cap. Details in section 1.3.14.
 
 ## 1.6 Status effects
 
@@ -994,11 +1239,11 @@ Where each comes from:
 
 **Monster defense against status damage — a monster's defense counts at a share set by its `tier` against every DoT tick (flat + `maxHpPercent`, after stacks) and against Deep Wound's `woundOnHit`: `combat.statusDamageDefensePercentByTier.normal` (10)% for a normal monster, `combat.statusDamageDefensePercentByTier.elite` (20)% for an Elite, `combat.statusDamageDefensePercentByTier.boss` (40)% for a Boss** (`Monster.tier`, `02-monster.md` §2's tier system). The damage goes through the same `mitigatedOffense` a direct hit uses, against that share of the monster's current defense, so a debuff that lowers defense (Weakened) also raises it (`statusDamageAfterDefense`, `src/engine/resolver.ts`). It still deals at least 1 damage unless the target's race is immune to its damage type, the same floor every hit gets in `resolveSkillEffect`. Party characters and summons take status damage whole. It keeps `maxHpPercent` from outgrowing Elite and Boss HP pools, which are both larger and better armored. A status line says "(blunted by a monster's defense)" without the numbers.
 
-**"Weak against X" vulnerability — one shared multiplier for every DoT**: a status carrying `StatusEffectDefinition.vulnerableTo: { statusEffectId: Id; multiplier: number }` (`vulnerabilityMultiplier()` in `src/engine/resolver.ts`) multiplies the named DoT's ticks on its bearer by `multiplier` (a target carrying "Weak Against Poison" takes its `poisoned` ticks multiplied by it), applied **after** the monster-defense share above. 4 statuses share this shape, all at the same `multiplier`: `poison-vulnerable`, `burning-vulnerable`, `bleeding-vulnerable`, `acid-burn-vulnerable`. The match follows a status's `rankOf` family (`statusSatisfiesRequirement`), so "Weak Against Poison" raises `poisoned-ii`/`-iii` ticks too. Rogue's Venom Brand is the party's one source of `poison-vulnerable` (section 1.3.13).
+**"Weak against X" vulnerability — one shared multiplier for every DoT**: a status carrying `StatusEffectDefinition.vulnerableTo: { statusEffectId: Id; multiplier: number }` (`vulnerabilityMultiplier()` in `src/engine/resolver.ts`) multiplies the named DoT's ticks on its bearer by `multiplier` (a target carrying "Weak Against Poison" takes its `poisoned` ticks multiplied by it), applied **after** the monster-defense share above. 4 statuses share this shape, all at the same `multiplier`: `poison-vulnerable`, `burning-vulnerable`, `bleeding-vulnerable`, `acid-burn-vulnerable`. The match follows a status's `rankOf` family (`statusSatisfiesRequirement`), so "Weak Against Poison" raises `poisoned-ii`/`-iii` ticks too. Rogue's Venom Brand is the party's one source of `poison-vulnerable` (section 1.3.16).
 
 ## 1.7 Shared engine mechanics
 
-Engine fields a skill opts into, described once here rather than under one class. Most are used across classes or by monsters; the execute bonus (1.7.3) is used by the Ninja's Death Mark and two monster skills, and the summon death burst (1.7.6) only by the Ninja.
+Engine fields a skill opts into, described once here rather than under one class. Most are used across classes or by monsters; the execute bonus (1.7.3) is used by the Ninja's Death Mark and two monster skills, and the summon death burst (1.7.6) by the Ninja's Shadow Clone and the Clockmaker's automata.
 
 ### 1.7.1 Critical hits (`critChance` / `critMultiplierPercent`)
 
@@ -1038,11 +1283,11 @@ Without this field, a skill uses the caster's `attack`/`magicPower` **at full, u
 
 The optional `SkillEffect` field `offenseMultiplierPercent?: number` (absent/`100` = unscaled <!-- docs:intent -->) does: `finalDamage = amount + mitigatedOffense(offensiveStat * (offenseMultiplierPercent ?? 100) / 100, effectiveDefense)`; `case "heal"` reads the same field the same way (`amount + magicPower * (offenseMultiplierPercent ?? 100) / 100`). Archer's Volley Shot and Ninja's Throwing Knives/Shuriken Storm scale their base offense **down** — a deliberate weaker-per-hit tradeoff for Volley Shot's AoE reach and Throwing Knives/Shuriken Storm's extra-hit-chance/hit-count upside.
 
-`offenseMultiplierPercent` appears on almost every `damage`/`heal` effect across all 12 classes, with a value that typically **also climbs rank-to-rank** rather than staying fixed (e.g. Rogue's Backstab climbs across its ranks). The per-class tables above (section 1.3) show each skill's actual percent at every rank, not a universal default — always check `data/classes.json` for the current per-rank value rather than assuming 100%. <!-- docs:intent -->
+`offenseMultiplierPercent` appears on almost every `damage`/`heal` effect across all 15 classes, with a value that typically **also climbs rank-to-rank** rather than staying fixed (e.g. Rogue's Backstab climbs across its ranks). The per-class tables above (section 1.3) show each skill's actual percent at every rank, not a universal default — always check `data/classes.json` for the current per-rank value rather than assuming 100%. <!-- docs:intent -->
 
 ### 1.7.6 Summon death burst (`SummonCast.onDeath`) — Ninja's Shadow Clone
 
-Shadow Clone detonates once, dealing AoE `damage` to every living enemy plus a chance to apply 1 `bleeding` stack, whenever the clone leaves combat by **dying (a hit or a DoT tick) or running out of its actions**. The clone's cast-profile stats are the same at every rank, so the burst's numbers carry Shadow Clone's whole rank progression.
+Shadow Clone detonates once, dealing AoE `damage` to every living enemy plus a chance to apply 1 `bleeding` stack, whenever the clone leaves combat by **dying (a hit or a DoT tick) or running out of its actions**. The clone's cast-profile stats are the same at every rank, so the burst's numbers carry Shadow Clone's whole rank progression. The Clockmaker's automata use the same field with their own timing and targeting (section 1.3.14).
 
 Optional field on `SummonCast` (`data/summons.json`): `onDeath?: { offenseMultiplierPercent, amount, sourceStat, statusEffectId?, statusEffectChance, durationTurns? }`, where `offenseMultiplierPercent`/`amount`/`statusEffectChance` follow the same scalar-or-`[r1, r2, r3]`-tuple convention as `SummonStatFormula.percent` (1.3.9.1) — resolved against the casting skill's active rank and frozen onto the summon at spawn time as `Summon.deathBurst`, the same "derived once, doesn't regrow with the owner" rule every other summon stat follows (1.7.2's first bullet). `sourceStat` is the **owner's** stat the burst's offense scales off (`"attack"` for Shadow Clone, since the clone's own `attack` is always 0 — it deals no damage on its own turns, only through this burst) — not the summon's own stat, since most summons (Ninja's clone especially) don't carry a meaningful one.
 
@@ -1056,6 +1301,9 @@ At trigger time, the burst is applied as an ordinary `damage` effect against eve
 | Cast | On death (R1/R2/R3) |
 |---|---|
 | `shadow-clone` | damage 10 / 15 / 22 + 30 / 40 / 50% owner attack; status bleeding (3 turns, 30 / 33 / 37% chance) |
+| `cog-brawler` | damage 14 / 20 / 26 / 32 + 130 / 150 / 170 / 190% owner attack |
+| `anvil` | damage 6 / 9 / 12 / 15 + 50 / 60 / 70 / 80% owner attack; status stunned (1 turn, 65 / 70 / 75 / 80% chance) |
+| `skitterer` | damage 6 / 9 / 12 / 15 + 60 / 75 / 90 / 105% owner attack |
 <!-- docs:end -->
 
 **Triggering it reliably**: a summon can die on *any* actor's turn (an enemy's attack, another combatant's DoT tick), not just its own — `expireSummonIfDone` (the function that finalizes a done summon and fires its burst) is therefore called from more than one place in `resolveRound` (`src/engine/combat.ts`): once after the round's DoT-tick pass, and once after every combatant's turn, via a small sweep (`pruneDeadSummons`) over every summon still in `combat.combatants`. Once a summon is finalized it's removed from `combat.combatants`, so a later sweep call simply won't find it again — safe to call from multiple checkpoints without double-firing the burst.
@@ -1075,4 +1323,4 @@ At trigger time, the burst is applied as an ordinary `damage` effect against eve
   - **Other damage/utility skills + ultimates**: assigned by hand based on power level, not a fixed formula — `data/classes.json`.
 - `usesPerCombat` is not used by any character skill — every skill uses `cooldownTurns`, including ultimates. The field still exists on `SkillDefinition`/`ItemDefinition` for Items (`07-items-artifacts.md` §7).
 - **Buff skills always grant a temporary speed bonus** for turn-order purposes in the round they're used (`combat.buffTurnOrderSpeedBonus` (20) speed, added only to the turn-order sort key). This applies only to the skills marked `buff` in the Flags column of each class's table that don't summon (Interpose, Rally, Poison Coat, Sanctuary, Lightning Axe, Overwatch, Smoke Bomb, Battle Ballad, Defiance, Guardian Angel, Blood Pact, Martyr's Oath) — not to the Summoner's summon skills, which carry the `buff` flag (`turnOrderSortKey`, `src/engine/combat.ts`), and not to support skills that don't carry a status (Prayer, Heal, Mass Heal for Acolyte adjust instantly, without going through `applyStatusEffect`). This is a temporary bonus only for ordering turns within the current round — it is not added to the character's base `speed` — technical design in `docs/technical-decisions.md` §4.7. A skill may also carry its own `turnOrderSpeedBonus`, added for its caster in the round it is cast whether or not it is a buff (Breach).
-- Every class-specific skill (all 12 classes, 72 skills total) carries a 3-rank power curve — see section 1.4 for the mechanism.
+- Every class-specific skill (all 15 classes, 96 skills total) carries a 3-rank power curve — see section 1.4 for the mechanism.

@@ -1,7 +1,7 @@
-import type { CharacterClass, Id, SkillDefinition, SkillRankDefinition, PassiveSkillDefinition, PassiveRankDefinition } from "../types";
+import type { Character, CharacterClass, CombatRole, Id, SkillDefinition, SkillEffect, SkillRankDefinition, PassiveSkillDefinition, PassiveRankDefinition, StatusEffectDefinition } from "../types";
 import classesJson from "../../data/classes.json";
 import abilitiesJson from "../../data/abilities.json";
-import { STATUS_EFFECTS, assertRankWeights } from "./statusEffects";
+import { STATUS_EFFECTS, assertRankWeights, getStatusEffect, latestActiveStatus } from "./statusEffects";
 import { SUMMON_CASTS } from "./summons";
 import { ATTACK_RANGES } from "./balanceConfig";
 
@@ -17,10 +17,85 @@ export const CLASSES = classesJson as unknown as CharacterClass[];
 /** The basic attack (slot 0), 5 class skills (slots 1-5) and the ultimate (slot 6). */
 export const SKILLS_PER_CLASS = 7;
 
-export function validatePassiveStatusIds(classId: string, passive: PassiveSkillDefinition): void {
+/** The form of the most recently applied status that declares one, else the class's `defaultFormId`; undefined for a class without forms and for an actor with no class that wears no form status. */
+export function activeFormId(actor: { activeStatusEffects: { statusEffectId: Id }[]; classId?: Id }): Id | undefined {
+  return latestActiveStatus(actor, (d) => d.formId !== undefined)?.formId ?? (actor.classId === undefined ? undefined : getClass(actor.classId).defaultFormId);
+}
+
+/** The current-rank `formBonuses` entry of the owner's own passive for the latest form it wears that has one, so a form layered on top of another (Feral on the Bear) keeps the one beneath it; with no form status, the class's default form. */
+export function passiveFormBonus(actor: { activeStatusEffects: { statusEffectId: Id }[]; classId?: Id; level?: number }): NonNullable<PassiveRankDefinition["formBonuses"]>[number] | undefined {
+  if (actor.classId === undefined || actor.level === undefined) return undefined;
+  const bonuses = ownPassiveRank({ classId: actor.classId, level: actor.level })?.formBonuses;
+  if (!bonuses) return undefined;
+  const worn = actor.activeStatusEffects.map((s) => getStatusEffect(s.statusEffectId).formId).filter((form): form is Id => form !== undefined);
+  if (worn.length === 0) return bonuses.find((b) => b.formId === getClass(actor.classId!).defaultFormId);
+  for (let i = worn.length - 1; i >= 0; i--) {
+    const bonus = bonuses.find((b) => b.formId === worn[i]);
+    if (bonus) return bonus;
+  }
+  return undefined;
+}
+
+/** The combat role of the most recently applied status that declares one, else the class's own. */
+export function effectiveCombatRole(actor: { activeStatusEffects: { statusEffectId: Id }[]; classId: Id }): CombatRole {
+  return latestActiveStatus(actor, (d) => d.combatRole !== undefined)?.combatRole ?? getClass(actor.classId).combatRole;
+}
+
+/** Whether `skill` shows and can be queued in `formId`: a skill with no `forms` is in every form. */
+export function skillInForm(skill: { forms?: Id[] }, formId: Id | undefined): boolean {
+  return !skill.forms || (formId !== undefined && skill.forms.includes(formId));
+}
+
+export function isShiftFormStatus(cls: CharacterClass, statusId: Id): boolean {
+  return cls.skills.some((skill) => [...(skill.effects ?? []), ...(skill.ranks ?? []).flatMap((rank) => rank.effects ?? [])]
+    .some((effect) => effect.kind === "shiftForm" && effect.formChoices?.some((choice) => choice.formStatusId === statusId)));
+}
+
+function validateFormChoices(skillId: Id, effect: SkillEffect, statuses: readonly StatusEffectDefinition[]): void {
+  const where = `data/classes.json: skill "${skillId}" shiftForm`;
+  if (!effect.formChoices?.length) throw new Error(`${where} needs a non-empty "formChoices"`);
+  for (const choice of effect.formChoices) {
+    const form = choice.formStatusId === undefined ? undefined : statuses.find((s) => s.id === choice.formStatusId);
+    if (choice.formStatusId !== undefined && !form) throw new Error(`${where} names an unknown formStatusId "${choice.formStatusId}"`);
+    if (form && form.formId === undefined) throw new Error(`${where} formStatusId "${form.id}" is not a form status (it declares no formId)`);
+    if (!statuses.some((s) => s.id === choice.buffStatusId)) throw new Error(`${where} names an unknown buffStatusId "${choice.buffStatusId}"`);
+    if (!Number.isInteger(choice.buffDurationTurns) || choice.buffDurationTurns <= 0) throw new Error(`${where} needs a positive integer buffDurationTurns (has ${choice.buffDurationTurns})`);
+  }
+}
+
+function validateFormSkills(cls: CharacterClass, statuses: readonly StatusEffectDefinition[]): void {
+  const where = `data/classes.json: class "${cls.id}"`;
+  const known = new Set([...(cls.defaultFormId ? [cls.defaultFormId] : []), ...statuses.flatMap((s) => (s.formId ? [s.formId] : []))]);
+  const classForms = new Set(cls.defaultFormId ? [cls.defaultFormId] : []);
+  for (const skill of cls.skills) {
+    if (!Number.isInteger(skill.slot) || skill.slot < 0 || skill.slot > SKILLS_PER_CLASS - 1) {
+      throw new Error(`${where} skill "${skill.id}" needs a slot from 0 to ${SKILLS_PER_CLASS - 1} (has ${skill.slot})`);
+    }
+    for (const form of skill.forms ?? []) {
+      if (!known.has(form)) throw new Error(`${where} skill "${skill.id}" names an unknown form "${form}"`);
+      classForms.add(form);
+    }
+  }
+  const slotZero = cls.skills.filter((s) => s.slot === 0);
+  if (slotZero.length !== 1 || slotZero[0]!.forms) throw new Error(`${where} must have exactly one slot 0 skill, and it must not declare forms`);
+  for (const form of classForms) {
+    const taken = new Set<number>();
+    for (const skill of cls.skills.filter((s) => skillInForm(s, form))) {
+      if (taken.has(skill.slot)) throw new Error(`${where} has two skills in slot ${skill.slot} in form "${form}"`);
+      taken.add(skill.slot);
+    }
+  }
+  const schedule = (skill: SkillDefinition) => JSON.stringify([skill.unlockLevel, (skill.ranks ?? []).map((r) => r.unlockLevel)]);
+  for (const skill of cls.skills) {
+    const first = cls.skills.find((s) => s.slot === skill.slot)!;
+    if (schedule(skill) !== schedule(first)) throw new Error(`${where} skills "${first.id}" and "${skill.id}" share slot ${skill.slot} and must share their unlockLevel and rank unlockLevels`);
+  }
+}
+
+export function validatePassiveStatusIds(classId: string, passive: PassiveSkillDefinition, statuses: readonly StatusEffectDefinition[] = STATUS_EFFECTS): void {
   const check = (where: string, field: string, ids: Id[]) => {
     for (const id of ids) {
-      if (!STATUS_EFFECTS.some((s) => s.id === id)) throw new Error(`data/classes.json: class "${classId}"'s passive ${where} names an unknown ${field} "${id}"`);
+      if (!statuses.some((s) => s.id === id)) throw new Error(`data/classes.json: class "${classId}"'s passive ${where} names an unknown ${field} "${id}"`);
     }
   };
   for (const rank of passive.ranks) {
@@ -36,9 +111,30 @@ export function validatePassiveStatusIds(classId: string, passive: PassiveSkillD
   }
 }
 
-if (CLASSES.length === 0) throw new Error("data/classes.json: no classes defined");
-for (const cls of CLASSES) {
-  if (cls.skills.length !== SKILLS_PER_CLASS) {
+function validatePassiveFormBonuses(cls: CharacterClass, statuses: readonly StatusEffectDefinition[]): void {
+  const known = new Set([...(cls.defaultFormId ? [cls.defaultFormId] : []), ...statuses.flatMap((s) => (s.formId ? [s.formId] : []))]);
+  for (const rank of cls.passiveSkill.ranks) {
+    const where = `data/classes.json: class "${cls.id}"'s passive rank ${rank.rank} formBonuses`;
+    for (const bonus of rank.formBonuses ?? []) {
+      if (!known.has(bonus.formId)) throw new Error(`${where} names an unknown form "${bonus.formId}"`);
+      if (typeof bonus.name !== "string" || bonus.name === "") throw new Error(`${where} entry "${bonus.formId}" needs a non-empty name`);
+      const percents = [bonus.maxHpPercent, bonus.healBoostPercent, bonus.critChancePercent];
+      for (const percent of percents) {
+        if (percent !== undefined && !(Number.isFinite(percent) && percent >= 0)) throw new Error(`${where} entry "${bonus.formId}" needs percents of 0 or more (has ${percent})`);
+      }
+      if (percents.every((p) => p === undefined)) throw new Error(`${where} entry "${bonus.formId}" needs at least one bonus`);
+    }
+  }
+}
+
+const COMBAT_ROLES: CombatRole[] = ["attack", "magic", "guard"];
+
+export function validateClass(cls: CharacterClass, statuses: readonly StatusEffectDefinition[] = STATUS_EFFECTS): void {
+  if (!COMBAT_ROLES.includes(cls.combatRole)) {
+    throw new Error(`data/classes.json: class "${cls.id}" needs a "combatRole" of ${COMBAT_ROLES.join(", ")}`);
+  }
+  const hasForms = cls.skills.some((s) => s.forms);
+  if (!hasForms && cls.skills.length !== SKILLS_PER_CLASS) {
     throw new Error(`data/classes.json: class "${cls.id}" must have exactly ${SKILLS_PER_CLASS} skills (has ${cls.skills.length})`);
   }
   for (const id of cls.recommendedAbilityIds ?? []) {
@@ -52,9 +148,37 @@ for (const cls of CLASSES) {
     throw new Error(`data/classes.json: class "${cls.id}" needs a "style" with a 2-letter uppercase "abbr" and a "#rrggbb" "color"`);
   }
   cls.skills = cls.skills.map(normalizeRankedSkill);
+  if (hasForms) validateFormSkills(cls, statuses);
   for (const skill of cls.skills) {
-    for (const effect of [...(skill.effects ?? []), ...(skill.ranks ?? []).flatMap((r) => r.effects ?? [])]) {
-      assertRankWeights(`data/classes.json: skill "${skill.id}"`, effect);
+    for (const effect of [...(skill.effects ?? []), ...(skill.ranks ?? []).flatMap((r) => r.effects ?? []), ...(skill.upgradeEffects ?? [])]) {
+      const where = `data/classes.json: skill "${skill.id}"`;
+      assertRankWeights(where, effect, statuses);
+      if (effect.hitCount !== undefined || effect.onHitStatus !== undefined) {
+        const status = effect.onHitStatus;
+        if (effect.kind !== "damage" || (effect.hitCount !== undefined && (!Number.isInteger(effect.hitCount) || effect.hitCount < 1 || effect.hitCountRange !== undefined)) ||
+          (status !== undefined && (!statuses.some((s) => s.id === status.statusEffectId) || !Number.isFinite(status.chance) || status.chance < 0 || status.chance > 1 || !Number.isInteger(status.durationTurns) || status.durationTurns < 1))) {
+          throw new Error(`${where}: hitCount must be a positive integer without hitCountRange, and onHitStatus must be valid on damage`);
+        }
+      }
+      if (effect.healOnApply !== undefined) {
+        const status = statuses.find((s) => s.id === effect.statusEffectId);
+        if (typeof effect.healOnApply !== "boolean" || effect.kind !== "applyStatusEffect" || !status || effect.statusByTargetRole || effect.rankWeights
+          || status.harmful || (status.tickCategory && status.tickCategory !== "dot")
+          || !status.perTurnEffects.length || status.perTurnEffects.some((e) => e.kind !== "heal")) {
+          throw new Error(`${where}: healOnApply must be a boolean on applyStatusEffect with an explicit heal-over-time status`);
+        }
+      }
+      for (const id of effect.summonCastIds ?? []) {
+        if (!SUMMON_CASTS.some((c) => c.id === id)) throw new Error(`data/classes.json: skill "${skill.id}" names an unknown summonCastIds cast "${id}"`);
+      }
+      if (effect.kind === "shiftForm") validateFormChoices(skill.id, effect, statuses);
+      if (effect.kind === "placeFieldStatus") {
+        const status = statuses.find((s) => s.id === effect.statusEffectId);
+        if (!status?.stepTrigger) throw new Error(`data/classes.json: skill "${skill.id}" lays "${effect.statusEffectId}" on the field, which needs a status with a stepTrigger`);
+      }
+      for (const id of Object.values(effect.statusByTargetRole ?? {})) {
+        if (!statuses.some((s) => s.id === id)) throw new Error(`data/classes.json: skill "${skill.id}" names an unknown statusByTargetRole status "${id}"`);
+      }
     }
   }
 
@@ -62,12 +186,29 @@ for (const cls of CLASSES) {
   if (passiveRanks.length !== 3 || ![1, 2, 3].every((rank) => passiveRanks.includes(rank as 1 | 2 | 3))) {
     throw new Error(`data/classes.json: class "${cls.id}"'s passiveSkill must have exactly ranks 1, 2, and 3 (has ${JSON.stringify(passiveRanks)})`);
   }
-  validatePassiveStatusIds(cls.id, cls.passiveSkill);
+  validatePassiveStatusIds(cls.id, cls.passiveSkill, statuses);
+  validatePassiveFormBonuses(cls, statuses);
+  const tokens = cls.passiveSkill.rankTokens;
+  if (tokens) {
+    const def = statuses.find((s) => s.id === tokens.statusEffectId);
+    if (!def) throw new Error(`data/classes.json: class "${cls.id}"'s passive rankTokens names an unknown status "${tokens.statusEffectId}"`);
+    if (!def.stackable) throw new Error(`data/classes.json: class "${cls.id}"'s passive rankTokens status "${tokens.statusEffectId}" must be stackable`);
+  }
   const { procRolls } = cls.passiveSkill;
   if (procRolls !== undefined && (!Number.isInteger(procRolls) || procRolls < 1)) {
     throw new Error(`data/classes.json: class "${cls.id}"'s passive "procRolls" must be a positive integer (has ${procRolls})`);
   }
+  const resource = cls.passiveSkill.partyResource;
+  if (resource) {
+    const where = `data/classes.json: class "${cls.id}"'s passive partyResource`;
+    if (!(resource.start >= 0 && resource.max >= resource.start)) throw new Error(`${where} needs 0 <= start <= max`);
+    if (!(resource.fearPerPoint > 0)) throw new Error(`${where} needs a positive fearPerPoint`);
+    if (!(resource.absorbedFearPercent >= 0 && resource.absorbedFearPercent <= 100)) throw new Error(`${where} needs an absorbedFearPercent between 0 and 100`);
+  }
 }
+
+if (CLASSES.length === 0) throw new Error("data/classes.json: no classes defined");
+for (const cls of CLASSES) validateClass(cls);
 
 export function getClass(id: string): CharacterClass {
   const cls = CLASSES.find((c) => c.id === id);
@@ -95,6 +236,30 @@ export function getEffectiveSkill(skill: SkillDefinition, level: number): SkillD
     mpCost: effective.mpCost,
     effects: effective.effects,
   };
+}
+
+/** The skill at an explicit rank, clamped to the ranks it has: the highest at or below `rank`, else the lowest. */
+export function skillAtRank(skill: SkillDefinition, rank: number): SkillDefinition {
+  const ranks = skill.ranks ?? [];
+  if (ranks.length === 0) return skill;
+  const chosen = ranks.filter((r) => r.rank <= rank).reduce<SkillRankDefinition | undefined>((best, r) => (!best || r.rank > best.rank ? r : best), undefined) ?? ranks.reduce((lowest, r) => (r.rank < lowest.rank ? r : lowest));
+  return { ...skill, mpCost: chosen.mpCost, effects: chosen.effects };
+}
+
+export interface UpgradedSkill {
+  skill: SkillDefinition;
+  rank: number;
+  overchargePercent: number;
+}
+
+/** One rank above the actor's own at its normal MP cost; use authored upgrade effects or overcharge at the top rank. */
+export function upgradedSkill(actor: Character, skill: SkillDefinition): UpgradedSkill {
+  const normal = getEffectiveSkill(skill, actor.level);
+  const current = effectiveSkillRank(skill, actor.level) || 1;
+  const top = Math.max(1, ...(skill.ranks ?? []).map((r) => r.rank));
+  if (current >= top && skill.upgradeEffects) return { skill: { ...normal, effects: skill.upgradeEffects }, rank: current + 1, overchargePercent: 0 };
+  if (current >= top) return { skill: normal, rank: current, overchargePercent: getClass(actor.classId).passiveSkill.rankTokens?.overchargePercent ?? 0 };
+  return { skill: { ...skillAtRank(skill, current + 1), mpCost: normal.mpCost }, rank: current + 1, overchargePercent: 0 };
 }
 
 export function effectiveSkillRank(skill: SkillDefinition, level: number): number {

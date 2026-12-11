@@ -1,4 +1,5 @@
-import { describe, test, expect } from "bun:test";
+import { describe, test, expect, spyOn } from "bun:test";
+import { Game } from "../src/engine/game";
 import { benchRow, compareToBaseline, findCurveIssues, guardCases, guardFight, quantile, wilson, MAX_ROUNDS, BATCH_PER_TEAM, MIN_GUARD_WIN_RATE, BOSS_HP_LOST_TOLERANCE, FOUNDER_WIN_RATE_SLACK, type BenchRow, type TeamStats } from "../tools/curve/bench";
 import { curveComment } from "../tools/curve/comment";
 import { TEAMS, type Team } from "../tools/random-play/team";
@@ -52,6 +53,19 @@ describe("guard bench cases", () => {
     expect(result.hpLost).toBeLessThanOrEqual(1);
     expect(result.won && result.timedOut).toBe(false);
     expect(guardFight(guard, TEAMS[0]!, 3, 5)).toEqual(result);
+  });
+
+  test("the Grove team's planned guard actions are accepted", () => {
+    const grove = TEAMS.find((t) => t.name === "Grove")!;
+    const guard = cases.find((c) => c.tier === "boss" && c.depth === 35)!;
+    const queue = spyOn(Game.prototype, "queue");
+    try {
+      guardFight(guard, grove, 1, 38);
+      expect(queue.mock.calls.length).toBeGreaterThan(0);
+      expect(queue.mock.results.every((result) => result.value === null)).toBe(true);
+    } finally {
+      queue.mockRestore();
+    }
   });
 
   test("a fight takes a Faith: the party ends with more fear at 0 than at 100, and the default is the configured typical level", () => {

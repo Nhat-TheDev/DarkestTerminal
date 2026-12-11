@@ -332,9 +332,9 @@ describe("consumable catalog data", () => {
 describe("status effect mechanics text", () => {
   // What formatStatusEffectMechanics reads, and the fields that are only bookkeeping. A status that
   // gains a field in neither list fails the first test until someone decides which it is.
-  const SHOWN = ["perTurnEffects", "onHitStatusEffectId", "onHitAoeDamage", "accuracyPenaltyPercent", "vulnerableTo", "stuns", "untargetable", "breakBonus", "dodgePercent", "triggersOverwatch", "interruptChance", "overwatchShot", "stackable", "maxStacks", "perStackBonusPercent", "reflectDamagePercent", "counterAttack", "fearResistPercent", "debuffResistPercent", "onActStatus", "silences", "eliteBossMaxTurns", "forcesTargetOnSource", "interceptsForSource", "onLandedHitSourceStatus", "redirectToAlliesChance", "targetPull", "coinFlipWinChanceMultiplier", "endsWithCombat", "debuffsAttackerOnHit", "damageTakenPercent", "woundOnHit", "buffsAttackerOnHit", "reviveHpPercent", "healOnHitPercent", "channelSkillId", "basicAttackOverride", "onMaxStacks", "weakPercent", "endsWithChannel"];
+  const SHOWN = ["perTurnEffects", "volleyFalloffPercent", "uncleansable", "onHitStatusEffectId", "onHitAoeDamage", "accuracyPenaltyPercent", "vulnerableTo", "stuns", "untargetable", "breakBonus", "dodgePercent", "critChancePercent", "triggersOverwatch", "interruptChance", "overwatchShot", "stackable", "maxStacks", "perStackBonusPercent", "reflectDamagePercent", "counterAttack", "fearResistPercent", "debuffResistPercent", "onActStatus", "silences", "eliteBossMaxTurns", "forcesTargetOnSource", "interceptsForSource", "onLandedHitSourceStatus", "redirectToAlliesChance", "targetPull", "coinFlipWinChanceMultiplier", "endsWithCombat", "debuffsAttackerOnHit", "damageTakenPercent", "woundOnHit", "buffsAttackerOnHit", "reviveHpPercent", "healOnHitPercent", "channelSkillId", "basicAttackOverride", "onMaxStacks", "weakPercent", "endsWithChannel", "removeOnDirectHit", "selfHarmOnAct", "outlastsChannelBreak", "detonation", "stepTrigger", "attackRange", "shield", "statProfile", "combatRole"];
   // `harmful` only decides whether the status reads as a debuff and is cleansable; it carries no number or rule of its own.
-  const BOOKKEEPING = ["id", "name", "description", "rankOf", "rankLevel", "levelsStack", "tickCategory", "harmful"];
+  const BOOKKEEPING = ["id", "name", "description", "rankOf", "rankLevel", "levelsStack", "separateInstances", "tickCategory", "harmful", "spriteId", "formId"];
   const PER_TURN_SHOWN = ["kind", "amount", "combatStat", "minPercent", "maxHpPercent", "offenseMultiplierPercent"];
   const PER_TURN_BOOKKEEPING = ["damageType", "animation"];
   const AOE_SHOWN = ["amount", "isMagic", "offenseMultiplierPercent", "ignoreDefensePercent"];
@@ -368,7 +368,10 @@ describe("status effect mechanics text", () => {
       if (def.onHitAoeDamage) has(`${def.onHitAoeDamage.amount} damage plus ${def.onHitAoeDamage.offenseMultiplierPercent ?? 100}%`);
       if (def.onHitAoeDamage?.ignoreDefensePercent) has(`ignoring ${def.onHitAoeDamage.ignoreDefensePercent}%`);
       if (def.accuracyPenaltyPercent) has(`${def.accuracyPenaltyPercent}%`);
+      if (def.critChancePercent) has(`${def.critChancePercent}% critical chance`);
       if (def.vulnerableTo) has(`${Math.round((def.vulnerableTo.multiplier - 1) * 100)}% more damage`);
+      if (def.volleyFalloffPercent) has(`${def.volleyFalloffPercent}% weaker`);
+      if (def.uncleansable) has("cannot be cleansed");
       if (def.stuns) has("skips the turn");
       if (def.untargetable) has("untargetable");
       if (def.reflectDamagePercent) has(`${def.reflectDamagePercent}% of direct damage`);

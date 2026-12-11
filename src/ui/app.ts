@@ -1,9 +1,12 @@
 import { BoxRenderable, ScrollBoxRenderable, TextRenderable, StyledText, type CliRenderer, type KeyEvent, type TextChunk } from "@opentui/core";
+import { BALANCE } from "../data/balanceConfig";
 import type { Character, Monster, Id, LogEntry, LogSession, CombatantSnapshot, CombatState, PartyStateSnapshot, Floor } from "../types";
 import { Game } from "../engine/game";
 import { COMBAT_FX } from "../data/combatFx";
 import { paintCombatFx, sideCombatFxAnchors, type CombatFxAnchor } from "./combatFx";
-import { getActorByRef } from "../engine/combat";
+import { getActorByRef, FIELD_SNAPSHOT_ID } from "../engine/combat";
+import { fieldMineRow } from "./fieldRow";
+import { partyResourceOwner } from "../engine/partyResource";
 import { getArtifact } from "../data/artifacts";
 import { getAbility } from "../data/abilities";
 import { getClass, getSkill, getEffectiveSkill } from "../data/classes";
@@ -12,7 +15,7 @@ import { getSummonArchetype } from "../data/summons";
 import { getReligion } from "../data/religions";
 import { getRoom } from "../engine/dungeon";
 import { getFearTier, isHelpfulStatusEffect } from "../engine/resolver";
-import { getStatusEffect, statusDisplayName } from "../data/statusEffects";
+import { activeSpriteId, getStatusEffect } from "../data/statusEffects";
 import { isPartyExhausted, isPartyDying } from "../engine/survival";
 import { expCostForLevel, MAX_LEVEL } from "../data/levelGrowth";
 import { t } from "../data/strings";
@@ -33,6 +36,7 @@ import {
 } from "./theme";
 import {
   spriteForClass,
+  spriteForForm,
   spriteForMonster,
   spriteForSummon,
   spriteForEvent,
@@ -46,7 +50,7 @@ import {
   TREASURE_CHEST_SPRITE,
   spriteForTemple,
 } from "./sprites";
-import { SLOT_WIDTH, SLOT_GAP, DIVIDER_WIDTH, EMPTY_ENEMY_WIDTH, UNIT_BLOCK_HEIGHT, ICON_BAND_ROWS, BATTLEFIELD_CONTENT_WIDTH, PARTY_PANEL_WIDTH, SIDE_PANEL_WIDTH, battlefieldInnerWidth, centerText, monsterStyle, mergeBlocksHorizontally, torchDividerBlock } from "./layout";
+import { SLOT_WIDTH, DIVIDER_WIDTH, EMPTY_ENEMY_WIDTH, UNIT_BLOCK_HEIGHT, ICON_BAND_ROWS, BATTLEFIELD_CONTENT_WIDTH, PARTY_PANEL_WIDTH, SIDE_PANEL_WIDTH, battlefieldSlotGap, battlefieldInnerWidth, centerText, monsterStyle, mergeBlocksHorizontally, torchDividerBlock } from "./layout";
 import { sceneById, type UnitShadow } from "../data/backdrops";
 import { backdropIdForRoomName } from "../data/roomNames";
 import { paintBackdrop, paintTorchGlow, composeBattlefield, sameContent } from "./backdrop";
@@ -104,6 +108,27 @@ const FEAR_TIER_LABEL: Record<number, string> = {
 
 const STAT_BAR_WIDTH = 14;
 const EXP_BAR_WIDTH = 24;
+const HEADER_HEIGHT = 4;
+const ARENA_HEIGHT = UNIT_BLOCK_HEIGHT + 2;
+const FOOTER_HEIGHT = 1;
+
+type SidebarGroup = { core: TextChunk[][]; notes: TextChunk[][] };
+
+function sidebarLines(groups: SidebarGroup[], height: number, separateGroups = false): TextChunk[][] {
+  let spareRows = height - groups.reduce((rows, group) => rows + group.core.length, 0);
+  const shownNotes = groups.map((): TextChunk[][] => []);
+  const maxNotes = Math.max(0, ...groups.map(({ notes }) => notes.length));
+  for (let noteIndex = 0; noteIndex < maxNotes && spareRows > 0; noteIndex++) {
+    for (const [index, group] of groups.entries()) {
+      const note = group.notes[noteIndex];
+      if (!note) continue;
+      shownNotes[index]!.push(note);
+      if (--spareRows === 0) break;
+    }
+  }
+  const gap = separateGroups && spareRows >= groups.length - 1;
+  return groups.flatMap(({ core }, index) => [...(gap && index > 0 ? [[]] : []), ...core, ...shownNotes[index]!]);
+}
 
 /** Columns a Log line can use: the panel minus its border and the scrollbar. */
 const LOG_TEXT_WIDTH = SIDE_PANEL_WIDTH - 3;
@@ -140,6 +165,7 @@ export class App implements ScreenContext {
   private header: TextRenderable;
   private battlefield: TextRenderable;
   private party: TextRenderable;
+  private partyBox: BoxRenderable;
   private main: TextRenderable;
   private mainBox: BoxRenderable;
   private monsters: TextRenderable;
@@ -232,13 +258,13 @@ export class App implements ScreenContext {
       id: "header-box",
       ...panel,
       borderColor: PALETTE.borderAccent,
-      height: 4,
+      height: HEADER_HEIGHT,
       title: t("ui.headerTitle"),
     });
     headerBox.add(this.header);
     this.root.add(headerBox);
 
-    const arena = new BoxRenderable(renderer, { id: "arena", flexDirection: "row", height: UNIT_BLOCK_HEIGHT + 2, flexShrink: 0, backgroundColor: PALETTE.bg });
+    const arena = new BoxRenderable(renderer, { id: "arena", flexDirection: "row", height: ARENA_HEIGHT, flexShrink: 0, backgroundColor: PALETTE.bg });
     this.root.add(arena);
 
     const battlefieldBox = new BoxRenderable(renderer, {
@@ -255,7 +281,8 @@ export class App implements ScreenContext {
     this.root.add(body);
 
     const partyBox = new BoxRenderable(renderer, { id: "party-box", ...panel, width: PARTY_PANEL_WIDTH, title: t("ui.panelParty") });
-    this.party = new TextRenderable(renderer, { id: "party", content: "", fg: PALETTE.text });
+    this.partyBox = partyBox;
+    this.party = new TextRenderable(renderer, { id: "party", content: "", fg: PALETTE.text, wrapMode: "none", truncate: true });
     partyBox.add(this.party);
     body.add(partyBox);
 
@@ -268,7 +295,7 @@ export class App implements ScreenContext {
     body.add(mainBox);
 
     const monstersBox = new BoxRenderable(renderer, { id: "monsters-box", ...panel, width: SIDE_PANEL_WIDTH, flexShrink: 0, title: t("ui.panelMonsters") });
-    this.monsters = new TextRenderable(renderer, { id: "monsters", content: "", fg: PALETTE.text });
+    this.monsters = new TextRenderable(renderer, { id: "monsters", content: "", fg: PALETTE.text, wrapMode: "none", truncate: true });
     monstersBox.add(this.monsters);
     body.add(monstersBox);
 
@@ -305,7 +332,7 @@ export class App implements ScreenContext {
     this.root.add(this.fullLogBox);
 
     this.footer = new TextRenderable(renderer, { id: "footer", content: "", fg: PALETTE.dim });
-    const footerBox = new BoxRenderable(renderer, { id: "footer-box", height: 1, backgroundColor: PALETTE.bg });
+    const footerBox = new BoxRenderable(renderer, { id: "footer-box", height: FOOTER_HEIGHT, backgroundColor: PALETTE.bg });
     footerBox.add(this.footer);
     this.root.add(footerBox);
 
@@ -614,7 +641,7 @@ export class App implements ScreenContext {
     }
     if (
       key.name === "b" &&
-      ["room", "rest", "temple", "pickAction", "pickSkill", "skillDetail", "pickCommandMinion", "pickCommandSkill", "pickItemInCombat", "pickTarget", "roundResolved", "combatOver", "pickItemOutOfCombat", "itemDetail", "artifactMenu", "artifactDetail", "roomReward", "campPrompt"].includes(this.ui.kind)
+      ["room", "rest", "temple", "pickAction", "pickSkill", "skillDetail", "pickForm", "pickCommandMinion", "pickCommandSkill", "pickItemInCombat", "pickTarget", "roundResolved", "combatOver", "pickItemOutOfCombat", "itemDetail", "artifactMenu", "artifactDetail", "roomReward", "campPrompt"].includes(this.ui.kind)
     ) {
       this.setUi({ kind: "characterInfo", characterIndex: 0, previousUi: this.ui });
       this.render();
@@ -658,6 +685,7 @@ export class App implements ScreenContext {
       case "pickAction":
       case "pickSkill":
       case "skillDetail":
+      case "pickForm":
       case "pickCommandMinion":
       case "pickCommandSkill":
       case "pickItemInCombat":
@@ -765,6 +793,7 @@ export class App implements ScreenContext {
       case "skillDetail":
         this.ui = { kind: "pickSkill", actorRef: this.ui.actorRef };
         return true;
+      case "pickForm":
       case "pickCommandMinion":
         this.ui = { kind: "skillDetail", actorRef: this.ui.actorRef, skill: this.ui.skill };
         return true;
@@ -985,6 +1014,9 @@ export class App implements ScreenContext {
     const coins = partyOverride?.coins ?? s.coins;
     const partyExp = partyOverride?.partyExp ?? s.partyExp;
     const satiety = partyOverride?.satiety ?? s.satiety;
+    const resourceOwner = shownCombat?.partyResource ? partyResourceOwner(shownCombat, this.game.ctx) : undefined;
+    const resource = resourceOwner ? getClass(resourceOwner.classId).passiveSkill.partyResource : undefined;
+    const resourceValue = partyOverride?.partyResource ?? shownCombat?.partyResource?.value ?? 0;
     const p0 = s.party[0];
     const level = (p0 && hpOverride?.get(p0.id)?.level) ?? p0?.level ?? 1;
 
@@ -1007,6 +1039,7 @@ export class App implements ScreenContext {
         colorChunk(t("ui.satietyStat", { satiety }), PALETTE.title),
         plainChunk("  "),
         colorChunk(`${t("ui.faithLabel")} ${Math.floor(s.faith)}`, PALETTE.title),
+        ...(resource ? [plainChunk("  "), colorChunk(t("ui.partyResourceStat", { name: resource.name, value: Math.floor(resourceValue), max: resource.max }), PALETTE.title)] : []),
         ...(s.runStardust > 0 ? [plainChunk("  "), colorChunk(t("ui.stardustStat", { stardust: s.runStardust }), PALETTE.title)] : []),
       ],
       expLine,
@@ -1025,21 +1058,24 @@ export class App implements ScreenContext {
     }
     this.keepScrollInRange(this.battlefield);
 
-    const partyLines: TextChunk[][] = [];
-    s.party.forEach((c, i) => {
-      if (i > 0) partyLines.push([]);
+    const sidebarHeight = this.renderer.height - HEADER_HEIGHT - ARENA_HEIGHT - FOOTER_HEIGHT - 2;
+    const partyGroups = s.party.map((c) => {
       const view = hpOverride?.get(c.id);
-      partyLines.push(
-        ...this.renderCharacterLines(
-          view
-            ? { ...c, hp: view.hp, isAlive: view.isAlive, level: view.level ?? c.level, mp: view.mp ?? c.mp, survival: { ...c.survival, fear: view.fear ?? c.survival.fear }, activeStatusEffects: view.activeStatusEffects ?? c.activeStatusEffects }
-            : c,
-          satiety
-        )
+      return this.renderCharacterLines(
+        view
+          ? { ...c, hp: view.hp, isAlive: view.isAlive, level: view.level ?? c.level, mp: view.mp ?? c.mp, survival: { ...c.survival, fear: view.fear ?? c.survival.fear }, activeStatusEffects: view.activeStatusEffects ?? c.activeStatusEffects }
+          : c,
+        satiety
       );
     });
-    this.party.content = joinLines(partyLines);
-    this.monsters.content = joinLines(this.renderMonsterLines(shownCombat, hpOverride, focus));
+    this.party.content = joinLines(sidebarLines(partyGroups, sidebarHeight, true));
+    const blessing = s.party.flatMap((c) => hpOverride?.get(c.id)?.activeStatusEffects ?? c.activeStatusEffects)
+      .find((status) => status.statusEffectId === BALANCE.gatekeeper.blessingStatusId);
+    this.partyBox.title = blessing
+      ? `${t("ui.panelParty")} · ${combatScreen.statusLabel(getStatusEffect(blessing.statusEffectId), blessing)}${combatScreen.statusTurnsSuffix(blessing.turnsRemaining)}`
+      : t("ui.panelParty");
+    this.partyBox.bottomTitle = s.boon ? t("ui.activeTempleBoon", { religion: getReligion(s.boon.religionId).name }) : undefined;
+    this.monsters.content = joinLines(this.renderMonsterLines(shownCombat, hpOverride, focus, sidebarHeight));
     this.keepScrollInRange(this.party);
     this.keepScrollInRange(this.monsters);
     if (revealing) {
@@ -1082,9 +1118,9 @@ export class App implements ScreenContext {
 
   /** Its hits one by one when it took several, else the net. */
   private markerFor(id: Id): MarkerReading | undefined {
-    const net = this.focusDeltas.get(id);
-    if (net === undefined) return undefined;
     const hits = this.reveal.focusHits.get(id), step = this.reveal.hitStepFor(id);
+    const net = this.focusDeltas.get(id) ?? (hits ? 0 : undefined);
+    if (net === undefined) return undefined;
     return hits && step < 0 ? { amount: 0, crit: false } : markerReading(hits, net, step, this.reveal.focusHealCrits.has(id));
   }
 
@@ -1186,10 +1222,10 @@ export class App implements ScreenContext {
     this.render();
   }
 
-  private renderCharacterLines(c: Character, satiety: number): TextChunk[][] {
+  private renderCharacterLines(c: Character, satiety: number): SidebarGroup {
     const style = getClass(c.classId).style;
     if (!c.isAlive) {
-      return [[chip(style.abbr, PALETTE.dead), plainChunk(t("ui.fallenSuffix", { name: c.name }))]];
+      return { core: [[chip(style.abbr, PALETTE.dead), plainChunk(t("ui.fallenSuffix", { name: c.name }))]], notes: [] };
     }
 
     const line1: TextChunk[] = [chip(style.abbr, style.color), plainChunk(` ${c.name} `), colorChunk(t("ui.levelTag", { level: c.level }), PALETTE.title)];
@@ -1217,23 +1253,20 @@ export class App implements ScreenContext {
       fearLine.push(plainChunk(" "), colorChunk(`(${FEAR_TIER_LABEL[tier]})`, fearColorFor(tier)));
     }
     const hand = getClass(c.classId).dice;
-    if (hand && c.dice !== undefined) fearLine.push(plainChunk("   "), colorChunk(t("ui.diceStat", { count: c.dice, max: hand.maxCount }), PALETTE.title));
+    if (hand && c.dice !== undefined) fearLine.push(plainChunk("  "), colorChunk(t("ui.diceStat", { count: c.dice, max: hand.maxCount }), PALETTE.title));
 
     const abilityLines: TextChunk[][] = c.equippedAbilityId ? [[plainChunk("  "), colorChunk(`${ABILITY_ICON} ${getAbility(c.equippedAbilityId).name}`, PALETTE.title)]] : [];
     const artifactLines: TextChunk[][] = c.equippedArtifactIds.map((artifactId) => [plainChunk("  "), colorChunk(`${ARTIFACT_ICON} ${getArtifact(artifactId).name}`, PALETTE.title)]);
     const buffLines: TextChunk[][] = [];
-    if (this.game.state.boon) {
-      const religion = getReligion(this.game.state.boon.religionId);
-      buffLines.push([plainChunk("  "), colorChunk(t("ui.activeTempleBoon", { religion: religion.name }), religion.style.color)]);
-    }
     const debuffLines: TextChunk[][] = [];
     for (const eff of c.activeStatusEffects) {
+      if (eff.statusEffectId === BALANCE.gatekeeper.blessingStatusId) continue;
       const def = getStatusEffect(eff.statusEffectId);
       const target = isHelpfulStatusEffect(def) ? buffLines : debuffLines;
       const color = isHelpfulStatusEffect(def) ? PALETTE.mp : PALETTE.fearPanic;
       target.push([
         plainChunk("  "),
-        colorChunk(statusDisplayName(def), color),
+        colorChunk(combatScreen.statusLabel(def, eff), color),
         colorChunk(combatScreen.statusTurnsSuffix(eff.turnsRemaining), color),
         ...(eff.stacks && eff.stacks > 1 ? [colorChunk(t("ui.statusStacksSuffix", { stacks: eff.stacks }), color)] : []),
       ]);
@@ -1249,7 +1282,7 @@ export class App implements ScreenContext {
         colorChunk(t("ui.statValueSuffix", { cur: s.hp, max: s.maxHp }), hpColorFor(s.hp, s.maxHp)),
       ]);
 
-    return [line1, hpLine, mpLine, fearLine, ...noteLines, ...summonLines];
+    return { core: [line1, hpLine, mpLine, fearLine], notes: [...noteLines, ...summonLines] };
   }
 
   private buildUnitMeta(label: string, labelColor: string, statusText: string, statusColor: string): TextChunk[][] {
@@ -1260,11 +1293,11 @@ export class App implements ScreenContext {
     ];
   }
 
-  private buildSideBlock(units: BattlefieldUnit[]): TextChunk[][] {
-    const spritePart = buildSideSpriteArea(units, SLOT_WIDTH, SLOT_GAP);
+  private buildSideBlock(units: BattlefieldUnit[], gap: number): TextChunk[][] {
+    const spritePart = buildSideSpriteArea(units, SLOT_WIDTH, gap);
     const metaPart = mergeBlocksHorizontally(
       units.map((u) => this.buildUnitMeta(u.label, u.labelColor, u.statusText, u.statusColor)),
-      SLOT_GAP
+      gap
     );
     return [...spritePart, ...metaPart];
   }
@@ -1388,12 +1421,27 @@ export class App implements ScreenContext {
       }
       // Read from the replayed snapshot so a clone spawned later in the round isn't shown early.
       const summonCount = this.game.ctx.summons.filter((m) => m.ownerId === c.id && (hpOverride ? hpOverride.get(m.id)?.isAlive === true : m.hp > 0)).length;
+      const formId = activeSpriteId({ activeStatusEffects: view?.activeStatusEffects ?? c.activeStatusEffects });
       const label = summonCount > 0 ? `${style.abbr} ${FOCUS_GLYPH.summon.repeat(summonCount)}` : style.abbr;
-      return { id, ...focusedUnit({ sprite: spriteForClass(c.classId), label, labelColor: style.color, statusText: `${hp}/${maxHp}`, statusColor: hpColorFor(hp, maxHp), frameHeight }, lens) };
+      return { id, ...focusedUnit({ sprite: formId ? spriteForForm(formId) : spriteForClass(c.classId), label, labelColor: style.color, statusText: `${hp}/${maxHp}`, statusColor: hpColorFor(hp, maxHp), frameHeight }, lens) };
     });
-    const partyBlock = this.buildSideBlock(partyUnits);
+    const shownMonsters = combat && !s.pendingGatekeeper ? this.shownMonsters(combat, hpOverride, focus) : [];
+    const enemyUnits = shownMonsters.map((m) => {
+      const view = hpOverride?.get(m.id);
+      const hp = view?.hp ?? m.hp;
+      const style = monsterStyle(m);
+      const mark = this.markerFor(m.id);
+      const lens = unitFocus(m.id, "monster", focus, mark?.amount, impact, 0, mark?.crit);
+      dimmed ||= lens.dim;
+      const frameHeight = tierFrameHeight(m.tier);
+      if (hp <= 0 && !receivingHits.has(m.id)) return focusedUnit({ sprite: TOMBSTONE_SPRITE, label: style.abbr, labelColor: PALETTE.dead, statusText: t("ui.defeated"), statusColor: PALETTE.dead, frameHeight }, lens);
+      return focusedUnit({ sprite: spriteForMonster(m.archetypeId, m.tier), label: style.abbr, labelColor: style.color, statusText: `${hp}/${m.maxHp}`, statusColor: hpColorFor(hp, m.maxHp), frameHeight }, lens);
+    });
+    const gap = battlefieldSlotGap(partyUnits.map((u) => u.sprite), enemyUnits.map((u) => u.sprite));
+
+    const partyBlock = this.buildSideBlock(partyUnits, gap);
     const partyWidth = Math.max(...partyBlock.map((row) => row.reduce((sum, chunk) => sum + chunk.text.length, 0)));
-    const anchors = sideCombatFxAnchors(partyUnits, "party");
+    const anchors = sideCombatFxAnchors(partyUnits, "party", 0, gap);
 
     const room = getRoom(s.floor, s.currentRoomId);
     const isRestRoom = !combat && room.type === "rest";
@@ -1405,23 +1453,15 @@ export class App implements ScreenContext {
     if (s.pendingGatekeeper) {
       enemyBlock = this.buildEventBlock(GATEKEEPER_EVENT_ID);
     } else if (combat) {
-      const shownMonsters = this.shownMonsters(combat, hpOverride, focus);
       if (shownMonsters.length === 0) {
         enemyBlock = this.buildEmptyEnemyBlock(t("ui.cleared"));
       } else {
-        const enemyUnits = shownMonsters.map((m) => {
-          const view = hpOverride?.get(m.id);
-          const hp = view?.hp ?? m.hp;
-          const style = monsterStyle(m);
-          const mark = this.markerFor(m.id);
-          const lens = unitFocus(m.id, "monster", focus, mark?.amount, impact, 0, mark?.crit);
-          dimmed ||= lens.dim;
-          const frameHeight = tierFrameHeight(m.tier);
-          if (hp <= 0 && !receivingHits.has(m.id)) return focusedUnit({ sprite: TOMBSTONE_SPRITE, label: style.abbr, labelColor: PALETTE.dead, statusText: t("ui.defeated"), statusColor: PALETTE.dead, frameHeight }, lens);
-          return focusedUnit({ sprite: spriteForMonster(m.archetypeId, m.tier), label: style.abbr, labelColor: style.color, statusText: `${hp}/${m.maxHp}`, statusColor: hpColorFor(hp, m.maxHp), frameHeight }, lens);
-        });
-        enemyBlock = this.buildSideBlock(enemyUnits);
-        for (const [id, anchor] of sideCombatFxAnchors(enemyUnits.map((unit, i) => ({ id: shownMonsters[i]!.id, sprite: unit.sprite })), "monster", partyWidth + DIVIDER_WIDTH)) anchors.set(id, anchor);
+        enemyBlock = this.buildSideBlock(enemyUnits, gap);
+        const mineRow = ICON_BAND_ROWS + MAX_BOSS_HEIGHT;
+        const enemyWidth = enemyBlock[mineRow]!.reduce((sum, chunk) => sum + chunk.text.length, 0);
+        const mines = fieldMineRow(hpOverride?.get(FIELD_SNAPSHOT_ID)?.activeStatusEffects ?? combat.field ?? [], enemyWidth);
+        if (mines) enemyBlock[mineRow] = mines;
+        for (const [id, anchor] of sideCombatFxAnchors(enemyUnits.map((unit, i) => ({ id: shownMonsters[i]!.id, sprite: unit.sprite })), "monster", partyWidth + DIVIDER_WIDTH, gap)) anchors.set(id, anchor);
       }
     } else if (isRestRoom) {
       enemyBlock = this.buildCampfireBlock();
@@ -1455,7 +1495,7 @@ export class App implements ScreenContext {
       .filter((m) => m.summonerId === undefined || (hpOverride?.get(m.id)?.hp ?? m.hp) > 0 || inFocus(m.id));
   }
 
-  private renderMonsterLines(combat: CombatState | null, hpOverride: Map<Id, CombatantSnapshot> | null, focus: LogSession | null): TextChunk[][] {
+  private renderMonsterLines(combat: CombatState | null, hpOverride: Map<Id, CombatantSnapshot> | null, focus: LogSession | null, height: number): TextChunk[][] {
     const s = this.game.state;
     if (!combat) {
       const room = getRoom(s.floor, s.currentRoomId);
@@ -1464,20 +1504,18 @@ export class App implements ScreenContext {
       }
       return [[colorChunk(room.cleared ? t("ui.roomSafe") : t("ui.notEncounteredDot"), PALETTE.dim)]];
     }
-    const lines: TextChunk[][] = [];
-    for (const m of this.shownMonsters(combat, hpOverride, focus)) {
+    const groups = this.shownMonsters(combat, hpOverride, focus).map((m): SidebarGroup => {
       const hp = hpOverride?.get(m.id)?.hp ?? m.hp;
       const style = monsterStyle(m);
       if (hp <= 0) {
-        lines.push([chip(style.abbr, PALETTE.dead), plainChunk(t("ui.monsterDefeatedSuffix", { name: m.name }))]);
-        continue;
+        return { core: [[chip(style.abbr, PALETTE.dead), plainChunk(t("ui.monsterDefeatedSuffix", { name: m.name }))]], notes: [] };
       }
       const maxHp = hpOverride?.get(m.id)?.maxHp ?? m.maxHp;
       const bars = m.tier === "boss" ? getArchetype(m.archetypeId).bars : undefined;
       const barIndex = hpOverride?.get(m.id)?.barIndex ?? m.barIndex ?? 0;
-      lines.push([chip(style.abbr, style.color), plainChunk(` ${m.name}`)]);
-      if (bars) lines.push([plainChunk("  "), colorChunk(t("ui.monsterBarPhase", { n: barIndex + 1, total: bars.length }), PALETTE.dim)]);
-      lines.push([
+      const core: TextChunk[][] = [[chip(style.abbr, style.color), plainChunk(` ${m.name}`)]];
+      if (bars) core.push([plainChunk("  "), colorChunk(t("ui.monsterBarPhase", { n: barIndex + 1, total: bars.length }), PALETTE.dim)]);
+      core.push([
         plainChunk("  "),
         colorChunk(t("ui.hpLabel"), hpColorFor(hp, maxHp)),
         plainChunk(" "),
@@ -1488,7 +1526,7 @@ export class App implements ScreenContext {
       const activeStatusEffects = hpOverride?.get(m.id)?.activeStatusEffects ?? m.activeStatusEffects;
       const shell = hpOverride?.get(m.id)?.shell ?? m.shell;
       if (shell) {
-        lines.push([
+        core.push([
           plainChunk("  "),
           shell.state === "intact"
             ? colorChunk(shell.hitsLeft === 1 ? t("ui.shellIntactOne") : t("ui.shellIntact", { hits: shell.hitsLeft }), PALETTE.mp)
@@ -1498,24 +1536,25 @@ export class App implements ScreenContext {
       const telegraph = m.tier === "boss" ? getBossTelegraph(getArchetype(m.archetypeId), barIndex) : undefined;
       if (telegraph) {
         const filled = Math.min(hpOverride?.get(m.id)?.telegraphMeter ?? m.telegraphMeter ?? 0, telegraph.meterLength);
-        lines.push([
+        core.push([
           plainChunk("  "),
           colorChunk(t("ui.telegraphMeterFilled").repeat(filled), PALETTE.fearPanic),
           colorChunk(t("ui.telegraphMeterEmpty").repeat(telegraph.meterLength - filled), PALETTE.dim),
         ]);
       }
-      for (const eff of activeStatusEffects) {
+      const notes = activeStatusEffects.map((eff) => {
         const def = getStatusEffect(eff.statusEffectId);
         const color = isHelpfulStatusEffect(def) ? PALETTE.mp : PALETTE.fearPanic;
-        lines.push([
+        return [
           plainChunk("  "),
-          colorChunk(statusDisplayName(def), color),
+          colorChunk(combatScreen.statusLabel(def, eff), color),
           colorChunk(combatScreen.statusTurnsSuffix(eff.turnsRemaining), color),
           ...(eff.stacks && eff.stacks > 1 ? [colorChunk(t("ui.statusStacksSuffix", { stacks: eff.stacks }), color)] : []),
-        ]);
-      }
-    }
-    return lines.length > 0 ? lines : [[colorChunk(t("ui.noMoreMonsters"), PALETTE.dim)]];
+        ];
+      });
+      return { core, notes };
+    });
+    return groups.length > 0 ? sidebarLines(groups, height) : [[colorChunk(t("ui.noMoreMonsters"), PALETTE.dim)]];
   }
 
   private renderMain(): string | StyledText {
@@ -1565,6 +1604,7 @@ export class App implements ScreenContext {
       case "pickAction":
       case "pickSkill":
       case "skillDetail":
+      case "pickForm":
       case "pickCommandMinion":
       case "pickCommandSkill":
       case "pickItemInCombat":
@@ -1656,6 +1696,7 @@ export class App implements ScreenContext {
       case "pickAction":
       case "pickSkill":
       case "skillDetail":
+      case "pickForm":
       case "pickCommandMinion":
       case "pickCommandSkill":
       case "pickItemInCombat":

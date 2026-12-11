@@ -1,11 +1,12 @@
 import type { Character, CombatantRef, SkillDefinition, ItemDefinition, Id, CommandOrder } from "../types";
-import { getSkill, getEffectiveSkill } from "../data/classes";
+import { getSkill, getEffectiveSkill, getClass, activeFormId, skillInForm } from "../data/classes";
+import { getStatusEffect, statusDisplayName } from "../data/statusEffects";
 import { getItem } from "../data/items";
 import { withBasicAttackOverride } from "../engine/combat";
 import { getEvent } from "../data/events";
 
 export type PickTargetSource =
-  | { kind: "skill"; skill: SkillDefinition }
+  | { kind: "skill"; skill: SkillDefinition; upgraded?: boolean }
   | { kind: "item"; item: ItemDefinition }
   /** A Command cast: `skill` is the minion skill as the caster casts it (`commandedSkill`), `commandSkillId` the Command itself. */
   | { kind: "command"; skill: SkillDefinition; commandSkillId: Id; order: CommandOrder };
@@ -32,7 +33,8 @@ export type UiState =
   | { kind: "pickSkill"; actorRef: CombatantRef }
   | { kind: "pickItemInCombat"; actorRef: CombatantRef }
   | { kind: "pickTarget"; actorRef: CombatantRef; source: PickTargetSource; candidates: CombatantRef[] }
-  | { kind: "skillDetail"; actorRef: CombatantRef; skill: SkillDefinition }
+  | { kind: "skillDetail"; actorRef: CombatantRef; skill: SkillDefinition; upgraded?: boolean }
+  | { kind: "pickForm"; actorRef: CombatantRef; skill: SkillDefinition }
   | { kind: "pickCommandMinion"; actorRef: CombatantRef; skill: SkillDefinition }
   | { kind: "pickCommandSkill"; actorRef: CombatantRef; skill: SkillDefinition; summonId: Id }
   | { kind: "roundResolved" }
@@ -116,10 +118,25 @@ export function ownedArtifactEntries(party: Character[]): { character: Character
 }
 
 export function skillEntries(actor: Character): SkillDefinition[] {
-  return actor.unlockedSkillIds.map((id) => {
-    const skill = getEffectiveSkill(getSkill(id), actor.level);
-    return skill.slot === 0 ? withBasicAttackOverride(skill, actor) : skill;
-  });
+  const form = activeFormId(actor);
+  return actor.unlockedSkillIds
+    .map((id) => getEffectiveSkill(getSkill(id), actor.level))
+    .filter((skill) => skillInForm(skill, form))
+    .map((skill) => (skill.slot === 0 ? withBasicAttackOverride(skill, actor) : skill));
+}
+
+/** The actor's class `rankTokens` status: its name, the stacks held and the most it can hold; null for a class without one. */
+export function rankTokenStacks(actor: Character): { name: string; held: number; max: number } | null {
+  const tokens = getClass(actor.classId).passiveSkill.rankTokens;
+  if (!tokens) return null;
+  const active = actor.activeStatusEffects.find((s) => s.statusEffectId === tokens.statusEffectId);
+  const def = getStatusEffect(tokens.statusEffectId);
+  return { name: statusDisplayName(def), held: active ? active.stacks ?? 1 : 0, max: def.maxStacks ?? 1 };
+}
+
+/** A Gear spent on `skill` needs a held stack, and the basic attack takes none. */
+export function canUpgradeSkill(actor: Character, skill: SkillDefinition): boolean {
+  return skill.slot !== 0 && (rankTokenStacks(actor)?.held ?? 0) > 0;
 }
 
 export function eventUiState(eventId: Id): UiState {

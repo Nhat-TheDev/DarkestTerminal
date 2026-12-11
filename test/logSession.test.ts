@@ -10,6 +10,7 @@ import { spawnMonster } from "../src/data/monsters";
 import { getStatusEffect } from "../src/data/statusEffects";
 import { noteAffected, noteBasicAttack, noteMiss, noteResisted, noteSkillTarget, runInSession, runTicksInSession, unitId } from "../src/engine/logSession";
 import { expireStatusEffect, statusRole, type Actor } from "../src/engine/resolver";
+import { recomputeCharacterStats } from "../src/engine/party";
 import type { Character, CombatantRef, CombatState, SkillDefinition, SkillEffect, Summon } from "../src/types";
 import { makeCtx, NEUTRAL_FAITH, pinCombatBalance, spawnInto } from "./helpers";
 
@@ -860,6 +861,9 @@ describe("a summon is told apart from its owner", () => {
     const { ctx } = makeCtx();
     const summoner = ctx.party.find((p) => p.classId === "summoner")!;
     summoner.level = 75;
+    recomputeCharacterStats(summoner, 100, null);
+    summoner.hp = summoner.maxHp;
+    summoner.mp = summoner.maxMp;
     summoner.unlockedSkillIds.push("totem-recall");
     const rat = spawnInto(ctx, "dungeon-rat");
     rat.maxHp = rat.hp = 50000;
@@ -918,6 +922,9 @@ describe("a leaving totem lights the allies whose buff it takes with it", () => 
     const { ctx } = makeCtx();
     const summoner = ctx.party.find((p) => p.classId === "summoner")!;
     summoner.level = 75;
+    recomputeCharacterStats(summoner, 100, null);
+    summoner.hp = summoner.maxHp;
+    summoner.mp = summoner.maxMp;
     summoner.unlockedSkillIds.push("totem-recall");
     const rat = spawnInto(ctx, "dungeon-rat");
     rat.maxHp = rat.hp = 50000;
@@ -1140,6 +1147,9 @@ describe("a unit that loses its turn is recorded in its own session", () => {
     const { ctx } = makeCtx(42);
     const summoner = ctx.party.find((p) => p.classId === "summoner")!;
     summoner.level = 75;
+    recomputeCharacterStats(summoner, 100, null);
+    summoner.hp = summoner.maxHp;
+    summoner.mp = summoner.maxMp;
     summoner.unlockedSkillIds.push("totem-recall");
     const rat = spawnInto(ctx, "dungeon-rat");
     rat.maxHp = rat.hp = 50000;
@@ -1407,5 +1417,18 @@ describe("the execute bonus of an overkill hit", () => {
 
   test("when the killing hit had the bonus, so do the hits after it", () => {
     expect(amountsAt(20)).toEqual([80, 80, 80]);
+  });
+
+  test("an extra hit with an on-hit status keeps the killing hit's HP threshold", () => {
+    const { ctx, combat, goblin, knight } = setup();
+    goblin.maxHp = 100;
+    goblin.hp = 50;
+    goblin.defense = 0;
+    const skill: SkillDefinition = { id: "test-execute-extra", name: "Test", description: "", mpCost: 0, target: "singleEnemy", slot: 1, unlockLevel: 1,
+      effects: [{ kind: "damage", amount: 60, offenseMultiplierPercent: 0, hitCount: 1, extraHitChance: 1, onHitStatus: { statusEffectId: "bleeding", chance: 1, durationTurns: 2 } }],
+      executeBonus: { hpPercentThreshold: 30, bonusDamageFlat: 20 } };
+    const first = combat.log.length;
+    runInSession(combat, knight.id, () => applySkillEffects(skill, knight, [goblin], combat, ctx, combat.log), { snapshot: () => snapshotCombatants(combat, ctx) });
+    expect(combat.log.slice(first).flatMap((entry) => entry.hit ? [entry.hit.amount] : [])).toEqual([60, 60]);
   });
 });

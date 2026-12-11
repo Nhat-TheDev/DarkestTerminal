@@ -49,9 +49,9 @@ Four religions, each a record in `data/religions.json`: `id`, `name`, `templeDes
 
 | Religion | Classes | Boon |
 |---|---|---|
-| Light and Glory | Knight, Acolyte, Paladin | Defense raised more |
-| Plague and Healing | Plague Doctor, Summoner, Jester | All three raised evenly; HP and MP restored in every room |
-| Night and Silence | Mage, Rogue, Ninja | Speed raised more |
+| Light and Glory | Knight, Acolyte, Paladin, Bard | Defense raised more |
+| Plague and Healing | Plague Doctor, Summoner, Jester, Druid | All three raised evenly; HP and MP restored in every room |
+| Night and Silence | Mage, Rogue, Ninja, Clockmaker | Speed raised more |
 | Fury and Blood | Viking, Archer, Warlock | Attack and magic power raised more |
 <!-- docs:end -->
 

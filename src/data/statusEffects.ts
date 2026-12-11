@@ -1,5 +1,6 @@
-import type { CombatStat, SkillEffect, StatusEffectDefinition } from "../types";
+import type { AttackRange, CombatStat, Id, SkillEffect, StatusEffectDefinition } from "../types";
 import statusEffectsJson from "../../data/status-effects.json";
+import spritesJson from "../../data/sprites.json";
 import { t } from "./strings";
 
 export const STATUS_EFFECTS = statusEffectsJson as unknown as StatusEffectDefinition[];
@@ -9,6 +10,66 @@ export function getStatusEffect(id: string): StatusEffectDefinition {
   if (!def) throw new Error(`Unknown status effect: ${id}`);
   return def;
 }
+
+export function latestActiveStatus(actor: { activeStatusEffects: { statusEffectId: Id }[] }, carries: (def: StatusEffectDefinition) => boolean): StatusEffectDefinition | undefined {
+  for (let i = actor.activeStatusEffects.length - 1; i >= 0; i--) {
+    const def = getStatusEffect(actor.activeStatusEffects[i]!.statusEffectId);
+    if (carries(def)) return def;
+  }
+  return undefined;
+}
+
+/** The sprite form of the most recently applied active status that carries one. */
+export function activeSpriteId(actor: { activeStatusEffects: { statusEffectId: Id }[] }): Id | undefined {
+  return latestActiveStatus(actor, (d) => d.spriteId !== undefined)?.spriteId;
+}
+
+/** The status-set attack range of the most recently applied active status that carries one, else `base`. */
+export function statusAttackRange(actor: { activeStatusEffects: { statusEffectId: Id }[] }, base: AttackRange): AttackRange {
+  return latestActiveStatus(actor, (d) => d.attackRange !== undefined)?.attackRange ?? base;
+}
+
+const COMBAT_STATS: CombatStat[] = ["attack", "defense", "aggro", "speed", "magicPower", "maxHp"];
+
+/** Checks the fields that name other data or carry a probability; `spriteId` must be a key of `forms` in data/sprites.json. */
+export function validateStatusEffect(def: StatusEffectDefinition, formSprites: Record<string, unknown> = spritesJson.forms): void {
+  const where = `data/status-effects.json: status "${def.id}"`;
+  if (def.spriteId !== undefined && !Object.hasOwn(formSprites, def.spriteId)) {
+    throw new Error(`${where} names an unknown spriteId "${def.spriteId}"`);
+  }
+  if (def.combatRole !== undefined && !["attack", "magic", "guard"].includes(def.combatRole)) {
+    throw new Error(`${where} needs a "combatRole" of attack, magic, guard (has ${def.combatRole})`);
+  }
+  const knownStat = (stat: string) => COMBAT_STATS.includes(stat as CombatStat);
+  for (const [stat, percent] of Object.entries(def.statProfile?.percent ?? {})) {
+    if (!knownStat(stat)) throw new Error(`${where} statProfile names an unknown stat "${stat}"`);
+    if (!Number.isFinite(percent) || percent < 0) throw new Error(`${where} statProfile percent for "${stat}" must be a number from 0 up (has ${percent})`);
+  }
+  for (const gain of def.statProfile?.gains ?? []) {
+    if (!knownStat(gain.from) || !knownStat(gain.to)) throw new Error(`${where} statProfile gain names an unknown stat ("${gain.from}" to "${gain.to}")`);
+    if (!Number.isFinite(gain.percent) || gain.percent < 0) throw new Error(`${where} statProfile gain percent must be a number from 0 up (has ${gain.percent})`);
+  }
+  if (def.shield) {
+    const { amount, percent, stat } = def.shield;
+    if (!Number.isFinite(amount) || amount < 0 || !Number.isFinite(percent) || percent < 0) throw new Error(`${where} shield amount and percent must be numbers from 0 up (has ${amount}, ${percent})`);
+    if (!knownStat(stat)) throw new Error(`${where} shield names an unknown stat "${stat}"`);
+    if (def.stackable) throw new Error(`${where} cannot be both a shield and stackable`);
+  }
+  if (def.critChancePercent !== undefined && !Number.isFinite(def.critChancePercent)) throw new Error(`${where} critChancePercent must be a finite number (has ${def.critChancePercent})`);
+  if (def.stepTrigger && !(def.stepTrigger.chance >= 0 && def.stepTrigger.chance <= 1)) {
+    throw new Error(`${where} needs a stepTrigger "chance" between 0 and 1 (has ${def.stepTrigger.chance})`);
+  }
+  const percent = (field: string, value: number | undefined) => {
+    if (value !== undefined && !(value >= 0 && value <= 100)) throw new Error(`${where} needs a "${field}" between 0 and 100 (has ${value})`);
+  };
+  if (def.detonation && def.detonation.splashPercent === undefined) throw new Error(`${where} needs a detonation "splashPercent"`);
+  if (def.stepTrigger && def.stepTrigger.splashPercent === undefined) throw new Error(`${where} needs a stepTrigger "splashPercent"`);
+  percent("detonation.splashPercent", def.detonation?.splashPercent);
+  percent("stepTrigger.splashPercent", def.stepTrigger?.splashPercent);
+  percent("volleyFalloffPercent", def.volleyFalloffPercent);
+}
+
+for (const def of STATUS_EFFECTS) validateStatusEffect(def);
 
 const RANK_NUMERAL: Record<NonNullable<StatusEffectDefinition["rankLevel"]>, string> = { 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI" };
 
@@ -30,17 +91,17 @@ export function statusFamilyOf(def: StatusEffectDefinition): string {
 }
 
 /** The member of `baseId`'s family at `level`, or undefined when the family has none. */
-export function statusAtRankLevel(baseId: string, level: number): StatusEffectDefinition | undefined {
-  return STATUS_EFFECTS.find((s) => statusFamilyOf(s) === baseId && rankLevelOf(s) === level);
+export function statusAtRankLevel(baseId: string, level: number, statuses: readonly StatusEffectDefinition[] = STATUS_EFFECTS): StatusEffectDefinition | undefined {
+  return statuses.find((s) => statusFamilyOf(s) === baseId && rankLevelOf(s) === level);
 }
 
 /** A level a skill effect's `rankWeights` would roll must exist, and at least one must be possible, or the cast would fail mid-fight. */
-export function assertRankWeights(where: string, effect: SkillEffect): void {
+export function assertRankWeights(where: string, effect: SkillEffect, statuses: readonly StatusEffectDefinition[] = STATUS_EFFECTS): void {
   const weights = effect.rankWeights;
   if (!weights) return;
   if (!weights.some((weight) => weight > 0)) throw new Error(`${where}: every level of "${effect.statusEffectId}" has a weight of 0`);
   weights.forEach((weight, index) => {
-    if (weight > 0 && !statusAtRankLevel(effect.statusEffectId ?? "", index + 1)) {
+    if (weight > 0 && !statusAtRankLevel(effect.statusEffectId ?? "", index + 1, statuses)) {
       throw new Error(`${where}: weights level ${index + 1} of "${effect.statusEffectId}", which has no such level`);
     }
   });
@@ -60,6 +121,8 @@ export const COMBAT_STAT_LABEL: Record<CombatStat, string> = {
   maxHp: t("resolver.statLabelMaxHp"),
 };
 
+const PROFILE_STAT_ORDER: CombatStat[] = ["maxHp", "attack", "defense", "magicPower", "speed", "aggro"];
+
 // Not imported from items.ts: that would close an items -> statusEffects -> items cycle.
 const signed = (amount: number): string => `${amount >= 0 ? "+" : ""}${amount}`;
 
@@ -68,6 +131,10 @@ export interface StatusMagnitude {
   amount?: number;
   minPercent?: number;
   applied?: Partial<Record<CombatStat, number>>;
+}
+
+function volleySuffix(def: StatusEffectDefinition, key: "item.effectBombVolley" | "item.effectMineVolley"): string {
+  return def.volleyFalloffPercent ? t(key, { percent: def.volleyFalloffPercent }) : "";
 }
 
 /** A stat modifier is applied once and held until expiry, so its lines carry no "/turn". */
@@ -105,10 +172,14 @@ export function statusMechanicsParts(def: StatusEffectDefinition, magnitude?: St
     parts.push(t("item.effectVulnerable", { percent: Math.round((def.vulnerableTo.multiplier - 1) * 100), status: getStatusEffect(def.vulnerableTo.statusEffectId).name }));
   }
   if (def.stuns) parts.push(t("item.effectStuns"));
+  if (def.removeOnDirectHit) parts.push(t("item.effectRemoveOnDirectHit"));
+  if (def.outlastsChannelBreak) parts.push(t("item.effectOutlastsChannelBreak"));
+  if (def.selfHarmOnAct) parts.push(t("item.effectSelfHarmOnAct", { chance: Math.round(def.selfHarmOnAct.chance * 100), amount: def.selfHarmOnAct.amount, percent: def.selfHarmOnAct.maxHpPercent }));
   // Only a status with a `breakBonus` ends when its bearer attacks (Stealthed); any other lasts its duration (Airborne).
   if (def.untargetable) parts.push(t(def.breakBonus ? "item.effectUntargetable" : "item.effectUntargetableTimed"));
   if (def.reflectDamagePercent) parts.push(t("item.effectReflect", { percent: def.reflectDamagePercent }));
   if (def.dodgePercent) parts.push(t("artifact.effectDodgeChance", { chance: def.dodgePercent }));
+  if (def.critChancePercent) parts.push(t("item.effectCritChance", { percent: def.critChancePercent }));
   if (def.breakBonus?.basicAttackGuaranteedCrit) parts.push(t("item.effectBreakBonusCrit"));
   if (def.breakBonus?.skillDamageBonusPercent) parts.push(t("item.effectBreakBonusSkillPercent", { percent: def.breakBonus.skillDamageBonusPercent }));
   if (def.triggersOverwatch) {
@@ -155,6 +226,29 @@ export function statusMechanicsParts(def: StatusEffectDefinition, magnitude?: St
   if (def.healOnHitPercent) parts.push(t("item.effectHealOnHit", { percent: def.healOnHitPercent }));
   if (def.channelSkillId) parts.push(t("item.effectChannel"));
   if (def.endsWithCombat) parts.push(t("item.effectEndsWithCombat"));
+  if (def.uncleansable) parts.push(t("item.effectUncleansable"));
+  if (def.attackRange) parts.push(t("item.effectAttackRange", { range: def.attackRange }));
+  if (def.detonation) {
+    const d = def.detonation;
+    parts.push(t("item.effectDetonation", { amount: d.amount, percent: d.offenseMultiplierPercent, splash: d.splashPercent, volley: volleySuffix(def, "item.effectBombVolley"), stat: d.isMagic ? "magic power" : "attack" }));
+    if (d.statusEffectId) parts.push(t("item.effectDetonationStatus", { percent: Math.round((d.statusChance ?? 1) * 100), status: getStatusEffect(d.statusEffectId).name, turns: d.statusDurationTurns ?? 1 }));
+  }
+  if (def.stepTrigger) {
+    const m = def.stepTrigger;
+    parts.push(t("item.effectStepTrigger", { percent: Math.round(m.chance * 100), amount: m.primary.amount, primaryPercent: m.primary.offenseMultiplierPercent, splash: m.splashPercent, volley: volleySuffix(def, "item.effectMineVolley"), stat: m.isMagic ? "magic power" : "attack" }));
+  }
+  if (def.shield) {
+    const { amount, percent, stat } = def.shield;
+    const key = amount === 0 ? "item.effectShieldPercent" : percent === 0 ? "item.effectShieldFlat" : "item.effectShield";
+    parts.push(t(key, { amount, percent, stat: COMBAT_STAT_LABEL[stat] }));
+  }
+  if (def.statProfile) {
+    const { percent = {}, gains = [] } = def.statProfile;
+    const shares = PROFILE_STAT_ORDER.filter((stat) => percent[stat] !== undefined).map((stat) => t("item.effectStatProfilePart", { stat: COMBAT_STAT_LABEL[stat], percent: percent[stat]! }));
+    const conversions = gains.map((g) => t("item.effectStatProfileGain", { to: COMBAT_STAT_LABEL[g.to], percent: g.percent, from: COMBAT_STAT_LABEL[g.from] }));
+    parts.push(t("item.effectStatProfile", { body: [shares.join(", "), conversions.join("; ")].filter(Boolean).join("; ") }));
+  }
+  if (def.combatRole) parts.push(t("item.effectCombatRole", { role: def.combatRole }));
   if (def.stackable && (def.maxStacks ?? 1) > 1) parts.push(t("item.effectStacks", { max: def.maxStacks! }));
   if (def.stackable && def.perStackBonusPercent) parts.push(t("item.effectStackBonus", { percent: def.perStackBonusPercent }));
   return parts;

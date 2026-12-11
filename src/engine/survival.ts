@@ -139,12 +139,18 @@ export function fearGainForHit(character: Character, floorDepth: number, faith: 
   return scaledFearGain(character, FEAR_PER_HIT_TAKEN, FEAR_PER_HIT_TAKEN_CAP, floorDepth, faith);
 }
 
-export function applyRoundFear(character: Character, floorDepth: number, faith: number): number {
-  return character.isAlive ? adjustFear(character, fearGainForRound(character, floorDepth, faith)) : 0;
+export type FearAbsorber = (character: Character, gain: number) => number;
+
+function adjustFearThrough(character: Character, gain: number, absorb?: FearAbsorber): number {
+  return adjustFear(character, absorb && gain > 0 ? absorb(character, gain) : gain);
 }
 
-export function applyHitFear(character: Character, floorDepth: number, faith: number): number {
-  return character.isAlive ? adjustFear(character, fearGainForHit(character, floorDepth, faith)) : 0;
+export function applyRoundFear(character: Character, floorDepth: number, faith: number, absorb?: FearAbsorber): number {
+  return character.isAlive ? adjustFearThrough(character, fearGainForRound(character, floorDepth, faith), absorb) : 0;
+}
+
+export function applyHitFear(character: Character, floorDepth: number, faith: number, absorb?: FearAbsorber): number {
+  return character.isAlive ? adjustFearThrough(character, fearGainForHit(character, floorDepth, faith), absorb) : 0;
 }
 
 export function applyVictoryFearRelief(party: Character[], isEliteOrBossFight: boolean, roundNumber: number): Character[] {

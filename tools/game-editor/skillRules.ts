@@ -1,6 +1,6 @@
 export const SKILL_RULES = {
   targets: ["self", "singleAlly", "allAllies", "singleEnemy", "allEnemies", "singleAllyOrEnemy", "allAlliesAndEnemies"],
-  effectTargets: ["self", "allAllies", "allEnemies", "allAlliesAndEnemies"],
+  effectTargets: ["self", "allAllies", "allEnemies", "allAlliesAndEnemies", "randomOtherEnemy"],
   probabilityFields: ["chance", "critChance", "extraHitChance", "winChance"],
   percentChanceFields: ["interceptWeakestChancePercent", "procChancePercent", "critChancePercent", "dodgePercent", "secondCloneChancePercent"],
   integerFieldMinimums: { unlockLevel: 1, procRolls: 1, mpCost: 0, cooldownTurns: 0, usesPerCombat: 0, durationTurns: 0 } as Record<string, number>,
@@ -9,7 +9,7 @@ export const SKILL_RULES = {
     damage: ["amount", "chance", "target", "offenseMultiplierPercent", "minPercent", "damageType", "ignoreDefensePercent", "lifestealPercent", "maxHpPercent"],
     heal: ["amount", "chance", "target", "offenseMultiplierPercent", "maxHpPercent"],
     restoreMp: ["amount", "chance", "target"],
-    applyStatusEffect: ["statusEffectId", "amount", "minPercent", "chance", "target", "durationTurns", "onHitDurationTurns"],
+    applyStatusEffect: ["statusEffectId", "statusByTargetRole", "amount", "minPercent", "chance", "target", "durationTurns", "onHitDurationTurns"],
     removeStatusEffect: ["statusEffectId", "chance", "target"],
     modifyStat: ["stat", "amount", "chance", "target"],
     modifyCombatStat: ["combatStat", "amount", "minPercent", "chance", "target"],
@@ -17,6 +17,9 @@ export const SKILL_RULES = {
     summonMonster: ["count"],
     commandSummons: ["target", "powerPercent"],
     throwDice: ["amount", "chance", "target"],
+    placeFieldStatus: ["statusEffectId", "durationTurns"],
+    detonateDevices: [],
+    shiftForm: ["formChoices"],
   } as Record<string, string[]>,
   effectRequiredFields: {
     damage: ["amount"],
@@ -26,6 +29,7 @@ export const SKILL_RULES = {
     modifyStat: ["stat", "amount"],
     modifyCombatStat: ["combatStat", "amount"],
   } as Record<string, string[]>,
+  requiredFieldAlternatives: { statusEffectId: ["statusByTargetRole"] } as Record<string, string[]>,
   addableEffectKinds: ["damage", "heal", "restoreMp", "applyStatusEffect", "removeStatusEffect", "modifyStat"],
   newEffectDefaults: {
     damage: { amount: 0 },

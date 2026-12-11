@@ -8,13 +8,13 @@ import { getReligion } from "../../data/religions";
 import { getClass, getSkill, passiveRankDef } from "../../data/classes";
 import type { ActiveStatusEffect, CombatStat, PassiveRankDefinition, PassiveSkillDefinition, Summon } from "../../types";
 import { getArtifact, formatArtifactEffect } from "../../data/artifacts";
-import { getStatusEffect, statusDisplayName, formatStatusEffectMechanics, COMBAT_STAT_LABEL } from "../../data/statusEffects";
+import { getStatusEffect, formatStatusEffectMechanics, COMBAT_STAT_LABEL } from "../../data/statusEffects";
 import { getAbility, formatAbilityEffect } from "../../data/abilities";
 import { wrapText } from "../layout";
 import { activeStatusCombatStatSum, characterStatBreakdown, type StatBreakdown } from "../../engine/party";
 import { getSummonArchetype, getSummonSkill } from "../../data/summons";
 import { t } from "../../data/strings";
-import { lastsWholeFight } from "./combat";
+import { lastsWholeFight, statusLabel } from "./combat";
 import { skillLines, statRows } from "./monsterInfo";
 
 export type CharacterInfoUiState = Extract<UiState, { kind: "characterInfo" }>;
@@ -72,6 +72,20 @@ export function formatPassiveEffect(passive: PassiveSkillDefinition, rankDef: Pa
   if (rankDef.healBoostPercent !== undefined) {
     parts.push(t("passive.acolyteHealBoost", { percent: rankDef.healBoostPercent }));
   }
+  if (rankDef.formBonuses !== undefined) {
+    parts.push(
+      rankDef.formBonuses
+        .map((b) => {
+          const bits = [
+            ...(b.maxHpPercent !== undefined ? [t("passive.formMaxHp", { percent: b.maxHpPercent })] : []),
+            ...(b.healBoostPercent !== undefined ? [t("passive.formHealShield", { percent: b.healBoostPercent })] : []),
+            ...(b.critChancePercent !== undefined ? [t("passive.formCrit", { percent: b.critChancePercent })] : []),
+          ];
+          return t("passive.formBonus", { name: b.name, bonuses: bits.join(", ") });
+        })
+        .join(" ")
+    );
+  }
   if (rankDef.debuffResistPercent !== undefined) {
     parts.push(t("passive.acolyteDebuffResist", { percent: rankDef.debuffResistPercent }));
   }
@@ -109,6 +123,21 @@ export function formatPassiveEffect(passive: PassiveSkillDefinition, rankDef: Pa
   if (rankDef.reflectPercent !== undefined) {
     parts.push(t("passive.paladinReflect", { percent: rankDef.reflectPercent }));
   }
+  if (passive.partyResource !== undefined) {
+    const resource = passive.partyResource;
+    parts.push(
+      t("passive.partyResource", {
+        name: resource.name,
+        start: resource.start,
+        max: resource.max,
+        share: resource.absorbedFearPercent,
+        fear: resource.fearPerPoint,
+        drain: resource.drainPerHit,
+        gain: resource.gainPerCast,
+        power: rankDef.partyResourcePowerPercentPerPoint ?? 0,
+      })
+    );
+  }
   if (passive.ignoresFearEffects) parts.push(t("passive.paladinFearImmune"));
   if (rankDef.stackBurstPowerPercent !== undefined && passive.stackBurst) {
     const burst = passive.stackBurst;
@@ -126,6 +155,13 @@ export function formatPassiveEffect(passive: PassiveSkillDefinition, rankDef: Pa
     const spread = passive.deathSpread;
     parts.push(
       t("passive.warlockDeathSpread", { status: getStatusEffect(spread.statusEffectId).name, percent: rankDef.deathSpreadChancePercentPerStack, stacks: spread.stacks })
+    );
+  }
+  if (passive.rankTokens) {
+    const tokens = passive.rankTokens;
+    const status = getStatusEffect(tokens.statusEffectId);
+    parts.push(
+      t("passive.rankTokens", { status: status.name, hit: tokens.gainOnBasicAttackHit, round: tokens.gainPerRound, max: status.maxStacks ?? 1, percent: tokens.overchargePercent })
     );
   }
   return parts.join(" ");
@@ -159,7 +195,7 @@ function statusLines(effects: ActiveStatusEffect[]): TextChunk[][] {
   for (const active of effects) {
     const def = getStatusEffect(active.statusEffectId);
     // Ranked variants share `def.name`.
-    const name = statusDisplayName(def);
+    const name = statusLabel(def, active);
     lines.push([
       colorChunk(
         active.turnsRemaining === undefined

@@ -5,7 +5,7 @@ import { Rng, derivedRng } from "./rng";
 import { getItem } from "../data/items";
 import { getEvent, RETIRED_CHARACTER_EVENT_IDS } from "../data/events";
 import { getReligion } from "../data/religions";
-import { getClass, getSkill } from "../data/classes";
+import { CLASSES, getClass, getSkill, isShiftFormStatus } from "../data/classes";
 import { SUMMON_ARCHETYPES } from "../data/summons";
 import { getStatusEffect } from "../data/statusEffects";
 import { ABILITIES } from "../data/abilities";
@@ -153,6 +153,15 @@ const VERSION_MIGRATIONS: { version: string; migrate: (state: GameState) => void
   { version: "1.3.0", migrate: migrateToV1_3_0 },
 ];
 
+/** Early form saves used a long countdown for shapes that last the whole fight. */
+function normalizeFormDuration(active: ActiveStatusEffect, def: ReturnType<typeof getStatusEffect>): void {
+  if (def.formId && def.endsWithCombat && Number.isInteger(active.turnsRemaining) &&
+    active.durationTurns === BALANCE.combat.statusLastsFightFromTurns && CLASSES.some((cls) => isShiftFormStatus(cls, def.id))) {
+    delete active.turnsRemaining;
+    delete active.durationTurns;
+  }
+}
+
 /**
  * A status whose id left the catalog would throw on its next lookup. Its stat change was applied
  * straight onto the bearer, so take it back; only characters get recomputed on load.
@@ -161,12 +170,14 @@ function dropUnknownStatuses(bearer: { activeStatusEffects: ActiveStatusEffect[]
   const stats = bearer as unknown as Record<string, unknown>;
   bearer.activeStatusEffects = bearer.activeStatusEffects.filter((active) => {
     try {
-      getStatusEffect(active.statusEffectId);
+      normalizeFormDuration(active, getStatusEffect(active.statusEffectId));
       return true;
     } catch {
-      for (const [stat, amount] of Object.entries(active.appliedAmounts ?? {})) {
-        const current = stats[stat];
-        if (typeof current === "number" && Number.isFinite(amount)) stats[stat] = current - amount;
+      for (const amounts of [active.appliedAmounts, active.profileAmounts]) {
+        for (const [stat, amount] of Object.entries(amounts ?? {})) {
+          const current = stats[stat];
+          if (typeof current === "number" && Number.isFinite(amount)) stats[stat] = current - amount;
+        }
       }
       return false;
     }
@@ -185,7 +196,9 @@ function isKnown(lookup: (id: Id) => unknown, id: Id): boolean {
 /** Snapshots are display-only: no stat to take back. */
 function stripUnknownStatuses(snapshot: CombatantSnapshot[] | undefined): void {
   for (const unit of snapshot ?? []) {
-    if (unit.activeStatusEffects) unit.activeStatusEffects = unit.activeStatusEffects.filter((s) => isKnown(getStatusEffect, s.statusEffectId));
+    if (!unit.activeStatusEffects) continue;
+    unit.activeStatusEffects = unit.activeStatusEffects.filter((s) => isKnown(getStatusEffect, s.statusEffectId));
+    for (const active of unit.activeStatusEffects) normalizeFormDuration(active, getStatusEffect(active.statusEffectId));
   }
 }
 
@@ -216,6 +229,7 @@ function migrateCombat(combat: CombatState): void {
     a.source.kind === "skill" ? isKnown(getSkill, a.source.skillId) : isKnown(getItem, a.source.itemId)
   );
   stripUnknownStatuses(combat.roundStartSnapshot);
+  if (combat.field) combat.field = combat.field.filter((s) => isKnown(getStatusEffect, s.statusEffectId));
   for (const entry of combat.log) {
     stripUnknownStatuses(entry.snapshot);
     const session = entry.session;

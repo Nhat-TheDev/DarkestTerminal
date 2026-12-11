@@ -9,6 +9,7 @@ import { wrapText } from "./layout";
 import { paginateByRows } from "./pagination";
 import { t } from "../data/strings";
 import { getReligion } from "../data/religions";
+import { skillInForm } from "../data/classes";
 import { BALANCE } from "../data/balanceConfig";
 
 const PARTY_SIZE = BALANCE.party.size;
@@ -76,8 +77,8 @@ function panelText(text: string, color: string, width: number, indent = ""): Tex
   return wrapText(text, width - 2 - indent.length).map((line) => [colorChunk(` ${indent}${line}`, color)]);
 }
 
-function previewSkills(cls: CharacterClass): SkillDefinition[] {
-  return PREVIEW_SLOTS.map((slot) => cls.skills.find((s) => s.slot === slot)).filter((s): s is SkillDefinition => s !== undefined);
+export function previewSkills(cls: CharacterClass): SkillDefinition[] {
+  return PREVIEW_SLOTS.map((slot) => cls.skills.find((s) => s.slot === slot && skillInForm(s, cls.defaultFormId))).filter((s): s is SkillDefinition => s !== undefined);
 }
 
 function skillsPanel(cls: CharacterClass): TextChunk[][] {

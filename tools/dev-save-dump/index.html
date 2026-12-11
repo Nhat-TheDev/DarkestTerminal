@@ -324,6 +324,15 @@ function renderPicker(container, opts) {
   container.appendChild(chips);
 }
 
+function updateClassOptions() {
+  const selected = new Set(members.map((member) => member.classId));
+  for (const select of partyGridEl.querySelectorAll(".class-select")) {
+    for (const option of select.options) {
+      option.disabled = option.value !== select.value && selected.has(option.value);
+    }
+  }
+}
+
 function renderMember(index) {
   const member = members[index];
   const memberEl = document.querySelector('[data-member="' + index + '"]');
@@ -340,6 +349,7 @@ function renderMember(index) {
     classSelect.value = member.classId;
     classSelect.addEventListener("change", () => {
       member.classId = classSelect.value;
+      updateClassOptions();
     });
   }
 
@@ -385,6 +395,7 @@ function buildPartyGrid() {
     partyGridEl.appendChild(memberEl);
     renderMember(i);
   }
+  updateClassOptions();
 }
 
 function buildInventoryList() {

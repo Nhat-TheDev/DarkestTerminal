@@ -229,7 +229,7 @@ describe("new skill mechanics", () => {
   test("an ultimate's fear-tier penalty scales its whole power budget (offenseMultiplierPercent-based portion included), not just its flat amount", () => {
     const { ctx } = makeCtx();
     const knight = ctx.party.find((p) => p.classId === "knight")!;
-    knight.unlockedSkillIds.push("sword-judgment"); // rank 1: amount 30, offenseMultiplierPercent 85
+    knight.unlockedSkillIds.push("sword-judgment"); // rank 1
     knight.mp = 999;
     knight.survival.fear = 99; // Fear Tier 4 -> ultimateEffectivenessMultiplier = 0.6
     // Not skeleton-guard: its physical weakness would inflate damage past what this isolates.
@@ -237,8 +237,8 @@ describe("new skill mechanics", () => {
     const combat = startCombat("r1", [enemy.id], ctx, false);
     const enemyRef: CombatantRef = { kind: "monster", id: enemy.id };
     const enemyActor = getActorByRef(enemyRef, ctx);
-    // Scaling only `amount` would give round(30*0.6) + the unscaled offense term.
-    const amountOnlyScaledDamage = Math.max(1, Math.round(30 * 0.6) + mitigatedOffense(knight.attack * 0.85, enemyActor.defense));
+    // Scaling only `amount` would leave the offense term at full strength.
+    const amountOnlyScaledDamage = Math.max(1, Math.round(36 * 0.6) + mitigatedOffense(knight.attack * 1.14, enemyActor.defense));
 
     queueAction(combat, { kind: "character", id: knight.id }, "sword-judgment", [enemyRef], ctx);
     const hpBefore = enemyActor.hp;
@@ -426,6 +426,21 @@ describe("skill rank resolution", () => {
 
 describe("onHitAoeDamage, conditionalBonus, lifestealPercent, accuracyPenaltyPercent", () => {
   withoutDamageRolls();
+  test("onHitAoeDamage splashes once for a multi-hit cast", () => {
+    const { ctx } = makeCtx();
+    const knight = ctx.party.find((p) => p.classId === "knight")!;
+    knight.magicPower = 0;
+    knight.activeStatusEffects.push({ statusEffectId: "storm-empowered", turnsRemaining: 3 });
+    const rat = spawnInto(ctx, "dungeon-rat");
+    const other = spawnInto(ctx, "dungeon-rat");
+    rat.hp = rat.maxHp = other.hp = other.maxHp = 1000;
+    other.defense = 0;
+    const combat = startCombat("r1", [rat.id, other.id], ctx, false);
+    const skill = { ...getSkill("slash"), alwaysHits: true, effects: [{ kind: "damage" as const, amount: 1, offenseMultiplierPercent: 0, hitCountRange: { min: 3, max: 3 } }] };
+    applySkillEffects(skill, knight, [rat], combat, ctx, combat.log);
+    expect(combat.log.filter((entry) => entry.hit?.targetId === rat.id)).toHaveLength(4);
+    expect(other.hp).toBe(994);
+  });
   test("onHitAoeDamage: a landed hit splashes AoE damage to every living enemy", () => {
     STATUS_EFFECTS.push({
       id: "test-storm-empowered",
@@ -474,7 +489,7 @@ describe("onHitAoeDamage, conditionalBonus, lifestealPercent, accuracyPenaltyPer
     const self: CombatantRef = { kind: "character", id: knight.id };
     const targets = autoResolveTargets("allEnemies", self, combat, ctx) ?? [];
 
-    const directDmg = Math.max(1, Math.round(mitigatedOffense(knight.attack * 0.7, rat1.defense) + 20));
+    const directDmg = Math.max(1, Math.round(mitigatedOffense(knight.attack * 0.74, rat1.defense) + 21));
     const splashDmg = Math.max(1, Math.round(mitigatedOffense(knight.magicPower, rat1.defense * 0.7) + 6));
 
     queueAction(combat, self, "heavy-charge", targets, ctx);
@@ -726,17 +741,17 @@ describe("onHitAoeDamage, conditionalBonus, lifestealPercent, accuracyPenaltyPer
 describe("Knight skill ranks", () => {
   test("Interpose ranks lengthen the interposed status at lv7/lv15", () => {
     const skill = getSkill("interpose");
-    for (const [level, mp, turns] of [[1, 6, 2], [7, 7, 3], [15, 8, 4]] as const) {
+    for (const [level, mp, turns] of [[1, 5, 2], [7, 10, 3], [15, 14, 4]] as const) {
       expect(getEffectiveSkill(skill, level).mpCost).toBe(mp);
       expect(gameplayEffects(getEffectiveSkill(skill, level).effects)).toEqual([{ kind: "applyStatusEffect", statusEffectId: "interposed", durationTurns: turns }]);
     }
   });
 
-  test("Sword Judgment ranks resolve to dmg 30/40/50 + weakened-ii at lv35/70/100", () => {
+  test("Sword Judgment ranks resolve to dmg 36/50/65 + weakened-ii at lv35/70/100", () => {
     const skill = getSkill("sword-judgment");
-    expect(gameplayEffects(getEffectiveSkill(skill, 35).effects)).toEqual([{ kind: "damage", amount: 30, offenseMultiplierPercent: 95 }, { kind: "applyStatusEffect", statusEffectId: "weakened-ii", chance: 0.4, durationTurns: 2 }]);
-    expect(gameplayEffects(getEffectiveSkill(skill, 70).effects)).toEqual([{ kind: "damage", amount: 40, offenseMultiplierPercent: 105 }, { kind: "applyStatusEffect", statusEffectId: "weakened-ii", chance: 0.6, durationTurns: 2 }]);
-    expect(gameplayEffects(getEffectiveSkill(skill, 100).effects)).toEqual([{ kind: "damage", amount: 50, offenseMultiplierPercent: 120 }, { kind: "applyStatusEffect", statusEffectId: "weakened-ii", chance: 0.8, durationTurns: 2 }]);
+    expect(gameplayEffects(getEffectiveSkill(skill, 35).effects)).toEqual([{ kind: "damage", amount: 36, offenseMultiplierPercent: 114 }, { kind: "applyStatusEffect", statusEffectId: "weakened-ii", chance: 0.4, durationTurns: 2 }]);
+    expect(gameplayEffects(getEffectiveSkill(skill, 70).effects)).toEqual([{ kind: "damage", amount: 50, offenseMultiplierPercent: 132 }, { kind: "applyStatusEffect", statusEffectId: "weakened-ii", chance: 0.6, durationTurns: 2 }]);
+    expect(gameplayEffects(getEffectiveSkill(skill, 100).effects)).toEqual([{ kind: "damage", amount: 65, offenseMultiplierPercent: 156 }, { kind: "applyStatusEffect", statusEffectId: "weakened-ii", chance: 0.8, durationTurns: 2 }]);
   });
 });
 
@@ -745,21 +760,21 @@ describe("Mage skill ranks", () => {
   test("Fireball ranks resolve dmg/mp/burn-chance at lv1/7/15", () => {
     const skill = getSkill("fireball");
     expect(getEffectiveSkill(skill, 1)).toMatchObject({
-      mpCost: 5,
+      mpCost: 8,
       effects: [
         { kind: "damage", amount: 10 },
         { kind: "applyStatusEffect", statusEffectId: "burning", chance: 0.3 },
       ],
     });
     expect(getEffectiveSkill(skill, 7)).toMatchObject({
-      mpCost: 6,
+      mpCost: 15,
       effects: [
         { kind: "damage", amount: 13 },
         { kind: "applyStatusEffect", statusEffectId: "burning", chance: 0.4 },
       ],
     });
     expect(getEffectiveSkill(skill, 15)).toMatchObject({
-      mpCost: 7,
+      mpCost: 20,
       effects: [
         { kind: "damage", amount: 16 },
         { kind: "applyStatusEffect", statusEffectId: "burning", chance: 0.5 },
@@ -767,12 +782,12 @@ describe("Mage skill ranks", () => {
     });
   });
 
-  test("Ice Age ranks resolve dmg 20/25/35 at lv35/70/100, each chilling every target", () => {
+  test("Ice Age ranks resolve dmg 24/31/46 at lv35/70/100, each chilling every target", () => {
     const skill = getSkill("ice-age");
     const chill = { kind: "applyStatusEffect" as const, statusEffectId: "chilled", durationTurns: 2 };
-    expect(gameplayEffects(getEffectiveSkill(skill, 35).effects)).toEqual([{ kind: "damage", amount: 20, offenseMultiplierPercent: 110, damageType: "ice" }, chill]);
-    expect(gameplayEffects(getEffectiveSkill(skill, 70).effects)).toEqual([{ kind: "damage", amount: 25, offenseMultiplierPercent: 120, damageType: "ice" }, chill]);
-    expect(gameplayEffects(getEffectiveSkill(skill, 100).effects)).toEqual([{ kind: "damage", amount: 35, offenseMultiplierPercent: 130, damageType: "ice" }, chill]);
+    expect(gameplayEffects(getEffectiveSkill(skill, 35).effects)).toEqual([{ kind: "damage", amount: 24, offenseMultiplierPercent: 132, damageType: "ice" }, chill]);
+    expect(gameplayEffects(getEffectiveSkill(skill, 70).effects)).toEqual([{ kind: "damage", amount: 31, offenseMultiplierPercent: 150, damageType: "ice" }, chill]);
+    expect(gameplayEffects(getEffectiveSkill(skill, 100).effects)).toEqual([{ kind: "damage", amount: 46, offenseMultiplierPercent: 170, damageType: "ice" }, chill]);
   });
 });
 
@@ -828,14 +843,14 @@ describe("Rogue rebalance + Plague Doctor class base", () => {
   test("Total Plague ranks resolve ally/enemy effects (via appliesToRelation) at lv35/100", () => {
     const skill = getSkill("total-plague");
     expect(gameplayEffects(getEffectiveSkill(skill, 35).effects)).toEqual([
-      { kind: "damage", amount: 10, offenseMultiplierPercent: 70, appliesToRelation: "enemy" },
+      { kind: "damage", amount: 12, offenseMultiplierPercent: 84, appliesToRelation: "enemy" },
       { kind: "applyStatusEffect", statusEffectId: "poisoned", chance: 0.8, durationTurns: 3, appliesToRelation: "enemy" },
       { kind: "applyStatusEffect", statusEffectId: "burning", chance: 0.8, durationTurns: 2, appliesToRelation: "enemy" },
       { kind: "heal", amount: 20, offenseMultiplierPercent: 60, appliesToRelation: "ally" },
       { kind: "removeStatusEffect", appliesToRelation: "ally" },
     ]);
     expect(gameplayEffects(getEffectiveSkill(skill, 100).effects)).toEqual([
-      { kind: "damage", amount: 16, offenseMultiplierPercent: 85, appliesToRelation: "enemy" },
+      { kind: "damage", amount: 21, offenseMultiplierPercent: 111, appliesToRelation: "enemy" },
       { kind: "applyStatusEffect", statusEffectId: "poisoned", chance: 0.9, durationTurns: 3, appliesToRelation: "enemy" },
       { kind: "applyStatusEffect", statusEffectId: "burning", chance: 0.9, durationTurns: 2, appliesToRelation: "enemy" },
       { kind: "heal", amount: 31, offenseMultiplierPercent: 70, appliesToRelation: "ally" },
@@ -928,12 +943,12 @@ describe("Viking class", () => {
     ]);
   });
 
-  test("Thunder God's Fury has consumesStatus conditionalBonus and ranks resolve dmg 30/40/50", () => {
+  test("Thunder God's Fury has consumesStatus conditionalBonus and ranks resolve dmg 36/50/65", () => {
     const skill = getSkill("thunder-gods-fury");
     expect(skill.conditionalBonus).toEqual({ requiresStatusId: "storm-empowered", ignoreDefensePercentBonus: 60, consumesStatus: true });
-    expect(gameplayEffects(getEffectiveSkill(skill, 35).effects)).toEqual([{ kind: "damage", amount: 30, offenseMultiplierPercent: 80, damageType: "lightning" }]);
-    expect(gameplayEffects(getEffectiveSkill(skill, 70).effects)).toEqual([{ kind: "damage", amount: 40, offenseMultiplierPercent: 100, damageType: "lightning" }]);
-    expect(gameplayEffects(getEffectiveSkill(skill, 100).effects)).toEqual([{ kind: "damage", amount: 50, offenseMultiplierPercent: 120, damageType: "lightning" }]);
+    expect(gameplayEffects(getEffectiveSkill(skill, 35).effects)).toEqual([{ kind: "damage", amount: 36, offenseMultiplierPercent: 96, damageType: "lightning" }]);
+    expect(gameplayEffects(getEffectiveSkill(skill, 70).effects)).toEqual([{ kind: "damage", amount: 50, offenseMultiplierPercent: 125, damageType: "lightning" }]);
+    expect(gameplayEffects(getEffectiveSkill(skill, 100).effects)).toEqual([{ kind: "damage", amount: 65, offenseMultiplierPercent: 156, damageType: "lightning" }]);
   });
 
   test("Frenzied Slash/Throw Axe/Spinning Axe ranks resolve dmg+deep-wound%", () => {
@@ -953,11 +968,11 @@ describe("Viking class", () => {
 
     const spinAxe = getSkill("spinning-axe");
     expect(gameplayEffects(getEffectiveSkill(spinAxe, 50).effects)).toEqual([
-      { kind: "damage", amount: 20, offenseMultiplierPercent: 77 },
+      { kind: "damage", amount: 22, offenseMultiplierPercent: 85 },
       { kind: "applyStatusEffect", statusEffectId: "deep-wound", chance: 0.55, durationTurns: 3 },
     ]);
     expect(gameplayEffects(getEffectiveSkill(spinAxe, 75).effects)).toEqual([
-      { kind: "damage", amount: 30, offenseMultiplierPercent: 85 },
+      { kind: "damage", amount: 35, offenseMultiplierPercent: 98 },
       { kind: "applyStatusEffect", statusEffectId: "deep-wound", chance: 0.7, durationTurns: 3 },
     ]);
   });
@@ -1109,15 +1124,15 @@ describe("Rogue skill ranks + poison exclusivity", () => {
   test("Poison Bomb ranks deal upfront damage and apply poisoned-ii/iii, exclusive to this skill", () => {
     const bomb = getSkill("poison-bomb");
     expect(gameplayEffects(getEffectiveSkill(bomb, 20).effects)).toEqual([
-      { kind: "damage", amount: 10, offenseMultiplierPercent: 50 },
+      { kind: "damage", amount: 11, offenseMultiplierPercent: 52 },
       { kind: "applyStatusEffect", statusEffectId: "poisoned", durationTurns: 3 },
     ]);
     expect(gameplayEffects(getEffectiveSkill(bomb, 50).effects)).toEqual([
-      { kind: "damage", amount: 20, offenseMultiplierPercent: 55 },
+      { kind: "damage", amount: 22, offenseMultiplierPercent: 60 },
       { kind: "applyStatusEffect", statusEffectId: "poisoned-ii", durationTurns: 3 },
     ]);
     expect(gameplayEffects(getEffectiveSkill(bomb, 75).effects)).toEqual([
-      { kind: "damage", amount: 30, offenseMultiplierPercent: 60 },
+      { kind: "damage", amount: 35, offenseMultiplierPercent: 69 },
       { kind: "applyStatusEffect", statusEffectId: "poisoned-iii", durationTurns: 3 },
     ]);
   });
@@ -1164,19 +1179,19 @@ describe("Acolyte skill ranks incl. appliesToRelation", () => {
       { kind: "heal", amount: 25, offenseMultiplierPercent: 75, highFearHealBonus: { maxBonusPercent: 40, fullBonusAtFear: 70 }, appliesToRelation: "ally" },
       { kind: "modifyStat", stat: "fear", amount: -15, appliesToRelation: "ally" },
       consoled,
-      { kind: "damage", amount: 20, offenseMultiplierPercent: 80, appliesToRelation: "enemy", damageType: "holy" },
+      { kind: "damage", amount: 24, offenseMultiplierPercent: 96, appliesToRelation: "enemy", damageType: "holy" },
     ]);
     expect(gameplayEffects(getEffectiveSkill(skill, 70).effects)).toEqual([
       { kind: "heal", amount: 30, offenseMultiplierPercent: 85, highFearHealBonus: { maxBonusPercent: 40, fullBonusAtFear: 70 }, appliesToRelation: "ally" },
       { kind: "modifyStat", stat: "fear", amount: -20, appliesToRelation: "ally" },
       consoled,
-      { kind: "damage", amount: 25, offenseMultiplierPercent: 90, appliesToRelation: "enemy", damageType: "holy" },
+      { kind: "damage", amount: 31, offenseMultiplierPercent: 112, appliesToRelation: "enemy", damageType: "holy" },
     ]);
     expect(gameplayEffects(getEffectiveSkill(skill, 100).effects)).toEqual([
       { kind: "heal", amount: 40, offenseMultiplierPercent: 95, highFearHealBonus: { maxBonusPercent: 40, fullBonusAtFear: 70 }, appliesToRelation: "ally" },
       { kind: "modifyStat", stat: "fear", amount: -25, appliesToRelation: "ally" },
       consoled,
-      { kind: "damage", amount: 30, offenseMultiplierPercent: 100, appliesToRelation: "enemy", damageType: "holy" },
+      { kind: "damage", amount: 39, offenseMultiplierPercent: 130, appliesToRelation: "enemy", damageType: "holy" },
     ]);
   });
 
@@ -1311,8 +1326,8 @@ describe("Archer class", () => {
   test("Deadeye Shot is an ultimate with guaranteed crit (critChance 1) at every rank", () => {
     const skill = getSkill("deadeye-shot");
     expect(skill.isUltimate).toBe(true);
-    expect(gameplayEffects(getEffectiveSkill(skill, 35).effects)).toEqual([{ kind: "damage", amount: 20, offenseMultiplierPercent: 90, critChance: 1 }]);
-    expect(gameplayEffects(getEffectiveSkill(skill, 100).effects)).toEqual([{ kind: "damage", amount: 34, offenseMultiplierPercent: 110, critChance: 1 }]);
+    expect(gameplayEffects(getEffectiveSkill(skill, 35).effects)).toEqual([{ kind: "damage", amount: 24, offenseMultiplierPercent: 108, critChance: 1 }]);
+    expect(gameplayEffects(getEffectiveSkill(skill, 100).effects)).toEqual([{ kind: "damage", amount: 44, offenseMultiplierPercent: 144, critChance: 1 }]);
   });
 
   test("overwatched/-ii/-iii trigger Overwatch with a rank-scaled shot and interrupt chance, expiring like a stat-mod buff", () => {
@@ -1383,7 +1398,7 @@ describe("Ninja class", () => {
     expect(skill.isUltimate).toBe(true);
     expect(skill.executeBonus).toEqual({ hpPercentThreshold: 30, bonusDamageFlat: 30 });
     expect(gameplayEffects(getEffectiveSkill(skill, 35).effects)).toEqual([
-      { kind: "damage", amount: 14, offenseMultiplierPercent: 100, scalesWithStatusStacks: { statusEffectId: "bleeding", percentPerStack: 5 } },
+      { kind: "damage", amount: 17, offenseMultiplierPercent: 120, scalesWithStatusStacks: { statusEffectId: "bleeding", percentPerStack: 5 } },
       { kind: "applyStatusEffect", statusEffectId: "bleeding", durationTurns: 3 },
     ]);
   });
@@ -1420,19 +1435,19 @@ describe("Summoner class", () => {
     expectValidCharacterBase(getClass("summoner"));
   });
 
-  test("Summoner has 7 skills, slot 0 is a free flat-amount basic attack", () => {
+  test("Summoner has 7 skills, slot 0 is a free magic basic attack", () => {
     const summoner = getClass("summoner");
     expect(summoner.skills.length).toBe(SKILLS_PER_CLASS);
     const basic = summoner.skills.find((s) => s.slot === 0)!;
     expect(basic.id).toBe("hollow-pulse");
     expect(basic.mpCost).toBe(0);
-    expect(gameplayEffects(basic.effects)).toEqual([{ kind: "damage", amount: 0, damageType: "magic", offenseMultiplierPercent: 70 }]);
+    expect(gameplayEffects(basic.effects)).toEqual([{ kind: "damage", amount: 0, damageType: "magic", offenseMultiplierPercent: 75 }]);
   });
 
   test("every summon cast names a skill that actually summons it", () => {
     for (const cast of SUMMON_CASTS) {
       const skill = getSkill(cast.skillId);
-      const casts = [1, 7, 15].flatMap((lvl) => (getEffectiveSkill(skill, lvl).effects ?? []).filter((e) => e.kind === "summon").map((e) => e.summonCastId));
+      const casts = [1, 7, 15].flatMap((lvl) => (getEffectiveSkill(skill, lvl).effects ?? []).filter((e) => e.kind === "summon").flatMap((e) => e.summonCastIds ?? [e.summonCastId]));
       expect(casts).toContain(cast.id);
     }
   });
@@ -1600,7 +1615,7 @@ describe("damageType tagging", () => {
     expect((skill.effects ?? [])[0]?.damageType).toBe("magic");
   });
 
-  test("Acolyte's Smite and Summoner's Hollow Pulse are isMagic, damageType magic, at 60% / 70%", () => {
+  test("Acolyte's Smite and Summoner's Hollow Pulse are isMagic, damageType magic, at 60% / 75%", () => {
     const smite = getClass("acolyte").skills.find((s) => s.id === "smite")!;
     expect(smite.name).toBe("Smite");
     expect(smite.isMagic).toBe(true);
@@ -1609,7 +1624,7 @@ describe("damageType tagging", () => {
     const pulse = getClass("summoner").skills.find((s) => s.id === "hollow-pulse")!;
     expect(pulse.name).toBe("Hollow Pulse");
     expect(pulse.isMagic).toBe(true);
-    expect(gameplayEffects(pulse.effects)).toEqual([{ kind: "damage", amount: 0, damageType: "magic", offenseMultiplierPercent: 70 }]);
+    expect(gameplayEffects(pulse.effects)).toEqual([{ kind: "damage", amount: 0, damageType: "magic", offenseMultiplierPercent: 75 }]);
   });
 
   test("Viking's Thunder God's Fury is lightning, other Viking damage skills are untagged (physical)", () => {

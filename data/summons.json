@@ -79,6 +79,36 @@
       "speed": 1,
       "attackRange": "melee",
       "passive": true
+    },
+    {
+      "id": "cog-brawler",
+      "name": "Cog Brawler",
+      "abbr": "COG",
+      "speed": 8,
+      "attackRange": "melee",
+      "actionWeights": {
+        "basicAttack": 1
+      }
+    },
+    {
+      "id": "anvil",
+      "name": "Anvil",
+      "abbr": "ANV",
+      "speed": 5,
+      "attackRange": "melee",
+      "actionWeights": {
+        "basicAttack": 1
+      }
+    },
+    {
+      "id": "skitterer",
+      "name": "Skitterer",
+      "abbr": "SKT",
+      "speed": 18,
+      "attackRange": "melee",
+      "actionWeights": {
+        "basicAttack": 1
+      }
     }
   ],
   "skills": [
@@ -265,6 +295,14 @@
       "id": "summon-spirit",
       "skillId": "summon-spirit",
       "archetypeId": "healer-spirit",
+      "healTriage": {
+        "fromRank": 2,
+        "singleSkillId": "spirit-heal-single",
+        "partySkillId": "spirit-heal-party",
+        "criticalHpPercent": 35,
+        "groupMissingHpPercent": 15,
+        "groupMinAllies": 2
+      },
       "maxActions": 3,
       "aggro": 5,
       "stat": {
@@ -387,6 +425,170 @@
           "percent": 0,
           "sourceStat": "magicPower"
         }
+      }
+    },
+    {
+      "id": "cog-brawler",
+      "archetypeId": "cog-brawler",
+      "skillId": "key-wound-automaton",
+      "maxActions": 3,
+      "lifeTurns": 3,
+      "stacksWithSameType": true,
+      "burstsWhenEvicted": true,
+      "aggro": 8,
+      "stat": {
+        "maxHp": {
+          "base": 16,
+          "percent": [30, 35, 40, 45],
+          "sourceStat": "maxHp"
+        },
+        "attack": {
+          "base": 5,
+          "percent": [
+            60,
+            75,
+            90,
+            105
+          ],
+          "sourceStat": "attack"
+        },
+        "defense": {
+          "base": 2,
+          "percent": [25, 28, 32, 36],
+          "sourceStat": "defense"
+        },
+        "magicPower": {
+          "base": 0,
+          "percent": 0,
+          "sourceStat": "magicPower"
+        }
+      },
+      "onDeath": {
+        "offenseMultiplierPercent": [
+          130,
+          150,
+          170,
+          190
+        ],
+        "amount": [
+          14,
+          20,
+          26,
+          32
+        ],
+        "sourceStat": "attack",
+        "statusEffectChance": 0,
+        "target": "random"
+      }
+    },
+    {
+      "id": "anvil",
+      "archetypeId": "anvil",
+      "skillId": "key-wound-automaton",
+      "maxActions": 3,
+      "lifeTurns": 3,
+      "stacksWithSameType": true,
+      "burstsWhenEvicted": true,
+      "aggro": 16,
+      "stat": {
+        "maxHp": {
+          "base": 30,
+          "percent": [45, 50, 55, 60],
+          "sourceStat": "maxHp"
+        },
+        "attack": {
+          "base": 1,
+          "percent": [18, 22, 25, 28],
+          "sourceStat": "attack"
+        },
+        "defense": {
+          "base": 6,
+          "percent": [
+            120,
+            140,
+            160,
+            180
+          ],
+          "sourceStat": "defense"
+        },
+        "magicPower": {
+          "base": 0,
+          "percent": 0,
+          "sourceStat": "magicPower"
+        }
+      },
+      "onDeath": {
+        "offenseMultiplierPercent": [
+          50,
+          60,
+          70,
+          80
+        ],
+        "amount": [
+          6,
+          9,
+          12,
+          15
+        ],
+        "sourceStat": "attack",
+        "statusEffectId": "stunned",
+        "statusEffectChance": [
+          0.65,
+          0.7,
+          0.75,
+          0.8
+        ],
+        "durationTurns": 1,
+        "target": "random"
+      }
+    },
+    {
+      "id": "skitterer",
+      "archetypeId": "skitterer",
+      "skillId": "key-wound-automaton",
+      "maxActions": 3,
+      "lifeTurns": 3,
+      "stacksWithSameType": true,
+      "burstsWhenEvicted": true,
+      "aggro": 4,
+      "stat": {
+        "maxHp": {
+          "base": 8,
+          "percent": [20, 25, 30, 35],
+          "sourceStat": "maxHp"
+        },
+        "attack": {
+          "base": 2,
+          "percent": [30, 35, 45, 55],
+          "sourceStat": "attack"
+        },
+        "defense": {
+          "base": 0,
+          "percent": [12, 15, 18, 21],
+          "sourceStat": "defense"
+        },
+        "magicPower": {
+          "base": 0,
+          "percent": 0,
+          "sourceStat": "magicPower"
+        }
+      },
+      "onDeath": {
+        "offenseMultiplierPercent": [
+          60,
+          75,
+          90,
+          105
+        ],
+        "amount": [
+          6,
+          9,
+          12,
+          15
+        ],
+        "sourceStat": "attack",
+        "statusEffectChance": 0,
+        "target": "all"
       }
     }
   ]

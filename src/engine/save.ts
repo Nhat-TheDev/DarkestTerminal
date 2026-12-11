@@ -1,13 +1,15 @@
 import { existsSync, readFileSync, renameSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import type { CombatantRef, GameState, Id, Monster, Summon } from "../types";
+import type { ActiveStatusEffect, CharacterClass, CombatantRef, GameState, Id, Monster, Summon } from "../types";
 import { Game } from "./game";
 import { compareVersions, isVersion, migrateGameState, migrateMonsters, migrateSummons } from "./migration";
 import { recomputeAllPartyStats, MAX_EQUIPPED_ARTIFACTS } from "./party";
-import { CLASSES } from "../data/classes";
+import { CLASSES, isShiftFormStatus } from "../data/classes";
 import { ARTIFACTS } from "../data/artifacts";
 import { ABILITIES } from "../data/abilities";
 import { MONSTER_ARCHETYPES } from "../data/monsters";
+import { SUMMON_CASTS } from "../data/summons";
+import { STATUS_EFFECTS } from "../data/statusEffects";
 import { MAX_LEVEL } from "../data/levelGrowth";
 import { BALANCE } from "../data/balanceConfig";
 import { SAVE_DIR, writeFileAtomic } from "./paths";
@@ -160,10 +162,39 @@ const isCount = (n: unknown): boolean => Number.isInteger(n) && (n as number) >=
 const isRecord = (v: unknown): boolean => typeof v === "object" && v !== null;
 const areCounts = (record: Record<Id, number> | undefined): boolean => record === undefined || (isRecord(record) && Object.values(record).every(isCount));
 
+function areStatusNumbersValid(statuses: ActiveStatusEffect[], cls?: CharacterClass): boolean {
+  return Array.isArray(statuses) && statuses.every((status) => {
+    if (!isRecord(status) || typeof status.statusEffectId !== "string") return false;
+    const { durationTurns, turnsRemaining, stacks, onHitDurationTurns, countersStruck, potencyPercent, shieldRemaining, shieldMax } = status;
+    if (turnsRemaining === undefined) {
+      if (durationTurns !== undefined || !cls || !isShiftFormStatus(cls, status.statusEffectId)) return false;
+    } else if (!isCount(turnsRemaining)) return false;
+    if ([durationTurns, stacks, onHitDurationTurns, countersStruck, status.profileHpAtShift].some((value) => value !== undefined && !isCount(value))) return false;
+    if ([status.sourceOffense, status.sourceMagicPower, status.profileHpRemainder].some((value) => value !== undefined && !Number.isFinite(value))) return false;
+    if ([potencyPercent, shieldRemaining, shieldMax].some((value) => value !== undefined && (!Number.isFinite(value) || value < 0))) return false;
+    if (shieldRemaining !== undefined && shieldMax !== undefined && shieldRemaining > shieldMax) return false;
+    return [status.appliedAmounts, status.profileAmounts].every((amounts) => amounts === undefined ||
+      (isRecord(amounts) && !Array.isArray(amounts) && Object.values(amounts).every(Number.isFinite)));
+  });
+}
+
+function areSaveSummonsValid(summons: Summon[]): boolean {
+  return Array.isArray(summons) && summons.every((summon) => {
+    if (!isRecord(summon) || !areStatusNumbersValid(summon.activeStatusEffects)) return false;
+    if (summon.lifeTurnsLeft !== undefined && !isCount(summon.lifeTurnsLeft)) return false;
+    const burst = summon.deathBurst;
+    return burst === undefined || (isRecord(burst) &&
+      [burst.amount, burst.offenseMultiplierPercent, burst.offensiveStatOverride, burst.statusEffectChance].every(Number.isFinite) &&
+      (burst.durationTurns === undefined || isCount(burst.durationTurns)));
+  });
+}
+
+
 /** Refuses a hand-edited or truncated guard-room monster state here rather than on some later turn. */
 export function isSaveMonstersValid(monsters: Monster[]): boolean {
   const ids = new Set(monsters.map((m) => m.id));
   return monsters.every((m) => {
+    if (!areStatusNumbersValid(m.activeStatusEffects)) return false;
     if (!areCounts(m.skillCooldowns) || !areCounts(m.skillUses)) return false;
     if (m.enteredPhaseIndexes !== undefined && !(Array.isArray(m.enteredPhaseIndexes) && m.enteredPhaseIndexes.every(isCount))) return false;
     if (m.telegraphMeter !== undefined && !isCount(m.telegraphMeter)) return false;
@@ -187,7 +218,8 @@ export function isSaveMonstersValid(monsters: Monster[]): boolean {
 export function isSaveStateValid(state: GameState): boolean {
   if (state.party.length !== BALANCE.party.size) return false;
   for (const c of state.party) {
-    if (!existsInCatalog(CLASSES, c.classId)) return false;
+    const cls = CLASSES.find((entry) => entry.id === c.classId);
+    if (!cls || !areStatusNumbersValid(c.activeStatusEffects, cls)) return false;
     if (!Number.isInteger(c.level) || c.level < 1 || c.level > MAX_LEVEL) return false;
     if (!Number.isFinite(c.hp) || c.hp < 0 || c.hp > c.maxHp) return false;
     if (!Number.isFinite(c.maxHp) || c.maxHp <= 0) return false;
@@ -216,6 +248,20 @@ export function isSaveStateValid(state: GameState): boolean {
     if (combat.phase !== "command" && combat.phase !== "resolution" && combat.phase !== "over") return false;
     if (!Number.isInteger(combat.roundNumber) || combat.roundNumber < 1) return false;
     if (!Number.isInteger(combat.activeTurnIndex) || combat.activeTurnIndex < 0) return false;
+    if (combat.partyResource !== undefined) {
+      if (!isRecord(combat.partyResource)) return false;
+      const { ownerId, value } = combat.partyResource;
+      if (!Number.isFinite(value) || value < 0 || !state.party.some((c) => c.id === ownerId)) return false;
+    }
+    if (combat.field !== undefined && !areStatusNumbersValid(combat.field)) return false;
+    if (combat.rolledSummonCasts !== undefined) {
+      if (!isRecord(combat.rolledSummonCasts)) return false;
+      for (const [ownerId, castId] of Object.entries(combat.rolledSummonCasts)) {
+        if (!state.party.some((c) => c.id === ownerId) || !existsInCatalog(SUMMON_CASTS, castId)) return false;
+      }
+    }
+    if (!combat.queuedActions.every((a) => a.upgraded === undefined || typeof a.upgraded === "boolean")) return false;
+    if (!combat.queuedActions.every((a) => a.formStatusId == null || (STATUS_EFFECTS.some((status) => status.id === a.formStatusId && status.formId !== undefined)))) return false;
   }
   return true;
 }
@@ -229,7 +275,7 @@ export function listSlots(): SlotEntry[] {
       const save = JSON.parse(readFileSync(savePath(id), "utf8")) as SaveFile;
       if (!isSaveVersionAllowed(save.meta.saveVersion) || !isDevDumpAllowed(save.meta)) return unloaded;
       const state = migrateGameState(save.state, save.meta.saveVersion);
-      if (!isSaveStateValid(state) || !isSaveMonstersValid(save.monsters ?? [])) return unloaded;
+      if (!isSaveStateValid(state) || !isSaveMonstersValid(save.monsters ?? []) || !areSaveSummonsValid(save.summons ?? [])) return unloaded;
       // Read from the migrated party, not the stored meta, so every VERSION_MIGRATIONS step reaches the slot list too.
       return { id, meta: { ...save.meta, partyClassIds: state.party.map((c) => c.classId) }, runCount, unreadable: false };
     } catch {
@@ -274,6 +320,7 @@ export function gameFromSave(save: SaveFile, id: Id, seed = Date.now()): Game {
   if (!isSaveStateValid(state)) throw new Error("Save state failed validation");
   const monsters = migrateMonsters(save.monsters);
   if (!isSaveMonstersValid(monsters)) throw new Error("Save state failed validation");
+  if (!areSaveSummonsValid(save.summons ?? [])) throw new Error("Save state failed validation");
   const summons = migrateSummons(save.summons ?? []);
   pruneOrphanedSummonRefs(state, summons);
   const game = new Game(seed, undefined, { state, monsters, summons, rngState: save.rngState, playTimeSec: save.meta.playTime }, undefined, false, id);

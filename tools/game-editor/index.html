@@ -517,6 +517,7 @@
         <label for="category">Type</label>
         <select id="category">
           <option value="classes">Characters (classes)</option>
+          <option value="forms">Status forms (forms)</option>
           <option value="monsters">Common monsters (monsters)</option>
           <option value="elites">Elites (elites)</option>
           <option value="bosses">Bosses (bosses)</option>
@@ -1237,7 +1238,7 @@ function previewTable(preview) {
   for (const e of preview.perEffect) {
     table.appendChild(
       el("tr", {}, [
-        el("td", { text: "amount " + e.effectAmount + (e.effectChancePercent !== null ? " (" + fmt(e.effectChancePercent) + "% proc)" : "") }),
+        el("td", { text: "amount " + e.effectAmount + " × " + (e.hitCountRange ? e.hitCountRange.min + "–" + e.hitCountRange.max : e.hitCount) + " (" + (e.target === "randomOtherEnemy" ? "other enemy" : e.target === "primary" ? "primary target" : e.target) + ")" + (e.extraHitChance ? " (+" + fmt(e.extraHitChance * 100) + "% extra hit)" : "") + (e.effectChancePercent !== null ? " (" + fmt(e.effectChancePercent) + "% proc)" : "") }),
         el("td", { class: "num", text: fmt(e.unmitigatedTotal, 1) }),
         el("td", { class: "num", text: fmt(e.mitigatedOffense, 1) }),
         el("td", { class: "num big", text: fmt(e.finalDamage) }),
@@ -1250,7 +1251,7 @@ function previewTable(preview) {
     );
   }
   const total = el("p", { class: "hint" });
-  total.innerHTML = `Total (all effects, weighted by proc chance): <b>${fmt(preview.totalFinalDamage, 1)}</b> dmg if everything procs · <b>${fmt(preview.totalExpectedDamage, 1)}</b> expected.`;
+  total.innerHTML = `Average across shown targets (weighted by proc chance and hit count): <b>${fmt(preview.totalFinalDamage, 1)}</b> dmg · <b>${fmt(preview.totalExpectedDamage, 1)}</b> expected after hit chance. Rows show damage per hit.`;
   const wrap = el("div", {}, [table, total]);
   for (const s of preview.selfEffects || []) {
     const killsText = s.killsSelf === null ? "" : s.killsSelf ? " — kills the caster" : " — caster survives";
@@ -2674,15 +2675,16 @@ boot();
   // of these to actually take effect in-game (see spriteForEvent in src/ui/sprites.ts).
   let EVENT_IDS = [];
   let SUMMON_IDS = [];
+  let FORM_IDS = [];
   let TEMPLE_SPRITE_IDS = [];
   // "rest" and "treasure" only ever show 1 sprite each in-game (CAMPFIRE_SPRITE/TREASURE_CHEST_SPRITE
   // in src/ui/sprites.ts look up exactly this id) — unlike events there's no variety to pick from.
   const ROOM_SPRITE_ID = { rest: "campfire", treasure: "chest" };
   // Mirrors MAX_UNIT_HEIGHT/MAX_ELITE_HEIGHT/MAX_BOSS_HEIGHT in src/ui/sprites.ts.
-  const MAX_HEIGHT = { classes: 10, monsters: 10, elites: 11, bosses: 15, summons: 10, events: 15, rest: 15, treasure: 15, temple: 15, torch: 15 };
+  const MAX_HEIGHT = { classes: 10, forms: 10, monsters: 10, elites: 11, bosses: 15, summons: 10, events: 15, rest: 15, treasure: 15, temple: 15, torch: 15 };
   // Event/rest/treasure sprites render into a fixed-width slot (EMPTY_ENEMY_WIDTH in
   // src/ui/layout.ts) — going wider silently overflows the battlefield panel on a ~100-col terminal.
-  const MAX_WIDTH = { classes: 20, monsters: 20, elites: 20, bosses: 20, summons: 13, events: 30, rest: 30, treasure: 30, temple: 30, torch: 7 };
+  const MAX_WIDTH = { classes: 20, forms: 20, monsters: 20, elites: 20, bosses: 20, summons: 13, events: 30, rest: 30, treasure: 30, temple: 30, torch: 7 };
 
   const elId = (id) => $("#" + id);
   const categoryEl = elId("category");
@@ -2711,6 +2713,8 @@ boot();
       text = `ID must match 1 archetype with the matching role in data/monsters.json to take effect in-game, e.g.: ${ROLE_SPRITE_IDS[category].join(", ")}.`;
     } else if (category === "events") {
       text = `ID must match 1 event in data/events.json to take effect in-game: ${EVENT_IDS.join(", ")}.`;
+    } else if (category === "forms") {
+      text = `ID must match a spriteId on a status in data/status-effects.json to take effect in-game: ${FORM_IDS.join(", ")}.`;
     } else if (category === "summons") {
       text = `ID must match a summon archetype in data/summons.json to take effect in-game: ${SUMMON_IDS.join(", ")}.`;
     } else if (category === "treasure") {
@@ -2734,6 +2738,7 @@ boot();
     ROLE_SPRITE_IDS = { monsters: idsWithRole("normal"), elites: idsWithRole("elite"), bosses: idsWithRole("boss") };
     EVENT_IDS = (await (await fetch("/api/events")).json()).map((e) => e.id);
     SUMMON_IDS = (await (await fetch("/api/summons")).json()).archetypes.map((a) => a.id);
+    FORM_IDS = [...new Set((await (await fetch("/api/data/status")).json()).map((s) => s.spriteId).filter(Boolean))].sort();
     TEMPLE_SPRITE_IDS = (await (await fetch("/api/religions")).json()).map((r) => r.templeSpriteId);
   }
 
@@ -2831,6 +2836,9 @@ boot();
       if (missing) idInputEl.value = missing;
     } else if (category === "events") {
       const missing = EVENT_IDS.find((id) => !currentSection()[id]);
+      if (missing) idInputEl.value = missing;
+    } else if (category === "forms") {
+      const missing = FORM_IDS.find((id) => !currentSection()[id]);
       if (missing) idInputEl.value = missing;
     } else if (category === "summons") {
       const missing = SUMMON_IDS.find((id) => !currentSection()[id]);
@@ -3083,6 +3091,8 @@ boot();
     const unusedIdWarning =
       (category === "monsters" || category === "elites" || category === "bosses") && !ROLE_SPRITE_IDS[category].includes(id)
         ? ` (Warning: "${id}" has no ${category === "monsters" ? "normal" : category === "elites" ? "elite" : "boss"} role in data/monsters.json — the game won't use this sprite.)`
+        : category === "forms" && !FORM_IDS.includes(id)
+          ? ` (Warning: no status in data/status-effects.json names "${id}" as its spriteId — the game won't use this sprite.)`
         : category === "events" && !EVENT_IDS.includes(id)
           ? ` (Warning: "${id}" is not an event id in data/events.json — the game won't use this sprite.)`
           : category === "summons" && !SUMMON_IDS.includes(id)
@@ -3743,11 +3753,64 @@ boot();
     const overwatchShotAmount = numberInput(entry.overwatchShot && entry.overwatchShot.amount, "1");
     const overwatchShotOffenseMult = numberInput(entry.overwatchShot && entry.overwatchShot.offenseMultiplierPercent, "1");
     const interruptChance = numberInput(entry.interruptChance, "0.05");
+    const removeOnDirectHit = checkboxField("Remove on a direct hit", entry.removeOnDirectHit);
+    const outlastsChannelBreak = checkboxField("Outlasts a channel break", entry.outlastsChannelBreak);
+    const spriteId = textInput(entry.spriteId || "");
+    const attackRange = selectInput(["", ...ATTACK_RANGES], entry.attackRange || "");
+    const selfHarm = entry.selfHarmOnAct;
+    const selfHarmChance = numberInput(selfHarm && selfHarm.chance, "0.05");
+    const selfHarmAmount = numberInput(selfHarm && selfHarm.amount, "1");
+    const selfHarmMaxHp = numberInput(selfHarm && selfHarm.maxHpPercent, "1");
+    const det = entry.detonation;
+    const detAmount = numberInput(det && det.amount, "any");
+    const detOffense = numberInput(det && det.offenseMultiplierPercent, "1");
+    const detDamageType = textInput((det && det.damageType) || "");
+    const detIsMagic = checkboxField("Is magic", det && det.isMagic);
+    const detStatusId = selectInput(["", ...statusEffectsCatalog.map((s) => s.id)], (det && det.statusEffectId) || "");
+    const detStatusChance = numberInput(det && det.statusChance, "0.05");
+    const detStatusTurns = numberInput(det && det.statusDurationTurns, "1");
+    const detSplash = numberInput(det && det.splashPercent, "1");
+    const uncleansable = checkboxField("Uncleansable (a cleanse passes over it)", entry.uncleansable);
+    const separateInstances = checkboxField("Separate instances (every application adds its own entry, with its own turns)", entry.separateInstances);
+    const volleyFalloffPercent = numberInput(entry.volleyFalloffPercent, "1");
+    const step = entry.stepTrigger;
+    const stepChance = numberInput(step && step.chance, "0.05");
+    const stepPrimaryAmount = numberInput(step && step.primary && step.primary.amount, "any");
+    const stepPrimaryOffense = numberInput(step && step.primary && step.primary.offenseMultiplierPercent, "1");
+    const stepSplash = numberInput(step && step.splashPercent, "1");
+    const stepDamageType = textInput((step && step.damageType) || "");
+    const stepIsMagic = checkboxField("Is magic", step && step.isMagic);
 
     formEl.replaceChildren(
       el("div", { class: "row" }, [field("ID", id), field("Name", name)]),
       field("Description", description),
-      el("fieldset", {}, [el("legend", { text: "Flags" }), stuns, triggersOverwatch, untargetable, harmful]),
+      el("fieldset", {}, [el("legend", { text: "Flags" }), stuns, triggersOverwatch, untargetable, harmful, removeOnDirectHit, outlastsChannelBreak]),
+      el("fieldset", {}, [
+        el("legend", { text: "Form (optional — the sprite and attack range the bearer shows while the status is on)" }),
+        el("div", { class: "row" }, [field("Sprite id (a key of the forms sprites)", spriteId), field("Attack range (empty = the bearer's own)", attackRange)]),
+      ]),
+      el("fieldset", {}, [
+        el("legend", { text: "Self-harm on act (optional — each skill use may lose the action and hurt the bearer; leave Chance empty to disable)" }),
+        el("div", { class: "row" }, [field("Chance (0–1)", selfHarmChance), field("Flat amount", selfHarmAmount), field("Max HP %", selfHarmMaxHp)]),
+      ]),
+      el("fieldset", {}, [
+        el("legend", { text: "Stacking (optional — for devices several of which can sit on one bearer and go off together)" }),
+        separateInstances,
+        uncleansable,
+        field("Each one after the first is this % weaker", volleyFalloffPercent),
+      ]),
+      el("fieldset", {}, [
+        el("legend", { text: "Detonation (optional — blows up when the status expires or its bearer dies; leave Amount empty to disable)" }),
+        el("div", { class: "row" }, [field("Amount", detAmount), field("Offense mult %", detOffense), field("Others take % of the blast", detSplash), field("Damage type", detDamageType)]),
+        detIsMagic,
+        el("div", { class: "row" }, [field("Applies status (optional)", detStatusId), field("Status chance (0–1)", detStatusChance), field("Status turns", detStatusTurns)]),
+      ]),
+      el("fieldset", {}, [
+        el("legend", { text: "Step trigger (optional — a mine: rolled after each damaging monster action; leave Chance empty to disable)" }),
+        el("div", { class: "row" }, [field("Chance (0–1)", stepChance), field("Damage type", stepDamageType)]),
+        el("div", { class: "row" }, [field("Primary amount", stepPrimaryAmount), field("Primary offense mult %", stepPrimaryOffense), field("Others take % of the blast", stepSplash)]),
+        stepIsMagic,
+      ]),
       field("Reflect % of direct damage back at the attacker (optional)", reflectDamagePercent),
       el("div", { class: "row" }, [field("Stackable", stackable), field("Max stacks", maxStacks), field("Per-stack bonus %", perStackBonusPercent), field("Accuracy penalty %", accuracyPenaltyPercent), field("On-hit status (optional)", onHitStatusEffectId)]),
       el("fieldset", {}, [
@@ -3819,7 +3882,35 @@ boot();
           if (breakBonusSkillDmg.value !== "") breakBonus.skillDamageBonusPercent = Number(breakBonusSkillDmg.value);
           optional.breakBonus = breakBonus;
         }
-        for (const k of ["stuns", "triggersOverwatch", "overwatchShot", "interruptChance", "untargetable", "harmful", "reflectDamagePercent", "stackable", "maxStacks", "perStackBonusPercent", "accuracyPenaltyPercent", "onHitStatusEffectId", "rankOf", "rankLevel", "tickCategory", "vulnerableTo", "onHitAoeDamage", "breakBonus"]) {
+        if (separateInstances._checkbox.checked) optional.separateInstances = true;
+        if (uncleansable._checkbox.checked) optional.uncleansable = true;
+        if (volleyFalloffPercent.value !== "") optional.volleyFalloffPercent = Number(volleyFalloffPercent.value);
+        if (removeOnDirectHit._checkbox.checked) optional.removeOnDirectHit = true;
+        if (outlastsChannelBreak._checkbox.checked) optional.outlastsChannelBreak = true;
+        if (spriteId.value.trim()) optional.spriteId = spriteId.value.trim();
+        if (attackRange.value) optional.attackRange = attackRange.value;
+        if (selfHarmChance.value !== "") {
+          optional.selfHarmOnAct = { chance: Number(selfHarmChance.value), amount: Number(selfHarmAmount.value) || 0, maxHpPercent: Number(selfHarmMaxHp.value) || 0 };
+        }
+        if (detAmount.value !== "") {
+          const detonation = { ...(entry.detonation || {}), amount: Number(detAmount.value), offenseMultiplierPercent: Number(detOffense.value) || 0, splashPercent: Number(detSplash.value) || 0 };
+          setOrDelete(detonation, "damageType", detDamageType.value.trim() || undefined);
+          setOrDelete(detonation, "isMagic", detIsMagic._checkbox.checked ? true : undefined);
+          setOrDelete(detonation, "statusEffectId", detStatusId.value || undefined);
+          setOrDelete(detonation, "statusChance", detStatusChance.value !== "" ? Number(detStatusChance.value) : undefined);
+          setOrDelete(detonation, "statusDurationTurns", detStatusTurns.value !== "" ? Number(detStatusTurns.value) : undefined);
+          optional.detonation = detonation;
+        }
+        if (stepChance.value !== "") {
+          const stepTrigger = { ...(entry.stepTrigger || {}), chance: Number(stepChance.value) };
+          stepTrigger.primary = { amount: Number(stepPrimaryAmount.value) || 0, offenseMultiplierPercent: Number(stepPrimaryOffense.value) || 0 };
+          stepTrigger.splashPercent = Number(stepSplash.value) || 0;
+          delete stepTrigger.splash;
+          setOrDelete(stepTrigger, "damageType", stepDamageType.value.trim() || undefined);
+          setOrDelete(stepTrigger, "isMagic", stepIsMagic._checkbox.checked ? true : undefined);
+          optional.stepTrigger = stepTrigger;
+        }
+        for (const k of ["uncleansable", "separateInstances", "volleyFalloffPercent", "removeOnDirectHit", "outlastsChannelBreak", "spriteId", "attackRange", "selfHarmOnAct", "detonation", "stepTrigger", "stuns", "triggersOverwatch", "overwatchShot", "interruptChance", "untargetable", "harmful", "reflectDamagePercent", "stackable", "maxStacks", "perStackBonusPercent", "accuracyPenaltyPercent", "onHitStatusEffectId", "rankOf", "rankLevel", "tickCategory", "vulnerableTo", "onHitAoeDamage", "breakBonus"]) {
           setOrDelete(out, k, optional[k]);
         }
         for (const { key, input } of reactionControls) if (out[key]) {

@@ -693,6 +693,8 @@ describe("Jester", () => {
     const jester = ctx.party.find((c) => c.classId === "jester")!;
     unlock(jester, level, "jeer", "battle-ballad", "rigged-game", "double-or-nothing", "finale");
     recomputeCharacterStats(jester, 100, null);
+    jester.hp = jester.maxHp;
+    jester.mp = jester.maxMp;
     const rats = Array.from({ length: ratCount }, () => tank(spawnInto(ctx, "dungeon-rat")));
     const combat = startCombat("r1", rats.map((r) => r.id), ctx, false);
     const target = rats[0]!;
@@ -895,6 +897,7 @@ describe("Paladin", () => {
     unlock(paladin, level, "defiance", "cross-slash", "guardian-angel", "vigil", "martyrs-oath");
     recomputeCharacterStats(paladin, 100, null);
     paladin.hp = paladin.maxHp;
+    paladin.mp = paladin.maxMp;
     const rats = Array.from({ length: ratCount }, () => tank(spawnInto(ctx, "dungeon-rat")));
     const combat = startCombat("r1", rats.map((r) => r.id), ctx, false);
     return { ctx, paladin, rats, combat };
@@ -1169,9 +1172,11 @@ describe("Warlock", () => {
     const { ctx, warlock, rats, combat } = warlockFight(1);
     rats[0]!.attack = 0;
     warlock.mp = 20;
+    const skill = getEffectiveSkill(getSkill("blood-pact"), warlock.level);
+    const restored = skill.effects!.find((e) => e.kind === "restoreMp")!.amount!;
     queueAction(combat, ref(warlock), "blood-pact", [ref(warlock)], ctx);
     resolveRound(combat, ctx);
-    expect(warlock.mp).toBe(20 - 4 + 10);
+    expect(warlock.mp).toBe(20 - skill.mpCost + restored);
   });
 
   test("Blood Pact can be cast on an ally: the ally gets Pact and MP, the Warlock pays the HP", () => {

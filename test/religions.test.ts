@@ -13,10 +13,10 @@ describe("religions", () => {
     for (const cls of CLASSES) expect(getReligion(cls.religionId).id, cls.id).toBe(cls.religionId);
   });
 
-  test("four religions of three classes each", () => {
+  test("four religions, and every class names one of them", () => {
     expect(RELIGIONS.length).toBe(4);
-    for (const religion of RELIGIONS) {
-      expect(CLASSES.filter((c) => c.religionId === religion.id).length, religion.id).toBe(3);
+    for (const c of CLASSES) {
+      expect(RELIGIONS.map((r) => r.id), c.id).toContain(c.religionId);
     }
   });
 
