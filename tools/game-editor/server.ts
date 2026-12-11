@@ -14,6 +14,7 @@ import { targetingConfigError, type TargetingConfig } from "../../src/data/balan
 import { NESTED_BALANCE_SECTIONS, nestedBalanceError } from "./balanceCheck";
 import { validateAnimationReferences, validateReactionReferences, validateReactionAnimation, type CombatFxConfig } from "../../src/data/combatFx";
 import { editSkillEffectAnimation, editCombatFxPreset, isCombatFxEffect, mergeCombatFxDraft, mergeCombatFxEffect, previewCombatFx, type CombatFxPlayback } from "./combatFxPreview";
+import { SKILL_RULES } from "./skillRules";
 import { IMPACT_TICKS, REVEAL_TICK_MS, SESSION_MIN_TICKS } from "../../src/ui/revealQueue";
 
 const HTML_PATH = path.resolve(import.meta.dir, "index.html");
@@ -298,6 +299,40 @@ function validateEntry(entry: unknown): string | null {
   }
   if (typeof name !== "string" || name.length === 0) return "name is required.";
   if (typeof description !== "string" || description.length === 0) return "description is required.";
+  return null;
+}
+
+function skillEditError(base: unknown, entry: unknown, statuses: Set<string>, damageTypes: Set<string>, key = ""): string | null {
+  if (SKILL_RULES.lockedGroups.includes(key) && JSON.stringify(base) !== JSON.stringify(entry)) return `Field "${key}" cannot be changed.`;
+  if (base === null || entry === null) return base === entry ? null : `Field "${key}" cannot be changed.`;
+  if (Array.isArray(base)) {
+    if (!Array.isArray(entry) || base.length !== entry.length) return `Field "${key}" cannot change length.`;
+    for (let i = 0; i < base.length; i++) {
+      const error = skillEditError(base[i], entry[i], statuses, damageTypes, key);
+      if (error) return error;
+    }
+    return null;
+  }
+  if (typeof base === "object") {
+    if (typeof entry !== "object" || Array.isArray(entry)) return `Invalid field "${key}".`;
+    const before = base as Record<string, unknown>, after = entry as Record<string, unknown>;
+    if (Object.keys(before).length !== Object.keys(after).length || Object.keys(before).some((field) => !Object.hasOwn(after, field))) return `Fields in "${key}" cannot be added or removed.`;
+    for (const field of Object.keys(before)) {
+      const error = skillEditError(before[field], after[field], statuses, damageTypes, field);
+      if (error) return error;
+    }
+    return null;
+  }
+  if (typeof base !== typeof entry || typeof entry === "number" && !Number.isFinite(entry)) return `Invalid value for "${key}".`;
+  if (/damageType$/i.test(key) && typeof entry === "string" && !damageTypes.has(entry)) return `Unknown damage type "${entry}".`;
+  if (SKILL_RULES.probabilityFields.includes(key) && typeof entry === "number" && (entry < 0 || entry > 1)) return `Field "${key}" must be between 0 and 1.`;
+  if (SKILL_RULES.percentChanceFields.includes(key) && typeof entry === "number" && (entry < 0 || entry > 100)) return `Field "${key}" must be between 0 and 100.`;
+  if (["id", "name", "slot", "rank", "kind"].includes(key) && base !== entry) return `Field "${key}" cannot be changed.`;
+  if (key === "target" && base !== entry && (typeof entry !== "string" || !SKILL_RULES.targets.includes(entry))) return `Invalid target.`;
+  const minimum = SKILL_RULES.integerFieldMinimums[key];
+  if (typeof entry === "number" && minimum !== undefined && (!Number.isInteger(entry) || entry < minimum)) return `Invalid value for "${key}".`;
+  if (typeof entry === "string" && base !== entry && /status(?:effect)?ids?$/i.test(key) && !statuses.has(entry)) return `Unknown status "${entry}".`;
+  if (typeof entry === "string" && base !== entry && /ids?$/i.test(key) && !/status(?:effect)?ids?$/i.test(key)) return `Reference "${key}" cannot be changed.`;
   return null;
 }
 
@@ -607,6 +642,42 @@ Bun.serve({
       });
       if ("error" in result) return badRequest(result.error);
       return json(result);
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/edit/skill") {
+      let body: { catalog?: string; classId?: string; skillId?: string; base?: unknown; entry?: unknown };
+      try { body = await req.json() as typeof body; } catch { return badRequest("Body is not valid JSON."); }
+      if (!["classes", "passive", "summons"].includes(body.catalog ?? "") || !body.base || !body.entry || typeof body.entry !== "object") return badRequest("Choose an existing skill and provide its original and edited values.");
+      return queueCombatFxWrite(async () => {
+        const filename = body.catalog === "summons" ? "summons.json" : "classes.json";
+        const data = await readJsonFile(filename) as CharacterClass[] | { skills: SkillDefinition[] };
+        const cls = Array.isArray(data) ? data.find((entry) => entry.id === body.classId) : undefined;
+        const skills = Array.isArray(data) ? cls?.skills : data.skills;
+        const index = body.catalog === "passive" ? -1 : (skills?.findIndex((entry) => entry.id === body.skillId) ?? -1);
+        const current = body.catalog === "passive" ? cls?.passiveSkill : index >= 0 ? skills?.[index] : undefined;
+        if (!current) return badRequest("Skill no longer exists.");
+        if (JSON.stringify(current) !== JSON.stringify(body.base)) return json({ error: "Skill changed on disk. Reload before saving." }, 409);
+        const statuses = await readJsonFile("status-effects.json") as StatusEffectDefinition[];
+        const combatFx = await readJsonFile("combat-fx.json") as CombatFxConfig;
+        const error = skillEditError(current, body.entry, new Set(statuses.map((status) => status.id)), new Set(Object.keys(combatFx.damageTypes)));
+        if (error) return badRequest(error);
+        if (body.catalog !== "passive") {
+          const skill = body.entry as SkillDefinition;
+          for (const effect of [...(skill.effects ?? []), ...(skill.ranks ?? []).flatMap((rank) => rank.effects ?? [])]) {
+            if (!effect.rankWeights) continue;
+            if (!effect.rankWeights.some((weight) => weight > 0)) return badRequest(`Every rank weight for "${effect.statusEffectId}" is zero.`);
+            for (const [index, weight] of effect.rankWeights.entries()) {
+              if (weight > 0 && !statuses.some((status) => (status.rankOf ?? status.id) === effect.statusEffectId && (status.rankLevel ?? 1) === index + 1)) return badRequest(`Status "${effect.statusEffectId}" has no rank ${index + 1}.`);
+            }
+          }
+        }
+        if (body.catalog === "passive" && cls) cls.passiveSkill = body.entry as CharacterClass["passiveSkill"];
+        else if (skills) skills[index] = body.entry as SkillDefinition;
+        try { await assertEffectAnimationsOnDisk(combatFx, { [filename]: data }); }
+        catch (error) { return badRequest(error instanceof Error ? error.message : "Invalid animation reference."); }
+        await writeJsonFile(filename, data);
+        return json({ ok: true });
+      });
     }
 
     if (req.method === "POST" && url.pathname === "/api/edit/class") {

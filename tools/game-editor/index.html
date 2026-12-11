@@ -430,6 +430,10 @@
       </div>
     </fieldset>
     <div class="cards-grid" id="rb-char-output"></div>
+    <div id="rb-skill-output"></div>
+
+    <h2 class="tab-section-title">Summon skills</h2>
+    <div id="rb-summon-skill-output"></div>
 
     <h2 class="tab-section-title">Monster</h2>
     <fieldset>
@@ -1677,20 +1681,211 @@ async function buildClassReligionCard(classId) {
   return card;
 }
 
+let rebalanceCharacterRequest = 0;
 async function renderRebalanceCharacter() {
+  const request = ++rebalanceCharacterRequest;
   const classId = $("#rb-char-class").value;
   const out = $("#rb-char-output");
   if (!classId) return;
   out.innerHTML = "";
   try {
     const [data, avgBalancePoints] = await Promise.all([api(`/api/character?classId=${classId}&level=1`), computeCharacterAverageBalancePoints()]);
+    if (request !== rebalanceCharacterRequest) return;
     const clsMeta = META.classes.find((c) => c.id === classId);
+    const religion = await buildClassReligionCard(classId);
+    if (request !== rebalanceCharacterRequest) return;
     out.appendChild(buildClassBaseEditCard(classId, data, avgBalancePoints));
     out.appendChild(buildClassGrowthEditCard(classId, clsMeta));
-    out.appendChild(await buildClassReligionCard(classId));
+    out.appendChild(religion);
+    await renderRebalanceSkills(classId, request);
   } catch (err) {
-    out.appendChild(el("p", { class: "hint", text: "Error: " + err.message }));
+    if (request === rebalanceCharacterRequest) out.appendChild(el("p", { class: "hint", text: "Error: " + err.message }));
   }
+}
+
+const rebalanceSkillDrafts = new Map();
+let rebalanceSummonId = "";
+const skillTargetLabels = { self: "Self", singleAlly: "One ally", allAllies: "All allies", singleEnemy: "One enemy", allEnemies: "All enemies", singleAllyOrEnemy: "One ally or enemy", allAlliesAndEnemies: "All allies and enemies" };
+const skillFieldLabels = {
+  description: "Description", shortDescription: "Short description", target: "Target", mpCost: "MP cost", unlockLevel: "Unlock level", cooldownTurns: "Cooldown (turns)", usesPerCombat: "Uses per combat", isBuff: "Buff", isMagic: "Uses magic power", isUltimate: "Ultimate", targetsOtherAlliesOnly: "Can only target other allies", alwaysHits: "Always hits",
+  amount: "Amount", chance: "Chance (%)", critChance: "Critical chance (%)", extraHitChance: "Extra hit chance (%)", winChance: "Win chance (%)", statusEffectId: "Status effect", requiresTargetStatusId: "Required target status", requiresStatusId: "Required status", onHitStatusEffectId: "On-hit status", thresholdStatusEffectId: "Threshold status", durationTurns: "Duration (turns)", onHitDurationTurns: "On-hit status duration (turns)", animation: "Animation", offenseMultiplierPercent: "Offense scaling (%)", damageType: "Damage type", ignoreDefensePercent: "Ignore defense (%)", lifestealPercent: "Lifesteal (%)", maxHpPercent: "Max HP (%)", defensePercent: "Defense (%)", interceptWeakestChancePercent: "Chance to protect the lowest-HP ally per round (%)", healBoostPercent: "Healing bonus (%)", debuffResistPercent: "Debuff resistance (%)", procChancePercent: "Effect chance (%)", critChancePercent: "Critical chance (%)", dodgePercent: "Dodge chance (%)", secondCloneChancePercent: "Second clone chance (%)", minionMaxHpPercent: "Minion max HP (%)", minionAttackPercent: "Minion attack (%)", maxActiveMinions: "Maximum active minions", reflectPercent: "Damage reflected (%)", hpThresholdPercent: "HP threshold (%)", bonusPercent: "Bonus (%)", bonusFlat: "Flat bonus", procRolls: "Effect rolls per hit", powerPercent: "Summon command power (%)", stat: "Survival stat", combatStat: "Combat stat", minPercent: "Minimum scaling (%)", count: "Count"
+};
+const skillRules = () => META.skillRules;
+const isProbabilityField = (key) => skillRules().probabilityFields.includes(key);
+const isPercentChanceField = (key) => skillRules().percentChanceFields.includes(key);
+const probabilityToPercent = (value) => Math.round(value * 1000000) / 10000;
+const percentToProbability = (value) => Math.round(value * 10000) / 1000000;
+const readableSkillKey = (key) => key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/^./, (ch) => ch.toUpperCase());
+const draftIsDirty = (state) => state.invalid.size > 0 || JSON.stringify(state.base) !== JSON.stringify(state.draft);
+window.addEventListener("beforeunload", (event) => {
+  if ([...rebalanceSkillDrafts.values()].some(draftIsDirty)) { event.preventDefault(); event.returnValue = ""; }
+});
+
+async function renderRebalanceSkills(classId, request) {
+  const [classes, summons, statuses, fx] = await Promise.all([api("/api/classes"), api("/api/summons"), api("/api/data/status"), api("/api/combat-fx")]);
+  const cls = classes.find((entry) => entry.id === classId);
+  if (!cls || request !== rebalanceCharacterRequest) return;
+  const catalogs = { statuses, presets: fx.presets, damageTypes: Object.keys(fx.damageTypes) };
+  const character = $("#rb-skill-output");
+  character.replaceChildren(el("h3", { text: "Active skills" }));
+  for (const skill of cls.skills) character.appendChild(rebalanceSkillCard(skill, { catalog: "classes", classId, skillId: skill.id }, catalogs));
+  character.appendChild(el("h3", { text: "Passive skill" }));
+  character.appendChild(rebalanceSkillCard(cls.passiveSkill, { catalog: "passive", classId }, catalogs));
+  const output = $("#rb-summon-skill-output");
+  const select = el("select", { "aria-label": "Summon" });
+  for (const summon of summons.archetypes) select.appendChild(el("option", { value: summon.id, text: summon.name }));
+  if (!rebalanceSummonId || !summons.archetypes.some((entry) => entry.id === rebalanceSummonId)) rebalanceSummonId = summons.archetypes.find((entry) => entry.signatureSkillIds?.length)?.id || summons.archetypes[0]?.id || "";
+  select.value = rebalanceSummonId;
+  const list = el("div");
+  const render = () => {
+    rebalanceSummonId = select.value;
+    const summon = summons.archetypes.find((entry) => entry.id === select.value);
+    const skills = (summon?.signatureSkillIds ?? []).map((id) => summons.skills.find((skill) => skill.id === id)).filter(Boolean);
+    list.replaceChildren(...skills.map((skill) => rebalanceSkillCard(skill, { catalog: "summons", skillId: skill.id }, catalogs)));
+    if (!skills.length) list.appendChild(el("p", { class: "hint", text: "This summon has no signature skills. Summoning skills are under the character's active skills." }));
+  };
+  select.addEventListener("change", render);
+  output.replaceChildren(el("p", { class: "hint", text: "These are skills used by summons. Skills that summon them are under Active skills." }), select, list);
+  render();
+}
+
+function rebalanceSkillCard(original, identity, catalogs) {
+  const cacheKey = JSON.stringify(identity);
+  let state = rebalanceSkillDrafts.get(cacheKey);
+  if (!state || !state.saving && !draftIsDirty(state)) {
+    state = { base: structuredClone(original), draft: structuredClone(original), invalid: new Map(), saving: false };
+    rebalanceSkillDrafts.set(cacheKey, state);
+  }
+  const card = el("details", { class: "card" });
+  const title = el("summary");
+  const status = el("span", { class: "save-status", role: "status" });
+  const save = el("button", { class: "action", type: "button", text: "Save" });
+  const discard = el("button", { type: "button", text: "Discard changes" });
+  let refreshComparison = () => {};
+  function updateStatus() {
+    const dirty = draftIsDirty(state);
+    title.textContent = (original.slot === undefined ? "" : `Slot ${original.slot} · `) + original.name + (dirty ? " · Unsaved changes" : "");
+    status.textContent = dirty ? "Unsaved changes" : "";
+    save.disabled = state.saving;
+    discard.disabled = state.saving || !dirty;
+  }
+  state.update = updateStatus;
+  state.status = status;
+  card.appendChild(title);
+  const advanced = el("details", {}, [el("summary", { text: "Advanced settings" }), el("p", { class: "hint", text: "Less common settings include their technical names. Locked values require changes to related game data." })]);
+  function renderFields(value, container, path = "", readonly = false, inEffect = false, inAdvanced = false) {
+    for (const [key, item] of Object.entries(value)) {
+      const fieldPath = path ? `${path}.${key}` : key;
+      const numericIndex = Array.isArray(value);
+      if (item !== null && typeof item === "object") {
+        let label = readableSkillKey(key);
+        if (numericIndex && item.rank !== undefined) label = `Rank ${item.rank}`;
+        else if (numericIndex && item.kind) label = `${readableSkillKey(item.kind)}${item.statusEffectId ? `: ${catalogs.statuses.find((s) => s.id === item.statusEffectId)?.name || item.statusEffectId}` : ""}`;
+        else if (numericIndex) label = `Entry ${Number(key) + 1}`;
+        const group = el("fieldset", {}, [el("legend", { text: label })]);
+        const locked = readonly || skillRules().lockedGroups.includes(key);
+        if (locked) { group.disabled = true; group.appendChild(el("p", { class: "hint", text: "Read only: this setting links to other game data." })); }
+        renderFields(item, group, fieldPath, locked, inEffect || key === "effects", inAdvanced);
+        container.appendChild(group);
+        continue;
+      }
+      if (["id", "name", "slot", "rank", "kind"].includes(key)) continue;
+      const label = numericIndex ? `Entry ${Number(key) + 1}` : skillFieldLabels[key] || (inAdvanced ? `${readableSkillKey(key)} (${key})` : readableSkillKey(key));
+      let input;
+      const isStatus = /status(?:effect)?id$/i.test(key) || numericIndex && /status(?:effect)?ids$/i.test(path);
+      const isAnimation = /animation$/i.test(key);
+      const isTarget = key === "target";
+      const isDamageType = /damageType$/i.test(key);
+      if (typeof item === "string" && (isStatus || isAnimation || isTarget || isDamageType)) {
+        input = el("select");
+        let choices = isStatus ? catalogs.statuses.map((s) => [s.id, `${s.name} (${s.id})`]) : isAnimation ? Object.entries(catalogs.presets).filter(([, preset]) => inEffect && ["damage", "throwDice"].includes(value.kind) || preset.phase === "impact" && (preset.placement ?? "target") === "target").map(([id]) => [id, id]) : isDamageType ? catalogs.damageTypes.map((id) => [id, readableSkillKey(id)]) : skillRules().targets.filter((id) => !inEffect || skillRules().effectTargets.includes(id)).map((id) => [id, skillTargetLabels[id] ?? id]);
+        if (!choices.some(([id]) => id === item)) choices = [[item, `${item} (current)`], ...choices];
+        for (const [id, name] of choices) input.appendChild(el("option", { value: id, text: name }));
+        input.value = item;
+      } else {
+        input = el("input", { type: typeof item === "boolean" ? "checkbox" : typeof item === "number" ? "number" : "text" });
+        if (typeof item === "boolean") input.checked = item;
+        else input.value = state.invalid.has(fieldPath) ? state.invalid.get(fieldPath) : item === null ? "" : String(isProbabilityField(key) ? probabilityToPercent(item) : item);
+        if (typeof item === "number") input.step = "any";
+        if (isProbabilityField(key) || isPercentChanceField(key)) { input.min = "0"; input.max = "100"; }
+      }
+      if (readonly || item === null || /ids?$/i.test(key) && !isStatus) input.disabled = true;
+      const hint = el("span", { class: "hint" });
+      const sync = () => {
+        if (typeof item === "number") {
+          const number = Number(input.value);
+          const bounded = isProbabilityField(key) || isPercentChanceField(key);
+          const minimum = skillRules().integerFieldMinimums[key];
+          const integer = minimum !== undefined;
+          if (input.value === "" || !Number.isFinite(number) || bounded && (number < 0 || number > 100) || integer && (!Number.isInteger(number) || number < minimum)) {
+            state.invalid.set(fieldPath, input.value); hint.textContent = bounded ? "Enter a number from 0 to 100." : integer ? `Enter a whole number of at least ${minimum}.` : "Enter a number.";
+          } else { state.invalid.delete(fieldPath); hint.textContent = ""; value[key] = isProbabilityField(key) ? percentToProbability(number) : number; }
+        } else value[key] = typeof item === "boolean" ? input.checked : input.value;
+        updateStatus(); refreshComparison();
+      };
+      input.addEventListener("input", sync);
+      if (state.invalid.has(fieldPath)) hint.textContent = "Enter a valid number.";
+      const field = el("label", { class: "field" }, [label, input, hint]);
+      if (!input.disabled && key === "offenseMultiplierPercent") field.appendChild(el("span", { class: "hint", text: "Percent of the caster's attack or magic power used by this effect." }));
+      container.appendChild(field);
+    }
+  }
+  const primary = el("div");
+  const common = {}, uncommon = {};
+  for (const [key, value] of Object.entries(state.draft)) {
+    if (["id", "name", "slot"].includes(key)) continue;
+    (skillFieldLabels[key] || ["effects", "ranks"].includes(key) ? common : uncommon)[key] = value;
+  }
+  // The top-level groups reference the draft's nested values; primitive edits must write back too.
+  function renderTop(group, container, inAdvanced = false) {
+    const proxy = new Proxy(group, { set(target, key, value) { target[key] = value; state.draft[key] = value; return true; } });
+    renderFields(proxy, container, "", false, false, inAdvanced);
+  }
+  if (Array.isArray(state.draft.ranks)) {
+    const table = el("table");
+    refreshComparison = () => {
+      const ranks = state.draft.ranks;
+      const keys = ["unlockLevel", ...(identity.catalog === "passive" ? Object.keys(ranks[0] || {}).filter((key) => key !== "rank" && key !== "unlockLevel" && ranks.every((rank) => typeof rank[key] === "number")) : ["mpCost"])];
+      const effectColumns = [];
+      if (identity.catalog !== "passive") for (const [index, effect] of (ranks[0]?.effects || []).entries()) {
+        if (!ranks.every((rank) => rank.effects?.[index]?.kind === effect.kind)) continue;
+        for (const key of Object.keys(effect)) if (typeof effect[key] === "number" && ranks.every((rank) => typeof rank.effects[index][key] === "number")) effectColumns.push({ index, key, kind: effect.kind });
+      }
+      const rows = [el("tr", {}, [el("th", { text: "Rank" }), ...keys.map((key) => el("th", { text: skillFieldLabels[key] || readableSkillKey(key) })), ...effectColumns.map(({ index, key, kind }) => el("th", { text: `${readableSkillKey(kind)} ${index + 1} · ${skillFieldLabels[key] || readableSkillKey(key)}` }))])];
+      for (const rank of ranks) rows.push(el("tr", {}, [el("td", { text: String(rank.rank) }), ...keys.map((key) => el("td", { text: String(rank[key] ?? "—") })), ...effectColumns.map(({ index, key }) => el("td", { text: String(isProbabilityField(key) ? probabilityToPercent(rank.effects[index][key]) : rank.effects[index][key]) }))]));
+      table.replaceChildren(...rows);
+    };
+    refreshComparison();
+    primary.appendChild(table);
+  }
+  renderTop(common, primary);
+  renderTop(uncommon, advanced, true);
+  card.appendChild(primary);
+  if (Object.keys(uncommon).length) card.appendChild(advanced);
+  if (identity.catalog === "classes") {
+    const preview = el("button", { type: "button", text: "Open Testing (saved values)" });
+    preview.addEventListener("click", () => { $("#char-class").value = identity.classId; renderSimulator(); $('nav button[data-panel="testing"]').click(); });
+    card.appendChild(preview);
+  }
+  discard.addEventListener("click", () => { if (state.saving) return; rebalanceSkillDrafts.delete(cacheKey); const replacement = rebalanceSkillCard(state.base, identity, catalogs); replacement.open = true; card.replaceWith(replacement); });
+  save.addEventListener("click", async () => {
+    if (state.saving) return;
+    if (state.invalid.size) { status.textContent = "Correct the invalid fields before saving."; status.className = "save-status error"; return; }
+    const snapshot = structuredClone(state.draft);
+    state.saving = true; state.update(); state.status.textContent = "Saving...";
+    let message = "", failed = false;
+    try {
+      await apiPost("/api/edit/skill", { ...identity, base: state.base, entry: snapshot });
+      state.base = snapshot;
+      state.status.textContent = "Saved — refreshing…";
+      await waitForServerRestart();
+      if (!draftIsDirty(state)) message = "Saved.";
+    } catch (error) { message = `Error: ${error.message} Your draft is kept. Copy your edits before reloading the latest data.`; failed = true; }
+    finally { state.saving = false; state.update(); if (message) state.status.textContent = message; state.status.className = failed ? "save-status error" : "save-status"; }
+  });
+  card.appendChild(el("div", { class: "edit-form" }, [save, discard, status]));
+  updateStatus();
+  return card;
 }
 
 // --------------------------------------------------------------------------
