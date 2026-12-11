@@ -22,12 +22,7 @@
     "baseMagicPower": 0,
     "attackRange": "melee",
     "personalityId": "humble",
-    "religionId": "light-and-glory",
-    "recommendedAbilityIds": [
-      "iron-skin",
-      "hardy-constitution",
-      "unshaken-resolve"
-    ],
+    "recommendedAbilityIds": ["iron-skin", "hardy-constitution", "unshaken-resolve"],
     "skills": [
       {
         "id": "slash",
@@ -39,8 +34,7 @@
         "effects": [
           {
             "kind": "damage",
-            "amount": 0,
-            "animation": "slash"
+            "amount": 0
           }
         ],
         "slot": 0,
@@ -65,8 +59,7 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "interposed",
-                "durationTurns": 2,
-                "animation": "buff"
+                "durationTurns": 2
               }
             ]
           },
@@ -78,8 +71,7 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "interposed",
-                "durationTurns": 3,
-                "animation": "buff"
+                "durationTurns": 3
               }
             ]
           },
@@ -91,8 +83,7 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "interposed",
-                "durationTurns": 4,
-                "animation": "buff"
+                "durationTurns": 4
               }
             ]
           }
@@ -116,14 +107,12 @@
               {
                 "kind": "damage",
                 "amount": 6,
-                "offenseMultiplierPercent": 70,
-                "animation": "slash"
+                "offenseMultiplierPercent": 70
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "breached",
-                "durationTurns": 1,
-                "animation": "debuff"
+                "durationTurns": 1
               }
             ]
           },
@@ -135,14 +124,12 @@
               {
                 "kind": "damage",
                 "amount": 9,
-                "offenseMultiplierPercent": 80,
-                "animation": "slash"
+                "offenseMultiplierPercent": 80
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "breached-ii",
-                "durationTurns": 1,
-                "animation": "debuff"
+                "durationTurns": 1
               }
             ]
           },
@@ -154,14 +141,12 @@
               {
                 "kind": "damage",
                 "amount": 12,
-                "offenseMultiplierPercent": 90,
-                "animation": "slash"
+                "offenseMultiplierPercent": 90
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "breached-iii",
-                "durationTurns": 1,
-                "animation": "debuff"
+                "durationTurns": 1
               }
             ]
           }
@@ -186,14 +171,12 @@
                 "kind": "modifyStat",
                 "stat": "fear",
                 "amount": -8,
-                "percentOfCurrent": 9,
-                "animation": "buff"
+                "percentOfCurrent": 9
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "rallied",
-                "durationTurns": 2,
-                "animation": "focus"
+                "durationTurns": 2
               }
             ]
           },
@@ -206,14 +189,12 @@
                 "kind": "modifyStat",
                 "stat": "fear",
                 "amount": -10,
-                "percentOfCurrent": 11,
-                "animation": "buff"
+                "percentOfCurrent": 11
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "rallied-ii",
-                "durationTurns": 2,
-                "animation": "focus"
+                "durationTurns": 2
               }
             ]
           },
@@ -226,14 +207,12 @@
                 "kind": "modifyStat",
                 "stat": "fear",
                 "amount": -12,
-                "percentOfCurrent": 14,
-                "animation": "buff"
+                "percentOfCurrent": 14
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "rallied-iii",
-                "durationTurns": 2,
-                "animation": "focus"
+                "durationTurns": 2
               }
             ]
           }
@@ -256,15 +235,13 @@
               {
                 "kind": "damage",
                 "amount": 20,
-                "offenseMultiplierPercent": 70,
-                "animation": "impact"
+                "offenseMultiplierPercent": 70
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stunned",
                 "chance": 0.4,
-                "durationTurns": 1,
-                "animation": "stun"
+                "durationTurns": 1
               }
             ]
           },
@@ -276,15 +253,13 @@
               {
                 "kind": "damage",
                 "amount": 30,
-                "offenseMultiplierPercent": 80,
-                "animation": "impact"
+                "offenseMultiplierPercent": 80
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stunned",
                 "chance": 0.55,
-                "durationTurns": 1,
-                "animation": "stun"
+                "durationTurns": 1
               }
             ]
           },
@@ -296,15 +271,13 @@
               {
                 "kind": "damage",
                 "amount": 40,
-                "offenseMultiplierPercent": 90,
-                "animation": "impact"
+                "offenseMultiplierPercent": 90
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stunned",
                 "chance": 0.6,
-                "durationTurns": 1,
-                "animation": "stun"
+                "durationTurns": 1
               }
             ]
           }
@@ -327,22 +300,19 @@
               {
                 "kind": "damage",
                 "amount": 12,
-                "offenseMultiplierPercent": 80,
-                "animation": "slash"
+                "offenseMultiplierPercent": 80
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "taunt",
                 "durationTurns": 1,
-                "target": "self",
-                "animation": "mark"
+                "target": "self"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "engaged",
                 "durationTurns": 1,
-                "target": "self",
-                "animation": "mark"
+                "target": "self"
               }
             ]
           },
@@ -354,22 +324,19 @@
               {
                 "kind": "damage",
                 "amount": 16,
-                "offenseMultiplierPercent": 90,
-                "animation": "slash"
+                "offenseMultiplierPercent": 90
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "taunt",
                 "durationTurns": 1,
-                "target": "self",
-                "animation": "mark"
+                "target": "self"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "engaged-ii",
                 "durationTurns": 1,
-                "target": "self",
-                "animation": "mark"
+                "target": "self"
               }
             ]
           },
@@ -381,22 +348,19 @@
               {
                 "kind": "damage",
                 "amount": 20,
-                "offenseMultiplierPercent": 100,
-                "animation": "slash"
+                "offenseMultiplierPercent": 100
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "taunt",
                 "durationTurns": 1,
-                "target": "self",
-                "animation": "mark"
+                "target": "self"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "engaged-iii",
                 "durationTurns": 1,
-                "target": "self",
-                "animation": "mark"
+                "target": "self"
               }
             ]
           }
@@ -420,15 +384,13 @@
               {
                 "kind": "damage",
                 "amount": 30,
-                "offenseMultiplierPercent": 95,
-                "animation": "slash"
+                "offenseMultiplierPercent": 95
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "weakened-ii",
                 "chance": 0.4,
-                "durationTurns": 2,
-                "animation": "debuff"
+                "durationTurns": 2
               }
             ]
           },
@@ -440,15 +402,13 @@
               {
                 "kind": "damage",
                 "amount": 40,
-                "offenseMultiplierPercent": 105,
-                "animation": "slash"
+                "offenseMultiplierPercent": 105
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "weakened-ii",
                 "chance": 0.6,
-                "durationTurns": 2,
-                "animation": "debuff"
+                "durationTurns": 2
               }
             ]
           },
@@ -460,15 +420,13 @@
               {
                 "kind": "damage",
                 "amount": 50,
-                "offenseMultiplierPercent": 120,
-                "animation": "slash"
+                "offenseMultiplierPercent": 120
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "weakened-ii",
                 "chance": 0.8,
-                "durationTurns": 2,
-                "animation": "debuff"
+                "durationTurns": 2
               }
             ]
           }
@@ -527,12 +485,7 @@
     "baseMagicPower": 16,
     "attackRange": "ranged",
     "personalityId": "gentle",
-    "religionId": "night-and-silence",
-    "recommendedAbilityIds": [
-      "arcane-aptitude",
-      "deep-reserves",
-      "hardy-constitution"
-    ],
+    "recommendedAbilityIds": ["arcane-aptitude", "deep-reserves", "hardy-constitution"],
     "skills": [
       {
         "id": "arcane-bolt",
@@ -546,8 +499,7 @@
             "kind": "damage",
             "amount": 0,
             "damageType": "magic",
-            "offenseMultiplierPercent": 70,
-            "animation": "arcane"
+            "offenseMultiplierPercent": 70
           }
         ],
         "slot": 0,
@@ -572,15 +524,13 @@
                 "kind": "damage",
                 "amount": 10,
                 "offenseMultiplierPercent": 100,
-                "damageType": "fire",
-                "animation": "fireball"
+                "damageType": "fire"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "burning",
                 "chance": 0.3,
-                "durationTurns": 2,
-                "animation": "burn"
+                "durationTurns": 2
               }
             ]
           },
@@ -593,15 +543,13 @@
                 "kind": "damage",
                 "amount": 13,
                 "offenseMultiplierPercent": 105,
-                "damageType": "fire",
-                "animation": "fireball"
+                "damageType": "fire"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "burning",
                 "chance": 0.4,
-                "durationTurns": 2,
-                "animation": "burn"
+                "durationTurns": 2
               }
             ]
           },
@@ -614,15 +562,13 @@
                 "kind": "damage",
                 "amount": 16,
                 "offenseMultiplierPercent": 110,
-                "damageType": "fire",
-                "animation": "fireball"
+                "damageType": "fire"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "burning",
                 "chance": 0.5,
-                "durationTurns": 2,
-                "animation": "burn"
+                "durationTurns": 2
               }
             ]
           }
@@ -646,15 +592,13 @@
                 "kind": "damage",
                 "amount": 12,
                 "offenseMultiplierPercent": 100,
-                "damageType": "lightning",
-                "animation": "lightning"
+                "damageType": "lightning"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stunned",
                 "chance": 0.2,
-                "durationTurns": 1,
-                "animation": "stun"
+                "durationTurns": 1
               }
             ]
           },
@@ -667,15 +611,13 @@
                 "kind": "damage",
                 "amount": 15,
                 "offenseMultiplierPercent": 110,
-                "damageType": "lightning",
-                "animation": "lightning"
+                "damageType": "lightning"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stunned",
                 "chance": 0.28,
-                "durationTurns": 1,
-                "animation": "stun"
+                "durationTurns": 1
               }
             ]
           },
@@ -688,15 +630,13 @@
                 "kind": "damage",
                 "amount": 19,
                 "offenseMultiplierPercent": 115,
-                "damageType": "lightning",
-                "animation": "lightning"
+                "damageType": "lightning"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stunned",
                 "chance": 0.35,
-                "durationTurns": 1,
-                "animation": "stun"
+                "durationTurns": 1
               }
             ]
           }
@@ -721,15 +661,13 @@
                 "kind": "damage",
                 "amount": 12,
                 "offenseMultiplierPercent": 80,
-                "damageType": "fire",
-                "animation": "fire-pillar"
+                "damageType": "fire"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "burning",
                 "chance": 0.5,
-                "durationTurns": 2,
-                "animation": "burn"
+                "durationTurns": 2
               }
             ]
           },
@@ -742,15 +680,13 @@
                 "kind": "damage",
                 "amount": 15,
                 "offenseMultiplierPercent": 85,
-                "damageType": "fire",
-                "animation": "fire-pillar"
+                "damageType": "fire"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "burning",
                 "chance": 0.6,
-                "durationTurns": 2,
-                "animation": "burn"
+                "durationTurns": 2
               }
             ]
           },
@@ -763,15 +699,13 @@
                 "kind": "damage",
                 "amount": 19,
                 "offenseMultiplierPercent": 90,
-                "damageType": "fire",
-                "animation": "fire-pillar"
+                "damageType": "fire"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "burning",
                 "chance": 0.7,
-                "durationTurns": 2,
-                "animation": "burn"
+                "durationTurns": 2
               }
             ]
           }
@@ -796,15 +730,13 @@
                 "kind": "damage",
                 "amount": 15,
                 "offenseMultiplierPercent": 80,
-                "damageType": "lightning",
-                "animation": "storm"
+                "damageType": "lightning"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stunned",
                 "chance": 0.3,
-                "durationTurns": 1,
-                "animation": "stun"
+                "durationTurns": 1
               }
             ]
           },
@@ -817,15 +749,13 @@
                 "kind": "damage",
                 "amount": 20,
                 "offenseMultiplierPercent": 90,
-                "damageType": "lightning",
-                "animation": "storm"
+                "damageType": "lightning"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stunned",
                 "chance": 0.38,
-                "durationTurns": 1,
-                "animation": "stun"
+                "durationTurns": 1
               }
             ]
           },
@@ -838,15 +768,13 @@
                 "kind": "damage",
                 "amount": 30,
                 "offenseMultiplierPercent": 100,
-                "damageType": "lightning",
-                "animation": "storm"
+                "damageType": "lightning"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stunned",
                 "chance": 0.45,
-                "durationTurns": 1,
-                "animation": "stun"
+                "durationTurns": 1
               }
             ]
           }
@@ -871,14 +799,12 @@
                 "kind": "damage",
                 "amount": 16,
                 "offenseMultiplierPercent": 120,
-                "damageType": "ice",
-                "animation": "ice"
+                "damageType": "ice"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "chilled",
-                "durationTurns": 2,
-                "animation": "ice-burst"
+                "durationTurns": 2
               }
             ]
           },
@@ -891,14 +817,12 @@
                 "kind": "damage",
                 "amount": 22,
                 "offenseMultiplierPercent": 135,
-                "damageType": "ice",
-                "animation": "ice"
+                "damageType": "ice"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "chilled",
-                "durationTurns": 2,
-                "animation": "ice-burst"
+                "durationTurns": 2
               }
             ]
           },
@@ -911,14 +835,12 @@
                 "kind": "damage",
                 "amount": 28,
                 "offenseMultiplierPercent": 150,
-                "damageType": "ice",
-                "animation": "ice"
+                "damageType": "ice"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "chilled",
-                "durationTurns": 2,
-                "animation": "ice-burst"
+                "durationTurns": 2
               }
             ]
           }
@@ -944,14 +866,12 @@
                 "kind": "damage",
                 "amount": 20,
                 "offenseMultiplierPercent": 110,
-                "damageType": "ice",
-                "animation": "ice-burst"
+                "damageType": "ice"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "chilled",
-                "durationTurns": 2,
-                "animation": "ice-burst"
+                "durationTurns": 2
               }
             ]
           },
@@ -964,14 +884,12 @@
                 "kind": "damage",
                 "amount": 25,
                 "offenseMultiplierPercent": 120,
-                "damageType": "ice",
-                "animation": "ice-burst"
+                "damageType": "ice"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "chilled",
-                "durationTurns": 2,
-                "animation": "ice-burst"
+                "durationTurns": 2
               }
             ]
           },
@@ -984,14 +902,12 @@
                 "kind": "damage",
                 "amount": 35,
                 "offenseMultiplierPercent": 130,
-                "damageType": "ice",
-                "animation": "ice-burst"
+                "damageType": "ice"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "chilled",
-                "durationTurns": 2,
-                "animation": "ice-burst"
+                "durationTurns": 2
               }
             ]
           }
@@ -1047,12 +963,7 @@
     "baseMagicPower": 0,
     "attackRange": "melee",
     "personalityId": "patient",
-    "religionId": "night-and-silence",
-    "recommendedAbilityIds": [
-      "battle-instinct",
-      "leechs-thirst",
-      "sidestep"
-    ],
+    "recommendedAbilityIds": ["battle-instinct", "leechs-thirst", "sidestep"],
     "skills": [
       {
         "id": "stab",
@@ -1064,8 +975,7 @@
         "effects": [
           {
             "kind": "damage",
-            "amount": 0,
-            "animation": "thrust"
+            "amount": 0
           }
         ],
         "slot": 0,
@@ -1090,8 +1000,7 @@
                 "kind": "applyStatusEffect",
                 "statusEffectId": "poison-coated",
                 "durationTurns": 3,
-                "onHitDurationTurns": 3,
-                "animation": "poison"
+                "onHitDurationTurns": 3
               }
             ]
           },
@@ -1104,14 +1013,12 @@
                 "kind": "applyStatusEffect",
                 "statusEffectId": "poison-coated",
                 "durationTurns": 3,
-                "onHitDurationTurns": 3,
-                "animation": "poison"
+                "onHitDurationTurns": 3
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "venom-edge",
-                "durationTurns": 3,
-                "animation": "buff"
+                "durationTurns": 3
               }
             ]
           },
@@ -1124,14 +1031,12 @@
                 "kind": "applyStatusEffect",
                 "statusEffectId": "poison-coated",
                 "durationTurns": 3,
-                "onHitDurationTurns": 3,
-                "animation": "poison"
+                "onHitDurationTurns": 3
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "venom-edge-ii",
-                "durationTurns": 3,
-                "animation": "buff"
+                "durationTurns": 3
               }
             ]
           }
@@ -1153,8 +1058,7 @@
               {
                 "kind": "damage",
                 "amount": 12,
-                "offenseMultiplierPercent": 90,
-                "animation": "knife"
+                "offenseMultiplierPercent": 90
               }
             ]
           },
@@ -1166,8 +1070,7 @@
               {
                 "kind": "damage",
                 "amount": 15,
-                "offenseMultiplierPercent": 100,
-                "animation": "knife"
+                "offenseMultiplierPercent": 100
               }
             ]
           },
@@ -1179,8 +1082,7 @@
               {
                 "kind": "damage",
                 "amount": 19,
-                "offenseMultiplierPercent": 110,
-                "animation": "knife"
+                "offenseMultiplierPercent": 110
               }
             ]
           }
@@ -1203,8 +1105,7 @@
               {
                 "kind": "damage",
                 "amount": 15,
-                "offenseMultiplierPercent": 115,
-                "animation": "thrust"
+                "offenseMultiplierPercent": 115
               }
             ]
           },
@@ -1216,8 +1117,7 @@
               {
                 "kind": "damage",
                 "amount": 20,
-                "offenseMultiplierPercent": 125,
-                "animation": "thrust"
+                "offenseMultiplierPercent": 125
               }
             ]
           },
@@ -1229,8 +1129,7 @@
               {
                 "kind": "damage",
                 "amount": 25,
-                "offenseMultiplierPercent": 140,
-                "animation": "thrust"
+                "offenseMultiplierPercent": 140
               }
             ]
           }
@@ -1253,14 +1152,12 @@
               {
                 "kind": "damage",
                 "amount": 10,
-                "offenseMultiplierPercent": 50,
-                "animation": "flask"
+                "offenseMultiplierPercent": 50
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "poisoned",
-                "durationTurns": 3,
-                "animation": "poison"
+                "durationTurns": 3
               }
             ]
           },
@@ -1272,14 +1169,12 @@
               {
                 "kind": "damage",
                 "amount": 20,
-                "offenseMultiplierPercent": 55,
-                "animation": "flask"
+                "offenseMultiplierPercent": 55
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "poisoned-ii",
-                "durationTurns": 3,
-                "animation": "poison"
+                "durationTurns": 3
               }
             ]
           },
@@ -1291,14 +1186,12 @@
               {
                 "kind": "damage",
                 "amount": 30,
-                "offenseMultiplierPercent": 60,
-                "animation": "flask"
+                "offenseMultiplierPercent": 60
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "poisoned-iii",
-                "durationTurns": 3,
-                "animation": "poison"
+                "durationTurns": 3
               }
             ]
           }
@@ -1321,14 +1214,12 @@
               {
                 "kind": "damage",
                 "amount": 8,
-                "offenseMultiplierPercent": 60,
-                "animation": "slash"
+                "offenseMultiplierPercent": 60
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "poison-vulnerable",
-                "durationTurns": 3,
-                "animation": "poison"
+                "durationTurns": 3
               }
             ]
           },
@@ -1340,14 +1231,12 @@
               {
                 "kind": "damage",
                 "amount": 11,
-                "offenseMultiplierPercent": 70,
-                "animation": "slash"
+                "offenseMultiplierPercent": 70
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "poison-vulnerable",
-                "durationTurns": 3,
-                "animation": "poison"
+                "durationTurns": 3
               }
             ]
           },
@@ -1359,14 +1248,12 @@
               {
                 "kind": "damage",
                 "amount": 14,
-                "offenseMultiplierPercent": 80,
-                "animation": "slash"
+                "offenseMultiplierPercent": 80
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "poison-vulnerable",
-                "durationTurns": 4,
-                "animation": "poison"
+                "durationTurns": 4
               }
             ]
           }
@@ -1387,20 +1274,17 @@
               {
                 "kind": "damage",
                 "amount": 12,
-                "offenseMultiplierPercent": 45,
-                "animation": "thrust"
+                "offenseMultiplierPercent": 45
               },
               {
                 "kind": "damage",
                 "amount": 12,
-                "offenseMultiplierPercent": 45,
-                "animation": "thrust"
+                "offenseMultiplierPercent": 45
               },
               {
                 "kind": "damage",
                 "amount": 12,
-                "offenseMultiplierPercent": 45,
-                "animation": "thrust"
+                "offenseMultiplierPercent": 45
               }
             ]
           },
@@ -1412,20 +1296,17 @@
               {
                 "kind": "damage",
                 "amount": 15,
-                "offenseMultiplierPercent": 55,
-                "animation": "thrust"
+                "offenseMultiplierPercent": 55
               },
               {
                 "kind": "damage",
                 "amount": 15,
-                "offenseMultiplierPercent": 55,
-                "animation": "thrust"
+                "offenseMultiplierPercent": 55
               },
               {
                 "kind": "damage",
                 "amount": 15,
-                "offenseMultiplierPercent": 55,
-                "animation": "thrust"
+                "offenseMultiplierPercent": 55
               }
             ]
           },
@@ -1437,20 +1318,17 @@
               {
                 "kind": "damage",
                 "amount": 20,
-                "offenseMultiplierPercent": 65,
-                "animation": "thrust"
+                "offenseMultiplierPercent": 65
               },
               {
                 "kind": "damage",
                 "amount": 20,
-                "offenseMultiplierPercent": 65,
-                "animation": "thrust"
+                "offenseMultiplierPercent": 65
               },
               {
                 "kind": "damage",
                 "amount": 20,
-                "offenseMultiplierPercent": 65,
-                "animation": "thrust"
+                "offenseMultiplierPercent": 65
               }
             ]
           }
@@ -1485,8 +1363,7 @@
         }
       ],
       "requiresTargetStatusId": "poisoned",
-      "bonusDamageType": "poison",
-      "bonusDamageAnimation": "poison"
+      "bonusDamageType": "poison"
     }
   },
   {
@@ -1512,12 +1389,7 @@
     "baseMagicPower": 10,
     "attackRange": "ranged",
     "personalityId": "blunt",
-    "religionId": "light-and-glory",
-    "recommendedAbilityIds": [
-      "deep-reserves",
-      "arcane-aptitude",
-      "unshaken-resolve"
-    ],
+    "recommendedAbilityIds": ["deep-reserves", "arcane-aptitude", "unshaken-resolve"],
     "skills": [
       {
         "id": "smite",
@@ -1531,8 +1403,7 @@
             "kind": "damage",
             "amount": 0,
             "damageType": "magic",
-            "offenseMultiplierPercent": 60,
-            "animation": "holy"
+            "offenseMultiplierPercent": 60
           }
         ],
         "slot": 0,
@@ -1556,14 +1427,12 @@
               {
                 "kind": "modifyStat",
                 "stat": "fear",
-                "amount": -14,
-                "animation": "buff"
+                "amount": -14
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "fortify",
-                "durationTurns": 2,
-                "animation": "ward"
+                "durationTurns": 2
               }
             ]
           },
@@ -1575,14 +1444,12 @@
               {
                 "kind": "modifyStat",
                 "stat": "fear",
-                "amount": -20,
-                "animation": "buff"
+                "amount": -20
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "fortify",
-                "durationTurns": 2,
-                "animation": "ward"
+                "durationTurns": 2
               }
             ]
           },
@@ -1594,14 +1461,12 @@
               {
                 "kind": "modifyStat",
                 "stat": "fear",
-                "amount": -26,
-                "animation": "buff"
+                "amount": -26
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "fortify",
-                "durationTurns": 2,
-                "animation": "ward"
+                "durationTurns": 2
               }
             ]
           }
@@ -1628,15 +1493,13 @@
                 "highFearHealBonus": {
                   "maxBonusPercent": 40,
                   "fullBonusAtFear": 70
-                },
-                "animation": "heal"
+                }
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "consoled",
                 "durationTurns": 2,
-                "excludesSummonTargets": true,
-                "animation": "buff"
+                "excludesSummonTargets": true
               }
             ]
           },
@@ -1652,15 +1515,13 @@
                 "highFearHealBonus": {
                   "maxBonusPercent": 40,
                   "fullBonusAtFear": 70
-                },
-                "animation": "heal"
+                }
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "consoled",
                 "durationTurns": 2,
-                "excludesSummonTargets": true,
-                "animation": "buff"
+                "excludesSummonTargets": true
               }
             ]
           },
@@ -1676,15 +1537,13 @@
                 "highFearHealBonus": {
                   "maxBonusPercent": 40,
                   "fullBonusAtFear": 70
-                },
-                "animation": "heal"
+                }
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "consoled",
                 "durationTurns": 2,
-                "excludesSummonTargets": true,
-                "animation": "buff"
+                "excludesSummonTargets": true
               }
             ]
           }
@@ -1707,24 +1566,21 @@
             "effects": [
               {
                 "kind": "removeStatusEffect",
-                "appliesToRelation": "ally",
-                "animation": "cleanse"
+                "appliesToRelation": "ally"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "absolved",
                 "durationTurns": 2,
                 "appliesToRelation": "ally",
-                "excludesSummonTargets": true,
-                "animation": "buff"
+                "excludesSummonTargets": true
               },
               {
                 "kind": "damage",
                 "amount": 15,
                 "offenseMultiplierPercent": 100,
                 "appliesToRelation": "enemy",
-                "damageType": "holy",
-                "animation": "holy"
+                "damageType": "holy"
               }
             ]
           },
@@ -1735,24 +1591,21 @@
             "effects": [
               {
                 "kind": "removeStatusEffect",
-                "appliesToRelation": "ally",
-                "animation": "cleanse"
+                "appliesToRelation": "ally"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "absolved-ii",
                 "durationTurns": 2,
                 "appliesToRelation": "ally",
-                "excludesSummonTargets": true,
-                "animation": "buff"
+                "excludesSummonTargets": true
               },
               {
                 "kind": "damage",
                 "amount": 20,
                 "offenseMultiplierPercent": 110,
                 "appliesToRelation": "enemy",
-                "damageType": "holy",
-                "animation": "holy"
+                "damageType": "holy"
               }
             ]
           },
@@ -1763,24 +1616,21 @@
             "effects": [
               {
                 "kind": "removeStatusEffect",
-                "appliesToRelation": "ally",
-                "animation": "cleanse"
+                "appliesToRelation": "ally"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "absolved-iii",
                 "durationTurns": 2,
                 "appliesToRelation": "ally",
-                "excludesSummonTargets": true,
-                "animation": "buff"
+                "excludesSummonTargets": true
               },
               {
                 "kind": "damage",
                 "amount": 27,
                 "offenseMultiplierPercent": 120,
                 "appliesToRelation": "enemy",
-                "damageType": "holy",
-                "animation": "holy"
+                "damageType": "holy"
               }
             ]
           }
@@ -1808,20 +1658,17 @@
                 "highFearHealBonus": {
                   "maxBonusPercent": 40,
                   "fullBonusAtFear": 70
-                },
-                "animation": "heal"
+                }
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "consoled",
                 "durationTurns": 2,
-                "excludesSummonTargets": true,
-                "animation": "buff"
+                "excludesSummonTargets": true
               },
               {
                 "kind": "removeStatusEffect",
-                "removesHarmfulDots": true,
-                "animation": "cleanse"
+                "removesHarmfulDots": true
               }
             ]
           },
@@ -1837,20 +1684,17 @@
                 "highFearHealBonus": {
                   "maxBonusPercent": 40,
                   "fullBonusAtFear": 70
-                },
-                "animation": "heal"
+                }
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "consoled",
                 "durationTurns": 2,
-                "excludesSummonTargets": true,
-                "animation": "buff"
+                "excludesSummonTargets": true
               },
               {
                 "kind": "removeStatusEffect",
-                "removesHarmfulDots": true,
-                "animation": "cleanse"
+                "removesHarmfulDots": true
               }
             ]
           },
@@ -1866,20 +1710,17 @@
                 "highFearHealBonus": {
                   "maxBonusPercent": 40,
                   "fullBonusAtFear": 70
-                },
-                "animation": "heal"
+                }
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "consoled",
                 "durationTurns": 2,
-                "excludesSummonTargets": true,
-                "animation": "buff"
+                "excludesSummonTargets": true
               },
               {
                 "kind": "removeStatusEffect",
-                "removesHarmfulDots": true,
-                "animation": "cleanse"
+                "removesHarmfulDots": true
               }
             ]
           }
@@ -1904,21 +1745,18 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "sanctified",
-                "durationTurns": 3,
-                "animation": "buff"
+                "durationTurns": 3
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "steadfast",
-                "durationTurns": 2,
-                "animation": "buff"
+                "durationTurns": 2
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "cleansing-light",
                 "durationTurns": 2,
-                "target": "self",
-                "animation": "buff"
+                "target": "self"
               }
             ]
           },
@@ -1930,21 +1768,18 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "sanctified-ii",
-                "durationTurns": 3,
-                "animation": "buff"
+                "durationTurns": 3
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "steadfast",
-                "durationTurns": 2,
-                "animation": "buff"
+                "durationTurns": 2
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "cleansing-light-ii",
                 "durationTurns": 2,
-                "target": "self",
-                "animation": "buff"
+                "target": "self"
               }
             ]
           },
@@ -1956,21 +1791,18 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "sanctified-iii",
-                "durationTurns": 3,
-                "animation": "buff"
+                "durationTurns": 3
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "steadfast",
-                "durationTurns": 2,
-                "animation": "buff"
+                "durationTurns": 2
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "cleansing-light-iii",
                 "durationTurns": 2,
-                "target": "self",
-                "animation": "buff"
+                "target": "self"
               }
             ]
           }
@@ -2000,31 +1832,27 @@
                   "maxBonusPercent": 40,
                   "fullBonusAtFear": 70
                 },
-                "appliesToRelation": "ally",
-                "animation": "heal"
+                "appliesToRelation": "ally"
               },
               {
                 "kind": "modifyStat",
                 "stat": "fear",
                 "amount": -15,
-                "appliesToRelation": "ally",
-                "animation": "buff"
+                "appliesToRelation": "ally"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "consoled",
                 "durationTurns": 2,
                 "appliesToRelation": "ally",
-                "excludesSummonTargets": true,
-                "animation": "buff"
+                "excludesSummonTargets": true
               },
               {
                 "kind": "damage",
                 "amount": 20,
                 "offenseMultiplierPercent": 80,
                 "appliesToRelation": "enemy",
-                "damageType": "holy",
-                "animation": "holy"
+                "damageType": "holy"
               }
             ]
           },
@@ -2041,31 +1869,27 @@
                   "maxBonusPercent": 40,
                   "fullBonusAtFear": 70
                 },
-                "appliesToRelation": "ally",
-                "animation": "heal"
+                "appliesToRelation": "ally"
               },
               {
                 "kind": "modifyStat",
                 "stat": "fear",
                 "amount": -20,
-                "appliesToRelation": "ally",
-                "animation": "buff"
+                "appliesToRelation": "ally"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "consoled",
                 "durationTurns": 2,
                 "appliesToRelation": "ally",
-                "excludesSummonTargets": true,
-                "animation": "buff"
+                "excludesSummonTargets": true
               },
               {
                 "kind": "damage",
                 "amount": 25,
                 "offenseMultiplierPercent": 90,
                 "appliesToRelation": "enemy",
-                "damageType": "holy",
-                "animation": "holy"
+                "damageType": "holy"
               }
             ]
           },
@@ -2082,31 +1906,27 @@
                   "maxBonusPercent": 40,
                   "fullBonusAtFear": 70
                 },
-                "appliesToRelation": "ally",
-                "animation": "heal"
+                "appliesToRelation": "ally"
               },
               {
                 "kind": "modifyStat",
                 "stat": "fear",
                 "amount": -25,
-                "appliesToRelation": "ally",
-                "animation": "buff"
+                "appliesToRelation": "ally"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "consoled",
                 "durationTurns": 2,
                 "appliesToRelation": "ally",
-                "excludesSummonTargets": true,
-                "animation": "buff"
+                "excludesSummonTargets": true
               },
               {
                 "kind": "damage",
                 "amount": 30,
                 "offenseMultiplierPercent": 100,
                 "appliesToRelation": "enemy",
-                "damageType": "holy",
-                "animation": "holy"
+                "damageType": "holy"
               }
             ]
           }
@@ -2162,12 +1982,7 @@
     "baseMagicPower": 8,
     "attackRange": "melee",
     "personalityId": "craft-pride",
-    "religionId": "fury-and-blood",
-    "recommendedAbilityIds": [
-      "battle-instinct",
-      "leechs-thirst",
-      "hardy-constitution"
-    ],
+    "recommendedAbilityIds": ["battle-instinct", "leechs-thirst", "hardy-constitution"],
     "skills": [
       {
         "id": "axe-slash",
@@ -2179,8 +1994,7 @@
         "effects": [
           {
             "kind": "damage",
-            "amount": 0,
-            "animation": "slash"
+            "amount": 0
           }
         ],
         "slot": 0,
@@ -2204,14 +2018,12 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "storm-empowered",
-                "durationTurns": 3,
-                "animation": "buff"
+                "durationTurns": 3
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "storm-recoil",
-                "durationTurns": 1,
-                "animation": "debuff"
+                "durationTurns": 1
               }
             ]
           },
@@ -2223,14 +2035,12 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "storm-empowered-ii",
-                "durationTurns": 3,
-                "animation": "buff"
+                "durationTurns": 3
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "storm-recoil",
-                "durationTurns": 1,
-                "animation": "debuff"
+                "durationTurns": 1
               }
             ]
           },
@@ -2242,14 +2052,12 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "storm-empowered-iii",
-                "durationTurns": 3,
-                "animation": "buff"
+                "durationTurns": 3
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "storm-recoil",
-                "durationTurns": 1,
-                "animation": "debuff"
+                "durationTurns": 1
               }
             ]
           }
@@ -2275,15 +2083,13 @@
               {
                 "kind": "damage",
                 "amount": 10,
-                "offenseMultiplierPercent": 95,
-                "animation": "slash"
+                "offenseMultiplierPercent": 95
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "deep-wound",
                 "chance": 0.7,
-                "durationTurns": 3,
-                "animation": "bleed"
+                "durationTurns": 3
               }
             ]
           },
@@ -2295,15 +2101,13 @@
               {
                 "kind": "damage",
                 "amount": 14,
-                "offenseMultiplierPercent": 100,
-                "animation": "slash"
+                "offenseMultiplierPercent": 100
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "deep-wound",
                 "chance": 0.85,
-                "durationTurns": 3,
-                "animation": "bleed"
+                "durationTurns": 3
               }
             ]
           },
@@ -2315,15 +2119,13 @@
               {
                 "kind": "damage",
                 "amount": 17,
-                "offenseMultiplierPercent": 105,
-                "animation": "slash"
+                "offenseMultiplierPercent": 105
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "deep-wound",
                 "chance": 1,
-                "durationTurns": 3,
-                "animation": "bleed"
+                "durationTurns": 3
               }
             ]
           }
@@ -2350,8 +2152,7 @@
               {
                 "kind": "damage",
                 "amount": 16,
-                "offenseMultiplierPercent": 100,
-                "animation": "axe"
+                "offenseMultiplierPercent": 100
               }
             ]
           },
@@ -2363,8 +2164,7 @@
               {
                 "kind": "damage",
                 "amount": 20,
-                "offenseMultiplierPercent": 107,
-                "animation": "axe"
+                "offenseMultiplierPercent": 107
               }
             ]
           },
@@ -2376,8 +2176,7 @@
               {
                 "kind": "damage",
                 "amount": 25,
-                "offenseMultiplierPercent": 115,
-                "animation": "axe"
+                "offenseMultiplierPercent": 115
               }
             ]
           }
@@ -2404,15 +2203,13 @@
               {
                 "kind": "damage",
                 "amount": 15,
-                "offenseMultiplierPercent": 70,
-                "animation": "slash"
+                "offenseMultiplierPercent": 70
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "deep-wound",
                 "chance": 0.4,
-                "durationTurns": 3,
-                "animation": "bleed"
+                "durationTurns": 3
               }
             ]
           },
@@ -2424,15 +2221,13 @@
               {
                 "kind": "damage",
                 "amount": 20,
-                "offenseMultiplierPercent": 77,
-                "animation": "slash"
+                "offenseMultiplierPercent": 77
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "deep-wound",
                 "chance": 0.55,
-                "durationTurns": 3,
-                "animation": "bleed"
+                "durationTurns": 3
               }
             ]
           },
@@ -2444,15 +2239,13 @@
               {
                 "kind": "damage",
                 "amount": 30,
-                "offenseMultiplierPercent": 85,
-                "animation": "slash"
+                "offenseMultiplierPercent": 85
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "deep-wound",
                 "chance": 0.7,
-                "durationTurns": 3,
-                "animation": "bleed"
+                "durationTurns": 3
               }
             ]
           }
@@ -2484,8 +2277,7 @@
               {
                 "kind": "damage",
                 "amount": 15,
-                "offenseMultiplierPercent": 110,
-                "animation": "slash"
+                "offenseMultiplierPercent": 110
               }
             ]
           },
@@ -2497,8 +2289,7 @@
               {
                 "kind": "damage",
                 "amount": 20,
-                "offenseMultiplierPercent": 125,
-                "animation": "slash"
+                "offenseMultiplierPercent": 125
               }
             ]
           },
@@ -2510,8 +2301,7 @@
               {
                 "kind": "damage",
                 "amount": 25,
-                "offenseMultiplierPercent": 140,
-                "animation": "slash"
+                "offenseMultiplierPercent": 140
               }
             ]
           }
@@ -2541,8 +2331,7 @@
                 "kind": "damage",
                 "amount": 30,
                 "offenseMultiplierPercent": 80,
-                "damageType": "lightning",
-                "animation": "storm"
+                "damageType": "lightning"
               }
             ]
           },
@@ -2555,8 +2344,7 @@
                 "kind": "damage",
                 "amount": 40,
                 "offenseMultiplierPercent": 100,
-                "damageType": "lightning",
-                "animation": "storm"
+                "damageType": "lightning"
               }
             ]
           },
@@ -2569,8 +2357,7 @@
                 "kind": "damage",
                 "amount": 50,
                 "offenseMultiplierPercent": 120,
-                "damageType": "lightning",
-                "animation": "storm"
+                "damageType": "lightning"
               }
             ]
           }
@@ -2627,12 +2414,7 @@
     "baseMagicPower": 13,
     "attackRange": "ranged",
     "personalityId": "seeks-meaning",
-    "religionId": "plague-and-healing",
-    "recommendedAbilityIds": [
-      "arcane-aptitude",
-      "deep-reserves",
-      "stubborn-blood"
-    ],
+    "recommendedAbilityIds": ["arcane-aptitude", "deep-reserves", "stubborn-blood"],
     "skills": [
       {
         "id": "vial-toss",
@@ -2644,8 +2426,7 @@
         "effects": [
           {
             "kind": "damage",
-            "amount": 0,
-            "animation": "flask"
+            "amount": 0
           }
         ],
         "slot": 0,
@@ -2670,15 +2451,13 @@
                 "kind": "damage",
                 "amount": 10,
                 "offenseMultiplierPercent": 90,
-                "damageType": "fire",
-                "animation": "fire-flask"
+                "damageType": "fire"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "burning",
                 "chance": 0.6,
-                "durationTurns": 2,
-                "animation": "burn"
+                "durationTurns": 2
               }
             ]
           },
@@ -2691,15 +2470,13 @@
                 "kind": "damage",
                 "amount": 12,
                 "offenseMultiplierPercent": 95,
-                "damageType": "fire",
-                "animation": "fire-flask"
+                "damageType": "fire"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "burning",
                 "chance": 0.7,
-                "durationTurns": 2,
-                "animation": "burn"
+                "durationTurns": 2
               }
             ]
           },
@@ -2712,15 +2489,13 @@
                 "kind": "damage",
                 "amount": 16,
                 "offenseMultiplierPercent": 105,
-                "damageType": "fire",
-                "animation": "fire-flask"
+                "damageType": "fire"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "burning",
                 "chance": 0.8,
-                "durationTurns": 2,
-                "animation": "burn"
+                "durationTurns": 2
               }
             ]
           }
@@ -2743,14 +2518,12 @@
               {
                 "kind": "heal",
                 "amount": 7,
-                "offenseMultiplierPercent": 40,
-                "animation": "heal"
+                "offenseMultiplierPercent": 40
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "mending",
-                "durationTurns": 2,
-                "animation": "buff"
+                "durationTurns": 2
               }
             ]
           },
@@ -2762,14 +2535,12 @@
               {
                 "kind": "heal",
                 "amount": 10,
-                "offenseMultiplierPercent": 45,
-                "animation": "heal"
+                "offenseMultiplierPercent": 45
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "mending-ii",
-                "durationTurns": 2,
-                "animation": "buff"
+                "durationTurns": 2
               }
             ]
           },
@@ -2781,14 +2552,12 @@
               {
                 "kind": "heal",
                 "amount": 15,
-                "offenseMultiplierPercent": 50,
-                "animation": "heal"
+                "offenseMultiplierPercent": 50
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "mending-iii",
-                "durationTurns": 2,
-                "animation": "buff"
+                "durationTurns": 2
               }
             ]
           }
@@ -2812,15 +2581,13 @@
               {
                 "kind": "damage",
                 "amount": 10,
-                "offenseMultiplierPercent": 80,
-                "animation": "flask"
+                "offenseMultiplierPercent": 80
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "blinded",
                 "chance": 0.8,
-                "durationTurns": 2,
-                "animation": "blind"
+                "durationTurns": 2
               }
             ]
           },
@@ -2832,15 +2599,13 @@
               {
                 "kind": "damage",
                 "amount": 13,
-                "offenseMultiplierPercent": 85,
-                "animation": "flask"
+                "offenseMultiplierPercent": 85
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "blinded-ii",
                 "chance": 0.85,
-                "durationTurns": 2,
-                "animation": "blind"
+                "durationTurns": 2
               }
             ]
           },
@@ -2852,15 +2617,13 @@
               {
                 "kind": "damage",
                 "amount": 18,
-                "offenseMultiplierPercent": 90,
-                "animation": "flask"
+                "offenseMultiplierPercent": 90
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "blinded-iii",
                 "chance": 0.9,
-                "durationTurns": 2,
-                "animation": "blind"
+                "durationTurns": 2
               }
             ]
           }
@@ -2885,8 +2648,7 @@
                 "kind": "damage",
                 "amount": 15,
                 "offenseMultiplierPercent": 50,
-                "damageType": "poison",
-                "animation": "poison-cloud"
+                "damageType": "poison"
               },
               {
                 "kind": "applyStatusEffect",
@@ -2897,8 +2659,7 @@
                   70,
                   25,
                   5
-                ],
-                "animation": "poison"
+                ]
               },
               {
                 "kind": "applyStatusEffect",
@@ -2908,8 +2669,7 @@
                 "rankWeights": [
                   80,
                   20
-                ],
-                "animation": "debuff"
+                ]
               }
             ]
           },
@@ -2922,8 +2682,7 @@
                 "kind": "damage",
                 "amount": 25,
                 "offenseMultiplierPercent": 60,
-                "damageType": "poison",
-                "animation": "poison-cloud"
+                "damageType": "poison"
               },
               {
                 "kind": "applyStatusEffect",
@@ -2934,8 +2693,7 @@
                   40,
                   40,
                   20
-                ],
-                "animation": "poison"
+                ]
               },
               {
                 "kind": "applyStatusEffect",
@@ -2945,8 +2703,7 @@
                 "rankWeights": [
                   55,
                   45
-                ],
-                "animation": "debuff"
+                ]
               }
             ]
           },
@@ -2959,8 +2716,7 @@
                 "kind": "damage",
                 "amount": 40,
                 "offenseMultiplierPercent": 70,
-                "damageType": "poison",
-                "animation": "poison-cloud"
+                "damageType": "poison"
               },
               {
                 "kind": "applyStatusEffect",
@@ -2971,8 +2727,7 @@
                   15,
                   40,
                   45
-                ],
-                "animation": "poison"
+                ]
               },
               {
                 "kind": "applyStatusEffect",
@@ -2982,8 +2737,7 @@
                 "rankWeights": [
                   30,
                   70
-                ],
-                "animation": "debuff"
+                ]
               }
             ]
           }
@@ -3015,8 +2769,7 @@
                 },
                 "scalesWithDebuffCount": {
                   "percentPerDebuff": 10
-                },
-                "animation": "fire-flask"
+                }
               }
             ]
           },
@@ -3036,8 +2789,7 @@
                 },
                 "scalesWithDebuffCount": {
                   "percentPerDebuff": 12
-                },
-                "animation": "fire-flask"
+                }
               }
             ]
           },
@@ -3057,8 +2809,7 @@
                 },
                 "scalesWithDebuffCount": {
                   "percentPerDebuff": 15
-                },
-                "animation": "fire-flask"
+                }
               }
             ]
           }
@@ -3081,39 +2832,34 @@
             "mpCost": 22,
             "effects": [
               {
+                "kind": "heal",
+                "amount": 20,
+                "offenseMultiplierPercent": 60,
+                "appliesToRelation": "ally"
+              },
+              {
+                "kind": "removeStatusEffect",
+                "appliesToRelation": "ally"
+              },
+              {
                 "kind": "damage",
                 "amount": 10,
                 "offenseMultiplierPercent": 70,
-                "appliesToRelation": "enemy",
-                "animation": "poison-cloud"
+                "appliesToRelation": "enemy"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "poisoned",
                 "chance": 0.8,
                 "durationTurns": 3,
-                "appliesToRelation": "enemy",
-                "animation": "poison"
+                "appliesToRelation": "enemy"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "burning",
                 "chance": 0.8,
                 "durationTurns": 2,
-                "appliesToRelation": "enemy",
-                "animation": "burn"
-              },
-              {
-                "kind": "heal",
-                "amount": 20,
-                "offenseMultiplierPercent": 60,
-                "appliesToRelation": "ally",
-                "animation": "heal"
-              },
-              {
-                "kind": "removeStatusEffect",
-                "appliesToRelation": "ally",
-                "animation": "cleanse"
+                "appliesToRelation": "enemy"
               }
             ]
           },
@@ -3123,39 +2869,34 @@
             "mpCost": 23,
             "effects": [
               {
+                "kind": "heal",
+                "amount": 25,
+                "offenseMultiplierPercent": 65,
+                "appliesToRelation": "ally"
+              },
+              {
+                "kind": "removeStatusEffect",
+                "appliesToRelation": "ally"
+              },
+              {
                 "kind": "damage",
                 "amount": 13,
                 "offenseMultiplierPercent": 75,
-                "appliesToRelation": "enemy",
-                "animation": "poison-cloud"
+                "appliesToRelation": "enemy"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "poisoned",
                 "chance": 0.85,
                 "durationTurns": 3,
-                "appliesToRelation": "enemy",
-                "animation": "poison"
+                "appliesToRelation": "enemy"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "burning",
                 "chance": 0.85,
                 "durationTurns": 2,
-                "appliesToRelation": "enemy",
-                "animation": "burn"
-              },
-              {
-                "kind": "heal",
-                "amount": 25,
-                "offenseMultiplierPercent": 65,
-                "appliesToRelation": "ally",
-                "animation": "heal"
-              },
-              {
-                "kind": "removeStatusEffect",
-                "appliesToRelation": "ally",
-                "animation": "cleanse"
+                "appliesToRelation": "enemy"
               }
             ]
           },
@@ -3165,39 +2906,34 @@
             "mpCost": 24,
             "effects": [
               {
+                "kind": "heal",
+                "amount": 31,
+                "offenseMultiplierPercent": 70,
+                "appliesToRelation": "ally"
+              },
+              {
+                "kind": "removeStatusEffect",
+                "appliesToRelation": "ally"
+              },
+              {
                 "kind": "damage",
                 "amount": 16,
                 "offenseMultiplierPercent": 85,
-                "appliesToRelation": "enemy",
-                "animation": "poison-cloud"
+                "appliesToRelation": "enemy"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "poisoned",
                 "chance": 0.9,
                 "durationTurns": 3,
-                "appliesToRelation": "enemy",
-                "animation": "poison"
+                "appliesToRelation": "enemy"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "burning",
                 "chance": 0.9,
                 "durationTurns": 2,
-                "appliesToRelation": "enemy",
-                "animation": "burn"
-              },
-              {
-                "kind": "heal",
-                "amount": 31,
-                "offenseMultiplierPercent": 70,
-                "appliesToRelation": "ally",
-                "animation": "heal"
-              },
-              {
-                "kind": "removeStatusEffect",
-                "appliesToRelation": "ally",
-                "animation": "cleanse"
+                "appliesToRelation": "enemy"
               }
             ]
           }
@@ -3262,12 +2998,7 @@
     "baseMagicPower": 0,
     "attackRange": "ranged",
     "personalityId": "bold",
-    "religionId": "fury-and-blood",
-    "recommendedAbilityIds": [
-      "battle-instinct",
-      "sidestep",
-      "deep-reserves"
-    ],
+    "recommendedAbilityIds": ["battle-instinct", "sidestep", "deep-reserves"],
     "skills": [
       {
         "id": "quick-shot",
@@ -3280,8 +3011,7 @@
           {
             "kind": "damage",
             "amount": 0,
-            "offenseMultiplierPercent": 85,
-            "animation": "arrow"
+            "offenseMultiplierPercent": 85
           }
         ],
         "slot": 0,
@@ -3304,8 +3034,7 @@
                 "kind": "damage",
                 "amount": 16,
                 "offenseMultiplierPercent": 90,
-                "critChance": 0.3,
-                "animation": "arrow"
+                "critChance": 0.3
               }
             ]
           },
@@ -3318,8 +3047,7 @@
                 "kind": "damage",
                 "amount": 21,
                 "offenseMultiplierPercent": 95,
-                "critChance": 0.35,
-                "animation": "arrow"
+                "critChance": 0.35
               }
             ]
           },
@@ -3332,8 +3060,7 @@
                 "kind": "damage",
                 "amount": 26,
                 "offenseMultiplierPercent": 105,
-                "critChance": 0.4,
-                "animation": "arrow"
+                "critChance": 0.4
               }
             ]
           }
@@ -3357,8 +3084,7 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "overwatched",
-                "durationTurns": 1,
-                "animation": "focus"
+                "durationTurns": 1
               }
             ]
           },
@@ -3370,8 +3096,7 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "overwatched-ii",
-                "durationTurns": 1,
-                "animation": "focus"
+                "durationTurns": 1
               }
             ]
           },
@@ -3383,8 +3108,7 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "overwatched-iii",
-                "durationTurns": 1,
-                "animation": "focus"
+                "durationTurns": 1
               }
             ]
           }
@@ -3407,8 +3131,7 @@
               {
                 "kind": "damage",
                 "amount": 10,
-                "offenseMultiplierPercent": 60,
-                "animation": "arrow"
+                "offenseMultiplierPercent": 60
               }
             ]
           },
@@ -3420,8 +3143,7 @@
               {
                 "kind": "damage",
                 "amount": 14,
-                "offenseMultiplierPercent": 66,
-                "animation": "arrow"
+                "offenseMultiplierPercent": 66
               }
             ]
           },
@@ -3433,8 +3155,7 @@
               {
                 "kind": "damage",
                 "amount": 19,
-                "offenseMultiplierPercent": 75,
-                "animation": "arrow"
+                "offenseMultiplierPercent": 75
               }
             ]
           }
@@ -3457,22 +3178,19 @@
               {
                 "kind": "damage",
                 "amount": 16,
-                "offenseMultiplierPercent": 80,
-                "animation": "arrow"
+                "offenseMultiplierPercent": 80
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stagger",
                 "chance": 0.3,
-                "durationTurns": 1,
-                "animation": "stun"
+                "durationTurns": 1
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "weakened",
                 "chance": 0.5,
-                "durationTurns": 2,
-                "animation": "debuff"
+                "durationTurns": 2
               }
             ]
           },
@@ -3484,22 +3202,19 @@
               {
                 "kind": "damage",
                 "amount": 21,
-                "offenseMultiplierPercent": 90,
-                "animation": "arrow"
+                "offenseMultiplierPercent": 90
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stagger",
                 "chance": 0.4,
-                "durationTurns": 1,
-                "animation": "stun"
+                "durationTurns": 1
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "weakened",
                 "chance": 0.6,
-                "durationTurns": 2,
-                "animation": "debuff"
+                "durationTurns": 2
               }
             ]
           },
@@ -3511,22 +3226,19 @@
               {
                 "kind": "damage",
                 "amount": 27,
-                "offenseMultiplierPercent": 100,
-                "animation": "arrow"
+                "offenseMultiplierPercent": 100
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stagger",
                 "chance": 0.45,
-                "durationTurns": 1,
-                "animation": "stun"
+                "durationTurns": 1
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "weakened",
                 "chance": 0.7,
-                "durationTurns": 2,
-                "animation": "debuff"
+                "durationTurns": 2
               }
             ]
           }
@@ -3551,8 +3263,7 @@
                 "amount": 14,
                 "offenseMultiplierPercent": 100,
                 "ignoreDefensePercent": 50,
-                "critChance": 0.25,
-                "animation": "arrow"
+                "critChance": 0.25
               }
             ]
           },
@@ -3566,8 +3277,7 @@
                 "amount": 19,
                 "offenseMultiplierPercent": 112,
                 "ignoreDefensePercent": 55,
-                "critChance": 0.25,
-                "animation": "arrow"
+                "critChance": 0.25
               }
             ]
           },
@@ -3581,8 +3291,7 @@
                 "amount": 24,
                 "offenseMultiplierPercent": 125,
                 "ignoreDefensePercent": 60,
-                "critChance": 0.25,
-                "animation": "arrow"
+                "critChance": 0.25
               }
             ]
           }
@@ -3607,8 +3316,7 @@
                 "kind": "damage",
                 "amount": 20,
                 "offenseMultiplierPercent": 90,
-                "critChance": 1,
-                "animation": "arrow"
+                "critChance": 1
               }
             ]
           },
@@ -3621,8 +3329,7 @@
                 "kind": "damage",
                 "amount": 27,
                 "offenseMultiplierPercent": 100,
-                "critChance": 1,
-                "animation": "arrow"
+                "critChance": 1
               }
             ]
           },
@@ -3635,8 +3342,7 @@
                 "kind": "damage",
                 "amount": 34,
                 "offenseMultiplierPercent": 110,
-                "critChance": 1,
-                "animation": "arrow"
+                "critChance": 1
               }
             ]
           }
@@ -3692,12 +3398,7 @@
     "baseMagicPower": 0,
     "attackRange": "melee",
     "personalityId": "inquisitive",
-    "religionId": "night-and-silence",
-    "recommendedAbilityIds": [
-      "sidestep",
-      "battle-instinct",
-      "leechs-thirst"
-    ],
+    "recommendedAbilityIds": ["sidestep", "battle-instinct", "leechs-thirst"],
     "skills": [
       {
         "id": "kunai-strike",
@@ -3710,8 +3411,7 @@
           {
             "kind": "damage",
             "amount": 0,
-            "offenseMultiplierPercent": 80,
-            "animation": "thrust"
+            "offenseMultiplierPercent": 80
           }
         ],
         "slot": 0,
@@ -3735,16 +3435,14 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stealthed",
-                "durationTurns": 2,
-                "animation": "smoke"
+                "durationTurns": 2
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "smoke-cover",
                 "durationTurns": 2,
                 "target": "allAllies",
-                "excludesSummonTargets": true,
-                "animation": "haste"
+                "excludesSummonTargets": true
               }
             ]
           },
@@ -3756,16 +3454,14 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stealthed-ii",
-                "durationTurns": 2,
-                "animation": "smoke"
+                "durationTurns": 2
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "smoke-cover-ii",
                 "durationTurns": 2,
                 "target": "allAllies",
-                "excludesSummonTargets": true,
-                "animation": "haste"
+                "excludesSummonTargets": true
               }
             ]
           },
@@ -3777,16 +3473,14 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stealthed-iii",
-                "durationTurns": 2,
-                "animation": "smoke"
+                "durationTurns": 2
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "smoke-cover-iii",
                 "durationTurns": 2,
                 "target": "allAllies",
-                "excludesSummonTargets": true,
-                "animation": "haste"
+                "excludesSummonTargets": true
               }
             ]
           }
@@ -3808,14 +3502,12 @@
             "effects": [
               {
                 "kind": "summon",
-                "summonCastId": "shadow-clone",
-                "animation": "smoke"
+                "summonCastId": "shadow-clone"
               },
               {
                 "kind": "damage",
                 "amount": 6,
-                "offenseMultiplierPercent": 50,
-                "animation": "thrust"
+                "offenseMultiplierPercent": 50
               }
             ]
           },
@@ -3826,14 +3518,12 @@
             "effects": [
               {
                 "kind": "summon",
-                "summonCastId": "shadow-clone",
-                "animation": "smoke"
+                "summonCastId": "shadow-clone"
               },
               {
                 "kind": "damage",
                 "amount": 9,
-                "offenseMultiplierPercent": 57,
-                "animation": "thrust"
+                "offenseMultiplierPercent": 57
               }
             ]
           },
@@ -3844,14 +3534,12 @@
             "effects": [
               {
                 "kind": "summon",
-                "summonCastId": "shadow-clone",
-                "animation": "smoke"
+                "summonCastId": "shadow-clone"
               },
               {
                 "kind": "damage",
                 "amount": 12,
-                "offenseMultiplierPercent": 65,
-                "animation": "thrust"
+                "offenseMultiplierPercent": 65
               }
             ]
           }
@@ -3875,15 +3563,13 @@
                 "kind": "damage",
                 "amount": 10,
                 "offenseMultiplierPercent": 80,
-                "extraHitChance": 0.4,
-                "animation": "knife"
+                "extraHitChance": 0.4
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "bleeding",
                 "chance": 0.6,
-                "durationTurns": 3,
-                "animation": "bleed"
+                "durationTurns": 3
               }
             ]
           },
@@ -3896,15 +3582,13 @@
                 "kind": "damage",
                 "amount": 14,
                 "offenseMultiplierPercent": 85,
-                "extraHitChance": 0.45,
-                "animation": "knife"
+                "extraHitChance": 0.45
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "bleeding",
                 "chance": 0.7,
-                "durationTurns": 3,
-                "animation": "bleed"
+                "durationTurns": 3
               }
             ]
           },
@@ -3917,15 +3601,13 @@
                 "kind": "damage",
                 "amount": 18,
                 "offenseMultiplierPercent": 90,
-                "extraHitChance": 0.5,
-                "animation": "knife"
+                "extraHitChance": 0.5
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "bleeding",
                 "chance": 0.8,
-                "durationTurns": 3,
-                "animation": "bleed"
+                "durationTurns": 3
               }
             ]
           }
@@ -3952,15 +3634,13 @@
                 "hitCountRange": {
                   "min": 1,
                   "max": 2
-                },
-                "animation": "shuriken"
+                }
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "bleeding",
                 "chance": 0.6,
-                "durationTurns": 3,
-                "animation": "bleed"
+                "durationTurns": 3
               }
             ]
           },
@@ -3976,15 +3656,13 @@
                 "hitCountRange": {
                   "min": 1,
                   "max": 3
-                },
-                "animation": "shuriken"
+                }
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "bleeding",
                 "chance": 0.7,
-                "durationTurns": 3,
-                "animation": "bleed"
+                "durationTurns": 3
               }
             ]
           },
@@ -4000,15 +3678,13 @@
                 "hitCountRange": {
                   "min": 2,
                   "max": 3
-                },
-                "animation": "shuriken"
+                }
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "bleeding",
                 "chance": 0.8,
-                "durationTurns": 3,
-                "animation": "bleed"
+                "durationTurns": 3
               }
             ]
           }
@@ -4031,21 +3707,18 @@
               {
                 "kind": "damage",
                 "amount": 5,
-                "offenseMultiplierPercent": 40,
-                "animation": "web"
+                "offenseMultiplierPercent": 40
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stagger",
                 "chance": 0.35,
-                "durationTurns": 1,
-                "animation": "stun"
+                "durationTurns": 1
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "netted",
-                "durationTurns": 3,
-                "animation": "web-status"
+                "durationTurns": 3
               }
             ]
           },
@@ -4057,21 +3730,18 @@
               {
                 "kind": "damage",
                 "amount": 7,
-                "offenseMultiplierPercent": 45,
-                "animation": "web"
+                "offenseMultiplierPercent": 45
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stagger",
                 "chance": 0.4,
-                "durationTurns": 1,
-                "animation": "stun"
+                "durationTurns": 1
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "netted",
-                "durationTurns": 3,
-                "animation": "web-status"
+                "durationTurns": 3
               }
             ]
           },
@@ -4083,21 +3753,18 @@
               {
                 "kind": "damage",
                 "amount": 9,
-                "offenseMultiplierPercent": 50,
-                "animation": "web"
+                "offenseMultiplierPercent": 50
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stagger",
                 "chance": 0.45,
-                "durationTurns": 1,
-                "animation": "stun"
+                "durationTurns": 1
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "netted",
-                "durationTurns": 3,
-                "animation": "web-status"
+                "durationTurns": 3
               }
             ]
           }
@@ -4129,14 +3796,12 @@
                 "scalesWithStatusStacks": {
                   "statusEffectId": "bleeding",
                   "percentPerStack": 5
-                },
-                "animation": "thrust"
+                }
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "bleeding",
-                "durationTurns": 3,
-                "animation": "bleed"
+                "durationTurns": 3
               }
             ]
           },
@@ -4152,14 +3817,12 @@
                 "scalesWithStatusStacks": {
                   "statusEffectId": "bleeding",
                   "percentPerStack": 5
-                },
-                "animation": "thrust"
+                }
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "bleeding",
-                "durationTurns": 3,
-                "animation": "bleed"
+                "durationTurns": 3
               }
             ]
           },
@@ -4175,14 +3838,12 @@
                 "scalesWithStatusStacks": {
                   "statusEffectId": "bleeding",
                   "percentPerStack": 5
-                },
-                "animation": "thrust"
+                }
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "bleeding",
-                "durationTurns": 3,
-                "animation": "bleed"
+                "durationTurns": 3
               }
             ]
           }
@@ -4215,8 +3876,7 @@
       ],
       "maxClones": 2,
       "cloneSummonCastId": "shadow-clone",
-      "secondCloneName": "Shadow Clone II",
-      "secondCloneAnimation": "smoke"
+      "secondCloneName": "Shadow Clone II"
     }
   },
   {
@@ -4242,12 +3902,7 @@
     "baseMagicPower": 12,
     "attackRange": "ranged",
     "personalityId": "loyal",
-    "religionId": "plague-and-healing",
-    "recommendedAbilityIds": [
-      "arcane-aptitude",
-      "deep-reserves",
-      "hardy-constitution"
-    ],
+    "recommendedAbilityIds": ["arcane-aptitude", "deep-reserves", "hardy-constitution"],
     "skills": [
       {
         "id": "hollow-pulse",
@@ -4261,8 +3916,7 @@
             "kind": "damage",
             "amount": 0,
             "damageType": "magic",
-            "offenseMultiplierPercent": 70,
-            "animation": "arcane"
+            "offenseMultiplierPercent": 70
           }
         ],
         "slot": 0,
@@ -4286,14 +3940,12 @@
             "effects": [
               {
                 "kind": "summon",
-                "summonCastId": "summon-goblin",
-                "animation": "summon"
+                "summonCastId": "summon-goblin"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "skittish",
-                "durationTurns": 2,
-                "animation": "haste"
+                "durationTurns": 2
               }
             ]
           },
@@ -4304,14 +3956,12 @@
             "effects": [
               {
                 "kind": "summon",
-                "summonCastId": "summon-goblin",
-                "animation": "summon"
+                "summonCastId": "summon-goblin"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "skittish",
-                "durationTurns": 2,
-                "animation": "haste"
+                "durationTurns": 2
               }
             ]
           },
@@ -4322,14 +3972,12 @@
             "effects": [
               {
                 "kind": "summon",
-                "summonCastId": "summon-goblin",
-                "animation": "summon"
+                "summonCastId": "summon-goblin"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "skittish",
-                "durationTurns": 2,
-                "animation": "haste"
+                "durationTurns": 2
               }
             ]
           }
@@ -4352,14 +4000,12 @@
             "effects": [
               {
                 "kind": "summon",
-                "summonCastId": "summon-spirit",
-                "animation": "summon"
+                "summonCastId": "summon-spirit"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "spirit-bound",
-                "durationTurns": 2,
-                "animation": "buff"
+                "durationTurns": 2
               }
             ]
           },
@@ -4370,14 +4016,12 @@
             "effects": [
               {
                 "kind": "summon",
-                "summonCastId": "summon-spirit",
-                "animation": "summon"
+                "summonCastId": "summon-spirit"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "spirit-bound",
-                "durationTurns": 2,
-                "animation": "buff"
+                "durationTurns": 2
               }
             ]
           },
@@ -4388,14 +4032,12 @@
             "effects": [
               {
                 "kind": "summon",
-                "summonCastId": "summon-spirit",
-                "animation": "summon"
+                "summonCastId": "summon-spirit"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "spirit-bound",
-                "durationTurns": 2,
-                "animation": "buff"
+                "durationTurns": 2
               }
             ]
           }
@@ -4419,21 +4061,18 @@
               {
                 "kind": "summon",
                 "summonCastId": "summon-golem",
-                "target": "self",
-                "animation": "summon"
+                "target": "self"
               },
               {
                 "kind": "damage",
                 "amount": 12,
-                "offenseMultiplierPercent": 90,
-                "animation": "shockwave"
+                "offenseMultiplierPercent": 90
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stone-skin",
                 "durationTurns": 2,
-                "target": "self",
-                "animation": "ward"
+                "target": "self"
               }
             ]
           },
@@ -4445,21 +4084,18 @@
               {
                 "kind": "summon",
                 "summonCastId": "summon-golem",
-                "target": "self",
-                "animation": "summon"
+                "target": "self"
               },
               {
                 "kind": "damage",
                 "amount": 18,
-                "offenseMultiplierPercent": 105,
-                "animation": "shockwave"
+                "offenseMultiplierPercent": 105
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stone-skin",
                 "durationTurns": 2,
-                "target": "self",
-                "animation": "ward"
+                "target": "self"
               }
             ]
           },
@@ -4471,21 +4107,18 @@
               {
                 "kind": "summon",
                 "summonCastId": "summon-golem",
-                "target": "self",
-                "animation": "summon"
+                "target": "self"
               },
               {
                 "kind": "damage",
                 "amount": 26,
-                "offenseMultiplierPercent": 120,
-                "animation": "shockwave"
+                "offenseMultiplierPercent": 120
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stone-skin",
                 "durationTurns": 2,
-                "target": "self",
-                "animation": "ward"
+                "target": "self"
               }
             ]
           }
@@ -4508,8 +4141,7 @@
             "effects": [
               {
                 "kind": "summon",
-                "summonCastId": "totem-recall",
-                "animation": "summon"
+                "summonCastId": "totem-recall"
               },
               {
                 "kind": "applyStatusEffect",
@@ -4519,8 +4151,7 @@
                 "linksToCasterSummon": true,
                 "durationTurns": 99,
                 "amount": 8,
-                "minPercent": 10,
-                "animation": "buff"
+                "minPercent": 10
               }
             ]
           },
@@ -4531,8 +4162,7 @@
             "effects": [
               {
                 "kind": "summon",
-                "summonCastId": "totem-recall",
-                "animation": "summon"
+                "summonCastId": "totem-recall"
               },
               {
                 "kind": "applyStatusEffect",
@@ -4542,8 +4172,7 @@
                 "linksToCasterSummon": true,
                 "durationTurns": 99,
                 "amount": 14,
-                "minPercent": 15,
-                "animation": "buff"
+                "minPercent": 15
               }
             ]
           },
@@ -4554,8 +4183,7 @@
             "effects": [
               {
                 "kind": "summon",
-                "summonCastId": "totem-recall",
-                "animation": "summon"
+                "summonCastId": "totem-recall"
               },
               {
                 "kind": "applyStatusEffect",
@@ -4565,8 +4193,7 @@
                 "linksToCasterSummon": true,
                 "durationTurns": 99,
                 "amount": 20,
-                "minPercent": 20,
-                "animation": "buff"
+                "minPercent": 20
               }
             ]
           }
@@ -4590,8 +4217,7 @@
               {
                 "kind": "commandSummons",
                 "target": "self",
-                "powerPercent": 100,
-                "animation": null
+                "powerPercent": 100
               }
             ]
           },
@@ -4603,8 +4229,7 @@
               {
                 "kind": "commandSummons",
                 "target": "self",
-                "powerPercent": 115,
-                "animation": null
+                "powerPercent": 115
               }
             ]
           },
@@ -4616,8 +4241,7 @@
               {
                 "kind": "commandSummons",
                 "target": "self",
-                "powerPercent": 130,
-                "animation": null
+                "powerPercent": 130
               }
             ]
           }
@@ -4642,21 +4266,18 @@
               {
                 "kind": "summon",
                 "summonCastId": "summon-hellfire-imp",
-                "target": "self",
-                "animation": "summon"
+                "target": "self"
               },
               {
                 "kind": "damage",
                 "amount": 8,
-                "offenseMultiplierPercent": 80,
-                "animation": "fireball"
+                "offenseMultiplierPercent": 80
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "hellfire-kindled",
                 "durationTurns": 2,
-                "target": "self",
-                "animation": "focus"
+                "target": "self"
               }
             ]
           },
@@ -4668,21 +4289,18 @@
               {
                 "kind": "summon",
                 "summonCastId": "summon-hellfire-imp",
-                "target": "self",
-                "animation": "summon"
+                "target": "self"
               },
               {
                 "kind": "damage",
                 "amount": 13,
-                "offenseMultiplierPercent": 80,
-                "animation": "fireball"
+                "offenseMultiplierPercent": 80
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "hellfire-kindled",
                 "durationTurns": 2,
-                "target": "self",
-                "animation": "focus"
+                "target": "self"
               }
             ]
           },
@@ -4694,21 +4312,18 @@
               {
                 "kind": "summon",
                 "summonCastId": "summon-hellfire-imp",
-                "target": "self",
-                "animation": "summon"
+                "target": "self"
               },
               {
                 "kind": "damage",
                 "amount": 18,
-                "offenseMultiplierPercent": 80,
-                "animation": "fireball"
+                "offenseMultiplierPercent": 80
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "hellfire-kindled",
                 "durationTurns": 2,
-                "target": "self",
-                "animation": "focus"
+                "target": "self"
               }
             ]
           }
@@ -4767,12 +4382,7 @@
     "baseMagicPower": 10,
     "attackRange": "ranged",
     "personalityId": "practical",
-    "religionId": "plague-and-healing",
-    "recommendedAbilityIds": [
-      "sidestep",
-      "battle-instinct",
-      "arcane-aptitude"
-    ],
+    "recommendedAbilityIds": ["sidestep", "battle-instinct", "arcane-aptitude"],
     "dice": {
       "startCount": 3,
       "maxCount": 12,
@@ -4790,8 +4400,7 @@
           {
             "kind": "damage",
             "amount": 0,
-            "offenseMultiplierPercent": 90,
-            "animation": "knife"
+            "offenseMultiplierPercent": 90
           }
         ],
         "slot": 0,
@@ -4822,8 +4431,7 @@
                   120,
                   150,
                   180
-                ],
-                "animation": "thrust"
+                ]
               }
             ]
           },
@@ -4843,8 +4451,7 @@
                   120,
                   150,
                   180
-                ],
-                "animation": "thrust"
+                ]
               }
             ]
           },
@@ -4864,8 +4471,7 @@
                   120,
                   150,
                   180
-                ],
-                "animation": "thrust"
+                ]
               }
             ]
           }
@@ -4888,22 +4494,19 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "weakened",
-                "durationTurns": 2,
-                "animation": "debuff"
+                "durationTurns": 2
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "provoked",
                 "chance": 0.75,
-                "durationTurns": 1,
-                "animation": "mark"
+                "durationTurns": 1
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "confused",
                 "chance": 0.4,
-                "durationTurns": 2,
-                "animation": "fear"
+                "durationTurns": 2
               }
             ]
           },
@@ -4915,22 +4518,19 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "weakened",
-                "durationTurns": 2,
-                "animation": "debuff"
+                "durationTurns": 2
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "provoked",
                 "chance": 0.8,
-                "durationTurns": 1,
-                "animation": "mark"
+                "durationTurns": 1
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "confused",
                 "chance": 0.5,
-                "durationTurns": 2,
-                "animation": "fear"
+                "durationTurns": 2
               }
             ]
           },
@@ -4942,22 +4542,19 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "weakened",
-                "durationTurns": 2,
-                "animation": "debuff"
+                "durationTurns": 2
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "provoked",
                 "chance": 0.85,
-                "durationTurns": 1,
-                "animation": "mark"
+                "durationTurns": 1
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "confused",
                 "chance": 0.65,
-                "durationTurns": 2,
-                "animation": "fear"
+                "durationTurns": 2
               }
             ]
           }
@@ -4984,8 +4581,7 @@
                 "statusEffectId": "ballad",
                 "durationTurns": 1,
                 "excludesCaster": true,
-                "excludesSummonTargets": true,
-                "animation": "focus"
+                "excludesSummonTargets": true
               }
             ]
           },
@@ -4999,8 +4595,7 @@
                 "statusEffectId": "ballad-ii",
                 "durationTurns": 1,
                 "excludesCaster": true,
-                "excludesSummonTargets": true,
-                "animation": "focus"
+                "excludesSummonTargets": true
               }
             ]
           },
@@ -5014,8 +4609,7 @@
                 "statusEffectId": "ballad-iii",
                 "durationTurns": 1,
                 "excludesCaster": true,
-                "excludesSummonTargets": true,
-                "animation": "focus"
+                "excludesSummonTargets": true
               }
             ]
           }
@@ -5041,15 +4635,13 @@
                 "kind": "damage",
                 "amount": 12,
                 "offenseMultiplierPercent": 75,
-                "damageType": "magic",
-                "animation": "card"
+                "damageType": "magic"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "confused",
                 "chance": 0.65,
-                "durationTurns": 2,
-                "animation": "fear"
+                "durationTurns": 2
               }
             ]
           },
@@ -5062,15 +4654,13 @@
                 "kind": "damage",
                 "amount": 15,
                 "offenseMultiplierPercent": 85,
-                "damageType": "magic",
-                "animation": "card"
+                "damageType": "magic"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "confused",
                 "chance": 0.75,
-                "durationTurns": 2,
-                "animation": "fear"
+                "durationTurns": 2
               }
             ]
           },
@@ -5083,15 +4673,13 @@
                 "kind": "damage",
                 "amount": 20,
                 "offenseMultiplierPercent": 100,
-                "damageType": "magic",
-                "animation": "card"
+                "damageType": "magic"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "confused",
                 "chance": 0.85,
-                "durationTurns": 2,
-                "animation": "fear"
+                "durationTurns": 2
               }
             ]
           }
@@ -5129,8 +4717,7 @@
               {
                 "kind": "damage",
                 "amount": 20,
-                "offenseMultiplierPercent": 160,
-                "animation": "thrust"
+                "offenseMultiplierPercent": 160
               }
             ]
           },
@@ -5142,8 +4729,7 @@
               {
                 "kind": "damage",
                 "amount": 30,
-                "offenseMultiplierPercent": 175,
-                "animation": "thrust"
+                "offenseMultiplierPercent": 175
               }
             ]
           },
@@ -5155,8 +4741,7 @@
               {
                 "kind": "damage",
                 "amount": 40,
-                "offenseMultiplierPercent": 190,
-                "animation": "thrust"
+                "offenseMultiplierPercent": 190
               }
             ]
           }
@@ -5189,8 +4774,7 @@
                   150,
                   175
                 ],
-                "alternatesWithMagic": true,
-                "animation": "dice"
+                "alternatesWithMagic": true
               }
             ]
           },
@@ -5211,8 +4795,7 @@
                   150,
                   175
                 ],
-                "alternatesWithMagic": true,
-                "animation": "dice"
+                "alternatesWithMagic": true
               }
             ]
           },
@@ -5233,8 +4816,7 @@
                   150,
                   175
                 ],
-                "alternatesWithMagic": true,
-                "animation": "dice"
+                "alternatesWithMagic": true
               }
             ]
           }
@@ -5310,12 +4892,7 @@
     "baseMagicPower": 8,
     "attackRange": "melee",
     "personalityId": "dry-wit",
-    "religionId": "light-and-glory",
-    "recommendedAbilityIds": [
-      "iron-skin",
-      "hardy-constitution",
-      "deep-reserves"
-    ],
+    "recommendedAbilityIds": ["iron-skin", "hardy-constitution", "deep-reserves"],
     "skills": [
       {
         "id": "mace-strike",
@@ -5327,8 +4904,7 @@
         "effects": [
           {
             "kind": "damage",
-            "amount": 0,
-            "animation": "blunt"
+            "amount": 0
           }
         ],
         "slot": 0,
@@ -5354,8 +4930,7 @@
                 "lowHpHealBonus": {
                   "maxBonusPercent": 40,
                   "fullBonusBelowHpPercent": 20
-                },
-                "animation": "heal"
+                }
               }
             ]
           },
@@ -5371,8 +4946,7 @@
                 "lowHpHealBonus": {
                   "maxBonusPercent": 40,
                   "fullBonusBelowHpPercent": 20
-                },
-                "animation": "heal"
+                }
               }
             ]
           },
@@ -5388,8 +4962,7 @@
                 "lowHpHealBonus": {
                   "maxBonusPercent": 40,
                   "fullBonusBelowHpPercent": 20
-                },
-                "animation": "heal"
+                }
               }
             ]
           }
@@ -5413,20 +4986,17 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "challenge",
-                "durationTurns": 2,
-                "animation": "mark"
+                "durationTurns": 2
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "defiance",
-                "durationTurns": 2,
-                "animation": "buff"
+                "durationTurns": 2
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "enfeebled",
-                "durationTurns": 2,
-                "animation": "debuff"
+                "durationTurns": 2
               }
             ]
           },
@@ -5438,20 +5008,17 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "challenge",
-                "durationTurns": 2,
-                "animation": "mark"
+                "durationTurns": 2
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "defiance-ii",
-                "durationTurns": 2,
-                "animation": "buff"
+                "durationTurns": 2
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "enfeebled",
-                "durationTurns": 2,
-                "animation": "debuff"
+                "durationTurns": 2
               }
             ]
           },
@@ -5463,20 +5030,17 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "challenge",
-                "durationTurns": 2,
-                "animation": "mark"
+                "durationTurns": 2
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "defiance-iii",
-                "durationTurns": 2,
-                "animation": "buff"
+                "durationTurns": 2
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "enfeebled",
-                "durationTurns": 2,
-                "animation": "debuff"
+                "durationTurns": 2
               }
             ]
           }
@@ -5501,22 +5065,19 @@
                 "amount": 7,
                 "offenseMultiplierPercent": 60,
                 "damageType": "holy",
-                "scalesWithAttackAndMagic": true,
-                "animation": "slash"
+                "scalesWithAttackAndMagic": true
               },
               {
                 "kind": "damage",
                 "amount": 6,
                 "offenseMultiplierPercent": 50,
                 "damageType": "holy",
-                "scalesWithAttackAndMagic": true,
-                "animation": "slash"
+                "scalesWithAttackAndMagic": true
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "condemned",
-                "durationTurns": 3,
-                "animation": "mark"
+                "durationTurns": 3
               }
             ]
           },
@@ -5530,22 +5091,19 @@
                 "amount": 10,
                 "offenseMultiplierPercent": 65,
                 "damageType": "holy",
-                "scalesWithAttackAndMagic": true,
-                "animation": "slash"
+                "scalesWithAttackAndMagic": true
               },
               {
                 "kind": "damage",
                 "amount": 8,
                 "offenseMultiplierPercent": 55,
                 "damageType": "holy",
-                "scalesWithAttackAndMagic": true,
-                "animation": "slash"
+                "scalesWithAttackAndMagic": true
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "condemned-ii",
-                "durationTurns": 3,
-                "animation": "mark"
+                "durationTurns": 3
               }
             ]
           },
@@ -5559,22 +5117,19 @@
                 "amount": 14,
                 "offenseMultiplierPercent": 70,
                 "damageType": "holy",
-                "scalesWithAttackAndMagic": true,
-                "animation": "slash"
+                "scalesWithAttackAndMagic": true
               },
               {
                 "kind": "damage",
                 "amount": 10,
                 "offenseMultiplierPercent": 60,
                 "damageType": "holy",
-                "scalesWithAttackAndMagic": true,
-                "animation": "slash"
+                "scalesWithAttackAndMagic": true
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "condemned-iii",
-                "durationTurns": 3,
-                "animation": "mark"
+                "durationTurns": 3
               }
             ]
           }
@@ -5599,8 +5154,7 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "guardian-angel",
-                "durationTurns": 1,
-                "animation": "buff"
+                "durationTurns": 1
               }
             ]
           },
@@ -5612,8 +5166,7 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "guardian-angel-ii",
-                "durationTurns": 1,
-                "animation": "buff"
+                "durationTurns": 1
               }
             ]
           },
@@ -5625,8 +5178,7 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "guardian-angel-iii",
-                "durationTurns": 1,
-                "animation": "buff"
+                "durationTurns": 1
               }
             ]
           }
@@ -5657,39 +5209,34 @@
                 "lowHpHealBonus": {
                   "maxBonusPercent": 40,
                   "fullBonusBelowHpPercent": 20
-                },
-                "animation": "heal"
+                }
               },
               {
                 "kind": "damage",
                 "amount": 8,
                 "offenseMultiplierPercent": 60,
                 "damageType": "holy",
-                "appliesToRelation": "enemy",
-                "animation": "holy"
+                "appliesToRelation": "enemy"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "searing-light",
                 "durationTurns": 2,
                 "appliesToRelation": "enemy",
-                "repeatsOnChannelPulse": true,
-                "animation": "burn"
+                "repeatsOnChannelPulse": true
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "vigil-light",
                 "durationTurns": 3,
                 "appliesToRelation": "ally",
-                "excludesSummonTargets": true,
-                "animation": "buff"
+                "excludesSummonTargets": true
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "vigil-channel",
                 "durationTurns": 2,
-                "target": "self",
-                "animation": "holy"
+                "target": "self"
               }
             ]
           },
@@ -5707,39 +5254,34 @@
                 "lowHpHealBonus": {
                   "maxBonusPercent": 40,
                   "fullBonusBelowHpPercent": 20
-                },
-                "animation": "heal"
+                }
               },
               {
                 "kind": "damage",
                 "amount": 12,
                 "offenseMultiplierPercent": 70,
                 "damageType": "holy",
-                "appliesToRelation": "enemy",
-                "animation": "holy"
+                "appliesToRelation": "enemy"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "searing-light",
                 "durationTurns": 2,
                 "appliesToRelation": "enemy",
-                "repeatsOnChannelPulse": true,
-                "animation": "burn"
+                "repeatsOnChannelPulse": true
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "vigil-light",
                 "durationTurns": 3,
                 "appliesToRelation": "ally",
-                "excludesSummonTargets": true,
-                "animation": "buff"
+                "excludesSummonTargets": true
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "vigil-channel",
                 "durationTurns": 2,
-                "target": "self",
-                "animation": "holy"
+                "target": "self"
               }
             ]
           },
@@ -5757,39 +5299,34 @@
                 "lowHpHealBonus": {
                   "maxBonusPercent": 40,
                   "fullBonusBelowHpPercent": 20
-                },
-                "animation": "heal"
+                }
               },
               {
                 "kind": "damage",
                 "amount": 16,
                 "offenseMultiplierPercent": 80,
                 "damageType": "holy",
-                "appliesToRelation": "enemy",
-                "animation": "holy"
+                "appliesToRelation": "enemy"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "searing-light",
                 "durationTurns": 2,
                 "appliesToRelation": "enemy",
-                "repeatsOnChannelPulse": true,
-                "animation": "burn"
+                "repeatsOnChannelPulse": true
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "vigil-light",
                 "durationTurns": 3,
                 "appliesToRelation": "ally",
-                "excludesSummonTargets": true,
-                "animation": "buff"
+                "excludesSummonTargets": true
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "vigil-channel",
                 "durationTurns": 2,
-                "target": "self",
-                "animation": "holy"
+                "target": "self"
               }
             ]
           }
@@ -5814,8 +5351,7 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "martyrs-grace",
-                "durationTurns": 1,
-                "animation": "buff"
+                "durationTurns": 1
               }
             ]
           },
@@ -5827,8 +5363,7 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "martyrs-grace-ii",
-                "durationTurns": 1,
-                "animation": "buff"
+                "durationTurns": 1
               }
             ]
           },
@@ -5840,8 +5375,7 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "martyrs-grace-iii",
-                "durationTurns": 1,
-                "animation": "buff"
+                "durationTurns": 1
               }
             ]
           }
@@ -5895,12 +5429,7 @@
     "baseMagicPower": 15,
     "attackRange": "ranged",
     "personalityId": "cautious",
-    "religionId": "fury-and-blood",
-    "recommendedAbilityIds": [
-      "arcane-aptitude",
-      "deep-reserves",
-      "stubborn-blood"
-    ],
+    "recommendedAbilityIds": ["arcane-aptitude", "deep-reserves", "stubborn-blood"],
     "skills": [
       {
         "id": "eldritch-bolt",
@@ -5914,8 +5443,7 @@
             "kind": "damage",
             "amount": 0,
             "damageType": "magic",
-            "offenseMultiplierPercent": 75,
-            "animation": "shadow"
+            "offenseMultiplierPercent": 75
           }
         ],
         "slot": 0,
@@ -5940,14 +5468,12 @@
                 "kind": "damage",
                 "amount": 6,
                 "offenseMultiplierPercent": 60,
-                "damageType": "magic",
-                "animation": "shadow-burst"
+                "damageType": "magic"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "hexed",
-                "durationTurns": 3,
-                "animation": "fear"
+                "durationTurns": 3
               }
             ]
           },
@@ -5960,14 +5486,12 @@
                 "kind": "damage",
                 "amount": 8,
                 "offenseMultiplierPercent": 66,
-                "damageType": "magic",
-                "animation": "shadow-burst"
+                "damageType": "magic"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "hexed",
-                "durationTurns": 3,
-                "animation": "fear"
+                "durationTurns": 3
               }
             ]
           },
@@ -5980,14 +5504,12 @@
                 "kind": "damage",
                 "amount": 10,
                 "offenseMultiplierPercent": 72,
-                "damageType": "magic",
-                "animation": "shadow-burst"
+                "damageType": "magic"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "hexed",
-                "durationTurns": 3,
-                "animation": "fear"
+                "durationTurns": 3
               }
             ]
           }
@@ -6016,13 +5538,11 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "pact",
-                "durationTurns": 3,
-                "animation": "focus"
+                "durationTurns": 3
               },
               {
                 "kind": "restoreMp",
-                "amount": 10,
-                "animation": "mana"
+                "amount": 10
               }
             ]
           },
@@ -6034,13 +5554,11 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "pact-ii",
-                "durationTurns": 3,
-                "animation": "focus"
+                "durationTurns": 3
               },
               {
                 "kind": "restoreMp",
-                "amount": 18,
-                "animation": "mana"
+                "amount": 18
               }
             ]
           },
@@ -6052,13 +5570,11 @@
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "pact-iii",
-                "durationTurns": 3,
-                "animation": "focus"
+                "durationTurns": 3
               },
               {
                 "kind": "restoreMp",
-                "amount": 28,
-                "animation": "mana"
+                "amount": 28
               }
             ]
           }
@@ -6083,21 +5599,18 @@
                 "kind": "damage",
                 "amount": 6,
                 "offenseMultiplierPercent": 50,
-                "damageType": "magic",
-                "animation": "shadow-burst"
+                "damageType": "magic"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "silenced",
-                "durationTurns": 2,
-                "animation": "silence"
+                "durationTurns": 2
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "hexed",
                 "chance": 0.8,
-                "durationTurns": 3,
-                "animation": "fear"
+                "durationTurns": 3
               }
             ]
           },
@@ -6110,21 +5623,18 @@
                 "kind": "damage",
                 "amount": 8,
                 "offenseMultiplierPercent": 55,
-                "damageType": "magic",
-                "animation": "shadow-burst"
+                "damageType": "magic"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "silenced",
-                "durationTurns": 2,
-                "animation": "silence"
+                "durationTurns": 2
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "hexed",
                 "chance": 0.8,
-                "durationTurns": 3,
-                "animation": "fear"
+                "durationTurns": 3
               }
             ]
           },
@@ -6137,21 +5647,18 @@
                 "kind": "damage",
                 "amount": 10,
                 "offenseMultiplierPercent": 60,
-                "damageType": "magic",
-                "animation": "shadow-burst"
+                "damageType": "magic"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "silenced",
-                "durationTurns": 2,
-                "animation": "silence"
+                "durationTurns": 2
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "hexed",
                 "chance": 0.8,
-                "durationTurns": 3,
-                "animation": "fear"
+                "durationTurns": 3
               }
             ]
           }
@@ -6182,14 +5689,12 @@
                   "percentPerStack": 12
                 },
                 "lifestealPercent": 40,
-                "lifestealPartySharePercent": 33,
-                "animation": "shadow-beam"
+                "lifestealPartySharePercent": 33
               },
               {
                 "kind": "removeStatusEffect",
                 "statusEffectId": "hexed",
-                "stacks": 1,
-                "animation": "cleanse"
+                "stacks": 1
               }
             ]
           },
@@ -6208,14 +5713,12 @@
                   "percentPerStack": 15
                 },
                 "lifestealPercent": 40,
-                "lifestealPartySharePercent": 33,
-                "animation": "shadow-beam"
+                "lifestealPartySharePercent": 33
               },
               {
                 "kind": "removeStatusEffect",
                 "statusEffectId": "hexed",
-                "stacks": 1,
-                "animation": "cleanse"
+                "stacks": 1
               }
             ]
           },
@@ -6234,14 +5737,12 @@
                   "percentPerStack": 18
                 },
                 "lifestealPercent": 40,
-                "lifestealPartySharePercent": 33,
-                "animation": "shadow-beam"
+                "lifestealPartySharePercent": 33
               },
               {
                 "kind": "removeStatusEffect",
                 "statusEffectId": "hexed",
-                "stacks": 1,
-                "animation": "cleanse"
+                "stacks": 1
               }
             ]
           }
@@ -6266,8 +5767,7 @@
                 "kind": "damage",
                 "amount": 10,
                 "offenseMultiplierPercent": 60,
-                "damageType": "magic",
-                "animation": "shadow-burst"
+                "damageType": "magic"
               },
               {
                 "kind": "applyStatusEffect",
@@ -6276,15 +5776,13 @@
                 "stackCount": {
                   "min": 1,
                   "max": 2
-                },
-                "animation": "fear"
+                }
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "enfeebled",
                 "chance": 0.4,
-                "durationTurns": 2,
-                "animation": "debuff"
+                "durationTurns": 2
               }
             ]
           },
@@ -6297,8 +5795,7 @@
                 "kind": "damage",
                 "amount": 15,
                 "offenseMultiplierPercent": 70,
-                "damageType": "magic",
-                "animation": "shadow-burst"
+                "damageType": "magic"
               },
               {
                 "kind": "applyStatusEffect",
@@ -6307,15 +5804,13 @@
                 "stackCount": {
                   "min": 1,
                   "max": 2
-                },
-                "animation": "fear"
+                }
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "enfeebled",
                 "chance": 0.5,
-                "durationTurns": 2,
-                "animation": "debuff"
+                "durationTurns": 2
               }
             ]
           },
@@ -6328,8 +5823,7 @@
                 "kind": "damage",
                 "amount": 20,
                 "offenseMultiplierPercent": 80,
-                "damageType": "magic",
-                "animation": "shadow-burst"
+                "damageType": "magic"
               },
               {
                 "kind": "applyStatusEffect",
@@ -6338,15 +5832,13 @@
                 "stackCount": {
                   "min": 1,
                   "max": 2
-                },
-                "animation": "fear"
+                }
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "enfeebled",
                 "chance": 0.6,
-                "durationTurns": 2,
-                "animation": "debuff"
+                "durationTurns": 2
               }
             ]
           }
@@ -6372,8 +5864,7 @@
                 "kind": "damage",
                 "amount": 40,
                 "offenseMultiplierPercent": 120,
-                "damageType": "magic",
-                "animation": "shadow-burst"
+                "damageType": "magic"
               },
               {
                 "kind": "applyStatusEffect",
@@ -6387,8 +5878,7 @@
                   "amount": 20,
                   "offenseMultiplierPercent": 70,
                   "maxHitsPerTarget": 2
-                },
-                "animation": "fear"
+                }
               }
             ]
           },
@@ -6401,8 +5891,7 @@
                 "kind": "damage",
                 "amount": 50,
                 "offenseMultiplierPercent": 135,
-                "damageType": "magic",
-                "animation": "shadow-burst"
+                "damageType": "magic"
               },
               {
                 "kind": "applyStatusEffect",
@@ -6416,8 +5905,7 @@
                   "amount": 25,
                   "offenseMultiplierPercent": 75,
                   "maxHitsPerTarget": 2
-                },
-                "animation": "fear"
+                }
               }
             ]
           },
@@ -6430,8 +5918,7 @@
                 "kind": "damage",
                 "amount": 60,
                 "offenseMultiplierPercent": 160,
-                "damageType": "magic",
-                "animation": "shadow-burst"
+                "damageType": "magic"
               },
               {
                 "kind": "applyStatusEffect",
@@ -6445,8 +5932,7 @@
                   "amount": 30,
                   "offenseMultiplierPercent": 80,
                   "maxHitsPerTarget": 2
-                },
-                "animation": "fear"
+                }
               }
             ]
           }

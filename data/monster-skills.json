@@ -8,8 +8,7 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 14,
-        "animation": "bite"
+        "amount": 14
       }
     ],
     "slot": 0,
@@ -25,8 +24,7 @@
       {
         "kind": "damage",
         "amount": 12,
-        "lifestealPercent": 50,
-        "animation": "blood-drain"
+        "lifestealPercent": 50
       }
     ],
     "slot": 0,
@@ -42,8 +40,7 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 10,
-        "animation": "acid-spit"
+        "amount": 10
       },
       {
         "kind": "applyStatusEffect",
@@ -52,8 +49,7 @@
           "corroded"
         ],
         "chance": 0.5,
-        "durationTurns": 2,
-        "animation": "poison"
+        "durationTurns": 2
       }
     ],
     "slot": 0,
@@ -69,8 +65,7 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 15,
-        "animation": "shadow"
+        "amount": 15
       }
     ],
     "slot": 0,
@@ -85,15 +80,13 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 12,
-        "animation": "bite"
+        "amount": 12
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "poisoned",
         "chance": 0.5,
-        "durationTurns": 3,
-        "animation": "poison"
+        "durationTurns": 3
       }
     ],
     "slot": 0,
@@ -109,8 +102,7 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 12,
-        "animation": "bone"
+        "amount": 12
       }
     ],
     "slot": 0,
@@ -126,8 +118,7 @@
       {
         "kind": "heal",
         "amount": 15,
-        "maxHpPercent": 20,
-        "animation": "heal"
+        "maxHpPercent": 20
       }
     ],
     "slot": 0,
@@ -142,8 +133,7 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 13,
-        "animation": "bite"
+        "amount": 13
       }
     ],
     "slot": 0,
@@ -159,15 +149,13 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 13,
-        "animation": "web"
+        "amount": 13
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "webbed",
         "chance": 0.5,
-        "durationTurns": 2,
-        "animation": "web-status"
+        "durationTurns": 2
       }
     ],
     "slot": 0,
@@ -183,15 +171,13 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 13,
-        "animation": "ice"
+        "amount": 13
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "weakened",
         "chance": 0.5,
-        "durationTurns": 2,
-        "animation": "debuff"
+        "durationTurns": 2
       }
     ],
     "slot": 0,
@@ -206,15 +192,13 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 15,
-        "animation": "fire-breath"
+        "amount": 15
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "burning",
         "chance": 0.5,
-        "durationTurns": 2,
-        "animation": "burn"
+        "durationTurns": 2
       }
     ],
     "slot": 0,
@@ -230,8 +214,7 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "guard",
-        "durationTurns": 2,
-        "animation": "ward"
+        "durationTurns": 2
       }
     ],
     "slot": 0,
@@ -247,8 +230,7 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 15,
-        "animation": "arrow"
+        "amount": 15
       }
     ],
     "slot": 0,
@@ -264,8 +246,7 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "guard",
-        "durationTurns": 2,
-        "animation": "ward"
+        "durationTurns": 2
       }
     ],
     "slot": 0,
@@ -280,15 +261,13 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 14,
-        "animation": "blunt"
+        "amount": 14
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "weakened",
         "chance": 0.5,
-        "durationTurns": 2,
-        "animation": "debuff"
+        "durationTurns": 2
       }
     ],
     "slot": 0,
@@ -303,15 +282,13 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 13,
-        "animation": "claw"
+        "amount": 13
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "bleeding",
         "chance": 0.5,
-        "durationTurns": 3,
-        "animation": "bleed"
+        "durationTurns": 3
       }
     ],
     "slot": 0,
@@ -327,8 +304,7 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "held-ground",
-        "durationTurns": 3,
-        "animation": "ward"
+        "durationTurns": 3
       }
     ],
     "slot": 0,
@@ -356,15 +332,13 @@
       {
         "kind": "damage",
         "amount": 18,
-        "offenseMultiplierPercent": 170,
-        "animation": "impact"
+        "offenseMultiplierPercent": 170
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "enfeebled",
         "durationTurns": 2,
-        "chance": 0.5,
-        "animation": "debuff"
+        "chance": 0.5
       }
     ],
     "slot": 0,
@@ -380,8 +354,7 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "riposte",
-        "durationTurns": 1,
-        "animation": "buff"
+        "durationTurns": 1
       }
     ],
     "slot": 0,
@@ -399,14 +372,12 @@
         "kind": "damage",
         "amount": 60,
         "ignoreDefensePercent": 40,
-        "offenseMultiplierPercent": 190,
-        "animation": "slash"
+        "offenseMultiplierPercent": 190
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "weakened",
-        "durationTurns": 2,
-        "animation": "debuff"
+        "durationTurns": 2
       }
     ],
     "slot": 0,
@@ -424,15 +395,13 @@
       {
         "kind": "damage",
         "amount": 10,
-        "offenseMultiplierPercent": 40,
-        "animation": "web"
+        "offenseMultiplierPercent": 40
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "webbed",
         "durationTurns": 2,
-        "chance": 0.6,
-        "animation": "web-status"
+        "chance": 0.6
       }
     ],
     "slot": 0,
@@ -461,14 +430,12 @@
       {
         "kind": "damage",
         "amount": 22,
-        "offenseMultiplierPercent": 60,
-        "animation": "bite"
+        "offenseMultiplierPercent": 60
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "poisoned-ii",
-        "durationTurns": 3,
-        "animation": "poison"
+        "durationTurns": 3
       }
     ],
     "slot": 0,
@@ -492,21 +459,18 @@
       {
         "kind": "damage",
         "amount": 40,
-        "offenseMultiplierPercent": 190,
-        "animation": "web"
+        "offenseMultiplierPercent": 190
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "cocooned",
         "durationTurns": 1,
-        "requiresTargetStatusId": "webbed",
-        "animation": "web-status"
+        "requiresTargetStatusId": "webbed"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "poisoned-iii",
-        "durationTurns": 3,
-        "animation": "poison"
+        "durationTurns": 3
       }
     ],
     "slot": 0,
@@ -531,8 +495,7 @@
       {
         "kind": "damage",
         "amount": 24,
-        "offenseMultiplierPercent": 110,
-        "animation": "bite"
+        "offenseMultiplierPercent": 110
       }
     ],
     "slot": 0,
@@ -566,8 +529,7 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "airborne",
-        "durationTurns": 1,
-        "animation": "buff"
+        "durationTurns": 1
       }
     ],
     "slot": 0,
@@ -587,8 +549,7 @@
           "min": 1,
           "max": 2
         },
-        "offenseMultiplierPercent": 65,
-        "animation": "claw"
+        "offenseMultiplierPercent": 65
       }
     ],
     "slot": 0,
@@ -604,15 +565,13 @@
       {
         "kind": "damage",
         "amount": 10,
-        "offenseMultiplierPercent": 55,
-        "animation": "fire-breath"
+        "offenseMultiplierPercent": 55
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "burning",
         "durationTurns": 2,
-        "chance": 0.5,
-        "animation": "burn"
+        "chance": 0.5
       }
     ],
     "slot": 0,
@@ -638,14 +597,12 @@
       {
         "kind": "damage",
         "amount": 12,
-        "offenseMultiplierPercent": 90,
-        "animation": "fire-pillar"
+        "offenseMultiplierPercent": 90
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "burning-vulnerable",
-        "durationTurns": 3,
-        "animation": "burn"
+        "durationTurns": 3
       }
     ],
     "slot": 0,
@@ -669,14 +626,12 @@
       {
         "kind": "damage",
         "amount": 10,
-        "offenseMultiplierPercent": 190,
-        "animation": "fire-pillar"
+        "offenseMultiplierPercent": 190
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "burning",
-        "durationTurns": 2,
-        "animation": "burn"
+        "durationTurns": 2
       }
     ],
     "slot": 0,
@@ -686,8 +641,7 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "airborne",
-        "durationTurns": 2,
-        "animation": "buff"
+        "durationTurns": 2
       }
     ]
   },
@@ -701,8 +655,7 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "empower",
-        "durationTurns": 99,
-        "animation": "buff"
+        "durationTurns": 99
       }
     ],
     "slot": 0,
@@ -718,14 +671,12 @@
       {
         "kind": "damage",
         "amount": 50,
-        "offenseMultiplierPercent": 170,
-        "animation": "slash"
+        "offenseMultiplierPercent": 170
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "enfeebled",
-        "durationTurns": 2,
-        "animation": "debuff"
+        "durationTurns": 2
       }
     ],
     "slot": 0,
@@ -741,8 +692,7 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "guard-ii",
-        "durationTurns": 2,
-        "animation": "ward"
+        "durationTurns": 2
       }
     ],
     "slot": 0,
@@ -759,8 +709,7 @@
       {
         "kind": "heal",
         "amount": 0,
-        "maxHpPercent": 35,
-        "animation": "heal"
+        "maxHpPercent": 35
       }
     ],
     "slot": 0,
@@ -780,14 +729,12 @@
       {
         "kind": "damage",
         "amount": 60,
-        "offenseMultiplierPercent": 200,
-        "animation": "impact"
+        "offenseMultiplierPercent": 200
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "agony",
-        "durationTurns": 3,
-        "animation": "burn"
+        "durationTurns": 3
       }
     ],
     "slot": 0,
@@ -804,14 +751,12 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "challenged",
-        "durationTurns": 3,
-        "animation": "mark"
+        "durationTurns": 3
       },
       {
         "kind": "modifyStat",
         "stat": "fear",
-        "amount": 8,
-        "animation": "debuff"
+        "amount": 8
       }
     ],
     "slot": 0,
@@ -845,8 +790,7 @@
         "kind": "damage",
         "amount": 50,
         "critChance": 0.25,
-        "offenseMultiplierPercent": 170,
-        "animation": "slash"
+        "offenseMultiplierPercent": 170
       }
     ],
     "slot": 0,
@@ -870,8 +814,7 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "fortify",
-        "durationTurns": 2,
-        "animation": "ward"
+        "durationTurns": 2
       }
     ],
     "slot": 0,
@@ -888,8 +831,7 @@
       {
         "kind": "modifyStat",
         "stat": "fear",
-        "amount": 6,
-        "animation": "debuff"
+        "amount": 6
       }
     ],
     "slot": 0,
@@ -906,14 +848,12 @@
       {
         "kind": "damage",
         "amount": 70,
-        "offenseMultiplierPercent": 200,
-        "animation": "slash"
+        "offenseMultiplierPercent": 200
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "stunned",
-        "durationTurns": 1,
-        "animation": "stun"
+        "durationTurns": 1
       }
     ],
     "slot": 0,
@@ -941,14 +881,12 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "challenged",
-        "durationTurns": 3,
-        "animation": "mark"
+        "durationTurns": 3
       },
       {
         "kind": "modifyStat",
         "stat": "fear",
-        "amount": 8,
-        "animation": "debuff"
+        "amount": 8
       }
     ],
     "slot": 0,
@@ -972,8 +910,7 @@
       {
         "kind": "damage",
         "amount": 28,
-        "offenseMultiplierPercent": 120,
-        "animation": "blunt"
+        "offenseMultiplierPercent": 120
       }
     ],
     "slot": 0,
@@ -1001,8 +938,7 @@
       {
         "kind": "summonMonster",
         "monsterArchetypeId": "goblin",
-        "count": 1,
-        "animation": "summon"
+        "count": 1
       }
     ],
     "slot": 0,
@@ -1022,8 +958,7 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "rallied-ii",
-        "durationTurns": 2,
-        "animation": "focus"
+        "durationTurns": 2
       }
     ],
     "slot": 0,
@@ -1048,14 +983,12 @@
       {
         "kind": "damage",
         "amount": 16,
-        "offenseMultiplierPercent": 70,
-        "animation": "blunt"
+        "offenseMultiplierPercent": 70
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "weakened",
-        "durationTurns": 2,
-        "animation": "debuff"
+        "durationTurns": 2
       }
     ],
     "slot": 0,
@@ -1083,14 +1016,12 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "bloodrage",
-        "durationTurns": 99,
-        "animation": "buff"
+        "durationTurns": 99
       },
       {
         "kind": "summonMonster",
         "monsterArchetypeId": "orc-brute",
-        "count": 1,
-        "animation": "summon"
+        "count": 1
       }
     ],
     "slot": 0,
@@ -1106,14 +1037,12 @@
       {
         "kind": "damage",
         "amount": 20,
-        "offenseMultiplierPercent": 80,
-        "animation": "claw"
+        "offenseMultiplierPercent": 80
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "bleeding",
-        "durationTurns": 3,
-        "animation": "bleed"
+        "durationTurns": 3
       }
     ],
     "slot": 0,
@@ -1134,8 +1063,7 @@
           "statusEffectId": "bleeding",
           "percentPerStack": 20
         },
-        "offenseMultiplierPercent": 85,
-        "animation": "bite"
+        "offenseMultiplierPercent": 85
       }
     ],
     "slot": 0,
@@ -1159,8 +1087,7 @@
       {
         "kind": "summonMonster",
         "monsterArchetypeId": "vampire-bat",
-        "count": 2,
-        "animation": "smoke"
+        "count": 2
       }
     ],
     "slot": 0,
@@ -1189,8 +1116,7 @@
         "kind": "damage",
         "amount": 10,
         "lifestealPercent": 100,
-        "offenseMultiplierPercent": 190,
-        "animation": "bite"
+        "offenseMultiplierPercent": 190
       }
     ],
     "slot": 0,
@@ -1215,14 +1141,12 @@
       {
         "kind": "damage",
         "amount": 14,
-        "offenseMultiplierPercent": 70,
-        "animation": "tentacle"
+        "offenseMultiplierPercent": 70
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "shredded",
-        "durationTurns": 3,
-        "animation": "debuff"
+        "durationTurns": 3
       }
     ],
     "slot": 0,
@@ -1242,15 +1166,13 @@
       {
         "kind": "damage",
         "amount": 12,
-        "offenseMultiplierPercent": 65,
-        "animation": "shadow-burst"
+        "offenseMultiplierPercent": 65
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "corroded",
         "durationTurns": 2,
-        "chance": 0.5,
-        "animation": "poison"
+        "chance": 0.5
       }
     ],
     "slot": 0,
@@ -1266,8 +1188,7 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "regeneration",
-        "durationTurns": 3,
-        "animation": "buff"
+        "durationTurns": 3
       }
     ],
     "slot": 0,
@@ -1285,8 +1206,7 @@
         "kind": "damage",
         "amount": 40,
         "lifestealPercent": 50,
-        "offenseMultiplierPercent": 145,
-        "animation": "shadow-burst"
+        "offenseMultiplierPercent": 145
       }
     ],
     "slot": 0,
@@ -1303,8 +1223,7 @@
       {
         "kind": "damage",
         "amount": 70,
-        "offenseMultiplierPercent": 170,
-        "animation": "impact"
+        "offenseMultiplierPercent": 170
       }
     ],
     "slot": 0,
@@ -1320,14 +1239,12 @@
       {
         "kind": "damage",
         "amount": 20,
-        "offenseMultiplierPercent": 110,
-        "animation": "shockwave"
+        "offenseMultiplierPercent": 110
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "slowed",
-        "durationTurns": 2,
-        "animation": "debuff"
+        "durationTurns": 2
       }
     ],
     "slot": 0,
@@ -1343,16 +1260,14 @@
       {
         "kind": "damage",
         "amount": 90,
-        "offenseMultiplierPercent": 210,
-        "animation": "impact"
+        "offenseMultiplierPercent": 210
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "stunned",
         "durationTurns": 1,
         "target": "allEnemies",
-        "chance": 0.6,
-        "animation": "stun"
+        "chance": 0.6
       }
     ],
     "slot": 0,
@@ -1369,8 +1284,7 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "empower",
-        "durationTurns": 99,
-        "animation": "buff"
+        "durationTurns": 99
       }
     ],
     "slot": 0,
@@ -1387,14 +1301,12 @@
       {
         "kind": "damage",
         "amount": 22,
-        "offenseMultiplierPercent": 135,
-        "animation": "shadow-beam"
+        "offenseMultiplierPercent": 135
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "withered",
-        "durationTurns": 3,
-        "animation": "fear"
+        "durationTurns": 3
       }
     ],
     "slot": 0,
@@ -1410,14 +1322,12 @@
       {
         "kind": "summonMonster",
         "monsterArchetypeId": "skeleton-mage",
-        "count": 1,
-        "animation": "summon"
+        "count": 1
       },
       {
         "kind": "summonMonster",
         "monsterArchetypeId": "skeleton",
-        "count": 1,
-        "animation": "summon"
+        "count": 1
       }
     ],
     "slot": 0,
@@ -1437,8 +1347,7 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "marked",
-        "durationTurns": 4,
-        "animation": "mark"
+        "durationTurns": 4
       }
     ],
     "slot": 0,
@@ -1471,13 +1380,11 @@
       {
         "kind": "damage",
         "amount": 65,
-        "offenseMultiplierPercent": 280,
-        "animation": "shadow-burst"
+        "offenseMultiplierPercent": 280
       },
       {
         "kind": "removeStatusEffect",
-        "statusEffectId": "marked",
-        "animation": "cleanse"
+        "statusEffectId": "marked"
       }
     ],
     "slot": 0,
@@ -1505,14 +1412,12 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "marked",
-        "durationTurns": 4,
-        "animation": "mark"
+        "durationTurns": 4
       },
       {
         "kind": "summonMonster",
         "monsterArchetypeId": "skeleton",
-        "count": 2,
-        "animation": "summon"
+        "count": 2
       }
     ],
     "slot": 0,
@@ -1528,8 +1433,7 @@
       {
         "kind": "damage",
         "amount": 20,
-        "offenseMultiplierPercent": 115,
-        "animation": "tentacle"
+        "offenseMultiplierPercent": 115
       }
     ],
     "slot": 0,
@@ -1550,8 +1454,7 @@
         "kind": "damage",
         "amount": 16,
         "ignoreDefensePercent": 100,
-        "offenseMultiplierPercent": 100,
-        "animation": "tentacle"
+        "offenseMultiplierPercent": 100
       }
     ],
     "slot": 0,
@@ -1567,20 +1470,17 @@
       {
         "kind": "damage",
         "amount": 22,
-        "offenseMultiplierPercent": 155,
-        "animation": "tentacle"
+        "offenseMultiplierPercent": 155
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "blinded",
-        "durationTurns": 2,
-        "animation": "blind"
+        "durationTurns": 2
       },
       {
         "kind": "modifyStat",
         "stat": "fear",
-        "amount": 8,
-        "animation": "debuff"
+        "amount": 8
       }
     ],
     "slot": 0,
@@ -1597,8 +1497,7 @@
         "kind": "damage",
         "amount": 70,
         "ignoreDefensePercent": 40,
-        "offenseMultiplierPercent": 250,
-        "animation": "tentacle"
+        "offenseMultiplierPercent": 250
       }
     ],
     "slot": 0,
@@ -1616,8 +1515,7 @@
         "kind": "damage",
         "amount": 60,
         "ignoreDefensePercent": 50,
-        "offenseMultiplierPercent": 205,
-        "animation": "tentacle"
+        "offenseMultiplierPercent": 205
       }
     ],
     "slot": 0,
@@ -1639,8 +1537,7 @@
         "kind": "damage",
         "amount": 70,
         "ignoreDefensePercent": 60,
-        "offenseMultiplierPercent": 190,
-        "animation": "tentacle"
+        "offenseMultiplierPercent": 190
       }
     ],
     "slot": 0,
@@ -1657,8 +1554,7 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "knitting-ii",
-        "durationTurns": 6,
-        "animation": "buff"
+        "durationTurns": 6
       }
     ],
     "slot": 0,
@@ -1674,8 +1570,7 @@
       {
         "kind": "modifyStat",
         "stat": "fear",
-        "amount": 12,
-        "animation": "debuff"
+        "amount": 12
       }
     ],
     "slot": 0,
@@ -1692,14 +1587,12 @@
         "kind": "damage",
         "amount": 30,
         "offenseMultiplierPercent": 200,
-        "ignoreDefensePercent": 30,
-        "animation": "explosion"
+        "ignoreDefensePercent": 30
       },
       {
         "kind": "damage",
         "amount": 99999,
-        "target": "self",
-        "animation": "explosion"
+        "target": "self"
       }
     ],
     "slot": 0,

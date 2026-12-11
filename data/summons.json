@@ -3,7 +3,6 @@
     {
       "id": "shadow-clone",
       "name": "Shadow Clone",
-      "abbr": "CLN",
       "speed": 1,
       "attackRange": "melee",
       "actionWeights": {
@@ -18,7 +17,6 @@
     {
       "id": "goblin-thrower",
       "name": "Goblin Thrower",
-      "abbr": "GTH",
       "speed": 12,
       "attackRange": "ranged",
       "actionWeights": {
@@ -32,7 +30,6 @@
     {
       "id": "stone-golem",
       "name": "Stone Golem",
-      "abbr": "GLM",
       "speed": 6,
       "attackRange": "melee",
       "actionWeights": {
@@ -46,7 +43,6 @@
     {
       "id": "hellfire-imp",
       "name": "Hellfire Imp",
-      "abbr": "IMP",
       "speed": 16,
       "attackRange": "ranged",
       "actionWeights": {
@@ -60,7 +56,6 @@
     {
       "id": "healer-spirit",
       "name": "Healer Spirit",
-      "abbr": "SPR",
       "speed": 10,
       "attackRange": "ranged",
       "actionWeights": {
@@ -75,7 +70,6 @@
     {
       "id": "recall-totem",
       "name": "Recall Totem",
-      "abbr": "TTM",
       "speed": 1,
       "attackRange": "melee",
       "passive": true
@@ -92,8 +86,7 @@
         {
           "kind": "damage",
           "amount": 8,
-          "offenseMultiplierPercent": 110,
-          "animation": "rock"
+          "offenseMultiplierPercent": 110
         }
       ],
       "slot": 0,
@@ -109,8 +102,7 @@
         {
           "kind": "damage",
           "amount": 10,
-          "offenseMultiplierPercent": 90,
-          "animation": "shockwave"
+          "offenseMultiplierPercent": 90
         }
       ],
       "slot": 0,
@@ -127,15 +119,14 @@
         {
           "kind": "damage",
           "amount": 10,
-          "offenseMultiplierPercent": 130,
-          "animation": "fireball"
+          "offenseMultiplierPercent": 130
         },
         {
           "kind": "applyStatusEffect",
           "statusEffectId": "agony",
           "chance": 0.6,
-          "durationTurns": 3,
-          "animation": "burn"
+          "durationTurns": 3
+
         }
       ],
       "slot": 0,
@@ -152,8 +143,7 @@
         {
           "kind": "heal",
           "amount": 6,
-          "offenseMultiplierPercent": 100,
-          "animation": "heal"
+          "offenseMultiplierPercent": 100
         }
       ],
       "slot": 0,
@@ -170,8 +160,7 @@
         {
           "kind": "heal",
           "amount": 4,
-          "offenseMultiplierPercent": 80,
-          "animation": "heal"
+          "offenseMultiplierPercent": 80
         }
       ],
       "slot": 0,
@@ -208,23 +197,11 @@
         }
       },
       "onDeath": {
-        "offenseMultiplierPercent": [
-          30,
-          40,
-          50
-        ],
-        "amount": [
-          10,
-          15,
-          22
-        ],
+        "offenseMultiplierPercent": [30, 40, 50],
+        "amount": [10, 15, 22],
         "sourceStat": "attack",
         "statusEffectId": "bleeding",
-        "statusEffectChance": [
-          0.3,
-          0.33,
-          0.37
-        ],
+        "statusEffectChance": [0.3, 0.33, 0.37],
         "durationTurns": 3
       }
     },

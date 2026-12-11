@@ -293,8 +293,7 @@
         "kind": "damage",
         "amount": 4,
         "maxHpPercent": 2.5,
-        "damageType": "poison",
-        "animation": "poison"
+        "damageType": "poison"
       }
     ]
   },
@@ -307,8 +306,7 @@
         "kind": "damage",
         "amount": 6,
         "maxHpPercent": 3,
-        "damageType": "poison",
-        "animation": "poison"
+        "damageType": "poison"
       }
     ],
     "rankOf": "poisoned",
@@ -323,8 +321,7 @@
         "kind": "damage",
         "amount": 8,
         "maxHpPercent": 4,
-        "damageType": "poison",
-        "animation": "poison"
+        "damageType": "poison"
       }
     ],
     "rankOf": "poisoned",
@@ -339,8 +336,7 @@
         "kind": "damage",
         "amount": 6,
         "maxHpPercent": 3,
-        "damageType": "fire",
-        "animation": "burn"
+        "damageType": "fire"
       }
     ]
   },
@@ -524,8 +520,7 @@
         "kind": "damage",
         "amount": 5,
         "maxHpPercent": 2.5,
-        "damageType": "poison",
-        "animation": "poison"
+        "damageType": "poison"
       }
     ]
   },
@@ -564,8 +559,7 @@
       "isMagic": true,
       "offenseMultiplierPercent": 80,
       "ignoreDefensePercent": 30,
-      "damageType": "lightning",
-      "animation": "storm"
+      "damageType": "lightning"
     }
   },
   {
@@ -578,8 +572,7 @@
       "isMagic": true,
       "offenseMultiplierPercent": 90,
       "ignoreDefensePercent": 30,
-      "damageType": "lightning",
-      "animation": "storm"
+      "damageType": "lightning"
     },
     "rankOf": "storm-empowered",
     "rankLevel": 2
@@ -594,8 +587,7 @@
       "isMagic": true,
       "offenseMultiplierPercent": 100,
       "ignoreDefensePercent": 30,
-      "damageType": "lightning",
-      "animation": "storm"
+      "damageType": "lightning"
     },
     "rankOf": "storm-empowered",
     "rankLevel": 3
@@ -627,8 +619,7 @@
         "kind": "damage",
         "amount": 6,
         "maxHpPercent": 2,
-        "damageType": "bleed",
-        "animation": "bleed"
+        "damageType": "bleed"
       }
     ],
     "stackable": true,
@@ -646,8 +637,7 @@
       "minMaxHpPercent": 2,
       "maxMaxHpPercent": 3,
       "fullAtHpPercent": 20,
-      "damageType": "bleed",
-      "animation": "deep-wound"
+      "damageType": "bleed"
     }
   },
   {
@@ -661,8 +651,7 @@
       "minMaxHpPercent": 2.5,
       "maxMaxHpPercent": 4,
       "fullAtHpPercent": 20,
-      "damageType": "bleed",
-      "animation": "deep-wound"
+      "damageType": "bleed"
     },
     "rankOf": "deep-wound",
     "rankLevel": 2
@@ -850,8 +839,7 @@
         "kind": "damage",
         "amount": 6,
         "maxHpPercent": 2,
-        "damageType": "fire",
-        "animation": "burn"
+        "damageType": "fire"
       },
       {
         "kind": "modifyCombatStat",
@@ -1277,7 +1265,8 @@
         "amount": 0,
         "maxHpPercent": 2.5
       }
-    ],
+    ]
+,
     "levelsStack": true
   },
   {
@@ -1407,8 +1396,7 @@
       "maxCounters": 2,
       "amount": 10,
       "offenseMultiplierPercent": 60,
-      "target": "attacker",
-      "animation": "counter"
+      "target": "attacker"
     }
   },
   {
@@ -1421,8 +1409,7 @@
       "maxCounters": 2,
       "amount": 15,
       "offenseMultiplierPercent": 70,
-      "target": "attacker",
-      "animation": "counter"
+      "target": "attacker"
     },
     "rankOf": "engaged",
     "rankLevel": 2
@@ -1437,8 +1424,7 @@
       "maxCounters": 2,
       "amount": 20,
       "offenseMultiplierPercent": 75,
-      "target": "attacker",
-      "animation": "counter"
+      "target": "attacker"
     },
     "rankOf": "engaged",
     "rankLevel": 3
@@ -1608,8 +1594,7 @@
         "kind": "damage",
         "amount": 4,
         "maxHpPercent": 1.5,
-        "damageType": "magic",
-        "animation": "hexed"
+        "damageType": "magic"
       },
       {
         "kind": "modifyCombatStat",
@@ -2000,24 +1985,9 @@
     "name": "Blessed",
     "description": "The words the gatekeeper said over you: raises defense, attack and magic power for the whole fight.",
     "perTurnEffects": [
-      {
-        "kind": "modifyCombatStat",
-        "combatStat": "defense",
-        "amount": 0,
-        "minPercent": 30
-      },
-      {
-        "kind": "modifyCombatStat",
-        "combatStat": "attack",
-        "amount": 0,
-        "minPercent": 15
-      },
-      {
-        "kind": "modifyCombatStat",
-        "combatStat": "magicPower",
-        "amount": 0,
-        "minPercent": 15
-      }
+      { "kind": "modifyCombatStat", "combatStat": "defense", "amount": 0, "minPercent": 30 },
+      { "kind": "modifyCombatStat", "combatStat": "attack", "amount": 0, "minPercent": 15 },
+      { "kind": "modifyCombatStat", "combatStat": "magicPower", "amount": 0, "minPercent": 15 }
     ]
   }
 ]

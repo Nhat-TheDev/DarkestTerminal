@@ -1,6 +1,5 @@
 import type { Game } from "../../src/engine/game";
 import type { Id, Room } from "../../src/types";
-import { BALANCE } from "../../src/data/balanceConfig";
 import { createFloor } from "../../src/data/floor";
 import { getClass } from "../../src/data/classes";
 import { getRoom, enterRoom } from "../../src/engine/dungeon";
@@ -16,20 +15,6 @@ export interface DumpOptions {
   roomArg: string;
   /** Pins the event room's roll, bypassing `isEligible`. Scripted events are refused. */
   forceEventId?: Id;
-  /** Sets the party's Faith (0-100); left alone when omitted. */
-  faith?: number;
-}
-
-/** A temple argument needs a temple on the floor: the floor is rolled with the temple chance raised to certain. */
-function createFloorFor(game: Game, floorDepth: number, withTemple: boolean) {
-  if (!withTemple) return createFloor(game.ctx.rng, floorDepth);
-  const saved = BALANCE.temple.chance;
-  BALANCE.temple.chance = 1;
-  try {
-    return createFloor(game.ctx.rng, floorDepth);
-  } finally {
-    BALANCE.temple.chance = saved;
-  }
 }
 
 export function applyDump(game: Game, opts: DumpOptions): Room {
@@ -39,7 +24,7 @@ export function applyDump(game: Game, opts: DumpOptions): Room {
   const level = Math.max(1, Math.min(MAX_LEVEL, opts.level));
   const floorDepth = Math.max(1, opts.floorDepth);
 
-  const { floor, monsters } = createFloorFor(game, floorDepth, opts.roomArg === "temple");
+  const { floor, monsters } = createFloor(game.ctx.rng, floorDepth);
   game.ctx.monsters = monsters;
   game.state.floor = floor;
   // Clears the constructor's floor-1 entry ambush, stale now that the floor is replaced.
@@ -59,11 +44,6 @@ export function applyDump(game: Game, opts: DumpOptions): Room {
     c.mp = c.maxMp;
   }
 
-  // Set after the room is entered, so the arrival's own Faith decay does not move the requested value.
-  const setFaith = () => {
-    if (opts.faith !== undefined) game.state.faith = Math.max(0, Math.min(100, opts.faith));
-  };
-
   const roomId = resolveRoomId(floor, opts.roomArg);
   game.state.currentRoomId = roomId;
   game.state.roomPath = roomId === floor.entryRoomId ? [roomId] : [floor.entryRoomId, roomId];
@@ -72,12 +52,10 @@ export function applyDump(game: Game, opts: DumpOptions): Room {
   // Mirrors Game.advanceToNextFloor(): the founder encounter preempts any room logic.
   if (floorDepth === FOUNDER_FLOOR_DEPTH && game.state.continuedPastCheckpoint) {
     game.state.pendingFounderDialogue = true;
-    setFaith();
     return room;
   }
 
   if (opts.forceEventId) room.rolledEventId = opts.forceEventId;
   enterRoom(game.state, room, game.ctx);
-  setFaith();
   return room;
 }

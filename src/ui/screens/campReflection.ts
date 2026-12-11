@@ -1,34 +1,26 @@
-import type { KeyEvent, StyledText } from "@opentui/core";
+import type { KeyEvent } from "@opentui/core";
 import type { Game } from "../../engine/game";
-import { shownOptions } from "../../engine/reflection";
-import { campReflectionContent } from "../../data/loreExposure";
 import { t } from "../../data/strings";
-import { answerLines, formatEffectLine } from "../effectLine";
-import { digitHint } from "../keyHints";
-import { PALETTE, colorChunk, joinLines } from "../theme";
+import { campReflectionContent } from "../../data/loreExposure";
 import type { UiState } from "../state";
 import type { ScreenContext } from "./context";
 
 export type CampReflectionUiState = Extract<UiState, { kind: "campReflection" }>;
 
-function shownAnswers(game: Game) {
-  const tier = game.state.pendingCampReflectionTier;
-  return tier === null ? [] : shownOptions(game.state, campReflectionContent(tier).options);
-}
-
 export function handleKey(ctx: ScreenContext, _ui: CampReflectionUiState, _key: KeyEvent, digit: number | null): void {
-  if (digit === null || digit > shownAnswers(ctx.game).length) return;
-  const outcome = ctx.game.pickCampReflectionChoice(digit - 1);
-  if (outcome) ctx.logInfo(t("reflection.result", { effects: formatEffectLine(ctx.game.state, [outcome]) }));
-  ctx.syncUiToGameState();
+  if (digit === 1 || digit === 2 || digit === 3) {
+    ctx.game.pickCampReflectionChoice((digit - 1) as 0 | 1 | 2);
+    ctx.syncUiToGameState();
+  }
 }
 
-export function renderMain(game: Game, _ui: CampReflectionUiState): StyledText | string {
+export function renderMain(game: Game, _ui: CampReflectionUiState): string {
   const tier = game.state.pendingCampReflectionTier;
   if (tier === null) return "";
-  return joinLines([[colorChunk(campReflectionContent(tier).prompt, PALETTE.text)], [], ...answerLines(game.state, shownAnswers(game))]);
+  const { prompt, options } = campReflectionContent(tier);
+  return [prompt, "", `  [1] ${options[0]}`, `  [2] ${options[1]}`, `  [3] ${options[2]}`].join("\n");
 }
 
-export function renderFooter(game: Game): string {
-  return digitHint("ui.footerCampReflection", shownAnswers(game).length);
+export function renderFooter(_ui: CampReflectionUiState): string {
+  return t("ui.footerCampReflection");
 }
