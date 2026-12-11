@@ -1,0 +1,2363 @@
+{
+  "failures": 0,
+  "screens": [
+    {
+      "kind": "abilityBuyback",
+      "event": null,
+      "screenCase": null,
+      "label": "abilityBuyback",
+      "size": "180x70",
+      "file": "screens/abilityBuyback@180x70.png",
+      "hash": "fa73bdb235b096ccdfb7bb8e02e7378beee16468"
+    },
+    {
+      "kind": "abilityBuyback",
+      "event": null,
+      "screenCase": null,
+      "label": "abilityBuyback",
+      "size": "150x45",
+      "file": "screens/abilityBuyback@150x45.png",
+      "hash": "df89636b7fddb014bd1db0ea20d4a8cd9568ab87"
+    },
+    {
+      "kind": "artifactDecision",
+      "event": null,
+      "screenCase": null,
+      "label": "artifactDecision",
+      "size": "180x70",
+      "file": "screens/artifactDecision@180x70.png",
+      "hash": "f97c1ffd331114a28fa43de8f2264b135a7b737b"
+    },
+    {
+      "kind": "artifactDecision",
+      "event": null,
+      "screenCase": null,
+      "label": "artifactDecision",
+      "size": "150x45",
+      "file": "screens/artifactDecision@150x45.png",
+      "hash": "95e52e480f353c4b617fa97fa65383c9f00ace4d"
+    },
+    {
+      "kind": "artifactDecision",
+      "event": "twin-altars",
+      "screenCase": null,
+      "label": "artifactDecision · twin-altars",
+      "size": "180x70",
+      "file": "screens/artifactDecision--twin-altars@180x70.png",
+      "hash": "4dd2eda0ed7664de747a9ccee72635781490dca8"
+    },
+    {
+      "kind": "artifactDecision",
+      "event": "twin-altars",
+      "screenCase": null,
+      "label": "artifactDecision · twin-altars",
+      "size": "150x45",
+      "file": "screens/artifactDecision--twin-altars@150x45.png",
+      "hash": "75df0c23ad83761805a1238412aa22b97f947be5"
+    },
+    {
+      "kind": "artifactDecisionPickCharacter",
+      "event": null,
+      "screenCase": null,
+      "label": "artifactDecisionPickCharacter",
+      "size": "180x70",
+      "file": "screens/artifactDecisionPickCharacter@180x70.png",
+      "hash": "f357406db0a0bad3e6f25f9bf88f051c1c297fad"
+    },
+    {
+      "kind": "artifactDecisionPickCharacter",
+      "event": null,
+      "screenCase": null,
+      "label": "artifactDecisionPickCharacter",
+      "size": "150x45",
+      "file": "screens/artifactDecisionPickCharacter@150x45.png",
+      "hash": "f042cb7a0718a57b31f19bce5273dba81fa9fc2b"
+    },
+    {
+      "kind": "artifactMenu",
+      "event": null,
+      "screenCase": null,
+      "label": "artifactMenu",
+      "size": "180x70",
+      "file": "screens/artifactMenu@180x70.png",
+      "hash": "c6126509e94adfdab0cfaef376953268332fe69f"
+    },
+    {
+      "kind": "artifactMenu",
+      "event": null,
+      "screenCase": null,
+      "label": "artifactMenu",
+      "size": "150x45",
+      "file": "screens/artifactMenu@150x45.png",
+      "hash": "4acb7a0a9820f33599af206a86c2f20de73c3fc3"
+    },
+    {
+      "kind": "campPrompt",
+      "event": null,
+      "screenCase": null,
+      "label": "campPrompt",
+      "size": "180x70",
+      "file": "screens/campPrompt@180x70.png",
+      "hash": "b4d69552aee782bdef02b93e15b7b114d313f74f"
+    },
+    {
+      "kind": "campPrompt",
+      "event": null,
+      "screenCase": null,
+      "label": "campPrompt",
+      "size": "150x45",
+      "file": "screens/campPrompt@150x45.png",
+      "hash": "e29ebd38bc5976ea1f07f5a6c2551bf6c51defac"
+    },
+    {
+      "kind": "characterInfo",
+      "event": null,
+      "screenCase": null,
+      "label": "characterInfo",
+      "size": "180x70",
+      "file": "screens/characterInfo@180x70.png",
+      "hash": "5c85ad3942e6f74fa307887d5c576adb81a4fdc5"
+    },
+    {
+      "kind": "characterInfo",
+      "event": null,
+      "screenCase": null,
+      "label": "characterInfo",
+      "size": "150x45",
+      "file": "screens/characterInfo@150x45.png",
+      "hash": "a0339a02a7d23ee86b23a6771680516d9675b492"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "blood-altar",
+      "screenCase": "event.blood-altar.leave",
+      "label": "choiceNarration · blood-altar · event.blood-altar.leave",
+      "size": "180x70",
+      "file": "screens/choiceNarration--blood-altar--event.blood-altar.leave@180x70.png",
+      "hash": "e4a71d06ed6fcb7fff4a658d63ce01d50dde680d"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "blood-altar",
+      "screenCase": "event.blood-altar.leave",
+      "label": "choiceNarration · blood-altar · event.blood-altar.leave",
+      "size": "150x45",
+      "file": "screens/choiceNarration--blood-altar--event.blood-altar.leave@150x45.png",
+      "hash": "afc2c74e1fe9b286c51aa7c6da2f7a0a9e87c53e"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "broken-seal",
+      "screenCase": "event.broken-seal.moveOn",
+      "label": "choiceNarration · broken-seal · event.broken-seal.moveOn",
+      "size": "180x70",
+      "file": "screens/choiceNarration--broken-seal--event.broken-seal.moveOn@180x70.png",
+      "hash": "735f6e833169a053438a5c0f60c09e7e6dabc78e"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "broken-seal",
+      "screenCase": "event.broken-seal.moveOn",
+      "label": "choiceNarration · broken-seal · event.broken-seal.moveOn",
+      "size": "150x45",
+      "file": "screens/choiceNarration--broken-seal--event.broken-seal.moveOn@150x45.png",
+      "hash": "088d19d2e2efa6c0be19727fce1d3acb48a1acdd"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "collapsed-floor",
+      "screenCase": "event.collapsed-floor.leave",
+      "label": "choiceNarration · collapsed-floor · event.collapsed-floor.leave",
+      "size": "180x70",
+      "file": "screens/choiceNarration--collapsed-floor--event.collapsed-floor.leave@180x70.png",
+      "hash": "e640424a449c85ae34d981840520b9cd607a0656"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "collapsed-floor",
+      "screenCase": "event.collapsed-floor.leave",
+      "label": "choiceNarration · collapsed-floor · event.collapsed-floor.leave",
+      "size": "150x45",
+      "file": "screens/choiceNarration--collapsed-floor--event.collapsed-floor.leave@150x45.png",
+      "hash": "d785841d6e5713f2ba39f0bbb903b3169624cf89"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "cursed-shrine",
+      "screenCase": "event.cursed-shrine.decline",
+      "label": "choiceNarration · cursed-shrine · event.cursed-shrine.decline",
+      "size": "180x70",
+      "file": "screens/choiceNarration--cursed-shrine--event.cursed-shrine.decline@180x70.png",
+      "hash": "e58e367b890e7a4bda58740c02b657e728314a0e"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "cursed-shrine",
+      "screenCase": "event.cursed-shrine.decline",
+      "label": "choiceNarration · cursed-shrine · event.cursed-shrine.decline",
+      "size": "150x45",
+      "file": "screens/choiceNarration--cursed-shrine--event.cursed-shrine.decline@150x45.png",
+      "hash": "9c3198fe60afb39e2e80d547fd32f46e7c312811"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "desecrated-altar",
+      "screenCase": "event.desecrated-altar.fight",
+      "label": "choiceNarration · desecrated-altar · event.desecrated-altar.fight",
+      "size": "180x70",
+      "file": "screens/choiceNarration--desecrated-altar--event.desecrated-altar.fight@180x70.png",
+      "hash": "154824339e255961ab2ae90b41d12c36342d98ec"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "desecrated-altar",
+      "screenCase": "event.desecrated-altar.fight",
+      "label": "choiceNarration · desecrated-altar · event.desecrated-altar.fight",
+      "size": "150x45",
+      "file": "screens/choiceNarration--desecrated-altar--event.desecrated-altar.fight@150x45.png",
+      "hash": "73ea37992b506ceffeed9fd778d3e63fcdefeedf"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "doubled-back",
+      "screenCase": "event.doubled-back.moveOn",
+      "label": "choiceNarration · doubled-back · event.doubled-back.moveOn",
+      "size": "180x70",
+      "file": "screens/choiceNarration--doubled-back--event.doubled-back.moveOn@180x70.png",
+      "hash": "305c0841eb501c2da59d1e8757bbef077589ffae"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "doubled-back",
+      "screenCase": "event.doubled-back.moveOn",
+      "label": "choiceNarration · doubled-back · event.doubled-back.moveOn",
+      "size": "150x45",
+      "file": "screens/choiceNarration--doubled-back--event.doubled-back.moveOn@150x45.png",
+      "hash": "74e371d7e671cde8be2104dbecb6635848b3fecf"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "gambling-den",
+      "screenCase": "event.gambling-den.leave",
+      "label": "choiceNarration · gambling-den · event.gambling-den.leave",
+      "size": "180x70",
+      "file": "screens/choiceNarration--gambling-den--event.gambling-den.leave@180x70.png",
+      "hash": "0c374a2647efa16d1ef9d3f82c1998c97d96f266"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "gambling-den",
+      "screenCase": "event.gambling-den.leave",
+      "label": "choiceNarration · gambling-den · event.gambling-den.leave",
+      "size": "150x45",
+      "file": "screens/choiceNarration--gambling-den--event.gambling-den.leave@150x45.png",
+      "hash": "6b2cededc635399bc2abb8da5d1aa03ed09a9866"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "guardian-fight",
+      "screenCase": "event.guardian-fight.fight",
+      "label": "choiceNarration · guardian-fight · event.guardian-fight.fight",
+      "size": "180x70",
+      "file": "screens/choiceNarration--guardian-fight--event.guardian-fight.fight@180x70.png",
+      "hash": "5d8e6c1a7160051311d378a5ce1e7b47329a0f42"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "guardian-fight",
+      "screenCase": "event.guardian-fight.fight",
+      "label": "choiceNarration · guardian-fight · event.guardian-fight.fight",
+      "size": "150x45",
+      "file": "screens/choiceNarration--guardian-fight--event.guardian-fight.fight@150x45.png",
+      "hash": "191d4b64c8e874b5d71a0f2334d687bcfacb6415"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "half-a-warning",
+      "screenCase": "event.half-a-warning.moveOn",
+      "label": "choiceNarration · half-a-warning · event.half-a-warning.moveOn",
+      "size": "180x70",
+      "file": "screens/choiceNarration--half-a-warning--event.half-a-warning.moveOn@180x70.png",
+      "hash": "b3f872afb3af278be8f112cc1b64eb2d2357b48b"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "half-a-warning",
+      "screenCase": "event.half-a-warning.moveOn",
+      "label": "choiceNarration · half-a-warning · event.half-a-warning.moveOn",
+      "size": "150x45",
+      "file": "screens/choiceNarration--half-a-warning--event.half-a-warning.moveOn@150x45.png",
+      "hash": "97968d54d26d523fc6164e320136a03e8076cb34"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "merchant",
+      "screenCase": "event.merchant.purchase",
+      "label": "choiceNarration · merchant · event.merchant.purchase",
+      "size": "180x70",
+      "file": "screens/choiceNarration--merchant--event.merchant.purchase@180x70.png",
+      "hash": "e7f66431963d75d9b1ead188ffe524eba80de071"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "merchant",
+      "screenCase": "event.merchant.purchase",
+      "label": "choiceNarration · merchant · event.merchant.purchase",
+      "size": "150x45",
+      "file": "screens/choiceNarration--merchant--event.merchant.purchase@150x45.png",
+      "hash": "34eb17f978ad8edc3c509056dd00370b4166d77b"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "old-count",
+      "screenCase": "event.old-count.moveOn",
+      "label": "choiceNarration · old-count · event.old-count.moveOn",
+      "size": "180x70",
+      "file": "screens/choiceNarration--old-count--event.old-count.moveOn@180x70.png",
+      "hash": "686bd3ef2291dfed707efd0c8b85ebc46f492490"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "old-count",
+      "screenCase": "event.old-count.moveOn",
+      "label": "choiceNarration · old-count · event.old-count.moveOn",
+      "size": "150x45",
+      "file": "screens/choiceNarration--old-count--event.old-count.moveOn@150x45.png",
+      "hash": "2297a53230fd4415ed1ce7c6bc425bc80d33431f"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "open-chest",
+      "screenCase": "event.open-chest.take.chest",
+      "label": "choiceNarration · open-chest · event.open-chest.take.chest",
+      "size": "180x70",
+      "file": "screens/choiceNarration--open-chest--event.open-chest.take.chest@180x70.png",
+      "hash": "d305875a0d96a285fd97e327b3f10e44b38b517f"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "open-chest",
+      "screenCase": "event.open-chest.take.chest",
+      "label": "choiceNarration · open-chest · event.open-chest.take.chest",
+      "size": "150x45",
+      "file": "screens/choiceNarration--open-chest--event.open-chest.take.chest@150x45.png",
+      "hash": "f73ed41da7a1a696cfff618a534ab0a7dff48df3"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "sacrificial-circle",
+      "screenCase": "event.sacrificial-circle.leave.legacy",
+      "label": "choiceNarration · sacrificial-circle · event.sacrificial-circle.leave.legacy",
+      "size": "180x70",
+      "file": "screens/choiceNarration--sacrificial-circle--event.sacrificial-circle.leave.legacy@180x70.png",
+      "hash": "87292ad19624f54347ecb2ecb986885228dac84d"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "sacrificial-circle",
+      "screenCase": "event.sacrificial-circle.leave.legacy",
+      "label": "choiceNarration · sacrificial-circle · event.sacrificial-circle.leave.legacy",
+      "size": "150x45",
+      "file": "screens/choiceNarration--sacrificial-circle--event.sacrificial-circle.leave.legacy@150x45.png",
+      "hash": "f32f43bbc9d84e827e4b984be38188fe27b4143f"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "still-breathing",
+      "screenCase": "event.still-breathing.moveOn",
+      "label": "choiceNarration · still-breathing · event.still-breathing.moveOn",
+      "size": "180x70",
+      "file": "screens/choiceNarration--still-breathing--event.still-breathing.moveOn@180x70.png",
+      "hash": "14f6d6627a889ed85ed4af5e4a8a0022dd29e276"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "still-breathing",
+      "screenCase": "event.still-breathing.moveOn",
+      "label": "choiceNarration · still-breathing · event.still-breathing.moveOn",
+      "size": "150x45",
+      "file": "screens/choiceNarration--still-breathing--event.still-breathing.moveOn@150x45.png",
+      "hash": "a3e0e46c27a1ec4412c11883ba0f9db6effb6419"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": null,
+      "screenCase": "temple.fury-and-blood.leave",
+      "label": "choiceNarration · temple.fury-and-blood.leave",
+      "size": "180x70",
+      "file": "screens/choiceNarration--temple.fury-and-blood.leave@180x70.png",
+      "hash": "6920ec510a8fe3db157e87e33aa00396a251c035"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": null,
+      "screenCase": "temple.fury-and-blood.leave",
+      "label": "choiceNarration · temple.fury-and-blood.leave",
+      "size": "150x45",
+      "file": "screens/choiceNarration--temple.fury-and-blood.leave@150x45.png",
+      "hash": "de3453f7d6fc52bb70d4224671278f1f392b6899"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": null,
+      "screenCase": "temple.plague-and-healing.leave",
+      "label": "choiceNarration · temple.plague-and-healing.leave",
+      "size": "180x70",
+      "file": "screens/choiceNarration--temple.plague-and-healing.leave@180x70.png",
+      "hash": "70e41b8ed74bc101d8086bbf01b5153325bc42d2"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": null,
+      "screenCase": "temple.plague-and-healing.leave",
+      "label": "choiceNarration · temple.plague-and-healing.leave",
+      "size": "150x45",
+      "file": "screens/choiceNarration--temple.plague-and-healing.leave@150x45.png",
+      "hash": "23fa6c3f8b10a30f1f6a12be5a5d30d111771f97"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "the-delay",
+      "screenCase": "event.the-delay.moveOn",
+      "label": "choiceNarration · the-delay · event.the-delay.moveOn",
+      "size": "180x70",
+      "file": "screens/choiceNarration--the-delay--event.the-delay.moveOn@180x70.png",
+      "hash": "d0ddac0209486a75bc76ae3a262f4cadfd8f4100"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "the-delay",
+      "screenCase": "event.the-delay.moveOn",
+      "label": "choiceNarration · the-delay · event.the-delay.moveOn",
+      "size": "150x45",
+      "file": "screens/choiceNarration--the-delay--event.the-delay.moveOn@150x45.png",
+      "hash": "1abda8ccd11b3e8ce7201f8187be756ae9dc494b"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "the-one-who-stayed",
+      "screenCase": "event.the-one-who-stayed.moveOn",
+      "label": "choiceNarration · the-one-who-stayed · event.the-one-who-stayed.moveOn",
+      "size": "180x70",
+      "file": "screens/choiceNarration--the-one-who-stayed--event.the-one-who-stayed.moveOn@180x70.png",
+      "hash": "8949e603819fa31de3cbe86914a1e3a53daf7673"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "the-one-who-stayed",
+      "screenCase": "event.the-one-who-stayed.moveOn",
+      "label": "choiceNarration · the-one-who-stayed · event.the-one-who-stayed.moveOn",
+      "size": "150x45",
+      "file": "screens/choiceNarration--the-one-who-stayed--event.the-one-who-stayed.moveOn@150x45.png",
+      "hash": "08cf60eb67f3c55d15b892ba05affcb8698ec221"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "the-wanderer",
+      "screenCase": "event.the-wanderer.moveOn",
+      "label": "choiceNarration · the-wanderer · event.the-wanderer.moveOn",
+      "size": "180x70",
+      "file": "screens/choiceNarration--the-wanderer--event.the-wanderer.moveOn@180x70.png",
+      "hash": "dcb3cc2c77109191d22e6e4cd8fa342442a7b4d8"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "the-wanderer",
+      "screenCase": "event.the-wanderer.moveOn",
+      "label": "choiceNarration · the-wanderer · event.the-wanderer.moveOn",
+      "size": "150x45",
+      "file": "screens/choiceNarration--the-wanderer--event.the-wanderer.moveOn@150x45.png",
+      "hash": "24fbbe607a55bb1b06d56ec551c4750175466eb0"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "twin-altars",
+      "screenCase": "event.twin-altars.chooseSecond",
+      "label": "choiceNarration · twin-altars · event.twin-altars.chooseSecond",
+      "size": "180x70",
+      "file": "screens/choiceNarration--twin-altars--event.twin-altars.chooseSecond@180x70.png",
+      "hash": "5563b625c55824e3639b6d20519114981b167233"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "twin-altars",
+      "screenCase": "event.twin-altars.chooseSecond",
+      "label": "choiceNarration · twin-altars · event.twin-altars.chooseSecond",
+      "size": "150x45",
+      "file": "screens/choiceNarration--twin-altars--event.twin-altars.chooseSecond@150x45.png",
+      "hash": "8da9c871b80f1133b65f273692d66e230784e68b"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "vigil-candle",
+      "screenCase": "event.vigil-candle.moveOn",
+      "label": "choiceNarration · vigil-candle · event.vigil-candle.moveOn",
+      "size": "180x70",
+      "file": "screens/choiceNarration--vigil-candle--event.vigil-candle.moveOn@180x70.png",
+      "hash": "bd1dedc1238a6df2f94c2ffb6afd891239a33864"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "vigil-candle",
+      "screenCase": "event.vigil-candle.moveOn",
+      "label": "choiceNarration · vigil-candle · event.vigil-candle.moveOn",
+      "size": "150x45",
+      "file": "screens/choiceNarration--vigil-candle--event.vigil-candle.moveOn@150x45.png",
+      "hash": "945a38329c0ca9f56c1f9b42fefffa781dad7b00"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "waiting-supplies",
+      "screenCase": "event.waiting-supplies.moveOn",
+      "label": "choiceNarration · waiting-supplies · event.waiting-supplies.moveOn",
+      "size": "180x70",
+      "file": "screens/choiceNarration--waiting-supplies--event.waiting-supplies.moveOn@180x70.png",
+      "hash": "cbb3e03d7051116e7d247be253945935f8fc633b"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "waiting-supplies",
+      "screenCase": "event.waiting-supplies.moveOn",
+      "label": "choiceNarration · waiting-supplies · event.waiting-supplies.moveOn",
+      "size": "150x45",
+      "file": "screens/choiceNarration--waiting-supplies--event.waiting-supplies.moveOn@150x45.png",
+      "hash": "78a55c9cfda9d3b49726a7c43f28989ef48caefc"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "wandering-hermit",
+      "screenCase": "event.wandering-hermit.leave",
+      "label": "choiceNarration · wandering-hermit · event.wandering-hermit.leave",
+      "size": "180x70",
+      "file": "screens/choiceNarration--wandering-hermit--event.wandering-hermit.leave@180x70.png",
+      "hash": "99c2d4d4d22bd01266e3f5fd4cfe89d62b251e7b"
+    },
+    {
+      "kind": "choiceNarration",
+      "event": "wandering-hermit",
+      "screenCase": "event.wandering-hermit.leave",
+      "label": "choiceNarration · wandering-hermit · event.wandering-hermit.leave",
+      "size": "150x45",
+      "file": "screens/choiceNarration--wandering-hermit--event.wandering-hermit.leave@150x45.png",
+      "hash": "43f6e2e734478bcc9a7c517d10525d3d092b4c18"
+    },
+    {
+      "kind": "combatOver",
+      "event": null,
+      "screenCase": "victory",
+      "label": "combatOver · victory",
+      "size": "180x70",
+      "file": "screens/combatOver--victory@180x70.png",
+      "hash": "04659040bfe28dfe2a1090a64666a871bb6c3631"
+    },
+    {
+      "kind": "combatOver",
+      "event": null,
+      "screenCase": "victory",
+      "label": "combatOver · victory",
+      "size": "150x45",
+      "file": "screens/combatOver--victory@150x45.png",
+      "hash": "66df58a76d9cae549c85071f0e877827bd2c9001"
+    },
+    {
+      "kind": "eventArtifactSacrifice",
+      "event": "sacrificial-circle",
+      "screenCase": null,
+      "label": "eventArtifactSacrifice · sacrificial-circle",
+      "size": "180x70",
+      "file": "screens/eventArtifactSacrifice--sacrificial-circle@180x70.png",
+      "hash": "6aaa5b4b9c648c5587fecab397b7cb72dc54c698"
+    },
+    {
+      "kind": "eventArtifactSacrifice",
+      "event": "sacrificial-circle",
+      "screenCase": null,
+      "label": "eventArtifactSacrifice · sacrificial-circle",
+      "size": "150x45",
+      "file": "screens/eventArtifactSacrifice--sacrificial-circle@150x45.png",
+      "hash": "98b5681445edfdc3c6ee14b7ee3494159c4fb691"
+    },
+    {
+      "kind": "eventArtifactShop",
+      "event": "merchant",
+      "screenCase": null,
+      "label": "eventArtifactShop · merchant",
+      "size": "180x70",
+      "file": "screens/eventArtifactShop--merchant@180x70.png",
+      "hash": "420411a096f06dffaeeab8cd97b75e9ed8d82ae9"
+    },
+    {
+      "kind": "eventArtifactShop",
+      "event": "merchant",
+      "screenCase": null,
+      "label": "eventArtifactShop · merchant",
+      "size": "150x45",
+      "file": "screens/eventArtifactShop--merchant@150x45.png",
+      "hash": "8bbff20e1f66b665f17fecdd2738a32949f3950f"
+    },
+    {
+      "kind": "eventCoinGamble",
+      "event": "gambling-den",
+      "screenCase": null,
+      "label": "eventCoinGamble · gambling-den",
+      "size": "180x70",
+      "file": "screens/eventCoinGamble--gambling-den@180x70.png",
+      "hash": "7a3998f29f99df97b22781a6dfeec2c7d9231693"
+    },
+    {
+      "kind": "eventCoinGamble",
+      "event": "gambling-den",
+      "screenCase": null,
+      "label": "eventCoinGamble · gambling-den",
+      "size": "150x45",
+      "file": "screens/eventCoinGamble--gambling-den@150x45.png",
+      "hash": "b8e7ba7a56648bb3ff89996f6045e1b6080ad54b"
+    },
+    {
+      "kind": "eventCombatReward",
+      "event": "desecrated-altar",
+      "screenCase": null,
+      "label": "eventCombatReward · desecrated-altar",
+      "size": "180x70",
+      "file": "screens/eventCombatReward--desecrated-altar@180x70.png",
+      "hash": "d882357a2de10157d7329f154d5be6ee79430600"
+    },
+    {
+      "kind": "eventCombatReward",
+      "event": "desecrated-altar",
+      "screenCase": null,
+      "label": "eventCombatReward · desecrated-altar",
+      "size": "150x45",
+      "file": "screens/eventCombatReward--desecrated-altar@150x45.png",
+      "hash": "034dd4c2565981d755de027af032e014cbd0cc17"
+    },
+    {
+      "kind": "eventCombatReward",
+      "event": "guardian-fight",
+      "screenCase": null,
+      "label": "eventCombatReward · guardian-fight",
+      "size": "180x70",
+      "file": "screens/eventCombatReward--guardian-fight@180x70.png",
+      "hash": "90ad5302bbb3ecd6a5879eb1f7e8cdafce983791"
+    },
+    {
+      "kind": "eventCombatReward",
+      "event": "guardian-fight",
+      "screenCase": null,
+      "label": "eventCombatReward · guardian-fight",
+      "size": "150x45",
+      "file": "screens/eventCombatReward--guardian-fight@150x45.png",
+      "hash": "0cb2290e79bd85bb21a909a6fd9b47605f8627d6"
+    },
+    {
+      "kind": "eventCursedOffer",
+      "event": "cursed-shrine",
+      "screenCase": null,
+      "label": "eventCursedOffer · cursed-shrine",
+      "size": "180x70",
+      "file": "screens/eventCursedOffer--cursed-shrine@180x70.png",
+      "hash": "d31819ff87eab4d9a4073111accfe32160edde2c"
+    },
+    {
+      "kind": "eventCursedOffer",
+      "event": "cursed-shrine",
+      "screenCase": null,
+      "label": "eventCursedOffer · cursed-shrine",
+      "size": "150x45",
+      "file": "screens/eventCursedOffer--cursed-shrine@150x45.png",
+      "hash": "4c68856279c1d61f3fb2e718f764f98ab7391e79"
+    },
+    {
+      "kind": "eventExit",
+      "event": "broken-seal",
+      "screenCase": null,
+      "label": "eventExit · broken-seal",
+      "size": "180x70",
+      "file": "screens/eventExit--broken-seal@180x70.png",
+      "hash": "87a94ff8fea49f2e4068d021dcc865d0ccd1475b"
+    },
+    {
+      "kind": "eventExit",
+      "event": "broken-seal",
+      "screenCase": null,
+      "label": "eventExit · broken-seal",
+      "size": "150x45",
+      "file": "screens/eventExit--broken-seal@150x45.png",
+      "hash": "ecd008cc3960fd7c8a4326759e2906b90769fcdf"
+    },
+    {
+      "kind": "eventExit",
+      "event": "cursed-shrine",
+      "screenCase": null,
+      "label": "eventExit · cursed-shrine",
+      "size": "180x70",
+      "file": "screens/eventExit--cursed-shrine@180x70.png",
+      "hash": "4cd604e419a67cdc3c231c13fb90478bd7766d85"
+    },
+    {
+      "kind": "eventExit",
+      "event": "cursed-shrine",
+      "screenCase": null,
+      "label": "eventExit · cursed-shrine",
+      "size": "150x45",
+      "file": "screens/eventExit--cursed-shrine@150x45.png",
+      "hash": "657d56579584cef265505eaf0ae6a7022c1d2231"
+    },
+    {
+      "kind": "eventExit",
+      "event": "desecrated-altar",
+      "screenCase": null,
+      "label": "eventExit · desecrated-altar",
+      "size": "180x70",
+      "file": "screens/eventExit--desecrated-altar@180x70.png",
+      "hash": "874ba10705c7ababc2f82ee35df9e388792e9bb3"
+    },
+    {
+      "kind": "eventExit",
+      "event": "desecrated-altar",
+      "screenCase": null,
+      "label": "eventExit · desecrated-altar",
+      "size": "150x45",
+      "file": "screens/eventExit--desecrated-altar@150x45.png",
+      "hash": "36b196c6f8c362b271b22908ad226818a626ac4e"
+    },
+    {
+      "kind": "eventExit",
+      "event": "doubled-back",
+      "screenCase": null,
+      "label": "eventExit · doubled-back",
+      "size": "180x70",
+      "file": "screens/eventExit--doubled-back@180x70.png",
+      "hash": "d46caa1f92b564b2f156722a29120f2313f72395"
+    },
+    {
+      "kind": "eventExit",
+      "event": "doubled-back",
+      "screenCase": null,
+      "label": "eventExit · doubled-back",
+      "size": "150x45",
+      "file": "screens/eventExit--doubled-back@150x45.png",
+      "hash": "528298fea4f74b7fe09c5648378560a31c8b0d3e"
+    },
+    {
+      "kind": "eventExit",
+      "event": "gambling-den",
+      "screenCase": null,
+      "label": "eventExit · gambling-den",
+      "size": "180x70",
+      "file": "screens/eventExit--gambling-den@180x70.png",
+      "hash": "6b38c2a28cb4e1cad0973799ca5f6b3b41304d92"
+    },
+    {
+      "kind": "eventExit",
+      "event": "gambling-den",
+      "screenCase": null,
+      "label": "eventExit · gambling-den",
+      "size": "150x45",
+      "file": "screens/eventExit--gambling-den@150x45.png",
+      "hash": "657cdfe8c57bf61d13a8206c746ed0fdb6e19a1f"
+    },
+    {
+      "kind": "eventExit",
+      "event": "guardian-fight",
+      "screenCase": null,
+      "label": "eventExit · guardian-fight",
+      "size": "180x70",
+      "file": "screens/eventExit--guardian-fight@180x70.png",
+      "hash": "7a91743107f1b2d98931321674d3275e63de9e0a"
+    },
+    {
+      "kind": "eventExit",
+      "event": "guardian-fight",
+      "screenCase": null,
+      "label": "eventExit · guardian-fight",
+      "size": "150x45",
+      "file": "screens/eventExit--guardian-fight@150x45.png",
+      "hash": "6b63460275d347116cdf61c45bb486a240a2a9ce"
+    },
+    {
+      "kind": "eventExit",
+      "event": "half-a-warning",
+      "screenCase": null,
+      "label": "eventExit · half-a-warning",
+      "size": "180x70",
+      "file": "screens/eventExit--half-a-warning@180x70.png",
+      "hash": "1aafb04258cf6d0373f66bb946d14a5db67338b0"
+    },
+    {
+      "kind": "eventExit",
+      "event": "half-a-warning",
+      "screenCase": null,
+      "label": "eventExit · half-a-warning",
+      "size": "150x45",
+      "file": "screens/eventExit--half-a-warning@150x45.png",
+      "hash": "dec25931ea7bcd3594f9fc698f359271b73d2e9a"
+    },
+    {
+      "kind": "eventExit",
+      "event": "merchant",
+      "screenCase": null,
+      "label": "eventExit · merchant",
+      "size": "180x70",
+      "file": "screens/eventExit--merchant@180x70.png",
+      "hash": "7d4f6fd757d2b21bc56139c87338cff9374ff9d8"
+    },
+    {
+      "kind": "eventExit",
+      "event": "merchant",
+      "screenCase": null,
+      "label": "eventExit · merchant",
+      "size": "150x45",
+      "file": "screens/eventExit--merchant@150x45.png",
+      "hash": "ebe95950c2a25b62880b8bc7224e079c0e2bcf68"
+    },
+    {
+      "kind": "eventExit",
+      "event": "still-breathing",
+      "screenCase": null,
+      "label": "eventExit · still-breathing",
+      "size": "180x70",
+      "file": "screens/eventExit--still-breathing@180x70.png",
+      "hash": "f99b4db2f6b37978e97bd3a77829b537932e8060"
+    },
+    {
+      "kind": "eventExit",
+      "event": "still-breathing",
+      "screenCase": null,
+      "label": "eventExit · still-breathing",
+      "size": "150x45",
+      "file": "screens/eventExit--still-breathing@150x45.png",
+      "hash": "b782435195d3dc1ff98d0f152be1de165d8ee1fc"
+    },
+    {
+      "kind": "eventExit",
+      "event": "the-delay",
+      "screenCase": null,
+      "label": "eventExit · the-delay",
+      "size": "180x70",
+      "file": "screens/eventExit--the-delay@180x70.png",
+      "hash": "8c00675d9797a23cf5eb94654b28cf02502bb4d5"
+    },
+    {
+      "kind": "eventExit",
+      "event": "the-delay",
+      "screenCase": null,
+      "label": "eventExit · the-delay",
+      "size": "150x45",
+      "file": "screens/eventExit--the-delay@150x45.png",
+      "hash": "98d6cbf35ad441a2382a2a677a0ce8ead2f7fc17"
+    },
+    {
+      "kind": "eventExit",
+      "event": "the-wanderer",
+      "screenCase": null,
+      "label": "eventExit · the-wanderer",
+      "size": "180x70",
+      "file": "screens/eventExit--the-wanderer@180x70.png",
+      "hash": "e1a6ff801a611ca249ded53b8a41c2ade38701f3"
+    },
+    {
+      "kind": "eventExit",
+      "event": "the-wanderer",
+      "screenCase": null,
+      "label": "eventExit · the-wanderer",
+      "size": "150x45",
+      "file": "screens/eventExit--the-wanderer@150x45.png",
+      "hash": "a365b27b13666cedde62d44a533bcc2faa79ec2c"
+    },
+    {
+      "kind": "eventExit",
+      "event": "twin-altars",
+      "screenCase": null,
+      "label": "eventExit · twin-altars",
+      "size": "180x70",
+      "file": "screens/eventExit--twin-altars@180x70.png",
+      "hash": "5a671ad167c74cccc8e408061849deacc43eeaee"
+    },
+    {
+      "kind": "eventExit",
+      "event": "twin-altars",
+      "screenCase": null,
+      "label": "eventExit · twin-altars",
+      "size": "150x45",
+      "file": "screens/eventExit--twin-altars@150x45.png",
+      "hash": "4d7585004ef8df3c08567667e8c4e486c2cafe50"
+    },
+    {
+      "kind": "eventExit",
+      "event": "vigil-candle",
+      "screenCase": null,
+      "label": "eventExit · vigil-candle",
+      "size": "180x70",
+      "file": "screens/eventExit--vigil-candle@180x70.png",
+      "hash": "c629c0f82918ee12da80f7aeed5e26ec8a4764cc"
+    },
+    {
+      "kind": "eventExit",
+      "event": "vigil-candle",
+      "screenCase": null,
+      "label": "eventExit · vigil-candle",
+      "size": "150x45",
+      "file": "screens/eventExit--vigil-candle@150x45.png",
+      "hash": "f8b409342945162c033ce6539415c1c50de2523c"
+    },
+    {
+      "kind": "eventFortuneExchange",
+      "event": "wandering-hermit",
+      "screenCase": null,
+      "label": "eventFortuneExchange · wandering-hermit",
+      "size": "180x70",
+      "file": "screens/eventFortuneExchange--wandering-hermit@180x70.png",
+      "hash": "78dc9037e7b73e7b08f40f6ccd04ac39a96632ac"
+    },
+    {
+      "kind": "eventFortuneExchange",
+      "event": "wandering-hermit",
+      "screenCase": null,
+      "label": "eventFortuneExchange · wandering-hermit",
+      "size": "150x45",
+      "file": "screens/eventFortuneExchange--wandering-hermit@150x45.png",
+      "hash": "c17723250a3155a534937661d9b3305c9eb8af6f"
+    },
+    {
+      "kind": "eventHpGamble",
+      "event": "blood-altar",
+      "screenCase": null,
+      "label": "eventHpGamble · blood-altar",
+      "size": "180x70",
+      "file": "screens/eventHpGamble--blood-altar@180x70.png",
+      "hash": "bcf8e7ef7468f17b8b2bfcc48b7ad588c00a3df3"
+    },
+    {
+      "kind": "eventHpGamble",
+      "event": "blood-altar",
+      "screenCase": null,
+      "label": "eventHpGamble · blood-altar",
+      "size": "150x45",
+      "file": "screens/eventHpGamble--blood-altar@150x45.png",
+      "hash": "ac720b330fcba455e6e6390df6b76f68d67d956e"
+    },
+    {
+      "kind": "eventHpGamble",
+      "event": "collapsed-floor",
+      "screenCase": null,
+      "label": "eventHpGamble · collapsed-floor",
+      "size": "180x70",
+      "file": "screens/eventHpGamble--collapsed-floor@180x70.png",
+      "hash": "57dd669cad529dbaf99ef2c632f78bd269974d49"
+    },
+    {
+      "kind": "eventHpGamble",
+      "event": "collapsed-floor",
+      "screenCase": null,
+      "label": "eventHpGamble · collapsed-floor",
+      "size": "150x45",
+      "file": "screens/eventHpGamble--collapsed-floor@150x45.png",
+      "hash": "a0adea31fd800eca826ee142dd64aacfe2d12dd9"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "broken-seal",
+      "screenCase": null,
+      "label": "eventInstantReward · broken-seal",
+      "size": "180x70",
+      "file": "screens/eventInstantReward--broken-seal@180x70.png",
+      "hash": "c7b4b6594caee62d20a64e827353d6a76e06b937"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "broken-seal",
+      "screenCase": null,
+      "label": "eventInstantReward · broken-seal",
+      "size": "150x45",
+      "file": "screens/eventInstantReward--broken-seal@150x45.png",
+      "hash": "c219ba527feb7e28b5f0131254ba3e171862df4c"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "doubled-back",
+      "screenCase": null,
+      "label": "eventInstantReward · doubled-back",
+      "size": "180x70",
+      "file": "screens/eventInstantReward--doubled-back@180x70.png",
+      "hash": "35c6e276b43b3573e1e7f985a6b78ffee73ad90e"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "doubled-back",
+      "screenCase": null,
+      "label": "eventInstantReward · doubled-back",
+      "size": "150x45",
+      "file": "screens/eventInstantReward--doubled-back@150x45.png",
+      "hash": "219d42dfb473ded833d0a4569dee9e7e810d0eb3"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "half-a-warning",
+      "screenCase": null,
+      "label": "eventInstantReward · half-a-warning",
+      "size": "180x70",
+      "file": "screens/eventInstantReward--half-a-warning@180x70.png",
+      "hash": "05f4e5a40b507be5311c924cb5cd6b7363befa8a"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "half-a-warning",
+      "screenCase": null,
+      "label": "eventInstantReward · half-a-warning",
+      "size": "150x45",
+      "file": "screens/eventInstantReward--half-a-warning@150x45.png",
+      "hash": "aa49d8919b3a32f71b392ec71dd6cfc8cbceecc7"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "old-count",
+      "screenCase": null,
+      "label": "eventInstantReward · old-count",
+      "size": "180x70",
+      "file": "screens/eventInstantReward--old-count@180x70.png",
+      "hash": "366369f800de5a43c91d126d193af58d53acd1d4"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "old-count",
+      "screenCase": null,
+      "label": "eventInstantReward · old-count",
+      "size": "150x45",
+      "file": "screens/eventInstantReward--old-count@150x45.png",
+      "hash": "c6674bd5d5eeff419bfda5945c0b2cfd5fc72997"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "open-chest",
+      "screenCase": null,
+      "label": "eventInstantReward · open-chest",
+      "size": "180x70",
+      "file": "screens/eventInstantReward--open-chest@180x70.png",
+      "hash": "d7bebf34e641ede30e1ec0225e8895578dba5660"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "open-chest",
+      "screenCase": null,
+      "label": "eventInstantReward · open-chest",
+      "size": "150x45",
+      "file": "screens/eventInstantReward--open-chest@150x45.png",
+      "hash": "1e3a37079386cc6f62e1aa10fd9cc819868efaa7"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "still-breathing",
+      "screenCase": null,
+      "label": "eventInstantReward · still-breathing",
+      "size": "180x70",
+      "file": "screens/eventInstantReward--still-breathing@180x70.png",
+      "hash": "7b6d9610dd0bb12e02a057be57fb38a23c633c90"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "still-breathing",
+      "screenCase": null,
+      "label": "eventInstantReward · still-breathing",
+      "size": "150x45",
+      "file": "screens/eventInstantReward--still-breathing@150x45.png",
+      "hash": "b042d3dea5d7e63ad934d6f2bc96ed06ed77439f"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "the-delay",
+      "screenCase": null,
+      "label": "eventInstantReward · the-delay",
+      "size": "180x70",
+      "file": "screens/eventInstantReward--the-delay@180x70.png",
+      "hash": "f81a22125a0e0cd9a1a3b97aaaf6b9f5255bdf6f"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "the-delay",
+      "screenCase": null,
+      "label": "eventInstantReward · the-delay",
+      "size": "150x45",
+      "file": "screens/eventInstantReward--the-delay@150x45.png",
+      "hash": "294a9559eea51de31df45ebc342405baa9c5a4fe"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "the-one-who-stayed",
+      "screenCase": null,
+      "label": "eventInstantReward · the-one-who-stayed",
+      "size": "180x70",
+      "file": "screens/eventInstantReward--the-one-who-stayed@180x70.png",
+      "hash": "bd0b192bd9991fb19abb35e8fc0fe1f61c18f4c7"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "the-one-who-stayed",
+      "screenCase": null,
+      "label": "eventInstantReward · the-one-who-stayed",
+      "size": "150x45",
+      "file": "screens/eventInstantReward--the-one-who-stayed@150x45.png",
+      "hash": "04209ebe851dff25482b518c8251c2effc6795f8"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "the-wanderer",
+      "screenCase": null,
+      "label": "eventInstantReward · the-wanderer",
+      "size": "180x70",
+      "file": "screens/eventInstantReward--the-wanderer@180x70.png",
+      "hash": "6f710fc00aa81d0fa9833d0a4fed39ef501e005b"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "the-wanderer",
+      "screenCase": null,
+      "label": "eventInstantReward · the-wanderer",
+      "size": "150x45",
+      "file": "screens/eventInstantReward--the-wanderer@150x45.png",
+      "hash": "e892c0978d24d9a71e830842262e337edfaca5db"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "vigil-candle",
+      "screenCase": null,
+      "label": "eventInstantReward · vigil-candle",
+      "size": "180x70",
+      "file": "screens/eventInstantReward--vigil-candle@180x70.png",
+      "hash": "8021aa7ec31d8679a488aa6ea5636ad3bff7c765"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "vigil-candle",
+      "screenCase": null,
+      "label": "eventInstantReward · vigil-candle",
+      "size": "150x45",
+      "file": "screens/eventInstantReward--vigil-candle@150x45.png",
+      "hash": "1dd05c17e93d28877973ecde30d5c09daa8f246a"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "waiting-supplies",
+      "screenCase": null,
+      "label": "eventInstantReward · waiting-supplies",
+      "size": "180x70",
+      "file": "screens/eventInstantReward--waiting-supplies@180x70.png",
+      "hash": "51f7c67060f197166cc2419c818834294e4d5732"
+    },
+    {
+      "kind": "eventInstantReward",
+      "event": "waiting-supplies",
+      "screenCase": null,
+      "label": "eventInstantReward · waiting-supplies",
+      "size": "150x45",
+      "file": "screens/eventInstantReward--waiting-supplies@150x45.png",
+      "hash": "7330f2c6b5906f0687627dbff9b3e6177066ebe1"
+    },
+    {
+      "kind": "eventPairedOffer",
+      "event": "twin-altars",
+      "screenCase": null,
+      "label": "eventPairedOffer · twin-altars",
+      "size": "180x70",
+      "file": "screens/eventPairedOffer--twin-altars@180x70.png",
+      "hash": "8cae0a945e13d949ed28bbd2eadb680a2def7c07"
+    },
+    {
+      "kind": "eventPairedOffer",
+      "event": "twin-altars",
+      "screenCase": null,
+      "label": "eventPairedOffer · twin-altars",
+      "size": "150x45",
+      "file": "screens/eventPairedOffer--twin-altars@150x45.png",
+      "hash": "55a9cb516a9a430182423fc922b5defa5494260a"
+    },
+    {
+      "kind": "floorMap",
+      "event": null,
+      "screenCase": null,
+      "label": "floorMap",
+      "size": "180x70",
+      "file": "screens/floorMap@180x70.png",
+      "hash": "8c61f6c19274ce1a59327250b161462aa340acc7"
+    },
+    {
+      "kind": "floorMap",
+      "event": null,
+      "screenCase": null,
+      "label": "floorMap",
+      "size": "150x45",
+      "file": "screens/floorMap@150x45.png",
+      "hash": "dfd3e062628b1963690295eb9ccc931ec498ce06"
+    },
+    {
+      "kind": "floorMap",
+      "event": "old-count",
+      "screenCase": null,
+      "label": "floorMap · old-count",
+      "size": "180x70",
+      "file": "screens/floorMap--old-count@180x70.png",
+      "hash": "0784d24ccadc841ee40982b4a79bddde6cd91fe9"
+    },
+    {
+      "kind": "floorMap",
+      "event": "old-count",
+      "screenCase": null,
+      "label": "floorMap · old-count",
+      "size": "150x45",
+      "file": "screens/floorMap--old-count@150x45.png",
+      "hash": "14d052ab4d0810f79508a9fb6f5aba4ac9e19ce0"
+    },
+    {
+      "kind": "fullLog",
+      "event": "open-chest",
+      "screenCase": null,
+      "label": "fullLog · open-chest",
+      "size": "180x70",
+      "file": "screens/fullLog--open-chest@180x70.png",
+      "hash": "bfdeca9c12c5cc4be8d1062919349e5b7dd78102"
+    },
+    {
+      "kind": "fullLog",
+      "event": "open-chest",
+      "screenCase": null,
+      "label": "fullLog · open-chest",
+      "size": "150x45",
+      "file": "screens/fullLog--open-chest@150x45.png",
+      "hash": "0a47df4777a250d5a00ba2e9d975ad3cb5cc3ce9"
+    },
+    {
+      "kind": "gameover",
+      "event": null,
+      "screenCase": null,
+      "label": "gameover",
+      "size": "180x70",
+      "file": "screens/gameover@180x70.png",
+      "hash": "18aa9f6b5372733f1ccace945b2f04c4581d065d"
+    },
+    {
+      "kind": "gameover",
+      "event": null,
+      "screenCase": null,
+      "label": "gameover",
+      "size": "150x45",
+      "file": "screens/gameover@150x45.png",
+      "hash": "801a6cd5934777baf31e2764edcdeffb757b19d0"
+    },
+    {
+      "kind": "gatekeeper",
+      "event": null,
+      "screenCase": null,
+      "label": "gatekeeper",
+      "size": "180x70",
+      "file": "screens/gatekeeper@180x70.png",
+      "hash": "3771f1a43062181f2f2c97ada49f7b60bac20fb2"
+    },
+    {
+      "kind": "gatekeeper",
+      "event": null,
+      "screenCase": null,
+      "label": "gatekeeper",
+      "size": "150x45",
+      "file": "screens/gatekeeper@150x45.png",
+      "hash": "86a5a2c59abe004b08e3cb14b8e76560af0f53b8"
+    },
+    {
+      "kind": "itemDetail",
+      "event": null,
+      "screenCase": "normal",
+      "label": "itemDetail · normal",
+      "size": "180x70",
+      "file": "screens/itemDetail--normal@180x70.png",
+      "hash": "b6567f7ad8b026d3c5014b2c23e1b9011beca7c3"
+    },
+    {
+      "kind": "itemDetail",
+      "event": null,
+      "screenCase": "normal",
+      "label": "itemDetail · normal",
+      "size": "150x45",
+      "file": "screens/itemDetail--normal@150x45.png",
+      "hash": "c5a5d2b2c516c24ab1b087f88f1ddcd2aa55c90b"
+    },
+    {
+      "kind": "journalDeduction",
+      "event": "blood-altar",
+      "screenCase": null,
+      "label": "journalDeduction · blood-altar",
+      "size": "180x70",
+      "file": "screens/journalDeduction--blood-altar@180x70.png",
+      "hash": "a8b53b86444c45883538f19e920c1e42786657f3"
+    },
+    {
+      "kind": "journalDeduction",
+      "event": "blood-altar",
+      "screenCase": null,
+      "label": "journalDeduction · blood-altar",
+      "size": "150x45",
+      "file": "screens/journalDeduction--blood-altar@150x45.png",
+      "hash": "cfae24fb969fcdaaef0225c8c2ecc5cde4b2a16c"
+    },
+    {
+      "kind": "journalDeduction",
+      "event": "desecrated-altar",
+      "screenCase": null,
+      "label": "journalDeduction · desecrated-altar",
+      "size": "180x70",
+      "file": "screens/journalDeduction--desecrated-altar@180x70.png",
+      "hash": "cb3a954ba8780b1ba60476930b3dfde26be01b16"
+    },
+    {
+      "kind": "journalDeduction",
+      "event": "desecrated-altar",
+      "screenCase": null,
+      "label": "journalDeduction · desecrated-altar",
+      "size": "150x45",
+      "file": "screens/journalDeduction--desecrated-altar@150x45.png",
+      "hash": "f33d992149550cbad17c6f5c3ef6b07e9f4abfeb"
+    },
+    {
+      "kind": "journalDeduction",
+      "event": "doubled-back",
+      "screenCase": null,
+      "label": "journalDeduction · doubled-back",
+      "size": "180x70",
+      "file": "screens/journalDeduction--doubled-back@180x70.png",
+      "hash": "3bfc54dd9e91e17ed9e9ed67f49057551ae530fc"
+    },
+    {
+      "kind": "journalDeduction",
+      "event": "doubled-back",
+      "screenCase": null,
+      "label": "journalDeduction · doubled-back",
+      "size": "150x45",
+      "file": "screens/journalDeduction--doubled-back@150x45.png",
+      "hash": "d7ac6699035254b77f1a890a87e5dd09db97d32e"
+    },
+    {
+      "kind": "journalDeduction",
+      "event": "half-a-warning",
+      "screenCase": null,
+      "label": "journalDeduction · half-a-warning",
+      "size": "180x70",
+      "file": "screens/journalDeduction--half-a-warning@180x70.png",
+      "hash": "3b2116c72b755c2fd6abde9eb1d0e88df9e632f6"
+    },
+    {
+      "kind": "journalDeduction",
+      "event": "half-a-warning",
+      "screenCase": null,
+      "label": "journalDeduction · half-a-warning",
+      "size": "150x45",
+      "file": "screens/journalDeduction--half-a-warning@150x45.png",
+      "hash": "dbc9870f0a073a4a75a77cc4a6e8b4a148f493e4"
+    },
+    {
+      "kind": "journalDeduction",
+      "event": "merchant",
+      "screenCase": null,
+      "label": "journalDeduction · merchant",
+      "size": "180x70",
+      "file": "screens/journalDeduction--merchant@180x70.png",
+      "hash": "4d5ceb7592c9bdbdec5d1d506f40d8fa71781c3c"
+    },
+    {
+      "kind": "journalDeduction",
+      "event": "merchant",
+      "screenCase": null,
+      "label": "journalDeduction · merchant",
+      "size": "150x45",
+      "file": "screens/journalDeduction--merchant@150x45.png",
+      "hash": "6fa21b2fd2c3799d27a878d4e47f84e54339d319"
+    },
+    {
+      "kind": "journalDeduction",
+      "event": "old-count",
+      "screenCase": null,
+      "label": "journalDeduction · old-count",
+      "size": "180x70",
+      "file": "screens/journalDeduction--old-count@180x70.png",
+      "hash": "335765c125b3f3997795f4969ddb89dfdc3cb195"
+    },
+    {
+      "kind": "journalDeduction",
+      "event": "old-count",
+      "screenCase": null,
+      "label": "journalDeduction · old-count",
+      "size": "150x45",
+      "file": "screens/journalDeduction--old-count@150x45.png",
+      "hash": "d5f08c9c13fcd82d6fb43c911f09811ca8ae3b4a"
+    },
+    {
+      "kind": "journalDeduction",
+      "event": "twin-altars",
+      "screenCase": null,
+      "label": "journalDeduction · twin-altars",
+      "size": "180x70",
+      "file": "screens/journalDeduction--twin-altars@180x70.png",
+      "hash": "da0c65b43880f177830fbb4f89b3afdc47c6d354"
+    },
+    {
+      "kind": "journalDeduction",
+      "event": "twin-altars",
+      "screenCase": null,
+      "label": "journalDeduction · twin-altars",
+      "size": "150x45",
+      "file": "screens/journalDeduction--twin-altars@150x45.png",
+      "hash": "19387f0cacf8cf48beae6d5806088e2495ed9d6b"
+    },
+    {
+      "kind": "journalDeduction",
+      "event": "waiting-supplies",
+      "screenCase": null,
+      "label": "journalDeduction · waiting-supplies",
+      "size": "180x70",
+      "file": "screens/journalDeduction--waiting-supplies@180x70.png",
+      "hash": "312d50bc8c97c1a029a8f1337c6d7760202b2ad6"
+    },
+    {
+      "kind": "journalDeduction",
+      "event": "waiting-supplies",
+      "screenCase": null,
+      "label": "journalDeduction · waiting-supplies",
+      "size": "150x45",
+      "file": "screens/journalDeduction--waiting-supplies@150x45.png",
+      "hash": "fb11f93ad6734e33050a4ceb3d31b80d9d88052b"
+    },
+    {
+      "kind": "memoryIntro",
+      "event": null,
+      "screenCase": null,
+      "label": "memoryIntro",
+      "size": "180x70",
+      "file": "screens/memoryIntro@180x70.png",
+      "hash": "a256e626e435502e7f381d18596fb3eddd43f1b5"
+    },
+    {
+      "kind": "memoryIntro",
+      "event": null,
+      "screenCase": null,
+      "label": "memoryIntro",
+      "size": "150x45",
+      "file": "screens/memoryIntro@150x45.png",
+      "hash": "c5cb27340b4d281362927b0c13d3b8193bf2eb0b"
+    },
+    {
+      "kind": "monsterInfo",
+      "event": null,
+      "screenCase": "boss",
+      "label": "monsterInfo · boss",
+      "size": "180x70",
+      "file": "screens/monsterInfo--boss@180x70.png",
+      "hash": "7c1c3790412423e9520118b4a8e699ad1e2bafd3"
+    },
+    {
+      "kind": "monsterInfo",
+      "event": null,
+      "screenCase": "boss",
+      "label": "monsterInfo · boss",
+      "size": "150x45",
+      "file": "screens/monsterInfo--boss@150x45.png",
+      "hash": "ad1873616cb209a850e35ba08da954970d3facef"
+    },
+    {
+      "kind": "monsterInfo",
+      "event": null,
+      "screenCase": "elite",
+      "label": "monsterInfo · elite",
+      "size": "180x70",
+      "file": "screens/monsterInfo--elite@180x70.png",
+      "hash": "15fb30e54e5966a7f7d08ed5f0a02de851ebfe4a"
+    },
+    {
+      "kind": "monsterInfo",
+      "event": null,
+      "screenCase": "elite",
+      "label": "monsterInfo · elite",
+      "size": "150x45",
+      "file": "screens/monsterInfo--elite@150x45.png",
+      "hash": "874165d9a942f88d2705ca9738499891493a7335"
+    },
+    {
+      "kind": "monsterInfo",
+      "event": "guardian-fight",
+      "screenCase": "normal",
+      "label": "monsterInfo · guardian-fight · normal",
+      "size": "180x70",
+      "file": "screens/monsterInfo--guardian-fight--normal@180x70.png",
+      "hash": "5541180fe4415746e25e9035bcb3fb9519335ccf"
+    },
+    {
+      "kind": "monsterInfo",
+      "event": "guardian-fight",
+      "screenCase": "normal",
+      "label": "monsterInfo · guardian-fight · normal",
+      "size": "150x45",
+      "file": "screens/monsterInfo--guardian-fight--normal@150x45.png",
+      "hash": "813fa1ec1de3ff51c54c191eebe84ad016fee12f"
+    },
+    {
+      "kind": "monsterInfo",
+      "event": null,
+      "screenCase": "normal",
+      "label": "monsterInfo · normal",
+      "size": "180x70",
+      "file": "screens/monsterInfo--normal@180x70.png",
+      "hash": "3ba34650f83804de1e9d0466f1b2d69362db31ce"
+    },
+    {
+      "kind": "monsterInfo",
+      "event": null,
+      "screenCase": "normal",
+      "label": "monsterInfo · normal",
+      "size": "150x45",
+      "file": "screens/monsterInfo--normal@150x45.png",
+      "hash": "d1600e8286cd43109e70c1e6cc9fc1c0b40855d8"
+    },
+    {
+      "kind": "pickAction",
+      "event": null,
+      "screenCase": "boss",
+      "label": "pickAction · boss",
+      "size": "180x70",
+      "file": "screens/pickAction--boss@180x70.png",
+      "hash": "9e6213c3c47feedfc74247fe49e07a0b17fec627"
+    },
+    {
+      "kind": "pickAction",
+      "event": null,
+      "screenCase": "boss",
+      "label": "pickAction · boss",
+      "size": "150x45",
+      "file": "screens/pickAction--boss@150x45.png",
+      "hash": "947b5fc0e981602b315e9f21288738fb82e145a7"
+    },
+    {
+      "kind": "pickAction",
+      "event": null,
+      "screenCase": "elite",
+      "label": "pickAction · elite",
+      "size": "180x70",
+      "file": "screens/pickAction--elite@180x70.png",
+      "hash": "20a1dde7d96986dd153529e58733a97b92a46113"
+    },
+    {
+      "kind": "pickAction",
+      "event": null,
+      "screenCase": "elite",
+      "label": "pickAction · elite",
+      "size": "150x45",
+      "file": "screens/pickAction--elite@150x45.png",
+      "hash": "e35e294ec160aeec153eeb1a287239bab0871d96"
+    },
+    {
+      "kind": "pickAction",
+      "event": null,
+      "screenCase": "normal",
+      "label": "pickAction · normal",
+      "size": "180x70",
+      "file": "screens/pickAction--normal@180x70.png",
+      "hash": "499e522b548e23d5b43b1cd1d0e9386198ffae44"
+    },
+    {
+      "kind": "pickAction",
+      "event": null,
+      "screenCase": "normal",
+      "label": "pickAction · normal",
+      "size": "150x45",
+      "file": "screens/pickAction--normal@150x45.png",
+      "hash": "3f6561aedc912bb5b78dd4aa856279710bd5dfe5"
+    },
+    {
+      "kind": "pickItemInCombat",
+      "event": "guardian-fight",
+      "screenCase": "normal",
+      "label": "pickItemInCombat · guardian-fight · normal",
+      "size": "180x70",
+      "file": "screens/pickItemInCombat--guardian-fight--normal@180x70.png",
+      "hash": "14c3c89567ea39d9bb585ce5b06024d8e0acabf9"
+    },
+    {
+      "kind": "pickItemInCombat",
+      "event": "guardian-fight",
+      "screenCase": "normal",
+      "label": "pickItemInCombat · guardian-fight · normal",
+      "size": "150x45",
+      "file": "screens/pickItemInCombat--guardian-fight--normal@150x45.png",
+      "hash": "bed4cb70405c95b3231ef76b1d41985ae2e9555a"
+    },
+    {
+      "kind": "pickItemInCombat",
+      "event": null,
+      "screenCase": "normal",
+      "label": "pickItemInCombat · normal",
+      "size": "180x70",
+      "file": "screens/pickItemInCombat--normal@180x70.png",
+      "hash": "91ca9aa77ef0dcc1c389798a250afac932f784e8"
+    },
+    {
+      "kind": "pickItemInCombat",
+      "event": null,
+      "screenCase": "normal",
+      "label": "pickItemInCombat · normal",
+      "size": "150x45",
+      "file": "screens/pickItemInCombat--normal@150x45.png",
+      "hash": "130d0a4857a27c2b73fa8101ec8a623f5a737ea0"
+    },
+    {
+      "kind": "pickItemOutOfCombat",
+      "event": "broken-seal",
+      "screenCase": null,
+      "label": "pickItemOutOfCombat · broken-seal",
+      "size": "180x70",
+      "file": "screens/pickItemOutOfCombat--broken-seal@180x70.png",
+      "hash": "318c9d9604ae1feada6d59e00e6a6c750bfaae5b"
+    },
+    {
+      "kind": "pickItemOutOfCombat",
+      "event": "broken-seal",
+      "screenCase": null,
+      "label": "pickItemOutOfCombat · broken-seal",
+      "size": "150x45",
+      "file": "screens/pickItemOutOfCombat--broken-seal@150x45.png",
+      "hash": "0cf1586bcff9ff9fb9be250e40c0440aee416297"
+    },
+    {
+      "kind": "pickSkill",
+      "event": null,
+      "screenCase": "boss",
+      "label": "pickSkill · boss",
+      "size": "180x70",
+      "file": "screens/pickSkill--boss@180x70.png",
+      "hash": "dea98499564f82f3ef45125448d51fdba2668d11"
+    },
+    {
+      "kind": "pickSkill",
+      "event": null,
+      "screenCase": "boss",
+      "label": "pickSkill · boss",
+      "size": "150x45",
+      "file": "screens/pickSkill--boss@150x45.png",
+      "hash": "094ab951f74030d65bd6cb9de3990cd012a59b78"
+    },
+    {
+      "kind": "pickSkill",
+      "event": "desecrated-altar",
+      "screenCase": "normal",
+      "label": "pickSkill · desecrated-altar · normal",
+      "size": "180x70",
+      "file": "screens/pickSkill--desecrated-altar--normal@180x70.png",
+      "hash": "d8422ac421ce7609a24550491f64b9f5f1d136ac"
+    },
+    {
+      "kind": "pickSkill",
+      "event": "desecrated-altar",
+      "screenCase": "normal",
+      "label": "pickSkill · desecrated-altar · normal",
+      "size": "150x45",
+      "file": "screens/pickSkill--desecrated-altar--normal@150x45.png",
+      "hash": "8661ca50c7ccb53b51bc88111d535c4987ed899a"
+    },
+    {
+      "kind": "pickSkill",
+      "event": null,
+      "screenCase": "elite",
+      "label": "pickSkill · elite",
+      "size": "180x70",
+      "file": "screens/pickSkill--elite@180x70.png",
+      "hash": "2460ddbba98e3ef3c984dccffae49e3909c4f35d"
+    },
+    {
+      "kind": "pickSkill",
+      "event": null,
+      "screenCase": "elite",
+      "label": "pickSkill · elite",
+      "size": "150x45",
+      "file": "screens/pickSkill--elite@150x45.png",
+      "hash": "e49ad4d6e59404c481d31e2cd6285d70e0633dc0"
+    },
+    {
+      "kind": "pickSkill",
+      "event": null,
+      "screenCase": "normal",
+      "label": "pickSkill · normal",
+      "size": "180x70",
+      "file": "screens/pickSkill--normal@180x70.png",
+      "hash": "78de3bca361ec78f50857800b10bf809cf1cd9eb"
+    },
+    {
+      "kind": "pickSkill",
+      "event": null,
+      "screenCase": "normal",
+      "label": "pickSkill · normal",
+      "size": "150x45",
+      "file": "screens/pickSkill--normal@150x45.png",
+      "hash": "2571614a3bfc049b67144bd7d50933204899a264"
+    },
+    {
+      "kind": "pickTarget",
+      "event": null,
+      "screenCase": "boss",
+      "label": "pickTarget · boss",
+      "size": "180x70",
+      "file": "screens/pickTarget--boss@180x70.png",
+      "hash": "1ca91bcf43efe75e28798755a2b2d09f72c98922"
+    },
+    {
+      "kind": "pickTarget",
+      "event": null,
+      "screenCase": "boss",
+      "label": "pickTarget · boss",
+      "size": "150x45",
+      "file": "screens/pickTarget--boss@150x45.png",
+      "hash": "d192cac0f483d194acc2443ed7cf1ee582d04f01"
+    },
+    {
+      "kind": "pickTarget",
+      "event": "desecrated-altar",
+      "screenCase": "normal",
+      "label": "pickTarget · desecrated-altar · normal",
+      "size": "180x70",
+      "file": "screens/pickTarget--desecrated-altar--normal@180x70.png",
+      "hash": "1224f303ecd61c31ffd2253896d452a69227d194"
+    },
+    {
+      "kind": "pickTarget",
+      "event": "desecrated-altar",
+      "screenCase": "normal",
+      "label": "pickTarget · desecrated-altar · normal",
+      "size": "150x45",
+      "file": "screens/pickTarget--desecrated-altar--normal@150x45.png",
+      "hash": "274bc32f6ab8167836bdb3c7074da14230519d6a"
+    },
+    {
+      "kind": "pickTarget",
+      "event": null,
+      "screenCase": "elite",
+      "label": "pickTarget · elite",
+      "size": "180x70",
+      "file": "screens/pickTarget--elite@180x70.png",
+      "hash": "55b65d25d357b313d12484a99b98d789606f035c"
+    },
+    {
+      "kind": "pickTarget",
+      "event": null,
+      "screenCase": "elite",
+      "label": "pickTarget · elite",
+      "size": "150x45",
+      "file": "screens/pickTarget--elite@150x45.png",
+      "hash": "2cef3975ca0f89d319871f23d324f5bc8b5cf355"
+    },
+    {
+      "kind": "pickTarget",
+      "event": "guardian-fight",
+      "screenCase": "normal",
+      "label": "pickTarget · guardian-fight · normal",
+      "size": "180x70",
+      "file": "screens/pickTarget--guardian-fight--normal@180x70.png",
+      "hash": "ab01f18ffa26eb389074c0d0a18702bc08ec266a"
+    },
+    {
+      "kind": "pickTarget",
+      "event": "guardian-fight",
+      "screenCase": "normal",
+      "label": "pickTarget · guardian-fight · normal",
+      "size": "150x45",
+      "file": "screens/pickTarget--guardian-fight--normal@150x45.png",
+      "hash": "bb4ec08e398f05b8913153354bda0cbc579939c7"
+    },
+    {
+      "kind": "pickTarget",
+      "event": null,
+      "screenCase": "normal",
+      "label": "pickTarget · normal",
+      "size": "180x70",
+      "file": "screens/pickTarget--normal@180x70.png",
+      "hash": "e5d008416871478e5a0785bef71d603ec909a092"
+    },
+    {
+      "kind": "pickTarget",
+      "event": null,
+      "screenCase": "normal",
+      "label": "pickTarget · normal",
+      "size": "150x45",
+      "file": "screens/pickTarget--normal@150x45.png",
+      "hash": "7c8dbfdfb5f9d4370cb12b318bf28a0eb2794cb0"
+    },
+    {
+      "kind": "rest",
+      "event": null,
+      "screenCase": null,
+      "label": "rest",
+      "size": "180x70",
+      "file": "screens/rest@180x70.png",
+      "hash": "80ec4fda4c4b77d418fbd5b4250964a39851ce55"
+    },
+    {
+      "kind": "rest",
+      "event": null,
+      "screenCase": null,
+      "label": "rest",
+      "size": "150x45",
+      "file": "screens/rest@150x45.png",
+      "hash": "3aec7d13cb0de0696079ea903c7e9474764e04fc"
+    },
+    {
+      "kind": "room",
+      "event": null,
+      "screenCase": null,
+      "label": "room",
+      "size": "180x70",
+      "file": "screens/room@180x70.png",
+      "hash": "f10a716eec41e6f62e09de325ffa49ab8b35c3ba"
+    },
+    {
+      "kind": "room",
+      "event": null,
+      "screenCase": null,
+      "label": "room",
+      "size": "150x45",
+      "file": "screens/room@150x45.png",
+      "hash": "c41ab5258ec36d9804baf50efe1ebd59cc3e073c"
+    },
+    {
+      "kind": "room",
+      "event": "blood-altar",
+      "screenCase": null,
+      "label": "room · blood-altar",
+      "size": "180x70",
+      "file": "screens/room--blood-altar@180x70.png",
+      "hash": "5292fdcb1323d9e29cc3c283ed37746526da6ce8"
+    },
+    {
+      "kind": "room",
+      "event": "blood-altar",
+      "screenCase": null,
+      "label": "room · blood-altar",
+      "size": "150x45",
+      "file": "screens/room--blood-altar@150x45.png",
+      "hash": "89033205caf39d8bc6025f692ee7ffb83fb59f73"
+    },
+    {
+      "kind": "room",
+      "event": "broken-seal",
+      "screenCase": null,
+      "label": "room · broken-seal",
+      "size": "180x70",
+      "file": "screens/room--broken-seal@180x70.png",
+      "hash": "085d1896f39c192c07ee3c0454e8baf4d2d0f959"
+    },
+    {
+      "kind": "room",
+      "event": "broken-seal",
+      "screenCase": null,
+      "label": "room · broken-seal",
+      "size": "150x45",
+      "file": "screens/room--broken-seal@150x45.png",
+      "hash": "e1e009ac80022a4757c6cd8ba67ff52b0a7527aa"
+    },
+    {
+      "kind": "room",
+      "event": "collapsed-floor",
+      "screenCase": null,
+      "label": "room · collapsed-floor",
+      "size": "180x70",
+      "file": "screens/room--collapsed-floor@180x70.png",
+      "hash": "0f9201a371507f2ad02ff49371168551a6d3075c"
+    },
+    {
+      "kind": "room",
+      "event": "collapsed-floor",
+      "screenCase": null,
+      "label": "room · collapsed-floor",
+      "size": "150x45",
+      "file": "screens/room--collapsed-floor@150x45.png",
+      "hash": "72dc8f56d1774f547699626dac0186e2cc925416"
+    },
+    {
+      "kind": "room",
+      "event": "cursed-shrine",
+      "screenCase": null,
+      "label": "room · cursed-shrine",
+      "size": "180x70",
+      "file": "screens/room--cursed-shrine@180x70.png",
+      "hash": "b0e6d4a49205e958148973d392487a26746e40c4"
+    },
+    {
+      "kind": "room",
+      "event": "cursed-shrine",
+      "screenCase": null,
+      "label": "room · cursed-shrine",
+      "size": "150x45",
+      "file": "screens/room--cursed-shrine@150x45.png",
+      "hash": "e934d4377109b274125d94a846370f1e3b5c9c4e"
+    },
+    {
+      "kind": "room",
+      "event": "desecrated-altar",
+      "screenCase": null,
+      "label": "room · desecrated-altar",
+      "size": "180x70",
+      "file": "screens/room--desecrated-altar@180x70.png",
+      "hash": "14b029862fe15e971f57285d40a1bf623dd43728"
+    },
+    {
+      "kind": "room",
+      "event": "desecrated-altar",
+      "screenCase": null,
+      "label": "room · desecrated-altar",
+      "size": "150x45",
+      "file": "screens/room--desecrated-altar@150x45.png",
+      "hash": "8c5f10890b60f5930116f3acb64c73b7c43dcd02"
+    },
+    {
+      "kind": "room",
+      "event": "doubled-back",
+      "screenCase": null,
+      "label": "room · doubled-back",
+      "size": "180x70",
+      "file": "screens/room--doubled-back@180x70.png",
+      "hash": "e94a70ebffd432906b5171ae8ac3c4f627089abd"
+    },
+    {
+      "kind": "room",
+      "event": "doubled-back",
+      "screenCase": null,
+      "label": "room · doubled-back",
+      "size": "150x45",
+      "file": "screens/room--doubled-back@150x45.png",
+      "hash": "f1a169ba1cdc2fd39e9b355f55eecd240e422363"
+    },
+    {
+      "kind": "room",
+      "event": "gambling-den",
+      "screenCase": null,
+      "label": "room · gambling-den",
+      "size": "180x70",
+      "file": "screens/room--gambling-den@180x70.png",
+      "hash": "5cc1860c54e39d779423d9126da3b3ea1c299636"
+    },
+    {
+      "kind": "room",
+      "event": "gambling-den",
+      "screenCase": null,
+      "label": "room · gambling-den",
+      "size": "150x45",
+      "file": "screens/room--gambling-den@150x45.png",
+      "hash": "d7b4b711f88aab1e71dacc6b539baeb97699f441"
+    },
+    {
+      "kind": "room",
+      "event": "guardian-fight",
+      "screenCase": null,
+      "label": "room · guardian-fight",
+      "size": "180x70",
+      "file": "screens/room--guardian-fight@180x70.png",
+      "hash": "ae2a7c305b24e677e01de779a9d39b0fb620e73f"
+    },
+    {
+      "kind": "room",
+      "event": "guardian-fight",
+      "screenCase": null,
+      "label": "room · guardian-fight",
+      "size": "150x45",
+      "file": "screens/room--guardian-fight@150x45.png",
+      "hash": "0603e931574fc0448369467281e2e885e8ebbd07"
+    },
+    {
+      "kind": "room",
+      "event": "half-a-warning",
+      "screenCase": null,
+      "label": "room · half-a-warning",
+      "size": "180x70",
+      "file": "screens/room--half-a-warning@180x70.png",
+      "hash": "968586c702b2c411c47306ed9da3e1121d3510c9"
+    },
+    {
+      "kind": "room",
+      "event": "half-a-warning",
+      "screenCase": null,
+      "label": "room · half-a-warning",
+      "size": "150x45",
+      "file": "screens/room--half-a-warning@150x45.png",
+      "hash": "c0b86af8d26e2667a8d38d1acb503dcc734d9e35"
+    },
+    {
+      "kind": "room",
+      "event": "merchant",
+      "screenCase": null,
+      "label": "room · merchant",
+      "size": "180x70",
+      "file": "screens/room--merchant@180x70.png",
+      "hash": "4fdb0fd985db1eee07a9af6abbc43fbe2cfc1a57"
+    },
+    {
+      "kind": "room",
+      "event": "merchant",
+      "screenCase": null,
+      "label": "room · merchant",
+      "size": "150x45",
+      "file": "screens/room--merchant@150x45.png",
+      "hash": "42a5dfcb6ccd231321273178780b83e72697f4f6"
+    },
+    {
+      "kind": "room",
+      "event": "old-count",
+      "screenCase": null,
+      "label": "room · old-count",
+      "size": "180x70",
+      "file": "screens/room--old-count@180x70.png",
+      "hash": "7f0e4060604f0e0ad66bc8fbe67687f4e8c2503b"
+    },
+    {
+      "kind": "room",
+      "event": "old-count",
+      "screenCase": null,
+      "label": "room · old-count",
+      "size": "150x45",
+      "file": "screens/room--old-count@150x45.png",
+      "hash": "da486acc5347ef57b7d134d7e983202fe04febe5"
+    },
+    {
+      "kind": "room",
+      "event": "open-chest",
+      "screenCase": null,
+      "label": "room · open-chest",
+      "size": "180x70",
+      "file": "screens/room--open-chest@180x70.png",
+      "hash": "ec53af077fad7f90b80a3ece12d56af8050deaed"
+    },
+    {
+      "kind": "room",
+      "event": "open-chest",
+      "screenCase": null,
+      "label": "room · open-chest",
+      "size": "150x45",
+      "file": "screens/room--open-chest@150x45.png",
+      "hash": "f7f9d08e0fc09d511d2d422f4041899f3ebfc21e"
+    },
+    {
+      "kind": "room",
+      "event": "sacrificial-circle",
+      "screenCase": null,
+      "label": "room · sacrificial-circle",
+      "size": "180x70",
+      "file": "screens/room--sacrificial-circle@180x70.png",
+      "hash": "249cb71dfbce9ed29093d01293c8c36d06ee5d7b"
+    },
+    {
+      "kind": "room",
+      "event": "sacrificial-circle",
+      "screenCase": null,
+      "label": "room · sacrificial-circle",
+      "size": "150x45",
+      "file": "screens/room--sacrificial-circle@150x45.png",
+      "hash": "51c64af18859aabac9316c51ce01ae0ec1ccea74"
+    },
+    {
+      "kind": "room",
+      "event": "still-breathing",
+      "screenCase": null,
+      "label": "room · still-breathing",
+      "size": "180x70",
+      "file": "screens/room--still-breathing@180x70.png",
+      "hash": "a6994e0eb30c8bb2f214c477df034b56af21bcc3"
+    },
+    {
+      "kind": "room",
+      "event": "still-breathing",
+      "screenCase": null,
+      "label": "room · still-breathing",
+      "size": "150x45",
+      "file": "screens/room--still-breathing@150x45.png",
+      "hash": "f70c6e6ec0e58b824b77b7e579bd03c94bde6d2f"
+    },
+    {
+      "kind": "room",
+      "event": "the-delay",
+      "screenCase": null,
+      "label": "room · the-delay",
+      "size": "180x70",
+      "file": "screens/room--the-delay@180x70.png",
+      "hash": "ef63ca6dc2c90478efea5e50c1ddaa395a376602"
+    },
+    {
+      "kind": "room",
+      "event": "the-delay",
+      "screenCase": null,
+      "label": "room · the-delay",
+      "size": "150x45",
+      "file": "screens/room--the-delay@150x45.png",
+      "hash": "a56b9a301ab4c39caa5931ef8fc80f86a6e35ef4"
+    },
+    {
+      "kind": "room",
+      "event": "the-one-who-stayed",
+      "screenCase": null,
+      "label": "room · the-one-who-stayed",
+      "size": "180x70",
+      "file": "screens/room--the-one-who-stayed@180x70.png",
+      "hash": "7d42f49c8e44d99baa1d006f34525ab1f3e3fcf3"
+    },
+    {
+      "kind": "room",
+      "event": "the-one-who-stayed",
+      "screenCase": null,
+      "label": "room · the-one-who-stayed",
+      "size": "150x45",
+      "file": "screens/room--the-one-who-stayed@150x45.png",
+      "hash": "276f71217808c64f41ae5788e6aa878acc86347f"
+    },
+    {
+      "kind": "room",
+      "event": "the-wanderer",
+      "screenCase": null,
+      "label": "room · the-wanderer",
+      "size": "180x70",
+      "file": "screens/room--the-wanderer@180x70.png",
+      "hash": "cd4f458d2cf1075fb7f331e39ab72f940191fb83"
+    },
+    {
+      "kind": "room",
+      "event": "the-wanderer",
+      "screenCase": null,
+      "label": "room · the-wanderer",
+      "size": "150x45",
+      "file": "screens/room--the-wanderer@150x45.png",
+      "hash": "fe0524f78d59952507f8bc099ab1b41753441ccf"
+    },
+    {
+      "kind": "room",
+      "event": "twin-altars",
+      "screenCase": null,
+      "label": "room · twin-altars",
+      "size": "180x70",
+      "file": "screens/room--twin-altars@180x70.png",
+      "hash": "cdf27902229baf26839451f6a5b457b73ee016c6"
+    },
+    {
+      "kind": "room",
+      "event": "twin-altars",
+      "screenCase": null,
+      "label": "room · twin-altars",
+      "size": "150x45",
+      "file": "screens/room--twin-altars@150x45.png",
+      "hash": "680efdf34393e2e7b42d4290905b6cd7507b2e81"
+    },
+    {
+      "kind": "room",
+      "event": "vigil-candle",
+      "screenCase": null,
+      "label": "room · vigil-candle",
+      "size": "180x70",
+      "file": "screens/room--vigil-candle@180x70.png",
+      "hash": "1687499c6c51abbde43e2c0c4ab2155e066ea41e"
+    },
+    {
+      "kind": "room",
+      "event": "vigil-candle",
+      "screenCase": null,
+      "label": "room · vigil-candle",
+      "size": "150x45",
+      "file": "screens/room--vigil-candle@150x45.png",
+      "hash": "76dfffb61ba9ca89972d2e9883d6cf8ed74ca32d"
+    },
+    {
+      "kind": "room",
+      "event": "waiting-supplies",
+      "screenCase": null,
+      "label": "room · waiting-supplies",
+      "size": "180x70",
+      "file": "screens/room--waiting-supplies@180x70.png",
+      "hash": "f0932f144ac03397f19d98a8e1ae6867e5ed3a02"
+    },
+    {
+      "kind": "room",
+      "event": "waiting-supplies",
+      "screenCase": null,
+      "label": "room · waiting-supplies",
+      "size": "150x45",
+      "file": "screens/room--waiting-supplies@150x45.png",
+      "hash": "5322a14c012476f459c2fc62c8c0e72f75190914"
+    },
+    {
+      "kind": "room",
+      "event": "wandering-hermit",
+      "screenCase": null,
+      "label": "room · wandering-hermit",
+      "size": "180x70",
+      "file": "screens/room--wandering-hermit@180x70.png",
+      "hash": "1dbf5b4fb3e4b55f112b29a14d4d7f63e4eb6022"
+    },
+    {
+      "kind": "room",
+      "event": "wandering-hermit",
+      "screenCase": null,
+      "label": "room · wandering-hermit",
+      "size": "150x45",
+      "file": "screens/room--wandering-hermit@150x45.png",
+      "hash": "2d4965e631648a52b149bd1b7d7029cdc630045f"
+    },
+    {
+      "kind": "roomReward",
+      "event": "desecrated-altar",
+      "screenCase": "reward",
+      "label": "roomReward · desecrated-altar · reward",
+      "size": "180x70",
+      "file": "screens/roomReward--desecrated-altar--reward@180x70.png",
+      "hash": "9f0820613c5df9a14c5bed93b23736051c584790"
+    },
+    {
+      "kind": "roomReward",
+      "event": "desecrated-altar",
+      "screenCase": "reward",
+      "label": "roomReward · desecrated-altar · reward",
+      "size": "150x45",
+      "file": "screens/roomReward--desecrated-altar--reward@150x45.png",
+      "hash": "89b183bf96117be926aaa657ad74c27b8ab96140"
+    },
+    {
+      "kind": "roomReward",
+      "event": "guardian-fight",
+      "screenCase": "reward",
+      "label": "roomReward · guardian-fight · reward",
+      "size": "180x70",
+      "file": "screens/roomReward--guardian-fight--reward@180x70.png",
+      "hash": "fae6e810ee6f64fc1f6e6e0ee6414bf65ce58cf6"
+    },
+    {
+      "kind": "roomReward",
+      "event": "guardian-fight",
+      "screenCase": "reward",
+      "label": "roomReward · guardian-fight · reward",
+      "size": "150x45",
+      "file": "screens/roomReward--guardian-fight--reward@150x45.png",
+      "hash": "395f5e4de8747f7cb8150f6f37d3f264bf633a40"
+    },
+    {
+      "kind": "roomReward",
+      "event": null,
+      "screenCase": "reward",
+      "label": "roomReward · reward",
+      "size": "180x70",
+      "file": "screens/roomReward--reward@180x70.png",
+      "hash": "274280fabb8667412a02b05b7fc2031571d2510c"
+    },
+    {
+      "kind": "roomReward",
+      "event": null,
+      "screenCase": "reward",
+      "label": "roomReward · reward",
+      "size": "150x45",
+      "file": "screens/roomReward--reward@150x45.png",
+      "hash": "692e68d5252c1efd22f204e7340d7342011b7e65"
+    },
+    {
+      "kind": "saveMenu",
+      "event": null,
+      "screenCase": null,
+      "label": "saveMenu",
+      "size": "180x70",
+      "file": "screens/saveMenu@180x70.png",
+      "hash": "be39cb237260f79ef29546d1d03f803e8cac31b4"
+    },
+    {
+      "kind": "saveMenu",
+      "event": null,
+      "screenCase": null,
+      "label": "saveMenu",
+      "size": "150x45",
+      "file": "screens/saveMenu@150x45.png",
+      "hash": "0e32d850076d9dbb0011a0b29b57070df9f61ce0"
+    },
+    {
+      "kind": "skillDetail",
+      "event": null,
+      "screenCase": "boss",
+      "label": "skillDetail · boss",
+      "size": "180x70",
+      "file": "screens/skillDetail--boss@180x70.png",
+      "hash": "a6ea677f3ada5c1ec407b1f13ef81c571ebeaeea"
+    },
+    {
+      "kind": "skillDetail",
+      "event": null,
+      "screenCase": "boss",
+      "label": "skillDetail · boss",
+      "size": "150x45",
+      "file": "screens/skillDetail--boss@150x45.png",
+      "hash": "c6eb8ac9a1ed79878296c67c0886464ef29cc17b"
+    },
+    {
+      "kind": "skillDetail",
+      "event": "desecrated-altar",
+      "screenCase": "normal",
+      "label": "skillDetail · desecrated-altar · normal",
+      "size": "180x70",
+      "file": "screens/skillDetail--desecrated-altar--normal@180x70.png",
+      "hash": "97fc1017b583aceb75020577c4dde5fadb301078"
+    },
+    {
+      "kind": "skillDetail",
+      "event": "desecrated-altar",
+      "screenCase": "normal",
+      "label": "skillDetail · desecrated-altar · normal",
+      "size": "150x45",
+      "file": "screens/skillDetail--desecrated-altar--normal@150x45.png",
+      "hash": "b15254fd3bf72fe1b91bc0e41e8204225711611f"
+    },
+    {
+      "kind": "skillDetail",
+      "event": null,
+      "screenCase": "elite",
+      "label": "skillDetail · elite",
+      "size": "180x70",
+      "file": "screens/skillDetail--elite@180x70.png",
+      "hash": "a40b1d4f76c74bb7090ba8db3b9116c5d0c2153c"
+    },
+    {
+      "kind": "skillDetail",
+      "event": null,
+      "screenCase": "elite",
+      "label": "skillDetail · elite",
+      "size": "150x45",
+      "file": "screens/skillDetail--elite@150x45.png",
+      "hash": "a97b9d41b72b46d873a243b8243349b34f2d3c71"
+    },
+    {
+      "kind": "skillDetail",
+      "event": null,
+      "screenCase": "normal",
+      "label": "skillDetail · normal",
+      "size": "180x70",
+      "file": "screens/skillDetail--normal@180x70.png",
+      "hash": "043d4c1891a3c6d320b1b895acccdcc08099742e"
+    },
+    {
+      "kind": "skillDetail",
+      "event": null,
+      "screenCase": "normal",
+      "label": "skillDetail · normal",
+      "size": "150x45",
+      "file": "screens/skillDetail--normal@150x45.png",
+      "hash": "41dbfe6189fe1120cc51b30ee8b62a35f8cc30a2"
+    },
+    {
+      "kind": "temple",
+      "event": null,
+      "screenCase": null,
+      "label": "temple",
+      "size": "180x70",
+      "file": "screens/temple@180x70.png",
+      "hash": "f6e7cedbd839694199ef186e5c4506cea7aaecfa"
+    },
+    {
+      "kind": "temple",
+      "event": null,
+      "screenCase": null,
+      "label": "temple",
+      "size": "150x45",
+      "file": "screens/temple@150x45.png",
+      "hash": "d208f9e4b2949016774351f6324b162b73ee38e0"
+    }
+  ]
+}
