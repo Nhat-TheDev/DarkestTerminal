@@ -10,8 +10,8 @@ import { BOSS_FLOOR_INTERVAL } from "../../src/data/levelGrowth";
 import { FOUNDER_FLOOR_DEPTH } from "../../src/data/endings";
 import type { Character, Id, MonsterTier } from "../../src/types";
 import { applyDump } from "../dev-save-dump/applyDump";
-import { newFightMemory, planTurn, type Team } from "../random-play/team";
-import { GUARD_FLOORS } from "../random-play/bot";
+import { newFightMemory, planTurn, shouldHoldChannel, type Team } from "../random-play/team";
+import { GUARD_FLOORS, upgradeOptions } from "../random-play/bot";
 import { firstDepth, levelByDepth } from "../random-play/curve";
 
 export type LevelPick = "min" | "avg" | "max";
@@ -93,14 +93,18 @@ export function guardFight(guard: GuardCase, team: Team, seed: number, level: nu
   while (combat() && !combat()!.outcome && rounds < MAX_ROUNDS) {
     for (const ref of game.livingCharactersNeedingAction()) {
       const actor = party.find((c) => c.id === ref.id)!;
+      const roles = rolesOf.get(actor.classId) ?? ["striker"];
       if (channelStatus(actor)) {
-        game.holdChannel(ref);
-        continue;
+        if (shouldHoldChannel(game, actor, roles)) {
+          game.holdChannel(ref);
+          continue;
+        }
+        game.breakChannel(ref);
       }
-      const turn = planTurn(game, actor, rolesOf.get(actor.classId) ?? ["striker"], memory);
+      const turn = planTurn(game, actor, roles, memory);
       const source = turn.kind === "skill" ? turn.skill : turn.item;
-      const targets = turn.target ? [turn.target] : (game.autoTargets(source.target, ref) ?? [ref]);
-      const err = turn.kind === "skill" ? game.queue(ref, turn.skill.id, targets) : game.queueItem(ref, turn.item.id, targets);
+      const targets = turn.target ? [turn.target] : (game.autoTargets(source.target, ref) ?? []);
+      const err = turn.kind === "skill" ? game.queue(ref, turn.skill.id, targets, { ...(targets.length === 0 ? { upgraded: false } : upgradeOptions(actor, turn.skill, game.ctx)), ...(turn.form !== undefined ? { formStatusId: turn.form } : {}) }) : game.queueItem(ref, turn.item.id, targets);
       if (err && game.queue(ref, actor.unlockedSkillIds[0]!, game.livingEnemyRefs().slice(0, 1))) {
         throw new Error(`${rowKey(guard)} ${team.name} seed ${seed}: ${actor.classId} could queue neither its planned turn (${err.reason}) nor a basic attack`);
       }

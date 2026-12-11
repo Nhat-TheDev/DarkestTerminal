@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { COMBAT_FX, validateAnimationReferences, validateReactionReferences, validateReactionAnimation, type CombatFxConfig } from "../src/data/combatFx";
-import { CLASSES } from "../src/data/classes";
+import { CLASSES, validateClass } from "../src/data/classes";
+import { STATUS_EFFECTS, validateStatusEffect } from "../src/data/statusEffects";
+import sprites from "../data/sprites.json";
 import { MONSTER_ARCHETYPES } from "../src/data/monsters";
 import { IMPACT_TICKS, SESSION_MIN_TICKS } from "../src/ui/revealQueue";
 import { editSkillEffectAnimation, editCombatFxPreset, mergeCombatFxDraft, mergeCombatFxEffect, previewCombatFx } from "../tools/game-editor/combatFxPreview";
@@ -337,6 +339,7 @@ function editorServer(files: Record<string, unknown>, beforeRead?: (filename: st
     path, URL, Response, Error, DIVIDER_WIDTH: 1, console: { log() {} },
     readFile: async (filename: string) => { await beforeRead?.(path.basename(filename)); return JSON.stringify(files[path.basename(filename)]); },
     writeFile: async (filename: string, data: string) => { files[path.basename(filename)] = JSON.parse(data); },
+    validateClass, validateStatusEffect,
     assertMonsterDataConsistent() {}, assertMonsterKitConsistent() {}, MONSTER_ARCHETYPES: [], MONSTER_SKILLS: [],
     mergeCombatFxDraft, mergeCombatFxEffect, editCombatFxPreset, editSkillEffectAnimation, validateAnimationReferences, validateReactionReferences, validateReactionAnimation,
     NESTED_BALANCE_SECTIONS, nestedBalanceError, SKILL_RULES,
@@ -344,6 +347,48 @@ function editorServer(files: Record<string, unknown>, beforeRead?: (filename: st
   });
   return (endpoint: string, method: string, body?: unknown) => fetch(new Request("http://localhost" + endpoint, { method, body: JSON.stringify(body) }));
 }
+
+function statusEditor() {
+  const files = { "combat-fx.json": COMBAT_FX, "status-effects.json": structuredClone(STATUS_EFFECTS), "sprites.json": sprites };
+  return { files, request: editorServer(files) };
+}
+
+test.each([
+  ['stepTrigger "chance"', { stepTrigger: { chance: 30 } }],
+  ["spriteId", { spriteId: "missing-form-sprite" }],
+])("status CRUD rejects a startup-invalid %s", async (error, patch) => {
+  const { files, request } = statusEditor();
+  const old = structuredClone(files["status-effects.json"]);
+  const base = old.find((entry) => entry.id === "underfoot-mine")!;
+  const update = await request("/api/data/status/underfoot-mine", "PUT", { base, entry: { ...base, ...patch } });
+  const create = await request("/api/data/status", "POST", { ...base, id: "new-status", ...patch });
+  for (const response of [update, create]) {
+    expect(response.status).toBe(400);
+    expect((await response.json() as { error: string }).error).toContain(error);
+  }
+  expect(files["status-effects.json"]).toEqual(old);
+});
+
+test.each(["gear", "bear"])("status CRUD cannot orphan class references to %s", async (id) => {
+  const { files, request } = statusEditor();
+  const old = structuredClone(files["status-effects.json"]);
+  const base = old.find((entry) => entry.id === id)!;
+  const remove = await request("/api/data/status/" + id, "DELETE", { base });
+  const rename = await request("/api/data/status/" + id, "PUT", { base, entry: { ...base, id: "renamed-status" } });
+  for (const response of [remove, rename]) {
+    expect(response.status).toBe(400);
+    expect((await response.json() as { error: string }).error).toContain(id);
+  }
+  expect(files["status-effects.json"]).toEqual(old);
+});
+
+test("status CRUD still saves changes with valid mechanics and references", async () => {
+  const { files, request } = statusEditor();
+  const base = files["status-effects.json"].find((entry) => entry.id === "underfoot-mine")!;
+  const entry = { ...base, stepTrigger: { ...base.stepTrigger!, chance: 0.3 } };
+  expect((await request("/api/data/status/underfoot-mine", "PUT", { base, entry })).status).toBe(200);
+  expect(files["status-effects.json"].find((status) => status.id === entry.id)).toEqual(entry);
+});
 
 test("reaction override writes preserve default, null and concurrent catalog edits", async () => {
   const status = { id: "fixture", name: "Fixture", description: "Fixture", perTurnEffects: [{ kind: "damage", amount: 3, animation: "hexed" }] };
@@ -404,6 +449,19 @@ test("summon sprites save within the player slot and reject oversized rows or co
   }
 });
 
+test("status form sprites save into their own section and reject oversized rows", async () => {
+  const sprite = { rows: Array.from({ length: 10 }, () => "A".repeat(13)), palette: { A: "#123456" } };
+  const files = { "sprites.json": { classes: {}, forms: {} as Record<string, typeof sprite>, summons: {} } };
+  const request = editorServer(files);
+  const body = { category: "forms", id: "fixture-form", sprite, base: null };
+  expect((await request("/api/sprites", "POST", body)).status).toBe(200);
+  expect(files["sprites.json"].forms["fixture-form"]).toEqual(sprite);
+  expect(files["sprites.json"].classes).toEqual({});
+  const tooTall = await request("/api/sprites", "POST", { ...body, sprite: { ...sprite, rows: Array.from({ length: 11 }, () => "A".repeat(13)) } });
+  expect(tooTall.status).toBe(400);
+  expect(files["sprites.json"].forms["fixture-form"]).toEqual(sprite);
+});
+
 test.each([
   ["item", "items.json", "items", null],
   ["status", "status-effects.json", "statuses", "heal"],
@@ -413,7 +471,7 @@ test.each([
   const fx = structuredClone(COMBAT_FX);
   const table = mapping === "basicAttacks.monsters" ? fx.basicAttacks.monsters : fx[mapping];
   Object.assign(table, { [id]: visual });
-  const files = { [filename]: [entry], "combat-fx.json": fx };
+  const files = { [filename]: [entry], "combat-fx.json": fx, "classes.json": [], "sprites.json": { forms: {} } };
   const request = editorServer(files);
   const endpoint = "/api/data/" + type + "/" + id;
   for (const method of ["PUT", "DELETE"]) {

@@ -2,6 +2,7 @@ import type { Character, GameState, ReflectionAnswer, ReflectionCondition, Refle
 import type { EngineContext } from "./combat";
 import { escalationThreshold } from "../data/events";
 import { religionOf } from "../data/religions";
+import { eventParticipants } from "./events/shared";
 import { effectAmount } from "../data/reflectionCatalog";
 import { recomputeAllPartyStats } from "./party";
 import { adjustFaith, adjustFear, drainSatiety, resistedFearGain } from "./survival";
@@ -9,7 +10,7 @@ import { adjustFaith, adjustFear, drainSatiety, resistedFearGain } from "./survi
 export { catalogRuleErrors, effectAmount, stanceSpreadErrors } from "../data/reflectionCatalog";
 
 export function conditionHolds(state: GameState, c: ReflectionCondition): boolean {
-  if ("religionInParty" in c) return state.party.some((m) => m.isAlive && religionOf(m).id === c.religionInParty);
+  if ("religionInParty" in c) return eventParticipants(state).some((m) => religionOf(m).id === c.religionInParty);
   if ("counterAtLeast" in c) return state.narrativeCounters[c.counterAtLeast.counter] >= escalationThreshold(c.counterAtLeast.threshold);
   return state.lastGamblingDenOutcome === c.lastGambleOutcome;
 }
@@ -34,7 +35,7 @@ export function resolveOutcome(state: GameState, ctx: EngineContext, option: Pic
 }
 
 function targetsOf(state: GameState, e: ReflectionEffect): Character[] {
-  const living = state.party.filter((c) => c.isAlive);
+  const living = eventParticipants(state);
   if (e.target === "mostAfraid") {
     const afraid = living.reduce<Character | undefined>((best, c) => (!best || c.survival.fear > best.survival.fear ? c : best), undefined);
     return afraid ? [afraid] : [];

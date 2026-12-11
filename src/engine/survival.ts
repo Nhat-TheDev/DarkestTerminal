@@ -3,8 +3,10 @@ import { fearResistMultiplier } from "./artifacts";
 import { t } from "../data/strings";
 import { BALANCE } from "../data/balanceConfig";
 import { CAMP_KIT_ITEM_ID } from "../data/items";
-import { getStatusEffect } from "../data/statusEffects";
+import { getStatusEffect, isInert } from "../data/statusEffects";
 import { livingReligionCounts } from "../data/religions";
+import { reviveIfGuarded } from "./resolver";
+import { ownPassiveRank } from "../data/classes";
 
 export const SATIETY_DRAIN_COMBAT = BALANCE.survival.satietyDrainCombat;
 export const SATIETY_DRAIN_EVENT = BALANCE.survival.satietyDrainEvent;
@@ -62,6 +64,7 @@ export function applyDyingDamage(party: Character[], log: LogEntry[]): void {
     const damage = DYING_DAMAGE_PER_ROUND + Math.round(c.maxHp * DYING_DAMAGE_MAX_HP_FRACTION);
     c.hp = Math.max(0, c.hp - damage);
     log.push({ text: t("survival.dyingTick", { name: c.name, damage }), kind: "debuff" });
+    if (c.hp <= 0 && ownPassiveRank(c)?.deathSave) reviveIfGuarded(c, { log, party });
     if (c.hp <= 0) {
       c.isAlive = false;
       log.push({ text: t("survival.collapsed", { name: c.name }), kind: "death" });
@@ -139,12 +142,18 @@ export function fearGainForHit(character: Character, floorDepth: number, faith: 
   return scaledFearGain(character, FEAR_PER_HIT_TAKEN, FEAR_PER_HIT_TAKEN_CAP, floorDepth, faith);
 }
 
-export function applyRoundFear(character: Character, floorDepth: number, faith: number): number {
-  return character.isAlive ? adjustFear(character, fearGainForRound(character, floorDepth, faith)) : 0;
+export type FearAbsorber = (character: Character, gain: number) => number;
+
+function adjustFearThrough(character: Character, gain: number, absorb?: FearAbsorber): number {
+  return adjustFear(character, absorb && gain > 0 ? absorb(character, gain) : gain);
 }
 
-export function applyHitFear(character: Character, floorDepth: number, faith: number): number {
-  return character.isAlive ? adjustFear(character, fearGainForHit(character, floorDepth, faith)) : 0;
+export function applyRoundFear(character: Character, floorDepth: number, faith: number, absorb?: FearAbsorber): number {
+  return character.isAlive ? adjustFearThrough(character, fearGainForRound(character, floorDepth, faith), absorb) : 0;
+}
+
+export function applyHitFear(character: Character, floorDepth: number, faith: number, absorb?: FearAbsorber): number {
+  return character.isAlive ? adjustFearThrough(character, fearGainForHit(character, floorDepth, faith), absorb) : 0;
 }
 
 export function applyVictoryFearRelief(party: Character[], isEliteOrBossFight: boolean, roundNumber: number): Character[] {
@@ -161,7 +170,7 @@ export function applyVictoryFearRelief(party: Character[], isEliteOrBossFight: b
 /** Satiety is party-wide: restore it once via `restEatDrinkSatiety`. */
 export function restEatDrink(character: Character): void {
   if (!character.isAlive) return;
-  character.hp = clamp(character.hp + Math.round(character.maxHp * EAT_DRINK_RESTORE_FRACTION), 0, character.maxHp);
+  if (!isInert(character)) character.hp = clamp(character.hp + Math.round(character.maxHp * EAT_DRINK_RESTORE_FRACTION), 0, character.maxHp);
   character.mp = clamp(character.mp + Math.round(character.maxMp * EAT_DRINK_RESTORE_FRACTION), 0, character.maxMp);
 }
 
@@ -171,7 +180,7 @@ export function restEatDrinkSatiety(state: GameState): void {
 
 export function restChat(character: Character): void {
   if (!character.isAlive) return;
-  character.hp = clamp(character.hp + Math.round(character.maxHp * CHAT_RESTORE_FRACTION), 0, character.maxHp);
+  if (!isInert(character)) character.hp = clamp(character.hp + Math.round(character.maxHp * CHAT_RESTORE_FRACTION), 0, character.maxHp);
   character.mp = clamp(character.mp + Math.round(character.maxMp * CHAT_RESTORE_FRACTION), 0, character.maxMp);
   adjustFear(character, -CHAT_FEAR_RELIEF);
 }

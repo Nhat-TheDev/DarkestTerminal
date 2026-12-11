@@ -2,6 +2,8 @@ import { readFile, writeFile } from "fs/promises";
 import path from "path";
 import { getCatalog, computeCharacter, computeMonster, computeDamage, computeSkillPreview, computeMatchup, simulateLevelByDepth } from "./calc";
 import type { MonsterArchetype, MonsterTier, SkillDefinition, SkillEffect, StatusEffectDefinition, CharacterClass, ArtifactDefinition, AbilityDefinition } from "../../src/types";
+import { validateClass } from "../../src/data/classes";
+import { validateStatusEffect } from "../../src/data/statusEffects";
 import { MONSTER_ARCHETYPES, MONSTER_SKILLS, assertMonsterDataConsistent, assertMonsterKitConsistent } from "../../src/data/monsters";
 import type { FearTier } from "../../src/engine/resolver";
 import { parseBackdrops, type BackdropsFile } from "../../src/data/backdrops";
@@ -144,6 +146,7 @@ interface SpriteData {
 
 interface SpritesFile {
   classes: Record<string, SpriteData>;
+  forms: Record<string, SpriteData>;
   summons: Record<string, SpriteData>;
   monsters: Record<string, SpriteData>;
   elites: Record<string, SpriteData>;
@@ -155,14 +158,14 @@ interface SpritesFile {
   torch: Record<string, SpriteData>;
 }
 
-type Category = "classes" | "monsters" | "elites" | "bosses" | "summons" | "events" | "rest" | "treasure" | "temple" | "torch";
-const CATEGORIES: Category[] = ["classes", "monsters", "elites", "bosses", "summons", "events", "rest", "treasure", "temple", "torch"];
+type Category = "classes" | "forms" | "monsters" | "elites" | "bosses" | "summons" | "events" | "rest" | "treasure" | "temple" | "torch";
+const CATEGORIES: Category[] = ["classes", "forms", "monsters", "elites", "bosses", "summons", "events", "rest", "treasure", "temple", "torch"];
 
 function isCategory(value: unknown): value is Category {
   return typeof value === "string" && (CATEGORIES as string[]).includes(value);
 }
 
-const MAX_HEIGHT: Record<Category, number> = { classes: 10, monsters: 10, elites: 11, bosses: 15, summons: 10, events: 15, rest: 15, treasure: 15, temple: 15, torch: 15 };
+const MAX_HEIGHT: Record<Category, number> = { classes: 10, forms: 10, monsters: 10, elites: 11, bosses: 15, summons: 10, events: 15, rest: 15, treasure: 15, temple: 15, torch: 15 };
 const MAX_WIDTH: Partial<Record<Category, number>> = { summons: 13, events: 30, rest: 30, treasure: 30, temple: 30, torch: DIVIDER_WIDTH };
 
 function validateSprite(sprite: unknown, category: Category): string | null {
@@ -263,12 +266,9 @@ async function assertEffectAnimationsOnDisk(file: CombatFxConfig, pending: Recor
 }
 
 /**
- * The same checks the game runs when data/monsters.json and data/monster-skills.json load, run on the
- * catalog as it would be after this write — so the editor refuses an edit that would stop the game
- * (and this server, which imports the same loaders) from starting. A status edit is checked for the
- * one thing that would break them: removing or renaming an id a monster skill or shell still names.
+ * Run the game loaders' checks against the proposed catalog before writing it to disk.
  */
-function monsterCatalogError(entityType: EntityType, entries: { id: string }[]): string | null {
+async function catalogErrorOnDisk(entityType: EntityType, entries: { id: string }[]): Promise<string | null> {
   try {
     if (entityType === "monster" || entityType === "monster-skill") {
       const archetypes = entityType === "monster" ? (entries as unknown as MonsterArchetype[]) : MONSTER_ARCHETYPES;
@@ -277,6 +277,10 @@ function monsterCatalogError(entityType: EntityType, entries: { id: string }[]):
       assertMonsterKitConsistent(archetypes, skills);
     }
     if (entityType === "status") {
+      const [classes, sprites] = await Promise.all([readJsonFile("classes.json"), readJsonFile("sprites.json")]) as [CharacterClass[], SpritesFile];
+      const statuses = entries as StatusEffectDefinition[];
+      for (const status of statuses) validateStatusEffect(status, sprites.forms);
+      for (const cls of classes) validateClass(cls, statuses);
       const ids = new Set(entries.map((e) => e.id));
       const named = [
         ...MONSTER_SKILLS.flatMap((s) => [...(s.effects ?? []), ...(s.chargeEffects ?? [])].flatMap((e) => [e.statusEffectId, ...(e.alsoApplyStatusEffectIds ?? [])])),
@@ -343,8 +347,10 @@ function effectError(base: Record<string, unknown> | undefined, effect: unknown,
   if (base) for (const key of Object.keys(base)) {
     if (!Object.hasOwn(entry, key) && (!allowed.has(key) || key === "kind")) return `Field "${key}" cannot be removed.`;
   }
-  for (const key of SKILL_RULES.effectRequiredFields[kind] ?? []) if (entry[key] === undefined) return `A "${kind}" effect needs "${key}".`;
-  if (entry.target !== undefined && (typeof entry.target !== "string" || !SKILL_RULES.effectTargets.includes(entry.target))) return "An effect target must be self or an all-targets option.";
+  for (const key of SKILL_RULES.effectRequiredFields[kind] ?? []) {
+    if (entry[key] === undefined && !SKILL_RULES.requiredFieldAlternatives[key]?.some((alternative) => entry[alternative] !== undefined)) return `A "${kind}" effect needs "${key}".`;
+  }
+  if (entry.target !== undefined && (typeof entry.target !== "string" || !SKILL_RULES.effectTargets.includes(entry.target))) return "An effect target must be self, an all-targets option or randomOtherEnemy.";
   if (kind === "modifyStat" && entry.stat !== undefined && !SKILL_RULES.effectSelectFields.stat!.includes(String(entry.stat)) && base?.stat !== entry.stat) return `Unknown stat "${String(entry.stat)}".`;
   if (kind === "modifyCombatStat" && entry.combatStat !== undefined && !SKILL_RULES.effectSelectFields.combatStat!.includes(String(entry.combatStat)) && base?.combatStat !== entry.combatStat) return `Unknown combat stat "${String(entry.combatStat)}".`;
   return null;
@@ -967,7 +973,7 @@ Bun.serve({
             try { await assertEffectAnimationsOnDisk(await readJsonFile("combat-fx.json") as CombatFxConfig, { [file]: entries }); }
             catch (error) { return badRequest(error instanceof Error ? error.message : "Invalid skill animation."); }
           }
-          const catalogError = monsterCatalogError(entityType, entries);
+          const catalogError = await catalogErrorOnDisk(entityType, entries);
           if (catalogError) return badRequest(catalogError);
           // Must run before writing monsters.json: that write makes `bun --watch` restart this process,
           // cutting off any await after it. sprites.json isn't imported, so writing it doesn't restart.
@@ -1013,7 +1019,7 @@ Bun.serve({
             try { await assertEffectAnimationsOnDisk(await readJsonFile("combat-fx.json") as CombatFxConfig, { [file]: entries }); }
             catch (error) { return badRequest(error instanceof Error ? error.message : "Invalid skill animation."); }
           }
-          const catalogError = monsterCatalogError(entityType, entries);
+          const catalogError = await catalogErrorOnDisk(entityType, entries);
           if (catalogError) return badRequest(catalogError);
           await writeJsonFile(file, entries);
           return json({ ok: true });

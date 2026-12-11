@@ -269,7 +269,7 @@ describe("On-hit statuses read their status and duration from the effect that gr
     const effect = getArtifact("serpent-ring").effects.find((e): e is PoisonOnHit => e.kind === "poisonOnHit")!;
     withOverride(effect, "statusEffectId", "burning", () =>
       withOverride(effect, "durationTurns", 4, () => {
-        let applied: { turnsRemaining: number } | undefined;
+        let applied: { turnsRemaining?: number } | undefined;
         for (let seed = 1; seed <= 500 && !applied; seed++) {
           const { ctx } = makeCtx(seed);
           const bearer = ctx.party.find((p) => p.classId === "knight")!;

@@ -7,7 +7,7 @@ import { eventTextParts, getEvent } from "../../data/events";
 import { getItem } from "../../data/items";
 import { getRoom, pickEventText } from "../../engine/dungeon";
 import { getJournalEcho } from "../../data/journal";
-import { pickReflectionPrompt } from "../../engine/events/shared";
+import { pickReflectionPrompt, eventParticipants } from "../../engine/events/shared";
 import { shownOptions } from "../../engine/reflection";
 import { t } from "../../data/strings";
 import { gamblingJackpot } from "../../engine/events/gamblingDen";
@@ -175,7 +175,7 @@ export function handleKey(ctx: ScreenContext, ui: EventUiState, key: KeyEvent, d
     }
     case "eventHpGamblePickPayer": {
       if (digit === null) break;
-      const character = ctx.game.state.party[digit - 1];
+      const character = eventParticipants(ctx.game.state)[digit - 1];
       if (!character) break;
       if (!ctx.confirm(key.name)) break;
       const err = ui.gamble === "hpGamble" ? ctx.game.bloodAltarPay(character.id) : ctx.game.collapsedFloorAttempt(character.id);
@@ -186,7 +186,7 @@ export function handleKey(ctx: ScreenContext, ui: EventUiState, key: KeyEvent, d
     }
     case "eventArtifactSacrifice": {
       if (digit === null) break;
-      const { pageItems } = paginate(ownedArtifactEntries(ctx.game.state.party), ctx.getListPage(), SACRIFICE_PAGE_SIZE);
+      const { pageItems } = paginate(ownedArtifactEntries(eventParticipants(ctx.game.state)), ctx.getListPage(), SACRIFICE_PAGE_SIZE);
       if (digit <= pageItems.length) {
         if (!ctx.confirm(key.name)) break;
         const err = ctx.game.sacrifice(pageItems[digit - 1]!.artifactId);
@@ -239,7 +239,7 @@ export function handleKey(ctx: ScreenContext, ui: EventUiState, key: KeyEvent, d
     }
     case "eventFortuneExchange": {
       if (digit === 1) {
-        if (ownedArtifactEntries(ctx.game.state.party).length === 0) {
+        if (ownedArtifactEntries(eventParticipants(ctx.game.state)).length === 0) {
           ctx.reportUnusable(t("ui.noArtifactToReroll"));
           break;
         }
@@ -254,7 +254,7 @@ export function handleKey(ctx: ScreenContext, ui: EventUiState, key: KeyEvent, d
     }
     case "eventFortuneExchangePickArtifact": {
       if (digit === null) break;
-      const { pageItems } = paginate(ownedArtifactEntries(ctx.game.state.party), ctx.getListPage());
+      const { pageItems } = paginate(ownedArtifactEntries(eventParticipants(ctx.game.state)), ctx.getListPage());
       const entry = pageItems[digit - 1];
       if (!entry) break;
       if (ctx.game.state.coins < HERMIT_EXCHANGE_COST_COINS) {
@@ -407,12 +407,12 @@ export function renderMain(game: Game, ui: EventUiState, page = 0): string | Sty
     }
 
     case "eventHpGamblePickPayer": {
-      const lines = [t("ui.whoPays"), ...partyHpPickerLines(s.party)];
+      const lines = [t("ui.whoPays"), ...partyHpPickerLines(eventParticipants(s))];
       return lines.join("\n");
     }
 
     case "eventArtifactSacrifice": {
-      const candidates = ownedArtifactEntries(s.party);
+      const candidates = ownedArtifactEntries(eventParticipants(s));
       const { pageItems, page: p, pages } = paginate(candidates, page, SACRIFICE_PAGE_SIZE);
       const lines = [...eventTextLines(currentEventDescription(s)), [], text(t("ui.chooseSacrifice")), ...optionDetailLines(t("ui.sacrificeCost"), t("ui.sacrificeResult"))];
       pageItems.forEach(({ artifactId }, i) => {
@@ -456,7 +456,7 @@ export function renderMain(game: Game, ui: EventUiState, page = 0): string | Sty
     }
 
     case "eventFortuneExchange": {
-      const hasAny = ownedArtifactEntries(s.party).length > 0;
+      const hasAny = ownedArtifactEntries(eventParticipants(s)).length > 0;
       return joinLines([
         ...eventTextLines(currentEventDescription(s)),
         [],
@@ -468,7 +468,7 @@ export function renderMain(game: Game, ui: EventUiState, page = 0): string | Sty
     }
 
     case "eventFortuneExchangePickArtifact": {
-      const { pageItems, page: p, pages } = paginate(ownedArtifactEntries(s.party), page);
+      const { pageItems, page: p, pages } = paginate(ownedArtifactEntries(eventParticipants(s)), page);
       const lines = [t("ui.hermitExchangeIntro", { cost: HERMIT_EXCHANGE_COST_COINS })];
       pageItems.forEach(({ artifactId }, i) => lines.push(`  [${i + 1}] ${getArtifact(artifactId).name} (${getArtifact(artifactId).rarity})`));
       if (pages > 1) lines.push(t("ui.pageIndicator", { page: p + 1, pages }));
@@ -509,18 +509,18 @@ export function renderFooter(ui: EventUiState, game: Game, page = 0): string {
   const s = game.state;
   switch (ui.kind) {
     case "eventHpGamblePickPayer":
-      return digitHint("ui.footerChooseCharacter", s.party.length);
+      return digitHint("ui.footerChooseCharacter", eventParticipants(s).length);
     case "eventArtifactShop": {
       if (ui.viewingOfferIndex !== null) return digitHint("ui.detailFooter", 2);
       const options = (s.activeEvent?.offerArtifactIds.length ?? 0) + 1;
       return digitHint((s.activeEvent?.refreshCount ?? 0) >= MERCHANT_MAX_REFRESHES ? "ui.footerChoose" : "ui.footerMerchant", options);
     }
     case "eventArtifactSacrifice": {
-      const { pageItems } = paginate(ownedArtifactEntries(s.party), page, SACRIFICE_PAGE_SIZE);
+      const { pageItems } = paginate(ownedArtifactEntries(eventParticipants(s)), page, SACRIFICE_PAGE_SIZE);
       return digitHint("ui.footerChoose", pageItems.length + 1);
     }
     case "eventFortuneExchangePickArtifact": {
-      const { pageItems } = paginate(ownedArtifactEntries(s.party), page);
+      const { pageItems } = paginate(ownedArtifactEntries(eventParticipants(s)), page);
       return digitHint("ui.footerChooseArtifact", pageItems.length);
     }
     case "eventCombatReward": {

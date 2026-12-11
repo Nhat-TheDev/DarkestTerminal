@@ -2,7 +2,7 @@ import type { TextChunk } from "@opentui/core";
 import type { Monster } from "../types";
 import { BOSS_COLOR, ELITE_COLOR, plainChunk } from "./theme";
 import { getArchetype } from "../data/monsters";
-import { MAX_BOSS_HEIGHT, renderSpriteInSlot, spriteHeight, type Sprite } from "./sprites";
+import { MAX_BOSS_HEIGHT, renderSpriteInSlot, spriteHeight, spriteSlotLayout, spriteWidth, type Sprite } from "./sprites";
 
 /** The smallest supported terminal width; panels are sized so their content fits at this width. */
 export const MIN_TERMINAL_WIDTH = 150;
@@ -16,17 +16,36 @@ export function battlefieldInnerWidth(terminalWidth: number): number {
   return terminalWidth - SIDE_PANEL_WIDTH - 2;
 }
 
-export const SLOT_WIDTH = 13;
+export const SLOT_WIDTH = 15;
+/** The preferred gap between units; a wide row drops it to 0 so the battlefield still fits. */
 export const SLOT_GAP = 2;
 /** Includes the gutters beside the torch; unit-to-unit gaps stay separate. */
 export const DIVIDER_WIDTH = 7;
 export const EMPTY_ENEMY_WIDTH = 30;
+/** The enemy side of the Battlefield at the preferred gap: three monsters, the most a room holds. */
+export const ENEMY_SIDE_WIDTH = 3 * SLOT_WIDTH + 2 * SLOT_GAP;
 /** One icon row plus one blank row, so an icon never touches a sprite. */
 export const ICON_BAND_ROWS = 2;
 /** Width of the Battlefield's content: the party, the divider and a side of three monsters, the most a room
     holds. It is also what the panel has at the smallest supported terminal; any extra columns centre it. */
 export const BATTLEFIELD_CONTENT_WIDTH = 113;
 export const UNIT_BLOCK_HEIGHT = ICON_BAND_ROWS + MAX_BOSS_HEIGHT + 3;
+
+/**
+ * The gap between units. It stays SLOT_GAP when the party, the divider and the enemy side fit at that
+ * width, and drops to 0 when a full battlefield only fits without it. Each side is measured widest
+ * sprite first, so the choice holds whatever order the units stand in.
+ */
+export function battlefieldSlotGap(partySprites: Sprite[], enemySprites: Sprite[]): number {
+  const side = (sprites: Sprite[], gap: number): number => {
+    if (sprites.length === 0) return 0;
+    const widestFirst = [...sprites].sort((a, b) => spriteWidth(b) - spriteWidth(a));
+    return spriteSlotLayout(widestFirst, SLOT_WIDTH, gap).canvasWidth;
+  };
+  const total = (gap: number): number =>
+    side(partySprites, gap) + DIVIDER_WIDTH + (enemySprites.length === 0 ? EMPTY_ENEMY_WIDTH : side(enemySprites, gap));
+  return total(SLOT_GAP) <= BATTLEFIELD_CONTENT_WIDTH ? SLOT_GAP : 0;
+}
 
 /** The divider between the two sides: the torch sprite, centred in the unit block below the icon band. */
 export function torchDividerBlock(torch: Sprite | null): TextChunk[][] {

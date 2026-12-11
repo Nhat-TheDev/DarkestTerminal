@@ -175,7 +175,8 @@ describe("applying pending barter buffs", () => {
     const before = game.state.party.map((c) => ({ attack: c.attack, speed: c.speed, defense: c.defense }));
     enterRoom(game.state, room, game.ctx);
     game.state.party.forEach((c, i) => {
-      expect(c.attack).toBeGreaterThan(before[i]!.attack);
+      if (before[i]!.attack > 0) expect(c.attack).toBeGreaterThan(before[i]!.attack);
+      else expect(c.attack).toBe(0);
       expect(c.speed).toBeGreaterThan(before[i]!.speed);
       expect(c.defense).toBeGreaterThan(before[i]!.defense);
     });

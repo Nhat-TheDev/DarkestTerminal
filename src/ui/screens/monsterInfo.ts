@@ -6,14 +6,14 @@ import type { ScreenContext } from "./context";
 import { t } from "../../data/strings";
 import { MONSTER_ARCHETYPES, getArchetype, getBossTelegraph, getMonsterSkill } from "../../data/monsters";
 import { getRace, getSubRace, getTrait, resolveRaceProfile } from "../../data/monsterRaces";
-import { getStatusEffect, statusDisplayName, formatStatusEffectMechanics } from "../../data/statusEffects";
+import { getStatusEffect, formatStatusEffectMechanics } from "../../data/statusEffects";
 import { getActorByRef } from "../../engine/combat";
 import { activeStatusCombatStatSum } from "../../engine/party";
 import { PALETTE, boldColorChunk, colorChunk, hpColorFor, joinLines, plainChunk } from "../theme";
 import { digitHint } from "../keyHints";
 import { PAGE_SIZE } from "../pagination";
 import { wrapText } from "../layout";
-import { MONSTER_TARGET_SUFFIX, skillEffectLine, skillMechanicLines, statusTurnsSuffix } from "./combat";
+import { MONSTER_TARGET_SUFFIX, skillEffectLine, skillMechanicLines, statusLabel, statusTurnsSuffix } from "./combat";
 
 export type MonsterInfoUiState = Extract<UiState, { kind: "monsterInfo" }>;
 export type BestiaryUiState = Extract<UiState, { kind: "bestiary" }>;
@@ -224,7 +224,7 @@ export function renderMain(game: Game, ui: MonsterInfoUiState, width: number): S
     for (const active of monster.activeStatusEffects) {
       const def = getStatusEffect(active.statusEffectId);
       const stacks = active.stacks && active.stacks > 1 ? t("ui.statusStacksSuffix", { stacks: active.stacks }) : "";
-      lines.push([colorChunk(`${t("ui.characterInfoListItem", { name: statusDisplayName(def) })}${statusTurnsSuffix(active.turnsRemaining)}${stacks}`, PALETTE.text)]);
+      lines.push([colorChunk(`${t("ui.characterInfoListItem", { name: statusLabel(def, active) })}${statusTurnsSuffix(active.turnsRemaining)}${stacks}`, PALETTE.text)]);
       lines.push(...detail(formatStatusEffectMechanics(def, { applied: active.appliedAmounts }), width));
     }
   }

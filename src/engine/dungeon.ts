@@ -5,6 +5,7 @@ import { drainFaithOnFirstEntry, drainSatiety, SATIETY_DRAIN_COMBAT, SATIETY_DRA
 import { getEvent, plainEventText, rollEvent } from "../data/events";
 import { rollArtifact, rollArtifactOrCursed } from "../data/artifacts";
 import { boonMatches, recomputeAllPartyStats } from "./party";
+import { isInert } from "../data/statusEffects";
 import { getReligion } from "../data/religions";
 import { t } from "../data/strings";
 import { BALANCE } from "../data/balanceConfig";
@@ -40,7 +41,7 @@ function recoverUnderBoon(state: GameState): void {
   for (const c of state.party) {
     if (!c.isAlive) continue;
     const share = boonMatches(c, boon) ? matchingRecoveryPerRoom : recoveryPerRoom;
-    c.hp = Math.min(c.maxHp, c.hp + Math.round(c.maxHp * share));
+    if (!isInert(c)) c.hp = Math.min(c.maxHp, c.hp + Math.round(c.maxHp * share));
     c.mp = Math.min(c.maxMp, c.mp + Math.round(c.maxMp * share));
   }
 }

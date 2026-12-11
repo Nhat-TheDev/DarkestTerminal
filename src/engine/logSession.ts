@@ -1,6 +1,7 @@
 import type { CombatState, CombatantSnapshot, Id, LogEntry, LogSession, SkillEffect } from "../types";
+import { effectiveCombatRole } from "../data/classes";
 import { getStatusEffect } from "../data/statusEffects";
-import { isPlayerSide, isSummon, statDirection, statusRole, type Actor } from "./resolver";
+import { isCharacter, isPlayerSide, isSummon, statDirection, statusRole, type Actor } from "./resolver";
 
 /** Session roles use the owner's id for a summon. */
 export function unitId(actor: Actor): Id {
@@ -61,7 +62,13 @@ function isStatDebuff(effect: SkillEffect): boolean {
  * `skillDealsDamage` is per skill, not per target: a skill that hits one enemy and debuffs all of
  * them attacks all of them. Called before accuracy rolls, so a missed target still shows as targeted.
  */
-export function noteSkillTarget(combat: CombatState, source: Actor, target: Actor, effects: SkillEffect[], skillDealsDamage: boolean): void {
+function withRoleStatus(effect: SkillEffect, target: Actor): SkillEffect {
+  if (!effect.statusByTargetRole || !isCharacter(target)) return effect;
+  return { ...effect, statusEffectId: effect.statusByTargetRole[effectiveCombatRole(target)] };
+}
+
+export function noteSkillTarget(combat: CombatState, source: Actor, target: Actor, rawEffects: SkillEffect[], skillDealsDamage: boolean): void {
+  const effects = rawEffects.map((effect) => withRoleStatus(effect, target));
   const session = combat.activeSession;
   if (!session) return;
   const id = unitId(target);

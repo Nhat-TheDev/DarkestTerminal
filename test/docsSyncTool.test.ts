@@ -633,6 +633,21 @@ describe("classSkills", () => {
     });
   });
 
+  test("a class with forms gains a Forms column naming each skill's forms, or all", () => {
+    const shaper = {
+      id: "shaper", defaultFormId: "own",
+      skills: [
+        { id: "shaper-shift", name: "Shift", slot: 1, target: "self", forms: ["own", "wolf"], ranks: [rank(1, 1, 4, [{ kind: "damage", amount: 1 }])] },
+        { id: "shaper-bite", name: "Bite", slot: 2, target: "singleEnemy", forms: ["wolf"], ranks: [rank(1, 1, 4, [{ kind: "damage", amount: 1 }])] },
+        { id: "shaper-any", name: "Any", slot: 3, target: "singleEnemy", ranks: [rank(1, 1, 4, [{ kind: "damage", amount: 1 }])] },
+      ],
+    } as unknown as CharacterClass;
+    const table = classSkills.generate({ classes: [shaper] } as unknown as DocsData, { class: "shaper" });
+    expect(table.columns.slice(3, 6)).toEqual(["Target", "Forms", "Cooldown"]);
+    expect(table.rows.map((row) => row[4])).toEqual(["`own`, `wolf`", "`wolf`", "all"]);
+    expect(classSkills.generate(CLASS_DATA, { class: "tester" }).columns).not.toContain("Forms");
+  });
+
   test("rejects a missing argument and a class that does not exist", () => {
     expect(() => classSkills.generate(CLASS_DATA, {})).toThrow('"class" is required');
     expect(() => classSkills.generate(CLASS_DATA, { class: "nobody" })).toThrow('no class "nobody"');
@@ -831,6 +846,12 @@ describe("passives", () => {
   test("spells out a parameter that holds an object", () => {
     const odd = { name: "Odd", passiveSkill: { name: "Twist", ranks: [{ rank: 1, unlockLevel: 5, window: { from: 1, to: 3 } }] } };
     expect(passives.generate({ classes: [odd] } as unknown as DocsData, {}).rows).toEqual([["Odd", "Twist", "5", "window from 1, to 3"]]);
+  });
+
+  test("reads per-form bonuses form by form, each bonus across the ranks", () => {
+    const bonus = (hp: number, crit: number) => [{ formId: "bear", name: "Bear", maxHpPercent: hp }, { formId: "lynx", name: "Lynx", critChancePercent: crit }];
+    const shaper = { name: "Shaper", passiveSkill: { name: "Skins", ranks: [{ rank: 1, unlockLevel: 5, formBonuses: bonus(15, 3) }, { rank: 2, unlockLevel: 20, formBonuses: bonus(20, 4) }] } };
+    expect(passives.generate({ classes: [shaper] } as unknown as DocsData, {}).rows).toEqual([["Shaper", "Skins", "5 / 20", "Bear maxHpPercent 15 / 20; Lynx critChancePercent 3 / 4"]]);
   });
 });
 

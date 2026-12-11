@@ -3,7 +3,7 @@ import { classGrowthBonus, levelForTotalExp } from "../data/levelGrowth";
 import { getClass, passiveRankDef } from "../data/classes";
 import { getReligion, religionOf } from "../data/religions";
 import { getArtifact } from "../data/artifacts";
-import { getStatusEffect } from "../data/statusEffects";
+import { getStatusEffect, isInert } from "../data/statusEffects";
 import { artifactStatBoostSum, curseAggroBoostSum, abilityWidenedStatBoost } from "./artifacts";
 import { applyExhaustedMultiplier } from "./survival";
 import { t } from "../data/strings";
@@ -16,6 +16,7 @@ export const MAX_EQUIPPED_ARTIFACTS = BALANCE.party.maxEquippedArtifacts;
 export function activeStatusCombatStatSum(actor: { activeStatusEffects: ActiveStatusEffect[] }, stat: CombatStat): number {
   let sum = 0;
   for (const active of actor.activeStatusEffects) {
+    sum += active.profileAmounts?.[stat] ?? 0;
     const applied = active.appliedAmounts?.[stat];
     if (applied !== undefined) {
       sum += applied;
@@ -251,7 +252,7 @@ export function applyPartyExp(state: GameState, gained: number): void {
     character.unlockedSkillIds = stats.unlockedSkillIds;
     recomputeCharacterStats(character, state.satiety, state.boon);
     if (character.isAlive) {
-      character.hp = character.maxHp;
+      if (!isInert(character)) character.hp = character.maxHp;
       character.mp = character.maxMp;
     }
   }

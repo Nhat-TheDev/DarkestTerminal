@@ -12,8 +12,8 @@ export interface CombatFxAnchor {
   side: "party" | "monster";
 }
 
-export function sideCombatFxAnchors(units: { id: Id; sprite: Sprite }[], side: CombatFxAnchor["side"], left = 0): Map<Id, CombatFxAnchor> {
-  const { starts } = spriteSlotLayout(units.map((u) => u.sprite), SLOT_WIDTH, SLOT_GAP);
+export function sideCombatFxAnchors(units: { id: Id; sprite: Sprite }[], side: CombatFxAnchor["side"], left = 0, gap: number = SLOT_GAP): Map<Id, CombatFxAnchor> {
+  const { starts } = spriteSlotLayout(units.map((u) => u.sprite), SLOT_WIDTH, gap);
   return new Map(units.map((unit, i) => [unit.id, { x: left + starts[i]!, y: ICON_BAND_ROWS + MAX_BOSS_HEIGHT - spriteHeight(unit.sprite), sprite: unit.sprite, side }]));
 }
 

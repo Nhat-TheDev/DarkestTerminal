@@ -327,7 +327,7 @@ export interface SkillDamagePreview {
   skillId: string;
   skillName: string;
   target: string;
-  perEffect: (DamageBreakdown & { effectAmount: number; effectChancePercent: number | null; appliesStatusEffectId?: string })[];
+  perEffect: (DamageBreakdown & { effectAmount: number; effectChancePercent: number | null; hitCount: number; hitCountRange?: { min: number; max: number }; extraHitChance?: number; target: string; appliesStatusEffectId?: string })[];
   /** Self-targeting damage, resolved against the caster; kept out of `perEffect` and the totals. */
   selfEffects: { effectAmount: number; finalDamage: number; percentOfCasterMaxHp: number | null; killsSelf: boolean | null }[];
   totalUnmitigatedDamage: number;
@@ -359,7 +359,7 @@ export function previewSkillDamage(
       targetMaxHp: target.maxHp,
     });
     if ("error" in breakdown) throw new Error(breakdown.error);
-    return { ...breakdown, effectAmount: e.amount ?? 0, effectChancePercent: e.chance !== undefined ? e.chance * 100 : null };
+    return { ...breakdown, effectAmount: e.amount ?? 0, effectChancePercent: e.chance !== undefined ? e.chance * 100 : null, hitCount: e.hitCount ?? (e.hitCountRange ? (e.hitCountRange.min + e.hitCountRange.max) / 2 : 1), ...(e.hitCountRange ? { hitCountRange: e.hitCountRange } : {}), ...(e.extraHitChance ? { extraHitChance: e.extraHitChance } : {}), target: e.target ?? "primary" };
   });
   const selfEffects = selfDamageEffects.map((e) => {
     // Like resolveSkillEffect's isSelfTick: flat `amount`, no mitigation. Race resist/weak is not modeled.
@@ -377,9 +377,9 @@ export function previewSkillDamage(
     target: skill.target,
     perEffect,
     selfEffects,
-    totalUnmitigatedDamage: perEffect.reduce((sum, e) => sum + e.unmitigatedTotal * (e.effectChancePercent !== null ? e.effectChancePercent / 100 : 1), 0),
-    totalFinalDamage: perEffect.reduce((sum, e) => sum + e.finalDamage * (e.effectChancePercent !== null ? e.effectChancePercent / 100 : 1), 0),
-    totalExpectedDamage: perEffect.reduce((sum, e) => sum + (e.expectedDamage ?? 0) * (e.effectChancePercent !== null ? e.effectChancePercent / 100 : 1), 0),
+    totalUnmitigatedDamage: perEffect.reduce((sum, e) => sum + e.unmitigatedTotal * e.hitCount * (1 + (e.extraHitChance ?? 0)) * (e.effectChancePercent !== null ? e.effectChancePercent / 100 : 1), 0),
+    totalFinalDamage: perEffect.reduce((sum, e) => sum + e.finalDamage * e.hitCount * (1 + (e.extraHitChance ?? 0)) * (e.effectChancePercent !== null ? e.effectChancePercent / 100 : 1), 0),
+    totalExpectedDamage: perEffect.reduce((sum, e) => sum + (e.expectedDamage ?? 0) * e.hitCount * (1 + (e.extraHitChance ?? 0)) * (e.effectChancePercent !== null ? e.effectChancePercent / 100 : 1), 0),
   };
 }
 

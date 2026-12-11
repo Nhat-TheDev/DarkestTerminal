@@ -100,6 +100,7 @@ describe("global hints (R5)", () => {
       ["pickAction", digitHint("ui.footerChooseAction", 2), false],
       ["pickSkill", digitHint("ui.footerChooseSkillEsc", 9), false],
       ["skillDetail", t("ui.footerSkillDetail"), false],
+      ["pickForm", digitHint("ui.footerChooseShapeEsc", 9), false],
       ["pickItemInCombat", digitHint("ui.footerChooseItemEsc", 9), true],
       ["pickTarget", digitHint("ui.footerChooseTargetEsc", 9), false],
       ["roundResolved", t("ui.footerPressAnyKey"), false],

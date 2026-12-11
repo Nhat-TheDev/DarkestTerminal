@@ -31,6 +31,7 @@ describe("elite/boss skill kit", () => {
       for (const tier of ["elite", "boss"] as const) {
         const { ctx } = makeCtx(seed);
         const monster = spawnMonster("skeleton-guard", 1, { tier });
+        monster.maxHp = monster.hp = 100000;
         ctx.monsters.push(monster);
         const combat = startCombat("r1", [monster.id], ctx, false);
         queueTrivialActions(ctx, combat);
