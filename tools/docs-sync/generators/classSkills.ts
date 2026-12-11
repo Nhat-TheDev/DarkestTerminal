@@ -52,8 +52,9 @@ export const classSkills: GeneratorSpec = {
     if (!found) throw new Error(`no class "${id}" in data/classes.json`);
     const skills = found.skills.filter((skill) => skill.ranks !== undefined).sort((a, b) => a.slot - b.slot);
     const legend = Array.from({ length: Math.max(0, ...skills.map((skill) => skill.ranks!.length)) }, (_, index) => `R${index + 1}`).join("/");
+    const withForms = found.skills.some((skill) => skill.forms !== undefined);
     return {
-      columns: ["Slot", "Skill id", "Name", "Target", "Cooldown", `MP cost (${legend})`, `Unlock level (${legend})`, `Effects (${legend})`, "Flags"],
+      columns: ["Slot", "Skill id", "Name", "Target", ...(withForms ? ["Forms"] : []), "Cooldown", `MP cost (${legend})`, `Unlock level (${legend})`, `Effects (${legend})`, "Flags"],
       rows: skills.map((skill) => {
         const ranks = skill.ranks!;
         const effects = [...describeEffects(ranks.map((rank) => rank.effects ?? []), skill.isMagic ? "MAG" : "ATK"), ...modifiers(skill)];
@@ -62,6 +63,7 @@ export const classSkills: GeneratorSpec = {
           `\`${skill.id}\``,
           skill.name,
           skill.target,
+          ...(withForms ? [skill.forms ? skill.forms.map((form) => `\`${form}\``).join(", ") : "all"] : []),
           skill.cooldownTurns === undefined ? "—" : formatNumber(skill.cooldownTurns),
           joinRanks(ranks.map((rank) => formatNumber(rank.mpCost))),
           joinRanks(ranks.map((rank) => formatNumber(rank.unlockLevel))),

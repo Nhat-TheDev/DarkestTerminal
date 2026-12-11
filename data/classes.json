@@ -21,6 +21,7 @@
     "baseSpeed": 8,
     "baseMagicPower": 0,
     "attackRange": "melee",
+    "combatRole": "guard",
     "personalityId": "humble",
     "religionId": "light-and-glory",
     "recommendedAbilityIds": [
@@ -40,6 +41,7 @@
           {
             "kind": "damage",
             "amount": 0,
+            "offenseMultiplierPercent": 95,
             "animation": "slash"
           }
         ],
@@ -60,7 +62,7 @@
           {
             "rank": 1,
             "unlockLevel": 1,
-            "mpCost": 6,
+            "mpCost": 5,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -73,7 +75,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 7,
+            "mpCost": 10,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -86,7 +88,7 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 8,
+            "mpCost": 14,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -130,7 +132,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 6,
+            "mpCost": 11,
             "effects": [
               {
                 "kind": "damage",
@@ -149,7 +151,7 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 7,
+            "mpCost": 16,
             "effects": [
               {
                 "kind": "damage",
@@ -180,7 +182,7 @@
           {
             "rank": 1,
             "unlockLevel": 10,
-            "mpCost": 9,
+            "mpCost": 14,
             "effects": [
               {
                 "kind": "modifyStat",
@@ -200,7 +202,7 @@
           {
             "rank": 2,
             "unlockLevel": 25,
-            "mpCost": 10,
+            "mpCost": 21,
             "effects": [
               {
                 "kind": "modifyStat",
@@ -220,7 +222,7 @@
           {
             "rank": 3,
             "unlockLevel": 45,
-            "mpCost": 11,
+            "mpCost": 28,
             "effects": [
               {
                 "kind": "modifyStat",
@@ -251,12 +253,12 @@
           {
             "rank": 1,
             "unlockLevel": 15,
-            "mpCost": 12,
+            "mpCost": 22,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 20,
-                "offenseMultiplierPercent": 70,
+                "amount": 21,
+                "offenseMultiplierPercent": 74,
                 "animation": "impact"
               },
               {
@@ -271,12 +273,12 @@
           {
             "rank": 2,
             "unlockLevel": 40,
-            "mpCost": 13,
+            "mpCost": 35,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 30,
-                "offenseMultiplierPercent": 80,
+                "amount": 33,
+                "offenseMultiplierPercent": 88,
                 "animation": "impact"
               },
               {
@@ -291,12 +293,12 @@
           {
             "rank": 3,
             "unlockLevel": 65,
-            "mpCost": 14,
+            "mpCost": 41,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 40,
-                "offenseMultiplierPercent": 90,
+                "amount": 46,
+                "offenseMultiplierPercent": 104,
                 "animation": "impact"
               },
               {
@@ -322,12 +324,12 @@
           {
             "rank": 1,
             "unlockLevel": 25,
-            "mpCost": 10,
+            "mpCost": 36,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 12,
-                "offenseMultiplierPercent": 80,
+                "amount": 15,
+                "offenseMultiplierPercent": 85,
                 "animation": "slash"
               },
               {
@@ -349,13 +351,13 @@
           {
             "rank": 2,
             "unlockLevel": 50,
-            "mpCost": 11,
+            "mpCost": 49,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 16,
-                "offenseMultiplierPercent": 90,
-                "animation": "slash"
+                "amount": 20,
+                "animation": "slash",
+                "offenseMultiplierPercent": 100
               },
               {
                 "kind": "applyStatusEffect",
@@ -376,12 +378,12 @@
           {
             "rank": 3,
             "unlockLevel": 75,
-            "mpCost": 12,
+            "mpCost": 52,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 20,
-                "offenseMultiplierPercent": 100,
+                "amount": 30,
+                "offenseMultiplierPercent": 120,
                 "animation": "slash"
               },
               {
@@ -415,18 +417,18 @@
           {
             "rank": 1,
             "unlockLevel": 35,
-            "mpCost": 14,
+            "mpCost": 50,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 30,
-                "offenseMultiplierPercent": 95,
+                "amount": 40,
+                "offenseMultiplierPercent": 115,
                 "animation": "slash"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "weakened-ii",
-                "chance": 0.4,
+                "chance": 0.5,
                 "durationTurns": 2,
                 "animation": "debuff"
               }
@@ -435,40 +437,41 @@
           {
             "rank": 2,
             "unlockLevel": 70,
-            "mpCost": 15,
+            "mpCost": 67,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 40,
-                "offenseMultiplierPercent": 105,
+                "amount": 55,
+                "offenseMultiplierPercent": 130,
                 "animation": "slash"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "weakened-ii",
-                "chance": 0.6,
                 "durationTurns": 2,
-                "animation": "debuff"
+                "animation": "debuff",
+                "chance": 0.65
               }
             ]
           },
           {
             "rank": 3,
             "unlockLevel": 100,
-            "mpCost": 16,
+            "mpCost": 67,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 50,
-                "offenseMultiplierPercent": 120,
+                "amount": 70,
+                "offenseMultiplierPercent": 155,
                 "animation": "slash"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "weakened-ii",
-                "chance": 0.8,
+                "chance": 0.85,
                 "durationTurns": 2,
-                "animation": "debuff"
+                "animation": "debuff",
+                "onHitDurationTurns": 0
               }
             ]
           }
@@ -526,6 +529,7 @@
     "baseSpeed": 10,
     "baseMagicPower": 16,
     "attackRange": "ranged",
+    "combatRole": "magic",
     "personalityId": "gentle",
     "religionId": "night-and-silence",
     "recommendedAbilityIds": [
@@ -566,7 +570,7 @@
           {
             "rank": 1,
             "unlockLevel": 1,
-            "mpCost": 5,
+            "mpCost": 8,
             "effects": [
               {
                 "kind": "damage",
@@ -587,7 +591,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 6,
+            "mpCost": 15,
             "effects": [
               {
                 "kind": "damage",
@@ -608,12 +612,12 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 7,
+            "mpCost": 20,
             "effects": [
               {
                 "kind": "damage",
                 "amount": 16,
-                "offenseMultiplierPercent": 110,
+                "offenseMultiplierPercent": 115,
                 "damageType": "fire",
                 "animation": "fireball"
               },
@@ -640,7 +644,7 @@
           {
             "rank": 1,
             "unlockLevel": 1,
-            "mpCost": 6,
+            "mpCost": 10,
             "effects": [
               {
                 "kind": "damage",
@@ -661,7 +665,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 7,
+            "mpCost": 18,
             "effects": [
               {
                 "kind": "damage",
@@ -682,12 +686,12 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 8,
+            "mpCost": 24,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 19,
-                "offenseMultiplierPercent": 115,
+                "amount": 20,
+                "offenseMultiplierPercent": 125,
                 "damageType": "lightning",
                 "animation": "lightning"
               },
@@ -715,14 +719,14 @@
           {
             "rank": 1,
             "unlockLevel": 10,
-            "mpCost": 14,
+            "mpCost": 23,
             "effects": [
               {
                 "kind": "damage",
                 "amount": 12,
-                "offenseMultiplierPercent": 80,
                 "damageType": "fire",
-                "animation": "fire-pillar"
+                "animation": "fire-pillar",
+                "offenseMultiplierPercent": 75
               },
               {
                 "kind": "applyStatusEffect",
@@ -736,19 +740,19 @@
           {
             "rank": 2,
             "unlockLevel": 25,
-            "mpCost": 15,
+            "mpCost": 34,
             "effects": [
               {
                 "kind": "damage",
                 "amount": 15,
-                "offenseMultiplierPercent": 85,
                 "damageType": "fire",
-                "animation": "fire-pillar"
+                "animation": "fire-pillar",
+                "offenseMultiplierPercent": 85
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "burning",
-                "chance": 0.6,
+                "chance": 0.65,
                 "durationTurns": 2,
                 "animation": "burn"
               }
@@ -757,21 +761,21 @@
           {
             "rank": 3,
             "unlockLevel": 45,
-            "mpCost": 16,
+            "mpCost": 43,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 19,
-                "offenseMultiplierPercent": 90,
+                "amount": 20,
                 "damageType": "fire",
-                "animation": "fire-pillar"
+                "animation": "fire-pillar",
+                "offenseMultiplierPercent": 100
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "burning",
-                "chance": 0.7,
                 "durationTurns": 2,
-                "animation": "burn"
+                "animation": "burn",
+                "chance": 0.8
               }
             ]
           }
@@ -790,14 +794,14 @@
           {
             "rank": 1,
             "unlockLevel": 15,
-            "mpCost": 16,
+            "mpCost": 37,
             "effects": [
               {
                 "kind": "damage",
                 "amount": 15,
-                "offenseMultiplierPercent": 80,
                 "damageType": "lightning",
-                "animation": "storm"
+                "animation": "storm",
+                "offenseMultiplierPercent": 85
               },
               {
                 "kind": "applyStatusEffect",
@@ -811,42 +815,42 @@
           {
             "rank": 2,
             "unlockLevel": 40,
-            "mpCost": 17,
+            "mpCost": 59,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 20,
-                "offenseMultiplierPercent": 90,
+                "amount": 25,
                 "damageType": "lightning",
-                "animation": "storm"
+                "animation": "storm",
+                "offenseMultiplierPercent": 100
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stunned",
-                "chance": 0.38,
                 "durationTurns": 1,
-                "animation": "stun"
+                "animation": "stun",
+                "chance": 0.4
               }
             ]
           },
           {
             "rank": 3,
             "unlockLevel": 65,
-            "mpCost": 18,
+            "mpCost": 67,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 30,
-                "offenseMultiplierPercent": 100,
+                "amount": 40,
+                "offenseMultiplierPercent": 115,
                 "damageType": "lightning",
                 "animation": "storm"
               },
               {
                 "kind": "applyStatusEffect",
                 "statusEffectId": "stunned",
-                "chance": 0.45,
                 "durationTurns": 1,
-                "animation": "stun"
+                "animation": "stun",
+                "chance": 0.55
               }
             ]
           }
@@ -865,12 +869,12 @@
           {
             "rank": 1,
             "unlockLevel": 25,
-            "mpCost": 15,
+            "mpCost": 61,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 16,
-                "offenseMultiplierPercent": 120,
+                "amount": 20,
+                "offenseMultiplierPercent": 125,
                 "damageType": "ice",
                 "animation": "ice"
               },
@@ -885,12 +889,12 @@
           {
             "rank": 2,
             "unlockLevel": 50,
-            "mpCost": 16,
+            "mpCost": 75,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 22,
-                "offenseMultiplierPercent": 135,
+                "amount": 30,
+                "offenseMultiplierPercent": 150,
                 "damageType": "ice",
                 "animation": "ice"
               },
@@ -905,12 +909,12 @@
           {
             "rank": 3,
             "unlockLevel": 75,
-            "mpCost": 17,
+            "mpCost": 86,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 28,
-                "offenseMultiplierPercent": 150,
+                "amount": 40,
+                "offenseMultiplierPercent": 175,
                 "damageType": "ice",
                 "animation": "ice"
               },
@@ -938,12 +942,12 @@
           {
             "rank": 1,
             "unlockLevel": 35,
-            "mpCost": 20,
+            "mpCost": 85,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 20,
-                "offenseMultiplierPercent": 110,
+                "amount": 25,
+                "offenseMultiplierPercent": 130,
                 "damageType": "ice",
                 "animation": "ice-burst"
               },
@@ -958,12 +962,12 @@
           {
             "rank": 2,
             "unlockLevel": 70,
-            "mpCost": 21,
+            "mpCost": 100,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 25,
-                "offenseMultiplierPercent": 120,
+                "amount": 35,
+                "offenseMultiplierPercent": 150,
                 "damageType": "ice",
                 "animation": "ice-burst"
               },
@@ -978,12 +982,12 @@
           {
             "rank": 3,
             "unlockLevel": 100,
-            "mpCost": 22,
+            "mpCost": 110,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 35,
-                "offenseMultiplierPercent": 130,
+                "amount": 45,
+                "offenseMultiplierPercent": 175,
                 "damageType": "ice",
                 "animation": "ice-burst"
               },
@@ -1046,6 +1050,7 @@
     "baseSpeed": 20,
     "baseMagicPower": 0,
     "attackRange": "melee",
+    "combatRole": "attack",
     "personalityId": "patient",
     "religionId": "night-and-silence",
     "recommendedAbilityIds": [
@@ -1065,6 +1070,7 @@
           {
             "kind": "damage",
             "amount": 0,
+            "offenseMultiplierPercent": 90,
             "animation": "thrust"
           }
         ],
@@ -1084,7 +1090,7 @@
           {
             "rank": 1,
             "unlockLevel": 1,
-            "mpCost": 3,
+            "mpCost": 6,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -1098,7 +1104,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 4,
+            "mpCost": 11,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -1118,7 +1124,7 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 5,
+            "mpCost": 14,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -1148,11 +1154,11 @@
           {
             "rank": 1,
             "unlockLevel": 1,
-            "mpCost": 4,
+            "mpCost": 6,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 12,
+                "amount": 15,
                 "offenseMultiplierPercent": 90,
                 "animation": "knife"
               }
@@ -1161,11 +1167,11 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 5,
+            "mpCost": 11,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 15,
+                "amount": 18,
                 "offenseMultiplierPercent": 100,
                 "animation": "knife"
               }
@@ -1174,12 +1180,12 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 6,
+            "mpCost": 14,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 19,
-                "offenseMultiplierPercent": 110,
+                "amount": 22,
+                "offenseMultiplierPercent": 115,
                 "animation": "knife"
               }
             ]
@@ -1198,39 +1204,42 @@
           {
             "rank": 1,
             "unlockLevel": 10,
-            "mpCost": 8,
+            "mpCost": 14,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 15,
+                "amount": 12,
                 "offenseMultiplierPercent": 115,
-                "animation": "thrust"
+                "animation": "thrust",
+                "ignoreDefensePercent": 10
               }
             ]
           },
           {
             "rank": 2,
             "unlockLevel": 25,
-            "mpCost": 9,
+            "mpCost": 20,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 20,
+                "amount": 16,
                 "offenseMultiplierPercent": 125,
-                "animation": "thrust"
+                "animation": "thrust",
+                "ignoreDefensePercent": 12
               }
             ]
           },
           {
             "rank": 3,
             "unlockLevel": 45,
-            "mpCost": 10,
+            "mpCost": 25,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 25,
+                "amount": 20,
                 "offenseMultiplierPercent": 140,
-                "animation": "thrust"
+                "animation": "thrust",
+                "ignoreDefensePercent": 15
               }
             ]
           }
@@ -1248,11 +1257,11 @@
           {
             "rank": 1,
             "unlockLevel": 15,
-            "mpCost": 10,
+            "mpCost": 22,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 10,
+                "amount": 12,
                 "offenseMultiplierPercent": 50,
                 "animation": "flask"
               },
@@ -1267,12 +1276,12 @@
           {
             "rank": 2,
             "unlockLevel": 40,
-            "mpCost": 11,
+            "mpCost": 34,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 20,
-                "offenseMultiplierPercent": 55,
+                "amount": 22,
+                "offenseMultiplierPercent": 60,
                 "animation": "flask"
               },
               {
@@ -1286,13 +1295,13 @@
           {
             "rank": 3,
             "unlockLevel": 65,
-            "mpCost": 12,
+            "mpCost": 39,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 30,
-                "offenseMultiplierPercent": 60,
-                "animation": "flask"
+                "amount": 35,
+                "animation": "flask",
+                "offenseMultiplierPercent": 70
               },
               {
                 "kind": "applyStatusEffect",
@@ -1316,13 +1325,13 @@
           {
             "rank": 1,
             "unlockLevel": 25,
-            "mpCost": 8,
+            "mpCost": 36,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 8,
-                "offenseMultiplierPercent": 60,
-                "animation": "slash"
+                "amount": 10,
+                "animation": "slash",
+                "offenseMultiplierPercent": 70
               },
               {
                 "kind": "applyStatusEffect",
@@ -1335,13 +1344,13 @@
           {
             "rank": 2,
             "unlockLevel": 50,
-            "mpCost": 9,
+            "mpCost": 45,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 11,
-                "offenseMultiplierPercent": 70,
-                "animation": "slash"
+                "amount": 15,
+                "animation": "slash",
+                "offenseMultiplierPercent": 80
               },
               {
                 "kind": "applyStatusEffect",
@@ -1354,12 +1363,12 @@
           {
             "rank": 3,
             "unlockLevel": 75,
-            "mpCost": 10,
+            "mpCost": 50,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 14,
-                "offenseMultiplierPercent": 80,
+                "amount": 20,
+                "offenseMultiplierPercent": 95,
                 "animation": "slash"
               },
               {
@@ -1382,24 +1391,24 @@
           {
             "rank": 1,
             "unlockLevel": 35,
-            "mpCost": 16,
+            "mpCost": 49,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 12,
-                "offenseMultiplierPercent": 45,
+                "amount": 14,
+                "offenseMultiplierPercent": 54,
                 "animation": "thrust"
               },
               {
                 "kind": "damage",
-                "amount": 12,
-                "offenseMultiplierPercent": 45,
+                "amount": 14,
+                "offenseMultiplierPercent": 54,
                 "animation": "thrust"
               },
               {
                 "kind": "damage",
-                "amount": 12,
-                "offenseMultiplierPercent": 45,
+                "amount": 14,
+                "offenseMultiplierPercent": 54,
                 "animation": "thrust"
               }
             ]
@@ -1407,24 +1416,24 @@
           {
             "rank": 2,
             "unlockLevel": 70,
-            "mpCost": 17,
+            "mpCost": 63,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 15,
-                "offenseMultiplierPercent": 55,
+                "amount": 19,
+                "offenseMultiplierPercent": 69,
                 "animation": "thrust"
               },
               {
                 "kind": "damage",
-                "amount": 15,
-                "offenseMultiplierPercent": 55,
+                "amount": 19,
+                "offenseMultiplierPercent": 69,
                 "animation": "thrust"
               },
               {
                 "kind": "damage",
-                "amount": 15,
-                "offenseMultiplierPercent": 55,
+                "amount": 19,
+                "offenseMultiplierPercent": 69,
                 "animation": "thrust"
               }
             ]
@@ -1432,24 +1441,24 @@
           {
             "rank": 3,
             "unlockLevel": 100,
-            "mpCost": 18,
+            "mpCost": 63,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 20,
-                "offenseMultiplierPercent": 65,
+                "amount": 26,
+                "offenseMultiplierPercent": 85,
                 "animation": "thrust"
               },
               {
                 "kind": "damage",
-                "amount": 20,
-                "offenseMultiplierPercent": 65,
+                "amount": 26,
+                "offenseMultiplierPercent": 85,
                 "animation": "thrust"
               },
               {
                 "kind": "damage",
-                "amount": 20,
-                "offenseMultiplierPercent": 65,
+                "amount": 26,
+                "offenseMultiplierPercent": 85,
                 "animation": "thrust"
               }
             ]
@@ -1511,6 +1520,7 @@
     "baseSpeed": 9,
     "baseMagicPower": 10,
     "attackRange": "ranged",
+    "combatRole": "magic",
     "personalityId": "blunt",
     "religionId": "light-and-glory",
     "recommendedAbilityIds": [
@@ -1551,7 +1561,7 @@
           {
             "rank": 1,
             "unlockLevel": 1,
-            "mpCost": 4,
+            "mpCost": 8,
             "effects": [
               {
                 "kind": "modifyStat",
@@ -1570,7 +1580,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 5,
+            "mpCost": 14,
             "effects": [
               {
                 "kind": "modifyStat",
@@ -1589,7 +1599,7 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 6,
+            "mpCost": 19,
             "effects": [
               {
                 "kind": "modifyStat",
@@ -1619,7 +1629,7 @@
           {
             "rank": 1,
             "unlockLevel": 1,
-            "mpCost": 6,
+            "mpCost": 8,
             "effects": [
               {
                 "kind": "heal",
@@ -1643,7 +1653,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 7,
+            "mpCost": 15,
             "effects": [
               {
                 "kind": "heal",
@@ -1667,7 +1677,7 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 8,
+            "mpCost": 21,
             "effects": [
               {
                 "kind": "heal",
@@ -1703,7 +1713,7 @@
           {
             "rank": 1,
             "unlockLevel": 10,
-            "mpCost": 9,
+            "mpCost": 17,
             "effects": [
               {
                 "kind": "removeStatusEffect",
@@ -1731,7 +1741,7 @@
           {
             "rank": 2,
             "unlockLevel": 25,
-            "mpCost": 10,
+            "mpCost": 26,
             "effects": [
               {
                 "kind": "removeStatusEffect",
@@ -1759,7 +1769,7 @@
           {
             "rank": 3,
             "unlockLevel": 45,
-            "mpCost": 11,
+            "mpCost": 32,
             "effects": [
               {
                 "kind": "removeStatusEffect",
@@ -1799,7 +1809,7 @@
           {
             "rank": 1,
             "unlockLevel": 15,
-            "mpCost": 10,
+            "mpCost": 28,
             "effects": [
               {
                 "kind": "heal",
@@ -1828,7 +1838,7 @@
           {
             "rank": 2,
             "unlockLevel": 40,
-            "mpCost": 11,
+            "mpCost": 44,
             "effects": [
               {
                 "kind": "heal",
@@ -1857,7 +1867,7 @@
           {
             "rank": 3,
             "unlockLevel": 65,
-            "mpCost": 12,
+            "mpCost": 50,
             "effects": [
               {
                 "kind": "heal",
@@ -1899,7 +1909,7 @@
           {
             "rank": 1,
             "unlockLevel": 25,
-            "mpCost": 12,
+            "mpCost": 48,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -1925,7 +1935,7 @@
           {
             "rank": 2,
             "unlockLevel": 50,
-            "mpCost": 13,
+            "mpCost": 64,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -1951,7 +1961,7 @@
           {
             "rank": 3,
             "unlockLevel": 75,
-            "mpCost": 14,
+            "mpCost": 69,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -1990,7 +2000,7 @@
           {
             "rank": 1,
             "unlockLevel": 35,
-            "mpCost": 20,
+            "mpCost": 73,
             "effects": [
               {
                 "kind": "heal",
@@ -2020,8 +2030,8 @@
               },
               {
                 "kind": "damage",
-                "amount": 20,
-                "offenseMultiplierPercent": 80,
+                "amount": 24,
+                "offenseMultiplierPercent": 96,
                 "appliesToRelation": "enemy",
                 "damageType": "holy",
                 "animation": "holy"
@@ -2031,7 +2041,7 @@
           {
             "rank": 2,
             "unlockLevel": 70,
-            "mpCost": 21,
+            "mpCost": 96,
             "effects": [
               {
                 "kind": "heal",
@@ -2061,8 +2071,8 @@
               },
               {
                 "kind": "damage",
-                "amount": 25,
-                "offenseMultiplierPercent": 90,
+                "amount": 31,
+                "offenseMultiplierPercent": 112,
                 "appliesToRelation": "enemy",
                 "damageType": "holy",
                 "animation": "holy"
@@ -2072,7 +2082,7 @@
           {
             "rank": 3,
             "unlockLevel": 100,
-            "mpCost": 22,
+            "mpCost": 96,
             "effects": [
               {
                 "kind": "heal",
@@ -2102,8 +2112,8 @@
               },
               {
                 "kind": "damage",
-                "amount": 30,
-                "offenseMultiplierPercent": 100,
+                "amount": 39,
+                "offenseMultiplierPercent": 130,
                 "appliesToRelation": "enemy",
                 "damageType": "holy",
                 "animation": "holy"
@@ -2161,6 +2171,7 @@
     "baseSpeed": 11,
     "baseMagicPower": 8,
     "attackRange": "melee",
+    "combatRole": "attack",
     "personalityId": "craft-pride",
     "religionId": "fury-and-blood",
     "recommendedAbilityIds": [
@@ -2180,6 +2191,7 @@
           {
             "kind": "damage",
             "amount": 0,
+            "offenseMultiplierPercent": 95,
             "animation": "slash"
           }
         ],
@@ -2199,7 +2211,7 @@
           {
             "rank": 1,
             "unlockLevel": 1,
-            "mpCost": 8,
+            "mpCost": 5,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -2218,7 +2230,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 9,
+            "mpCost": 8,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -2237,7 +2249,7 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 10,
+            "mpCost": 11,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -2290,7 +2302,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 6,
+            "mpCost": 8,
             "effects": [
               {
                 "kind": "damage",
@@ -2310,7 +2322,7 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 7,
+            "mpCost": 11,
             "effects": [
               {
                 "kind": "damage",
@@ -2345,7 +2357,7 @@
           {
             "rank": 1,
             "unlockLevel": 10,
-            "mpCost": 9,
+            "mpCost": 11,
             "effects": [
               {
                 "kind": "damage",
@@ -2358,7 +2370,7 @@
           {
             "rank": 2,
             "unlockLevel": 25,
-            "mpCost": 10,
+            "mpCost": 16,
             "effects": [
               {
                 "kind": "damage",
@@ -2371,7 +2383,7 @@
           {
             "rank": 3,
             "unlockLevel": 45,
-            "mpCost": 11,
+            "mpCost": 19,
             "effects": [
               {
                 "kind": "damage",
@@ -2399,12 +2411,12 @@
           {
             "rank": 1,
             "unlockLevel": 15,
-            "mpCost": 14,
+            "mpCost": 17,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 15,
-                "offenseMultiplierPercent": 70,
+                "amount": 16,
+                "offenseMultiplierPercent": 74,
                 "animation": "slash"
               },
               {
@@ -2419,12 +2431,12 @@
           {
             "rank": 2,
             "unlockLevel": 40,
-            "mpCost": 15,
+            "mpCost": 26,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 20,
-                "offenseMultiplierPercent": 77,
+                "amount": 22,
+                "offenseMultiplierPercent": 85,
                 "animation": "slash"
               },
               {
@@ -2439,12 +2451,12 @@
           {
             "rank": 3,
             "unlockLevel": 65,
-            "mpCost": 16,
+            "mpCost": 30,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 30,
-                "offenseMultiplierPercent": 85,
+                "amount": 35,
+                "offenseMultiplierPercent": 98,
                 "animation": "slash"
               },
               {
@@ -2479,12 +2491,12 @@
           {
             "rank": 1,
             "unlockLevel": 25,
-            "mpCost": 12,
+            "mpCost": 25,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 15,
-                "offenseMultiplierPercent": 110,
+                "amount": 16,
+                "offenseMultiplierPercent": 116,
                 "animation": "slash"
               }
             ]
@@ -2492,12 +2504,12 @@
           {
             "rank": 2,
             "unlockLevel": 50,
-            "mpCost": 13,
+            "mpCost": 33,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 20,
-                "offenseMultiplierPercent": 125,
+                "amount": 22,
+                "offenseMultiplierPercent": 138,
                 "animation": "slash"
               }
             ]
@@ -2505,12 +2517,12 @@
           {
             "rank": 3,
             "unlockLevel": 75,
-            "mpCost": 14,
+            "mpCost": 35,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 25,
-                "offenseMultiplierPercent": 140,
+                "amount": 29,
+                "offenseMultiplierPercent": 162,
                 "animation": "slash"
               }
             ]
@@ -2535,12 +2547,12 @@
           {
             "rank": 1,
             "unlockLevel": 35,
-            "mpCost": 20,
+            "mpCost": 38,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 30,
-                "offenseMultiplierPercent": 80,
+                "amount": 36,
+                "offenseMultiplierPercent": 96,
                 "damageType": "lightning",
                 "animation": "storm"
               }
@@ -2549,12 +2561,12 @@
           {
             "rank": 2,
             "unlockLevel": 70,
-            "mpCost": 21,
+            "mpCost": 49,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 40,
-                "offenseMultiplierPercent": 100,
+                "amount": 50,
+                "offenseMultiplierPercent": 125,
                 "damageType": "lightning",
                 "animation": "storm"
               }
@@ -2563,12 +2575,12 @@
           {
             "rank": 3,
             "unlockLevel": 100,
-            "mpCost": 22,
+            "mpCost": 49,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 50,
-                "offenseMultiplierPercent": 120,
+                "amount": 65,
+                "offenseMultiplierPercent": 156,
                 "damageType": "lightning",
                 "animation": "storm"
               }
@@ -2626,6 +2638,7 @@
     "baseSpeed": 11,
     "baseMagicPower": 13,
     "attackRange": "ranged",
+    "combatRole": "magic",
     "personalityId": "seeks-meaning",
     "religionId": "plague-and-healing",
     "recommendedAbilityIds": [
@@ -2645,6 +2658,7 @@
           {
             "kind": "damage",
             "amount": 0,
+            "offenseMultiplierPercent": 80,
             "animation": "flask"
           }
         ],
@@ -2664,7 +2678,7 @@
           {
             "rank": 1,
             "unlockLevel": 1,
-            "mpCost": 4,
+            "mpCost": 8,
             "effects": [
               {
                 "kind": "damage",
@@ -2685,7 +2699,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 5,
+            "mpCost": 13,
             "effects": [
               {
                 "kind": "damage",
@@ -2706,7 +2720,7 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 6,
+            "mpCost": 17,
             "effects": [
               {
                 "kind": "damage",
@@ -2738,7 +2752,7 @@
           {
             "rank": 1,
             "unlockLevel": 1,
-            "mpCost": 6,
+            "mpCost": 10,
             "effects": [
               {
                 "kind": "heal",
@@ -2757,7 +2771,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 7,
+            "mpCost": 16,
             "effects": [
               {
                 "kind": "heal",
@@ -2776,7 +2790,7 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 8,
+            "mpCost": 21,
             "effects": [
               {
                 "kind": "heal",
@@ -2807,7 +2821,7 @@
           {
             "rank": 1,
             "unlockLevel": 10,
-            "mpCost": 7,
+            "mpCost": 18,
             "effects": [
               {
                 "kind": "damage",
@@ -2827,7 +2841,7 @@
           {
             "rank": 2,
             "unlockLevel": 25,
-            "mpCost": 8,
+            "mpCost": 26,
             "effects": [
               {
                 "kind": "damage",
@@ -2847,7 +2861,7 @@
           {
             "rank": 3,
             "unlockLevel": 45,
-            "mpCost": 9,
+            "mpCost": 31,
             "effects": [
               {
                 "kind": "damage",
@@ -2879,12 +2893,12 @@
           {
             "rank": 1,
             "unlockLevel": 15,
-            "mpCost": 12,
+            "mpCost": 30,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 15,
-                "offenseMultiplierPercent": 50,
+                "amount": 16,
+                "offenseMultiplierPercent": 52,
                 "damageType": "poison",
                 "animation": "poison-cloud"
               },
@@ -2916,12 +2930,12 @@
           {
             "rank": 2,
             "unlockLevel": 40,
-            "mpCost": 13,
+            "mpCost": 45,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 25,
-                "offenseMultiplierPercent": 60,
+                "amount": 28,
+                "offenseMultiplierPercent": 66,
                 "damageType": "poison",
                 "animation": "poison-cloud"
               },
@@ -2953,12 +2967,12 @@
           {
             "rank": 3,
             "unlockLevel": 65,
-            "mpCost": 14,
+            "mpCost": 51,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 40,
-                "offenseMultiplierPercent": 70,
+                "amount": 46,
+                "offenseMultiplierPercent": 81,
                 "damageType": "poison",
                 "animation": "poison-cloud"
               },
@@ -3002,12 +3016,12 @@
           {
             "rank": 1,
             "unlockLevel": 25,
-            "mpCost": 14,
+            "mpCost": 48,
             "effects": [
               {
                 "kind": "damage",
                 "amount": 3,
-                "offenseMultiplierPercent": 20,
+                "offenseMultiplierPercent": 21,
                 "damageType": "fire",
                 "hitCountRange": {
                   "min": 2,
@@ -3023,12 +3037,12 @@
           {
             "rank": 2,
             "unlockLevel": 50,
-            "mpCost": 15,
+            "mpCost": 63,
             "effects": [
               {
                 "kind": "damage",
                 "amount": 4,
-                "offenseMultiplierPercent": 23,
+                "offenseMultiplierPercent": 25,
                 "damageType": "fire",
                 "hitCountRange": {
                   "min": 2,
@@ -3044,12 +3058,12 @@
           {
             "rank": 3,
             "unlockLevel": 75,
-            "mpCost": 16,
+            "mpCost": 67,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 5,
-                "offenseMultiplierPercent": 26,
+                "amount": 6,
+                "offenseMultiplierPercent": 30,
                 "damageType": "fire",
                 "hitCountRange": {
                   "min": 2,
@@ -3078,12 +3092,12 @@
           {
             "rank": 1,
             "unlockLevel": 35,
-            "mpCost": 22,
+            "mpCost": 72,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 10,
-                "offenseMultiplierPercent": 70,
+                "amount": 12,
+                "offenseMultiplierPercent": 84,
                 "appliesToRelation": "enemy",
                 "animation": "poison-cloud"
               },
@@ -3120,12 +3134,12 @@
           {
             "rank": 2,
             "unlockLevel": 70,
-            "mpCost": 23,
+            "mpCost": 92,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 13,
-                "offenseMultiplierPercent": 75,
+                "amount": 16,
+                "offenseMultiplierPercent": 94,
                 "appliesToRelation": "enemy",
                 "animation": "poison-cloud"
               },
@@ -3162,12 +3176,12 @@
           {
             "rank": 3,
             "unlockLevel": 100,
-            "mpCost": 24,
+            "mpCost": 92,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 16,
-                "offenseMultiplierPercent": 85,
+                "amount": 21,
+                "offenseMultiplierPercent": 111,
                 "appliesToRelation": "enemy",
                 "animation": "poison-cloud"
               },
@@ -3261,6 +3275,7 @@
     "baseSpeed": 13,
     "baseMagicPower": 0,
     "attackRange": "ranged",
+    "combatRole": "attack",
     "personalityId": "bold",
     "religionId": "fury-and-blood",
     "recommendedAbilityIds": [
@@ -3298,7 +3313,7 @@
           {
             "rank": 1,
             "unlockLevel": 1,
-            "mpCost": 5,
+            "mpCost": 6,
             "effects": [
               {
                 "kind": "damage",
@@ -3312,7 +3327,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 6,
+            "mpCost": 11,
             "effects": [
               {
                 "kind": "damage",
@@ -3326,7 +3341,7 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 7,
+            "mpCost": 15,
             "effects": [
               {
                 "kind": "damage",
@@ -3352,7 +3367,7 @@
           {
             "rank": 1,
             "unlockLevel": 1,
-            "mpCost": 6,
+            "mpCost": 8,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -3365,7 +3380,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 7,
+            "mpCost": 15,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -3378,7 +3393,7 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 8,
+            "mpCost": 21,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -3402,7 +3417,7 @@
           {
             "rank": 1,
             "unlockLevel": 10,
-            "mpCost": 9,
+            "mpCost": 18,
             "effects": [
               {
                 "kind": "damage",
@@ -3415,7 +3430,7 @@
           {
             "rank": 2,
             "unlockLevel": 25,
-            "mpCost": 10,
+            "mpCost": 27,
             "effects": [
               {
                 "kind": "damage",
@@ -3428,7 +3443,7 @@
           {
             "rank": 3,
             "unlockLevel": 45,
-            "mpCost": 11,
+            "mpCost": 34,
             "effects": [
               {
                 "kind": "damage",
@@ -3452,12 +3467,12 @@
           {
             "rank": 1,
             "unlockLevel": 15,
-            "mpCost": 10,
+            "mpCost": 28,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 16,
-                "offenseMultiplierPercent": 80,
+                "amount": 17,
+                "offenseMultiplierPercent": 84,
                 "animation": "arrow"
               },
               {
@@ -3479,12 +3494,12 @@
           {
             "rank": 2,
             "unlockLevel": 40,
-            "mpCost": 11,
+            "mpCost": 45,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 21,
-                "offenseMultiplierPercent": 90,
+                "amount": 23,
+                "offenseMultiplierPercent": 99,
                 "animation": "arrow"
               },
               {
@@ -3506,12 +3521,12 @@
           {
             "rank": 3,
             "unlockLevel": 65,
-            "mpCost": 12,
+            "mpCost": 51,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 27,
-                "offenseMultiplierPercent": 100,
+                "amount": 31,
+                "offenseMultiplierPercent": 115,
                 "animation": "arrow"
               },
               {
@@ -3544,12 +3559,12 @@
           {
             "rank": 1,
             "unlockLevel": 25,
-            "mpCost": 11,
+            "mpCost": 46,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 14,
-                "offenseMultiplierPercent": 100,
+                "amount": 15,
+                "offenseMultiplierPercent": 105,
                 "ignoreDefensePercent": 50,
                 "critChance": 0.25,
                 "animation": "arrow"
@@ -3559,12 +3574,12 @@
           {
             "rank": 2,
             "unlockLevel": 50,
-            "mpCost": 12,
+            "mpCost": 62,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 19,
-                "offenseMultiplierPercent": 112,
+                "amount": 21,
+                "offenseMultiplierPercent": 123,
                 "ignoreDefensePercent": 55,
                 "critChance": 0.25,
                 "animation": "arrow"
@@ -3574,12 +3589,12 @@
           {
             "rank": 3,
             "unlockLevel": 75,
-            "mpCost": 13,
+            "mpCost": 67,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 24,
-                "offenseMultiplierPercent": 125,
+                "amount": 28,
+                "offenseMultiplierPercent": 144,
                 "ignoreDefensePercent": 60,
                 "critChance": 0.25,
                 "animation": "arrow"
@@ -3601,12 +3616,12 @@
           {
             "rank": 1,
             "unlockLevel": 35,
-            "mpCost": 16,
+            "mpCost": 67,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 20,
-                "offenseMultiplierPercent": 90,
+                "amount": 24,
+                "offenseMultiplierPercent": 108,
                 "critChance": 1,
                 "animation": "arrow"
               }
@@ -3615,12 +3630,12 @@
           {
             "rank": 2,
             "unlockLevel": 70,
-            "mpCost": 17,
+            "mpCost": 89,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 27,
-                "offenseMultiplierPercent": 100,
+                "amount": 34,
+                "offenseMultiplierPercent": 125,
                 "critChance": 1,
                 "animation": "arrow"
               }
@@ -3629,12 +3644,12 @@
           {
             "rank": 3,
             "unlockLevel": 100,
-            "mpCost": 18,
+            "mpCost": 89,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 34,
-                "offenseMultiplierPercent": 110,
+                "amount": 44,
+                "offenseMultiplierPercent": 144,
                 "critChance": 1,
                 "animation": "arrow"
               }
@@ -3691,6 +3706,7 @@
     "baseSpeed": 16,
     "baseMagicPower": 0,
     "attackRange": "melee",
+    "combatRole": "attack",
     "personalityId": "inquisitive",
     "religionId": "night-and-silence",
     "recommendedAbilityIds": [
@@ -3730,7 +3746,7 @@
           {
             "rank": 1,
             "unlockLevel": 1,
-            "mpCost": 6,
+            "mpCost": 7,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -3751,7 +3767,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 8,
+            "mpCost": 14,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -3772,7 +3788,7 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 10,
+            "mpCost": 19,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -3822,7 +3838,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 10,
+            "mpCost": 16,
             "effects": [
               {
                 "kind": "summon",
@@ -3840,7 +3856,7 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 12,
+            "mpCost": 22,
             "effects": [
               {
                 "kind": "summon",
@@ -3869,7 +3885,7 @@
           {
             "rank": 1,
             "unlockLevel": 10,
-            "mpCost": 6,
+            "mpCost": 18,
             "effects": [
               {
                 "kind": "damage",
@@ -3890,7 +3906,7 @@
           {
             "rank": 2,
             "unlockLevel": 25,
-            "mpCost": 7,
+            "mpCost": 27,
             "effects": [
               {
                 "kind": "damage",
@@ -3911,7 +3927,7 @@
           {
             "rank": 3,
             "unlockLevel": 45,
-            "mpCost": 8,
+            "mpCost": 34,
             "effects": [
               {
                 "kind": "damage",
@@ -3943,72 +3959,69 @@
           {
             "rank": 1,
             "unlockLevel": 15,
-            "mpCost": 12,
+            "mpCost": 30,
             "effects": [
               {
                 "kind": "damage",
                 "amount": 8,
-                "offenseMultiplierPercent": 55,
+                "offenseMultiplierPercent": 58,
                 "hitCountRange": {
                   "min": 1,
                   "max": 2
                 },
-                "animation": "shuriken"
-              },
-              {
-                "kind": "applyStatusEffect",
-                "statusEffectId": "bleeding",
-                "chance": 0.6,
-                "durationTurns": 3,
-                "animation": "bleed"
+                "animation": "shuriken",
+                "onHitStatus": {
+                  "statusEffectId": "bleeding",
+                  "chance": 0.6,
+                  "durationTurns": 3,
+                  "animation": "bleed"
+                }
               }
             ]
           },
           {
             "rank": 2,
             "unlockLevel": 40,
-            "mpCost": 14,
+            "mpCost": 47,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 15,
-                "offenseMultiplierPercent": 60,
+                "amount": 17,
+                "offenseMultiplierPercent": 66,
                 "hitCountRange": {
                   "min": 1,
                   "max": 3
                 },
-                "animation": "shuriken"
-              },
-              {
-                "kind": "applyStatusEffect",
-                "statusEffectId": "bleeding",
-                "chance": 0.7,
-                "durationTurns": 3,
-                "animation": "bleed"
+                "animation": "shuriken",
+                "onHitStatus": {
+                  "statusEffectId": "bleeding",
+                  "chance": 0.7,
+                  "durationTurns": 3,
+                  "animation": "bleed"
+                }
               }
             ]
           },
           {
             "rank": 3,
             "unlockLevel": 65,
-            "mpCost": 18,
+            "mpCost": 54,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 12,
-                "offenseMultiplierPercent": 65,
+                "amount": 14,
+                "offenseMultiplierPercent": 75,
                 "hitCountRange": {
                   "min": 2,
                   "max": 3
                 },
-                "animation": "shuriken"
-              },
-              {
-                "kind": "applyStatusEffect",
-                "statusEffectId": "bleeding",
-                "chance": 0.8,
-                "durationTurns": 3,
-                "animation": "bleed"
+                "animation": "shuriken",
+                "onHitStatus": {
+                  "statusEffectId": "bleeding",
+                  "chance": 0.8,
+                  "durationTurns": 3,
+                  "animation": "bleed"
+                }
               }
             ]
           }
@@ -4026,12 +4039,12 @@
           {
             "rank": 1,
             "unlockLevel": 25,
-            "mpCost": 14,
+            "mpCost": 48,
             "effects": [
               {
                 "kind": "damage",
                 "amount": 5,
-                "offenseMultiplierPercent": 40,
+                "offenseMultiplierPercent": 42,
                 "animation": "web"
               },
               {
@@ -4052,12 +4065,12 @@
           {
             "rank": 2,
             "unlockLevel": 50,
-            "mpCost": 15,
+            "mpCost": 65,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 7,
-                "offenseMultiplierPercent": 45,
+                "amount": 8,
+                "offenseMultiplierPercent": 50,
                 "animation": "web"
               },
               {
@@ -4078,12 +4091,12 @@
           {
             "rank": 3,
             "unlockLevel": 75,
-            "mpCost": 16,
+            "mpCost": 69,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 9,
-                "offenseMultiplierPercent": 50,
+                "amount": 10,
+                "offenseMultiplierPercent": 63,
                 "animation": "web"
               },
               {
@@ -4120,12 +4133,12 @@
           {
             "rank": 1,
             "unlockLevel": 35,
-            "mpCost": 16,
+            "mpCost": 67,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 14,
-                "offenseMultiplierPercent": 100,
+                "amount": 17,
+                "offenseMultiplierPercent": 120,
                 "scalesWithStatusStacks": {
                   "statusEffectId": "bleeding",
                   "percentPerStack": 5
@@ -4143,12 +4156,12 @@
           {
             "rank": 2,
             "unlockLevel": 70,
-            "mpCost": 17,
+            "mpCost": 89,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 19,
-                "offenseMultiplierPercent": 115,
+                "amount": 24,
+                "offenseMultiplierPercent": 144,
                 "scalesWithStatusStacks": {
                   "statusEffectId": "bleeding",
                   "percentPerStack": 5
@@ -4166,12 +4179,12 @@
           {
             "rank": 3,
             "unlockLevel": 100,
-            "mpCost": 18,
+            "mpCost": 89,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 24,
-                "offenseMultiplierPercent": 135,
+                "amount": 31,
+                "offenseMultiplierPercent": 176,
                 "scalesWithStatusStacks": {
                   "statusEffectId": "bleeding",
                   "percentPerStack": 5
@@ -4241,6 +4254,7 @@
     "baseSpeed": 10,
     "baseMagicPower": 12,
     "attackRange": "ranged",
+    "combatRole": "magic",
     "personalityId": "loyal",
     "religionId": "plague-and-healing",
     "recommendedAbilityIds": [
@@ -4261,7 +4275,7 @@
             "kind": "damage",
             "amount": 0,
             "damageType": "magic",
-            "offenseMultiplierPercent": 70,
+            "offenseMultiplierPercent": 75,
             "animation": "arcane"
           }
         ],
@@ -4282,7 +4296,7 @@
           {
             "rank": 1,
             "unlockLevel": 1,
-            "mpCost": 10,
+            "mpCost": 9,
             "effects": [
               {
                 "kind": "summon",
@@ -4300,7 +4314,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 11,
+            "mpCost": 16,
             "effects": [
               {
                 "kind": "summon",
@@ -4318,7 +4332,7 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 12,
+            "mpCost": 21,
             "effects": [
               {
                 "kind": "summon",
@@ -4348,7 +4362,7 @@
           {
             "rank": 1,
             "unlockLevel": 1,
-            "mpCost": 10,
+            "mpCost": 11,
             "effects": [
               {
                 "kind": "summon",
@@ -4366,7 +4380,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 11,
+            "mpCost": 19,
             "effects": [
               {
                 "kind": "summon",
@@ -4384,7 +4398,7 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 12,
+            "mpCost": 25,
             "effects": [
               {
                 "kind": "summon",
@@ -4414,7 +4428,7 @@
           {
             "rank": 1,
             "unlockLevel": 10,
-            "mpCost": 12,
+            "mpCost": 22,
             "effects": [
               {
                 "kind": "summon",
@@ -4440,7 +4454,7 @@
           {
             "rank": 2,
             "unlockLevel": 25,
-            "mpCost": 13,
+            "mpCost": 32,
             "effects": [
               {
                 "kind": "summon",
@@ -4466,7 +4480,7 @@
           {
             "rank": 3,
             "unlockLevel": 45,
-            "mpCost": 14,
+            "mpCost": 40,
             "effects": [
               {
                 "kind": "summon",
@@ -4504,7 +4518,7 @@
           {
             "rank": 1,
             "unlockLevel": 15,
-            "mpCost": 10,
+            "mpCost": 35,
             "effects": [
               {
                 "kind": "summon",
@@ -4527,7 +4541,7 @@
           {
             "rank": 2,
             "unlockLevel": 40,
-            "mpCost": 11,
+            "mpCost": 54,
             "effects": [
               {
                 "kind": "summon",
@@ -4550,7 +4564,7 @@
           {
             "rank": 3,
             "unlockLevel": 65,
-            "mpCost": 12,
+            "mpCost": 62,
             "effects": [
               {
                 "kind": "summon",
@@ -4585,7 +4599,7 @@
           {
             "rank": 1,
             "unlockLevel": 25,
-            "mpCost": 12,
+            "mpCost": 54,
             "effects": [
               {
                 "kind": "commandSummons",
@@ -4598,7 +4612,7 @@
           {
             "rank": 2,
             "unlockLevel": 50,
-            "mpCost": 13,
+            "mpCost": 71,
             "effects": [
               {
                 "kind": "commandSummons",
@@ -4611,7 +4625,7 @@
           {
             "rank": 3,
             "unlockLevel": 75,
-            "mpCost": 14,
+            "mpCost": 76,
             "effects": [
               {
                 "kind": "commandSummons",
@@ -4637,7 +4651,7 @@
           {
             "rank": 1,
             "unlockLevel": 35,
-            "mpCost": 20,
+            "mpCost": 72,
             "effects": [
               {
                 "kind": "summon",
@@ -4647,8 +4661,8 @@
               },
               {
                 "kind": "damage",
-                "amount": 8,
-                "offenseMultiplierPercent": 80,
+                "amount": 10,
+                "offenseMultiplierPercent": 96,
                 "animation": "fireball"
               },
               {
@@ -4663,7 +4677,7 @@
           {
             "rank": 2,
             "unlockLevel": 70,
-            "mpCost": 21,
+            "mpCost": 94,
             "effects": [
               {
                 "kind": "summon",
@@ -4673,8 +4687,8 @@
               },
               {
                 "kind": "damage",
-                "amount": 13,
-                "offenseMultiplierPercent": 80,
+                "amount": 16,
+                "offenseMultiplierPercent": 100,
                 "animation": "fireball"
               },
               {
@@ -4689,7 +4703,7 @@
           {
             "rank": 3,
             "unlockLevel": 100,
-            "mpCost": 22,
+            "mpCost": 94,
             "effects": [
               {
                 "kind": "summon",
@@ -4699,8 +4713,8 @@
               },
               {
                 "kind": "damage",
-                "amount": 18,
-                "offenseMultiplierPercent": 80,
+                "amount": 23,
+                "offenseMultiplierPercent": 104,
                 "animation": "fireball"
               },
               {
@@ -4766,6 +4780,7 @@
     "baseSpeed": 18,
     "baseMagicPower": 10,
     "attackRange": "ranged",
+    "combatRole": "attack",
     "personalityId": "practical",
     "religionId": "plague-and-healing",
     "recommendedAbilityIds": [
@@ -4790,7 +4805,7 @@
           {
             "kind": "damage",
             "amount": 0,
-            "offenseMultiplierPercent": 90,
+            "offenseMultiplierPercent": 85,
             "animation": "knife"
           }
         ],
@@ -4813,7 +4828,7 @@
             "effects": [
               {
                 "kind": "damage",
-                "amount": 10,
+                "amount": 8,
                 "offenseMultiplierPercent": 100,
                 "damageRollFaces": [
                   30,
@@ -4830,12 +4845,12 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 6,
+            "mpCost": 10,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 13,
-                "offenseMultiplierPercent": 108,
+                "amount": 12,
+                "offenseMultiplierPercent": 110,
                 "damageRollFaces": [
                   30,
                   60,
@@ -4851,12 +4866,12 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 7,
+            "mpCost": 13,
             "effects": [
               {
                 "kind": "damage",
                 "amount": 16,
-                "offenseMultiplierPercent": 116,
+                "offenseMultiplierPercent": 120,
                 "damageRollFaces": [
                   30,
                   60,
@@ -4883,7 +4898,7 @@
           {
             "rank": 1,
             "unlockLevel": 1,
-            "mpCost": 5,
+            "mpCost": 6,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -4910,7 +4925,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 6,
+            "mpCost": 12,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -4937,7 +4952,7 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 7,
+            "mpCost": 16,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -4977,7 +4992,7 @@
           {
             "rank": 1,
             "unlockLevel": 10,
-            "mpCost": 10,
+            "mpCost": 15,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -4992,7 +5007,7 @@
           {
             "rank": 2,
             "unlockLevel": 25,
-            "mpCost": 11,
+            "mpCost": 23,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -5007,7 +5022,7 @@
           {
             "rank": 3,
             "unlockLevel": 45,
-            "mpCost": 12,
+            "mpCost": 29,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -5035,14 +5050,15 @@
           {
             "rank": 1,
             "unlockLevel": 15,
-            "mpCost": 12,
+            "mpCost": 25,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 12,
-                "offenseMultiplierPercent": 75,
+                "amount": 15,
                 "damageType": "magic",
-                "animation": "card"
+                "animation": "card",
+                "offenseMultiplierPercent": 80,
+                "ignoreDefensePercent": 15
               },
               {
                 "kind": "applyStatusEffect",
@@ -5056,14 +5072,15 @@
           {
             "rank": 2,
             "unlockLevel": 40,
-            "mpCost": 13,
+            "mpCost": 40,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 15,
-                "offenseMultiplierPercent": 85,
+                "amount": 20,
+                "offenseMultiplierPercent": 95,
                 "damageType": "magic",
-                "animation": "card"
+                "animation": "card",
+                "ignoreDefensePercent": 18
               },
               {
                 "kind": "applyStatusEffect",
@@ -5077,14 +5094,15 @@
           {
             "rank": 3,
             "unlockLevel": 65,
-            "mpCost": 14,
+            "mpCost": 46,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 20,
-                "offenseMultiplierPercent": 100,
+                "amount": 25,
+                "offenseMultiplierPercent": 115,
                 "damageType": "magic",
-                "animation": "card"
+                "animation": "card",
+                "ignoreDefensePercent": 22
               },
               {
                 "kind": "applyStatusEffect",
@@ -5124,39 +5142,42 @@
           {
             "rank": 1,
             "unlockLevel": 25,
-            "mpCost": 12,
+            "mpCost": 41,
             "effects": [
               {
                 "kind": "damage",
                 "amount": 20,
-                "offenseMultiplierPercent": 160,
-                "animation": "thrust"
+                "offenseMultiplierPercent": 170,
+                "animation": "thrust",
+                "ignoreDefensePercent": 20
               }
             ]
           },
           {
             "rank": 2,
             "unlockLevel": 50,
-            "mpCost": 13,
+            "mpCost": 55,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 30,
-                "offenseMultiplierPercent": 175,
-                "animation": "thrust"
+                "amount": 35,
+                "animation": "thrust",
+                "offenseMultiplierPercent": 195,
+                "ignoreDefensePercent": 20
               }
             ]
           },
           {
             "rank": 3,
             "unlockLevel": 75,
-            "mpCost": 14,
+            "mpCost": 59,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 40,
-                "offenseMultiplierPercent": 190,
-                "animation": "thrust"
+                "amount": 45,
+                "offenseMultiplierPercent": 225,
+                "animation": "thrust",
+                "ignoreDefensePercent": 20
               }
             ]
           }
@@ -5175,29 +5196,7 @@
           {
             "rank": 1,
             "unlockLevel": 35,
-            "mpCost": 16,
-            "effects": [
-              {
-                "kind": "throwDice",
-                "amount": 10,
-                "offenseMultiplierPercent": 40,
-                "damageRollFaces": [
-                  50,
-                  75,
-                  100,
-                  125,
-                  150,
-                  175
-                ],
-                "alternatesWithMagic": true,
-                "animation": "dice"
-              }
-            ]
-          },
-          {
-            "rank": 2,
-            "unlockLevel": 70,
-            "mpCost": 17,
+            "mpCost": 57,
             "effects": [
               {
                 "kind": "throwDice",
@@ -5217,14 +5216,36 @@
             ]
           },
           {
-            "rank": 3,
-            "unlockLevel": 100,
-            "mpCost": 18,
+            "rank": 2,
+            "unlockLevel": 70,
+            "mpCost": 75,
             "effects": [
               {
                 "kind": "throwDice",
                 "amount": 15,
-                "offenseMultiplierPercent": 60,
+                "offenseMultiplierPercent": 65,
+                "damageRollFaces": [
+                  50,
+                  75,
+                  100,
+                  125,
+                  150,
+                  175
+                ],
+                "alternatesWithMagic": true,
+                "animation": "dice"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 100,
+            "mpCost": 75,
+            "effects": [
+              {
+                "kind": "throwDice",
+                "amount": 20,
+                "offenseMultiplierPercent": 80,
                 "damageRollFaces": [
                   50,
                   75,
@@ -5309,6 +5330,7 @@
     "baseSpeed": 5,
     "baseMagicPower": 8,
     "attackRange": "melee",
+    "combatRole": "guard",
     "personalityId": "dry-wit",
     "religionId": "light-and-glory",
     "recommendedAbilityIds": [
@@ -5328,6 +5350,7 @@
           {
             "kind": "damage",
             "amount": 0,
+            "offenseMultiplierPercent": 90,
             "animation": "blunt"
           }
         ],
@@ -5362,12 +5385,12 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 6,
+            "mpCost": 7,
             "effects": [
               {
                 "kind": "heal",
                 "amount": 12,
-                "casterMaxHpPercent": 11,
+                "casterMaxHpPercent": 12,
                 "lowHpHealBonus": {
                   "maxBonusPercent": 40,
                   "fullBonusBelowHpPercent": 20
@@ -5379,12 +5402,12 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 8,
+            "mpCost": 10,
             "effects": [
               {
                 "kind": "heal",
                 "amount": 15,
-                "casterMaxHpPercent": 12,
+                "casterMaxHpPercent": 14,
                 "lowHpHealBonus": {
                   "maxBonusPercent": 40,
                   "fullBonusBelowHpPercent": 20
@@ -5408,7 +5431,7 @@
           {
             "rank": 1,
             "unlockLevel": 1,
-            "mpCost": 6,
+            "mpCost": 5,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -5433,7 +5456,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 8,
+            "mpCost": 11,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -5458,7 +5481,7 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 8,
+            "mpCost": 15,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -5494,7 +5517,7 @@
           {
             "rank": 1,
             "unlockLevel": 10,
-            "mpCost": 9,
+            "mpCost": 12,
             "effects": [
               {
                 "kind": "damage",
@@ -5523,7 +5546,7 @@
           {
             "rank": 2,
             "unlockLevel": 25,
-            "mpCost": 10,
+            "mpCost": 18,
             "effects": [
               {
                 "kind": "damage",
@@ -5552,7 +5575,7 @@
           {
             "rank": 3,
             "unlockLevel": 45,
-            "mpCost": 11,
+            "mpCost": 24,
             "effects": [
               {
                 "kind": "damage",
@@ -5594,7 +5617,7 @@
           {
             "rank": 1,
             "unlockLevel": 15,
-            "mpCost": 12,
+            "mpCost": 21,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -5607,7 +5630,7 @@
           {
             "rank": 2,
             "unlockLevel": 40,
-            "mpCost": 13,
+            "mpCost": 34,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -5620,7 +5643,7 @@
           {
             "rank": 3,
             "unlockLevel": 65,
-            "mpCost": 14,
+            "mpCost": 39,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -5646,12 +5669,12 @@
           {
             "rank": 1,
             "unlockLevel": 25,
-            "mpCost": 15,
+            "mpCost": 33,
             "effects": [
               {
                 "kind": "heal",
                 "amount": 10,
-                "casterMaxHpPercent": 3,
+                "casterMaxHpPercent": 4,
                 "offenseMultiplierPercent": 0,
                 "appliesToRelation": "ally",
                 "lowHpHealBonus": {
@@ -5663,7 +5686,7 @@
               {
                 "kind": "damage",
                 "amount": 8,
-                "offenseMultiplierPercent": 60,
+                "offenseMultiplierPercent": 65,
                 "damageType": "holy",
                 "appliesToRelation": "enemy",
                 "animation": "holy"
@@ -5696,12 +5719,12 @@
           {
             "rank": 2,
             "unlockLevel": 50,
-            "mpCost": 16,
+            "mpCost": 45,
             "effects": [
               {
                 "kind": "heal",
                 "amount": 12,
-                "casterMaxHpPercent": 3.5,
+                "casterMaxHpPercent": 4.5,
                 "offenseMultiplierPercent": 0,
                 "appliesToRelation": "ally",
                 "lowHpHealBonus": {
@@ -5712,11 +5735,11 @@
               },
               {
                 "kind": "damage",
-                "amount": 12,
-                "offenseMultiplierPercent": 70,
+                "amount": 13,
                 "damageType": "holy",
                 "appliesToRelation": "enemy",
-                "animation": "holy"
+                "animation": "holy",
+                "offenseMultiplierPercent": 80
               },
               {
                 "kind": "applyStatusEffect",
@@ -5746,12 +5769,12 @@
           {
             "rank": 3,
             "unlockLevel": 75,
-            "mpCost": 17,
+            "mpCost": 48,
             "effects": [
               {
                 "kind": "heal",
                 "amount": 15,
-                "casterMaxHpPercent": 4,
+                "casterMaxHpPercent": 5,
                 "offenseMultiplierPercent": 0,
                 "appliesToRelation": "ally",
                 "lowHpHealBonus": {
@@ -5762,8 +5785,8 @@
               },
               {
                 "kind": "damage",
-                "amount": 16,
-                "offenseMultiplierPercent": 80,
+                "amount": 18,
+                "offenseMultiplierPercent": 95,
                 "damageType": "holy",
                 "appliesToRelation": "enemy",
                 "animation": "holy"
@@ -5809,7 +5832,7 @@
           {
             "rank": 1,
             "unlockLevel": 35,
-            "mpCost": 16,
+            "mpCost": 46,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -5822,7 +5845,7 @@
           {
             "rank": 2,
             "unlockLevel": 70,
-            "mpCost": 17,
+            "mpCost": 61,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -5835,7 +5858,7 @@
           {
             "rank": 3,
             "unlockLevel": 100,
-            "mpCost": 18,
+            "mpCost": 61,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -5857,17 +5880,17 @@
         {
           "rank": 1,
           "unlockLevel": 5,
-          "reflectPercent": 4
+          "reflectPercent": 5
         },
         {
           "rank": 2,
           "unlockLevel": 20,
-          "reflectPercent": 6
+          "reflectPercent": 7
         },
         {
           "rank": 3,
           "unlockLevel": 35,
-          "reflectPercent": 8
+          "reflectPercent": 9
         }
       ]
     }
@@ -5894,6 +5917,7 @@
     "baseSpeed": 10,
     "baseMagicPower": 15,
     "attackRange": "ranged",
+    "combatRole": "magic",
     "personalityId": "cautious",
     "religionId": "fury-and-blood",
     "recommendedAbilityIds": [
@@ -5934,7 +5958,7 @@
           {
             "rank": 1,
             "unlockLevel": 1,
-            "mpCost": 5,
+            "mpCost": 7,
             "effects": [
               {
                 "kind": "damage",
@@ -5954,7 +5978,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 6,
+            "mpCost": 14,
             "effects": [
               {
                 "kind": "damage",
@@ -5974,7 +5998,7 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 7,
+            "mpCost": 18,
             "effects": [
               {
                 "kind": "damage",
@@ -6011,7 +6035,7 @@
           {
             "rank": 1,
             "unlockLevel": 1,
-            "mpCost": 4,
+            "mpCost": 9,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -6029,7 +6053,7 @@
           {
             "rank": 2,
             "unlockLevel": 7,
-            "mpCost": 5,
+            "mpCost": 17,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -6047,7 +6071,7 @@
           {
             "rank": 3,
             "unlockLevel": 15,
-            "mpCost": 6,
+            "mpCost": 24,
             "effects": [
               {
                 "kind": "applyStatusEffect",
@@ -6077,7 +6101,7 @@
           {
             "rank": 1,
             "unlockLevel": 10,
-            "mpCost": 10,
+            "mpCost": 22,
             "effects": [
               {
                 "kind": "damage",
@@ -6104,7 +6128,7 @@
           {
             "rank": 2,
             "unlockLevel": 25,
-            "mpCost": 11,
+            "mpCost": 33,
             "effects": [
               {
                 "kind": "damage",
@@ -6131,7 +6155,7 @@
           {
             "rank": 3,
             "unlockLevel": 45,
-            "mpCost": 12,
+            "mpCost": 42,
             "effects": [
               {
                 "kind": "damage",
@@ -6170,12 +6194,12 @@
           {
             "rank": 1,
             "unlockLevel": 15,
-            "mpCost": 13,
+            "mpCost": 35,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 12,
-                "offenseMultiplierPercent": 90,
+                "amount": 13,
+                "offenseMultiplierPercent": 95,
                 "damageType": "magic",
                 "scalesWithStatusStacks": {
                   "statusEffectId": "hexed",
@@ -6196,12 +6220,12 @@
           {
             "rank": 2,
             "unlockLevel": 40,
-            "mpCost": 14,
+            "mpCost": 55,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 16,
-                "offenseMultiplierPercent": 100,
+                "amount": 18,
+                "offenseMultiplierPercent": 110,
                 "damageType": "magic",
                 "scalesWithStatusStacks": {
                   "statusEffectId": "hexed",
@@ -6222,12 +6246,12 @@
           {
             "rank": 3,
             "unlockLevel": 65,
-            "mpCost": 15,
+            "mpCost": 63,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 20,
-                "offenseMultiplierPercent": 115,
+                "amount": 23,
+                "offenseMultiplierPercent": 132,
                 "damageType": "magic",
                 "scalesWithStatusStacks": {
                   "statusEffectId": "hexed",
@@ -6260,12 +6284,12 @@
           {
             "rank": 1,
             "unlockLevel": 25,
-            "mpCost": 14,
+            "mpCost": 57,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 10,
-                "offenseMultiplierPercent": 60,
+                "amount": 11,
+                "offenseMultiplierPercent": 63,
                 "damageType": "magic",
                 "animation": "shadow-burst"
               },
@@ -6291,12 +6315,12 @@
           {
             "rank": 2,
             "unlockLevel": 50,
-            "mpCost": 15,
+            "mpCost": 75,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 15,
-                "offenseMultiplierPercent": 70,
+                "amount": 17,
+                "offenseMultiplierPercent": 78,
                 "damageType": "magic",
                 "animation": "shadow-burst"
               },
@@ -6322,12 +6346,12 @@
           {
             "rank": 3,
             "unlockLevel": 75,
-            "mpCost": 16,
+            "mpCost": 81,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 20,
-                "offenseMultiplierPercent": 80,
+                "amount": 23,
+                "offenseMultiplierPercent": 92,
                 "damageType": "magic",
                 "animation": "shadow-burst"
               },
@@ -6366,12 +6390,12 @@
           {
             "rank": 1,
             "unlockLevel": 35,
-            "mpCost": 20,
+            "mpCost": 84,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 40,
-                "offenseMultiplierPercent": 120,
+                "amount": 48,
+                "offenseMultiplierPercent": 144,
                 "damageType": "magic",
                 "animation": "shadow-burst"
               },
@@ -6384,8 +6408,8 @@
                   "max": 4
                 },
                 "overflowDamage": {
-                  "amount": 20,
-                  "offenseMultiplierPercent": 70,
+                  "amount": 24,
+                  "offenseMultiplierPercent": 84,
                   "maxHitsPerTarget": 2
                 },
                 "animation": "fear"
@@ -6395,12 +6419,12 @@
           {
             "rank": 2,
             "unlockLevel": 70,
-            "mpCost": 21,
+            "mpCost": 110,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 50,
-                "offenseMultiplierPercent": 135,
+                "amount": 63,
+                "offenseMultiplierPercent": 168,
                 "damageType": "magic",
                 "animation": "shadow-burst"
               },
@@ -6413,8 +6437,8 @@
                   "max": 4
                 },
                 "overflowDamage": {
-                  "amount": 25,
-                  "offenseMultiplierPercent": 75,
+                  "amount": 31,
+                  "offenseMultiplierPercent": 94,
                   "maxHitsPerTarget": 2
                 },
                 "animation": "fear"
@@ -6424,12 +6448,12 @@
           {
             "rank": 3,
             "unlockLevel": 100,
-            "mpCost": 22,
+            "mpCost": 110,
             "effects": [
               {
                 "kind": "damage",
-                "amount": 60,
-                "offenseMultiplierPercent": 160,
+                "amount": 78,
+                "offenseMultiplierPercent": 208,
                 "damageType": "magic",
                 "animation": "shadow-burst"
               },
@@ -6442,8 +6466,8 @@
                   "max": 4
                 },
                 "overflowDamage": {
-                  "amount": 30,
-                  "offenseMultiplierPercent": 80,
+                  "amount": 39,
+                  "offenseMultiplierPercent": 104,
                   "maxHitsPerTarget": 2
                 },
                 "animation": "fear"
@@ -6486,6 +6510,2248 @@
           "unlockLevel": 35,
           "stackBurstPowerPercent": 100,
           "deathSpreadChancePercentPerStack": 20
+        }
+      ]
+    }
+  },
+  {
+    "id": "bard",
+    "name": "Bard",
+    "style": {
+      "abbr": "BD",
+      "color": "#3fa6a0"
+    },
+    "description": "Plays for the others and hits for almost nothing itself. The songs mend the party slowly, lift each ally where it is strongest, and hold the nerve of everyone in earshot.",
+    "roleTags": [
+      "Buffer",
+      "Support",
+      "Heal Over Time",
+      "Fear Ward"
+    ],
+    "baseMaxHp": 90,
+    "baseMaxMp": 60,
+    "baseAttack": 0,
+    "baseDefense": 7,
+    "baseAggro": 7,
+    "baseSpeed": 15,
+    "baseMagicPower": 9,
+    "attackRange": "ranged",
+    "combatRole": "magic",
+    "personalityId": "gentle",
+    "religionId": "light-and-glory",
+    "recommendedAbilityIds": [
+      "deep-reserves",
+      "arcane-aptitude",
+      "unshaken-resolve"
+    ],
+    "passiveSkill": {
+      "id": "kindled-hearts",
+      "name": "Kindled Hearts",
+      "description": "Every song leaves something lit in the party. Each blow taken puts some of it out; while it burns, fear lands softer.",
+      "partyResource": {
+        "name": "Fervor",
+        "start": 10,
+        "max": 30,
+        "absorbedFearPercent": 50,
+        "fearPerPoint": 3,
+        "drainPerHit": 1,
+        "gainPerCast": 3
+      },
+      "ranks": [
+        {
+          "rank": 1,
+          "unlockLevel": 5,
+          "partyResourcePowerPercentPerPoint": 1
+        },
+        {
+          "rank": 2,
+          "unlockLevel": 20,
+          "partyResourcePowerPercentPerPoint": 1.5
+        },
+        {
+          "rank": 3,
+          "unlockLevel": 35,
+          "partyResourcePowerPercentPerPoint": 2
+        }
+      ]
+    },
+    "skills": [
+      {
+        "id": "snapped-string",
+        "name": "Snapped String",
+        "description": "A string wound a turn too tight, and the crack it makes when it goes.",
+        "shortDescription": "A snapped string — basic damage.",
+        "mpCost": 0,
+        "target": "singleEnemy",
+        "effects": [
+          {
+            "kind": "damage",
+            "amount": 0,
+            "animation": "arcane",
+            "offenseMultiplierPercent": 40,
+            "damageType": "magic"
+          }
+        ],
+        "slot": 0,
+        "unlockLevel": 1,
+        "isMagic": true
+      },
+      {
+        "id": "ode-to-the-unbroken",
+        "name": "Ode to the Unbroken",
+        "description": "A slow tune sung at one companion's back, until the hands stop shaking and the shoulders square.",
+        "shortDescription": "Role buff on 1 ally; no fear for 1 turn.",
+        "target": "singleAlly",
+        "slot": 1,
+        "cooldownTurns": 2,
+        "isBuff": true,
+        "targetsOtherAlliesOnly": true,
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 1,
+            "mpCost": 8,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusByTargetRole": {
+                  "attack": "odes-edge",
+                  "magic": "odes-fire",
+                  "guard": "odes-ward"
+                },
+                "durationTurns": 2,
+                "excludesSummonTargets": true,
+                "animation": "buff"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "unbroken",
+                "durationTurns": 1,
+                "excludesSummonTargets": true,
+                "animation": "ward"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 7,
+            "mpCost": 14,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusByTargetRole": {
+                  "attack": "odes-edge-ii",
+                  "magic": "odes-fire-ii",
+                  "guard": "odes-ward-ii"
+                },
+                "durationTurns": 2,
+                "excludesSummonTargets": true,
+                "animation": "buff"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "unbroken",
+                "durationTurns": 1,
+                "excludesSummonTargets": true,
+                "animation": "ward"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 15,
+            "mpCost": 19,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusByTargetRole": {
+                  "attack": "odes-edge-iii",
+                  "magic": "odes-fire-iii",
+                  "guard": "odes-ward-iii"
+                },
+                "durationTurns": 2,
+                "excludesSummonTargets": true,
+                "animation": "buff"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "unbroken",
+                "durationTurns": 1,
+                "excludesSummonTargets": true,
+                "animation": "ward"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "hearthside-refrain",
+        "name": "Hearthside Refrain",
+        "description": "A low tune about a fire banked for the night, and everyone who hears it stops shivering.",
+        "shortDescription": "Heals all allies now, then for 3 rounds.",
+        "target": "allAllies",
+        "slot": 2,
+        "cooldownTurns": 4,
+        "isMagic": true,
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 1,
+            "mpCost": 10,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "hearth-warmed",
+                "durationTurns": 3,
+                "healOnApply": true,
+                "animation": "healing-chorus"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 7,
+            "mpCost": 18,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "hearth-warmed-ii",
+                "durationTurns": 3,
+                "healOnApply": true,
+                "animation": "healing-chorus"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 15,
+            "mpCost": 24,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "hearth-warmed-iii",
+                "durationTurns": 3,
+                "healOnApply": true,
+                "animation": "healing-chorus"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "reel-of-stamping-boots",
+        "name": "Reel of Stamping Boots",
+        "description": "A dance tune with the tempo dragged up off the floor. The party's feet find it at once; the enemy's never do.",
+        "shortDescription": "Allies faster, foes slower and hurt.",
+        "target": "allAlliesAndEnemies",
+        "slot": 3,
+        "cooldownTurns": 3,
+        "isMagic": true,
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 10,
+            "mpCost": 21,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "quickstep",
+                "durationTurns": 2,
+                "appliesToRelation": "ally",
+                "animation": "haste"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "slowed",
+                "durationTurns": 2,
+                "appliesToRelation": "enemy",
+                "animation": "debuff"
+              },
+              {
+                "kind": "damage",
+                "amount": 5,
+                "offenseMultiplierPercent": 25,
+                "damageType": "magic",
+                "appliesToRelation": "enemy",
+                "scalesWithEnemyCount": {
+                  "percentPerExtraEnemy": 10,
+                  "maxPercent": 20
+                },
+                "animation": "shockwave"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 25,
+            "mpCost": 31,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "quickstep",
+                "durationTurns": 2,
+                "appliesToRelation": "ally",
+                "animation": "haste"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "slowed",
+                "durationTurns": 2,
+                "appliesToRelation": "enemy",
+                "animation": "debuff"
+              },
+              {
+                "kind": "damage",
+                "amount": 8,
+                "offenseMultiplierPercent": 30,
+                "damageType": "magic",
+                "appliesToRelation": "enemy",
+                "scalesWithEnemyCount": {
+                  "percentPerExtraEnemy": 10,
+                  "maxPercent": 20
+                },
+                "animation": "shockwave"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 45,
+            "mpCost": 38,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "quickstep",
+                "durationTurns": 2,
+                "appliesToRelation": "ally",
+                "animation": "haste"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "slowed",
+                "durationTurns": 2,
+                "appliesToRelation": "enemy",
+                "animation": "debuff"
+              },
+              {
+                "kind": "damage",
+                "amount": 11,
+                "offenseMultiplierPercent": 38,
+                "damageType": "magic",
+                "appliesToRelation": "enemy",
+                "scalesWithEnemyCount": {
+                  "percentPerExtraEnemy": 10,
+                  "maxPercent": 20
+                },
+                "animation": "shockwave"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "lullaby-for-the-restless",
+        "name": "Lullaby for the Restless",
+        "description": "A cradle tune, hummed at something that has not slept in a very long time.",
+        "shortDescription": "May sleep 1 foe; lowers its defense.",
+        "target": "singleEnemy",
+        "slot": 4,
+        "cooldownTurns": 3,
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 15,
+            "mpCost": 32,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "asleep",
+                "chance": 0.85,
+                "durationTurns": 2,
+                "animation": "stun"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "lowered-guard",
+                "durationTurns": 2,
+                "animation": "debuff"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 40,
+            "mpCost": 51,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "asleep",
+                "chance": 0.9,
+                "durationTurns": 2,
+                "animation": "stun"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "lowered-guard-ii",
+                "durationTurns": 2,
+                "animation": "debuff"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 65,
+            "mpCost": 58,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "asleep",
+                "chance": 0.95,
+                "durationTurns": 2,
+                "animation": "stun"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "lowered-guard-iii",
+                "durationTurns": 2,
+                "animation": "debuff"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ballad-of-the-long-march",
+        "name": "Ballad of the Long March",
+        "description": "A march with no last verse. The party falls into step and holds it, and now and then someone keeps step with something else.",
+        "shortDescription": "Long song: stacking buff; may Frenzy.",
+        "target": "allAlliesAndEnemies",
+        "slot": 5,
+        "cooldownTurns": 5,
+        "alwaysHits": true,
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 25,
+            "mpCost": 55,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "keeping-time",
+                "durationTurns": 2,
+                "appliesToRelation": "ally",
+                "excludesSummonTargets": true,
+                "repeatsOnChannelPulse": true,
+                "animation": "buff",
+                "amount": 5,
+                "minPercent": 10
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "frenzied",
+                "chance": 0.1,
+                "durationTurns": 1,
+                "appliesToRelation": "ally",
+                "excludesCaster": true,
+                "excludesSummonTargets": true,
+                "repeatsOnChannelPulse": true,
+                "animation": "fear"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "frenzied",
+                "chance": 0.5,
+                "durationTurns": 1,
+                "appliesToRelation": "enemy",
+                "repeatsOnChannelPulse": true,
+                "animation": "fear"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "long-march",
+                "durationTurns": 2,
+                "target": "self",
+                "animation": "buff"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 50,
+            "mpCost": 73,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "keeping-time-ii",
+                "durationTurns": 2,
+                "appliesToRelation": "ally",
+                "excludesSummonTargets": true,
+                "repeatsOnChannelPulse": true,
+                "animation": "buff",
+                "amount": 6,
+                "minPercent": 12
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "frenzied",
+                "chance": 0.1,
+                "durationTurns": 1,
+                "appliesToRelation": "ally",
+                "excludesCaster": true,
+                "excludesSummonTargets": true,
+                "repeatsOnChannelPulse": true,
+                "animation": "fear"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "frenzied",
+                "chance": 0.55,
+                "durationTurns": 1,
+                "appliesToRelation": "enemy",
+                "repeatsOnChannelPulse": true,
+                "animation": "fear"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "long-march",
+                "durationTurns": 2,
+                "target": "self",
+                "animation": "buff"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 75,
+            "mpCost": 78,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "keeping-time-iii",
+                "durationTurns": 2,
+                "appliesToRelation": "ally",
+                "excludesSummonTargets": true,
+                "repeatsOnChannelPulse": true,
+                "animation": "buff",
+                "amount": 7,
+                "minPercent": 15
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "frenzied",
+                "chance": 0.1,
+                "durationTurns": 1,
+                "appliesToRelation": "ally",
+                "excludesCaster": true,
+                "excludesSummonTargets": true,
+                "repeatsOnChannelPulse": true,
+                "animation": "fear"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "frenzied",
+                "chance": 0.6,
+                "durationTurns": 1,
+                "appliesToRelation": "enemy",
+                "repeatsOnChannelPulse": true,
+                "animation": "fear"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "long-march",
+                "durationTurns": 2,
+                "target": "self",
+                "animation": "buff"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "last-encore",
+        "name": "Last Encore",
+        "description": "Every string struck at once and held until something gives. What was dragged in from elsewhere comes apart first.",
+        "shortDescription": "Hits all foes, double vs summons; may stun.",
+        "target": "allEnemies",
+        "slot": 6,
+        "isUltimate": true,
+        "cooldownTurns": 5,
+        "isMagic": true,
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 35,
+            "mpCost": 80,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 12,
+                "offenseMultiplierPercent": 78,
+                "damageType": "magic",
+                "scalesWithEnemyCount": {
+                  "percentPerExtraEnemy": 20,
+                  "maxPercent": 40
+                },
+                "summonedMonsterDamagePercent": 200,
+                "animation": "shockwave"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "stunned",
+                "chance": 0.5,
+                "durationTurns": 1,
+                "animation": "stun"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 70,
+            "mpCost": 104,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 16,
+                "offenseMultiplierPercent": 94,
+                "damageType": "magic",
+                "scalesWithEnemyCount": {
+                  "percentPerExtraEnemy": 20,
+                  "maxPercent": 40
+                },
+                "summonedMonsterDamagePercent": 200,
+                "animation": "shockwave"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "stunned",
+                "chance": 0.6,
+                "durationTurns": 1,
+                "animation": "stun"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 100,
+            "mpCost": 104,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 22,
+                "offenseMultiplierPercent": 117,
+                "damageType": "magic",
+                "scalesWithEnemyCount": {
+                  "percentPerExtraEnemy": 20,
+                  "maxPercent": 40
+                },
+                "summonedMonsterDamagePercent": 200,
+                "animation": "shockwave"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "stunned",
+                "chance": 0.7,
+                "durationTurns": 1,
+                "animation": "stun"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "clockmaker",
+    "name": "Clockmaker",
+    "style": {
+      "abbr": "CM",
+      "color": "#c8693a"
+    },
+    "description": "Fixes a charge to one monster and scatters mines at the feet of the rest. Winds small machines that run down in a blast, and climbs into brass when the front line is empty.",
+    "roleTags": [
+      "Trapper",
+      "Delayed Burst",
+      "Constructs",
+      "Off-Tank"
+    ],
+    "baseMaxHp": 105,
+    "baseMaxMp": 48,
+    "baseAttack": 14,
+    "baseDefense": 7,
+    "baseAggro": 8,
+    "baseSpeed": 11,
+    "baseMagicPower": 0,
+    "attackRange": "ranged",
+    "combatRole": "attack",
+    "personalityId": "craft-pride",
+    "religionId": "night-and-silence",
+    "recommendedAbilityIds": [
+      "battle-instinct",
+      "deep-reserves",
+      "hardy-constitution"
+    ],
+    "passiveSkill": {
+      "id": "overclock",
+      "name": "Overclock",
+      "description": "A pocket that fills with spare gears, and a hand that knows where to spend them. Whatever it builds can be wound one notch tighter.",
+      "rankTokens": {
+        "statusEffectId": "gear",
+        "gainOnBasicAttackHit": 1,
+        "gainPerRound": 1,
+        "overchargePercent": 35
+      },
+      "ranks": [
+        {
+          "rank": 1,
+          "unlockLevel": 5,
+          "minionMaxHpPercent": 10,
+          "minionAttackPercent": 10,
+          "maxActiveMinions": 5
+        },
+        {
+          "rank": 2,
+          "unlockLevel": 20,
+          "minionMaxHpPercent": 15,
+          "minionAttackPercent": 15,
+          "maxActiveMinions": 5
+        },
+        {
+          "rank": 3,
+          "unlockLevel": 35,
+          "minionMaxHpPercent": 20,
+          "minionAttackPercent": 20,
+          "maxActiveMinions": 5
+        }
+      ]
+    },
+    "skills": [
+      {
+        "id": "flung-cog",
+        "name": "Flung Cog",
+        "description": "A toothed wheel pulled off a clock and thrown edge-first, still ticking when it lands.",
+        "shortDescription": "A flung cog — basic damage.",
+        "mpCost": 0,
+        "target": "singleEnemy",
+        "effects": [
+          {
+            "kind": "damage",
+            "amount": 0,
+            "animation": "impact",
+            "offenseMultiplierPercent": 80
+          }
+        ],
+        "slot": 0,
+        "unlockLevel": 1
+      },
+      {
+        "id": "limpet-charge",
+        "name": "Limpet Charge",
+        "description": "A charge stuck to the hide with pitch, its small clock already running.",
+        "shortDescription": "Bomb on 1 foe; blows on all in 3 turns.",
+        "target": "singleEnemy",
+        "slot": 1,
+        "cooldownTurns": 2,
+        "alwaysHits": true,
+        "upgradeEffects": [
+          {
+            "kind": "applyStatusEffect",
+            "statusEffectId": "limpet-iiii",
+            "durationTurns": 3,
+            "animation": "mark"
+          }
+        ],
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 1,
+            "mpCost": 7,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "limpet",
+                "durationTurns": 3,
+                "animation": "mark"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 7,
+            "mpCost": 13,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "limpet-ii",
+                "durationTurns": 3,
+                "animation": "mark"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 15,
+            "mpCost": 18,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "limpet-iii",
+                "durationTurns": 3,
+                "animation": "mark"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "underfoot-mines",
+        "name": "Underfoot Mines",
+        "description": "A handful of flat tins scattered over the floor. They look like nothing until a boot comes down on one.",
+        "shortDescription": "Foes' attacks may set off a mine; 3 turns.",
+        "target": "self",
+        "slot": 2,
+        "cooldownTurns": 3,
+        "upgradeEffects": [
+          {
+            "kind": "placeFieldStatus",
+            "statusEffectId": "underfoot-mine-iiii",
+            "durationTurns": 3,
+            "animation": "smoke"
+          }
+        ],
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 1,
+            "mpCost": 9,
+            "effects": [
+              {
+                "kind": "placeFieldStatus",
+                "statusEffectId": "underfoot-mine",
+                "durationTurns": 3,
+                "animation": "smoke"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 7,
+            "mpCost": 17,
+            "effects": [
+              {
+                "kind": "placeFieldStatus",
+                "statusEffectId": "underfoot-mine-ii",
+                "durationTurns": 3,
+                "animation": "smoke"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 15,
+            "mpCost": 23,
+            "effects": [
+              {
+                "kind": "placeFieldStatus",
+                "statusEffectId": "underfoot-mine-iii",
+                "durationTurns": 3,
+                "animation": "smoke"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "key-wound-automaton",
+        "name": "Key-Wound Automaton",
+        "description": "A brass thing no taller than a boot, wound with a key until the spring sings. It walks until it stops.",
+        "shortDescription": "Winds an automaton that bursts on expiry.",
+        "target": "self",
+        "slot": 3,
+        "isBuff": true,
+        "cooldownTurns": 3,
+        "upgradeEffects": [
+          {
+            "kind": "summon",
+            "summonCastIds": [
+              "cog-brawler",
+              "anvil",
+              "skitterer"
+            ],
+            "animation": "summon"
+          }
+        ],
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 10,
+            "mpCost": 19,
+            "effects": [
+              {
+                "kind": "summon",
+                "summonCastIds": [
+                  "cog-brawler",
+                  "anvil",
+                  "skitterer"
+                ],
+                "animation": "summon"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 25,
+            "mpCost": 29,
+            "effects": [
+              {
+                "kind": "summon",
+                "summonCastIds": [
+                  "cog-brawler",
+                  "anvil",
+                  "skitterer"
+                ],
+                "animation": "summon"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 45,
+            "mpCost": 36,
+            "effects": [
+              {
+                "kind": "summon",
+                "summonCastIds": [
+                  "cog-brawler",
+                  "anvil",
+                  "skitterer"
+                ],
+                "animation": "summon"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "riveted-line",
+        "name": "Riveted Line",
+        "description": "Rivets hammered into the line one by one, until it stands as if it had been welded there.",
+        "shortDescription": "Party defense up for 3 turns.",
+        "target": "allAllies",
+        "slot": 4,
+        "isBuff": true,
+        "cooldownTurns": 4,
+        "upgradeEffects": [
+          {
+            "kind": "applyStatusEffect",
+            "statusEffectId": "riveted-iiii",
+            "durationTurns": 3,
+            "animation": "ward"
+          }
+        ],
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 15,
+            "mpCost": 30,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "riveted",
+                "durationTurns": 3,
+                "animation": "ward"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 40,
+            "mpCost": 48,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "riveted-ii",
+                "durationTurns": 3,
+                "animation": "ward"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 65,
+            "mpCost": 55,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "riveted-iii",
+                "durationTurns": 3,
+                "animation": "ward"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "walking-engine",
+        "name": "Walking Engine",
+        "description": "A shell of riveted brass, too heavy to wear, shouldered on mid-fight and walked to the front.",
+        "shortDescription": "Draws attacks and raises defense and attack.",
+        "target": "self",
+        "slot": 5,
+        "isBuff": true,
+        "cooldownTurns": 6,
+        "upgradeEffects": [
+          {
+            "kind": "applyStatusEffect",
+            "statusEffectId": "brass-shell-iiii",
+            "durationTurns": 4,
+            "animation": "buff"
+          }
+        ],
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 25,
+            "mpCost": 51,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "brass-shell",
+                "durationTurns": 3,
+                "animation": "buff"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 50,
+            "mpCost": 68,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "brass-shell-ii",
+                "durationTurns": 3,
+                "animation": "buff"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 75,
+            "mpCost": 73,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "brass-shell-iii",
+                "durationTurns": 4,
+                "animation": "buff"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "midnight-salvo",
+        "name": "Midnight Salvo",
+        "description": "A rocket sent into the line, and every wire laid before it pulled at once.",
+        "shortDescription": "Hits all foes; sets off every device out.",
+        "target": "allEnemies",
+        "slot": 6,
+        "isUltimate": true,
+        "cooldownTurns": 4,
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 35,
+            "mpCost": 66,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 26,
+                "offenseMultiplierPercent": 126,
+                "damageType": "fire",
+                "animation": "explosion",
+                "ignoreDefensePercent": 35
+              },
+              {
+                "kind": "detonateDevices",
+                "animation": null
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 70,
+            "mpCost": 86,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 43,
+                "offenseMultiplierPercent": 156,
+                "damageType": "fire",
+                "animation": "explosion",
+                "ignoreDefensePercent": 55
+              },
+              {
+                "kind": "detonateDevices",
+                "animation": null
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 100,
+            "mpCost": 86,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 55,
+                "offenseMultiplierPercent": 166,
+                "damageType": "fire",
+                "animation": "explosion",
+                "ignoreDefensePercent": 60
+              },
+              {
+                "kind": "detonateDevices",
+                "animation": null
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "druid",
+    "name": "Druid",
+    "style": {
+      "abbr": "DR",
+      "color": "#5f9a3c"
+    },
+    "description": "Sheds its own shape for a bear's or a lynx's, and fights as whatever the room is short of: a healer's hands, a wall of fur, or a quick set of claws.",
+    "roleTags": [
+      "Shapeshifter",
+      "Versatile",
+      "Nature",
+      "Hybrid"
+    ],
+    "baseMaxHp": 90,
+    "baseMaxMp": 55,
+    "baseAttack": 7,
+    "baseDefense": 7,
+    "baseAggro": 8,
+    "baseSpeed": 10,
+    "baseMagicPower": 7,
+    "attackRange": "ranged",
+    "combatRole": "magic",
+    "defaultFormId": "own-shape",
+    "personalityId": "patient",
+    "religionId": "plague-and-healing",
+    "recommendedAbilityIds": [
+      "arcane-aptitude",
+      "hardy-constitution",
+      "deep-reserves"
+    ],
+    "skills": [
+      {
+        "id": "thorn-lash",
+        "name": "Thorn Lash",
+        "description": "A switch of thorns snapped across the foe, and the barbs come away red.",
+        "shortDescription": "A thorn lash — basic damage.",
+        "mpCost": 0,
+        "target": "singleEnemy",
+        "effects": [
+          {
+            "kind": "damage",
+            "amount": 0,
+            "damageType": "magic",
+            "offenseMultiplierPercent": 60,
+            "animation": "arcane"
+          }
+        ],
+        "slot": 0,
+        "unlockLevel": 1,
+        "isMagic": true
+      },
+      {
+        "id": "change-of-skin",
+        "name": "Change of Skin",
+        "description": "The old shape comes off at the shoulders like a wet coat, and another is already underneath.",
+        "shortDescription": "Takes a new shape and gains a brief buff.",
+        "target": "self",
+        "slot": 1,
+        "cooldownTurns": 2,
+        "forms": [
+          "own-shape",
+          "bear",
+          "lynx"
+        ],
+        "isBuff": true,
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 1,
+            "mpCost": 8,
+            "effects": [
+              {
+                "kind": "shiftForm",
+                "formChoices": [
+                  {
+                    "formStatusId": "bear",
+                    "buffStatusId": "thick-hide",
+                    "buffDurationTurns": 2
+                  },
+                  {
+                    "formStatusId": "lynx",
+                    "buffStatusId": "light-feet",
+                    "buffDurationTurns": 2
+                  },
+                  {
+                    "buffStatusId": "clear-mind",
+                    "buffDurationTurns": 2
+                  }
+                ],
+                "animation": "buff"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 7,
+            "mpCost": 15,
+            "effects": [
+              {
+                "kind": "shiftForm",
+                "formChoices": [
+                  {
+                    "formStatusId": "bear",
+                    "buffStatusId": "thick-hide-ii",
+                    "buffDurationTurns": 2
+                  },
+                  {
+                    "formStatusId": "lynx",
+                    "buffStatusId": "light-feet-ii",
+                    "buffDurationTurns": 2
+                  },
+                  {
+                    "buffStatusId": "clear-mind-ii",
+                    "buffDurationTurns": 2
+                  }
+                ],
+                "animation": "buff"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 15,
+            "mpCost": 20,
+            "effects": [
+              {
+                "kind": "shiftForm",
+                "formChoices": [
+                  {
+                    "formStatusId": "bear",
+                    "buffStatusId": "thick-hide-iii",
+                    "buffDurationTurns": 2
+                  },
+                  {
+                    "formStatusId": "lynx",
+                    "buffStatusId": "light-feet-iii",
+                    "buffDurationTurns": 2
+                  },
+                  {
+                    "buffStatusId": "clear-mind-iii",
+                    "buffDurationTurns": 2
+                  }
+                ],
+                "animation": "buff"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "sap-of-the-old-root",
+        "name": "Sap of the Old Root",
+        "description": "Sap cut from a root older than the floor, dark and sweet, smeared into the wound.",
+        "shortDescription": "Restores 1 ally's HP.",
+        "target": "singleAlly",
+        "slot": 2,
+        "cooldownTurns": 2,
+        "forms": [
+          "own-shape"
+        ],
+        "isMagic": true,
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 1,
+            "mpCost": 10,
+            "effects": [
+              {
+                "kind": "heal",
+                "amount": 12,
+                "offenseMultiplierPercent": 80,
+                "animation": "heal"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 7,
+            "mpCost": 18,
+            "effects": [
+              {
+                "kind": "heal",
+                "amount": 18,
+                "offenseMultiplierPercent": 90,
+                "animation": "heal"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 15,
+            "mpCost": 24,
+            "effects": [
+              {
+                "kind": "heal",
+                "amount": 24,
+                "offenseMultiplierPercent": 100,
+                "animation": "heal"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "skull-cuff",
+        "name": "Skull Cuff",
+        "description": "A paw swung flat at the side of the head, hard enough that the ears keep ringing.",
+        "shortDescription": "A heavy blow; may Stun.",
+        "target": "singleEnemy",
+        "slot": 2,
+        "cooldownTurns": 2,
+        "forms": [
+          "bear"
+        ],
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 1,
+            "mpCost": 11,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 6,
+                "offenseMultiplierPercent": 80,
+                "animation": "blunt"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "stunned",
+                "chance": 0.25,
+                "durationTurns": 1,
+                "animation": "stun"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 7,
+            "mpCost": 20,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 9,
+                "offenseMultiplierPercent": 90,
+                "animation": "blunt"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "stunned",
+                "chance": 0.3,
+                "durationTurns": 1,
+                "animation": "stun"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 15,
+            "mpCost": 26,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 12,
+                "offenseMultiplierPercent": 100,
+                "animation": "blunt"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "stunned",
+                "chance": 0.35,
+                "durationTurns": 1,
+                "animation": "stun"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "hamstring-bite",
+        "name": "Hamstring Bite",
+        "description": "Teeth in the back of the leg, and a quick twist before letting go.",
+        "shortDescription": "A bite that makes the foe Bleed.",
+        "target": "singleEnemy",
+        "slot": 2,
+        "cooldownTurns": 1,
+        "forms": [
+          "lynx"
+        ],
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 1,
+            "mpCost": 9,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 6,
+                "offenseMultiplierPercent": 85,
+                "animation": "bite"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "bleeding",
+                "chance": 0.6,
+                "durationTurns": 3,
+                "animation": "bleed"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 7,
+            "mpCost": 16,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 9,
+                "offenseMultiplierPercent": 95,
+                "animation": "bite"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "bleeding",
+                "chance": 0.75,
+                "durationTurns": 3,
+                "animation": "bleed"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 15,
+            "mpCost": 23,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 12,
+                "offenseMultiplierPercent": 105,
+                "animation": "bite"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "bleeding",
+                "chance": 0.9,
+                "durationTurns": 3,
+                "animation": "bleed"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "bramble-bolt",
+        "name": "Bramble Bolt",
+        "description": "A bolt of bramble thrown from the palm. It lands, and the roots go on growing in the foe's feet.",
+        "shortDescription": "Magic damage; roots the foe (Slowed).",
+        "target": "singleEnemy",
+        "slot": 3,
+        "cooldownTurns": 2,
+        "forms": [
+          "own-shape"
+        ],
+        "isMagic": true,
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 10,
+            "mpCost": 22,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 10,
+                "offenseMultiplierPercent": 80,
+                "damageType": "magic",
+                "animation": "arcane"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "slowed",
+                "durationTurns": 2,
+                "animation": "web-status"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 25,
+            "mpCost": 32,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 14,
+                "offenseMultiplierPercent": 95,
+                "damageType": "magic",
+                "animation": "arcane"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "slowed",
+                "durationTurns": 2,
+                "animation": "web-status"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 45,
+            "mpCost": 40,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 18,
+                "offenseMultiplierPercent": 110,
+                "damageType": "magic",
+                "animation": "arcane"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "slowed",
+                "durationTurns": 2,
+                "animation": "web-status"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "cave-roar",
+        "name": "Cave Roar",
+        "description": "A roar from low in the chest, and the stone throws it back. Every enemy in the room hears it twice.",
+        "shortDescription": "Terrifies every foe.",
+        "target": "allEnemies",
+        "slot": 3,
+        "cooldownTurns": 2,
+        "forms": [
+          "bear"
+        ],
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 10,
+            "mpCost": 20,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 5,
+                "offenseMultiplierPercent": 35,
+                "animation": "shockwave"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "terrified",
+                "chance": 0.8,
+                "durationTurns": 2,
+                "animation": "fear"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 25,
+            "mpCost": 29,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 8,
+                "offenseMultiplierPercent": 40,
+                "animation": "shockwave"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "terrified",
+                "chance": 0.9,
+                "durationTurns": 2,
+                "animation": "fear"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 45,
+            "mpCost": 37,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 11,
+                "offenseMultiplierPercent": 50,
+                "animation": "shockwave"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "terrified",
+                "chance": 1,
+                "durationTurns": 2,
+                "animation": "fear"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "rending-frenzy",
+        "name": "Rending Frenzy",
+        "description": "Claws in and out twice at the first throat, then once at whatever stands nearest.",
+        "shortDescription": "Hits 1 foe twice and another once; may Bleed.",
+        "target": "singleEnemy",
+        "slot": 3,
+        "cooldownTurns": 2,
+        "forms": [
+          "lynx"
+        ],
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 10,
+            "mpCost": 23,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 5,
+                "offenseMultiplierPercent": 45,
+                "animation": "claw",
+                "hitCount": 2,
+                "scalesWithStatusStacks": {
+                  "statusEffectId": "bleeding",
+                  "percentPerStack": 8
+                },
+                "onHitStatus": {
+                  "statusEffectId": "bleeding",
+                  "chance": 0.4,
+                  "durationTurns": 3,
+                  "animation": "bleed"
+                }
+              },
+              {
+                "kind": "damage",
+                "amount": 5,
+                "offenseMultiplierPercent": 45,
+                "animation": "claw",
+                "target": "randomOtherEnemy",
+                "hitCount": 1,
+                "scalesWithStatusStacks": {
+                  "statusEffectId": "bleeding",
+                  "percentPerStack": 8
+                },
+                "onHitStatus": {
+                  "statusEffectId": "bleeding",
+                  "chance": 0.4,
+                  "durationTurns": 3,
+                  "animation": "bleed"
+                }
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 25,
+            "mpCost": 34,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 8,
+                "offenseMultiplierPercent": 50,
+                "animation": "claw",
+                "hitCount": 2,
+                "scalesWithStatusStacks": {
+                  "statusEffectId": "bleeding",
+                  "percentPerStack": 10
+                },
+                "onHitStatus": {
+                  "statusEffectId": "bleeding",
+                  "chance": 0.5,
+                  "durationTurns": 3,
+                  "animation": "bleed"
+                }
+              },
+              {
+                "kind": "damage",
+                "amount": 8,
+                "offenseMultiplierPercent": 50,
+                "animation": "claw",
+                "target": "randomOtherEnemy",
+                "hitCount": 1,
+                "scalesWithStatusStacks": {
+                  "statusEffectId": "bleeding",
+                  "percentPerStack": 10
+                },
+                "onHitStatus": {
+                  "statusEffectId": "bleeding",
+                  "chance": 0.5,
+                  "durationTurns": 3,
+                  "animation": "bleed"
+                }
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 45,
+            "mpCost": 43,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 11,
+                "offenseMultiplierPercent": 55,
+                "animation": "claw",
+                "hitCount": 2,
+                "scalesWithStatusStacks": {
+                  "statusEffectId": "bleeding",
+                  "percentPerStack": 13
+                },
+                "onHitStatus": {
+                  "statusEffectId": "bleeding",
+                  "chance": 0.65,
+                  "durationTurns": 3,
+                  "animation": "bleed"
+                }
+              },
+              {
+                "kind": "damage",
+                "amount": 11,
+                "offenseMultiplierPercent": 55,
+                "animation": "claw",
+                "target": "randomOtherEnemy",
+                "hitCount": 1,
+                "scalesWithStatusStacks": {
+                  "statusEffectId": "bleeding",
+                  "percentPerStack": 13
+                },
+                "onHitStatus": {
+                  "statusEffectId": "bleeding",
+                  "chance": 0.65,
+                  "durationTurns": 3,
+                  "animation": "bleed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "bark-ward",
+        "name": "Bark Ward",
+        "description": "Bark spreads over the party's forearms and shoulders, grey and rough, and the next blow lands on it.",
+        "shortDescription": "Shields all allies for 3 turns.",
+        "target": "allAllies",
+        "slot": 4,
+        "cooldownTurns": 3,
+        "forms": [
+          "own-shape"
+        ],
+        "isBuff": true,
+        "isMagic": true,
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 15,
+            "mpCost": 33,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "bark-ward",
+                "durationTurns": 3,
+                "animation": "ward"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 40,
+            "mpCost": 50,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "bark-ward-ii",
+                "durationTurns": 3,
+                "animation": "ward"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 65,
+            "mpCost": 60,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "bark-ward-iii",
+                "durationTurns": 3,
+                "animation": "ward"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "trampling-charge",
+        "name": "Trampling Charge",
+        "description": "The full weight of a bear put through the middle of the room. Whatever was already shaking goes down first.",
+        "shortDescription": "Hits all foes; Terrified foes take more.",
+        "target": "allEnemies",
+        "slot": 4,
+        "cooldownTurns": 3,
+        "forms": [
+          "bear"
+        ],
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 15,
+            "mpCost": 33,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 8,
+                "offenseMultiplierPercent": 95,
+                "scalesWithStatusStacks": {
+                  "statusEffectId": "terrified",
+                  "percentPerStack": 20
+                },
+                "animation": "impact"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 40,
+            "mpCost": 46,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 11,
+                "offenseMultiplierPercent": 110,
+                "scalesWithStatusStacks": {
+                  "statusEffectId": "terrified",
+                  "percentPerStack": 25
+                },
+                "animation": "impact"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 65,
+            "mpCost": 60,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 16,
+                "offenseMultiplierPercent": 125,
+                "scalesWithStatusStacks": {
+                  "statusEffectId": "terrified",
+                  "percentPerStack": 28
+                },
+                "animation": "impact"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "stalkers-poise",
+        "name": "Stalker's Poise",
+        "description": "Low to the floor, weight on the front paws, every sound in the room accounted for.",
+        "shortDescription": "Raises own speed, dodge and crit chance.",
+        "target": "self",
+        "slot": 4,
+        "cooldownTurns": 3,
+        "forms": [
+          "lynx"
+        ],
+        "isBuff": true,
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 15,
+            "mpCost": 33,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "stalkers-poise",
+                "durationTurns": 2,
+                "animation": "haste"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 40,
+            "mpCost": 48,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "stalkers-poise-ii",
+                "durationTurns": 2,
+                "animation": "haste"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 65,
+            "mpCost": 59,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "stalkers-poise-iii",
+                "durationTurns": 2,
+                "animation": "haste"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "feral-surge",
+        "name": "Feral Surge",
+        "description": "The jaw opens wider than a bear's or a lynx's ever did, and the torch on the far wall goes out.",
+        "shortDescription": "Goes Feral. Hits and Terrifies or Panics all foes.",
+        "target": "allEnemies",
+        "slot": 5,
+        "cooldownTurns": 7,
+        "forms": [
+          "bear",
+          "lynx"
+        ],
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 25,
+            "mpCost": 56,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 11,
+                "offenseMultiplierPercent": 45,
+                "animation": "shockwave"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "terrified",
+                "durationTurns": 2,
+                "animation": "fear",
+                "chance": 0.7
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "feral",
+                "target": "self",
+                "durationTurns": 2,
+                "animation": "buff"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 50,
+            "mpCost": 74,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 18,
+                "offenseMultiplierPercent": 60,
+                "animation": "shockwave"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "terrified",
+                "durationTurns": 2,
+                "animation": "fear",
+                "chance": 0.85
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "feral",
+                "target": "self",
+                "durationTurns": 2,
+                "animation": "buff"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 75,
+            "mpCost": 79,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 25,
+                "offenseMultiplierPercent": 75,
+                "animation": "shockwave"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "terrified",
+                "durationTurns": 2,
+                "animation": "fear",
+                "chance": 1
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "feral",
+                "target": "self",
+                "durationTurns": 2,
+                "animation": "buff"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "thorn-tempest",
+        "name": "Thorn Tempest",
+        "description": "Thorns stand out all over the body and the room is raked wall to wall. The party shelters in the briars that fall.",
+        "shortDescription": "Hits, Bleeds, weakens all foes; shields allies.",
+        "target": "allAlliesAndEnemies",
+        "slot": 6,
+        "cooldownTurns": 3,
+        "forms": [
+          "feral"
+        ],
+        "isUltimate": true,
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 35,
+            "mpCost": 72,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 17,
+                "offenseMultiplierPercent": 65,
+                "appliesToRelation": "enemy",
+                "animation": "claw",
+                "damageType": "physical"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "bleeding",
+                "appliesToRelation": "enemy",
+                "durationTurns": 3,
+                "animation": "bleed",
+                "chance": 0.7
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "enfeebled",
+                "appliesToRelation": "enemy",
+                "durationTurns": 2,
+                "animation": "debuff",
+                "chance": 0.5
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "weakened",
+                "appliesToRelation": "enemy",
+                "durationTurns": 2,
+                "animation": "debuff",
+                "chance": 0.8
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "thorn-mantle",
+                "appliesToRelation": "ally",
+                "durationTurns": 3,
+                "animation": "ward"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 70,
+            "mpCost": 94,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 30,
+                "offenseMultiplierPercent": 80,
+                "appliesToRelation": "enemy",
+                "animation": "claw",
+                "damageType": "physical"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "bleeding",
+                "appliesToRelation": "enemy",
+                "durationTurns": 3,
+                "animation": "bleed",
+                "chance": 0.8
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "enfeebled",
+                "appliesToRelation": "enemy",
+                "durationTurns": 2,
+                "animation": "debuff",
+                "chance": 0.55
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "weakened-ii",
+                "appliesToRelation": "enemy",
+                "durationTurns": 2,
+                "animation": "debuff",
+                "chance": 0.85
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "thorn-mantle-ii",
+                "appliesToRelation": "ally",
+                "durationTurns": 3,
+                "animation": "ward"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 100,
+            "mpCost": 94,
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 44,
+                "appliesToRelation": "enemy",
+                "animation": "claw",
+                "offenseMultiplierPercent": 100,
+                "damageType": "physical"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "bleeding",
+                "appliesToRelation": "enemy",
+                "durationTurns": 4,
+                "animation": "bleed",
+                "chance": 0.9
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "enfeebled",
+                "appliesToRelation": "enemy",
+                "durationTurns": 3,
+                "animation": "debuff",
+                "chance": 0.6
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "weakened-ii",
+                "appliesToRelation": "enemy",
+                "durationTurns": 3,
+                "animation": "debuff",
+                "chance": 0.95
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "thorn-mantle-iii",
+                "appliesToRelation": "ally",
+                "durationTurns": 3,
+                "animation": "ward"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "passiveSkill": {
+      "id": "many-skins",
+      "name": "Many Skins",
+      "description": "In each shape something stays: steadier hands, a thicker hide, an eye that goes to the throat first.",
+      "ranks": [
+        {
+          "rank": 1,
+          "unlockLevel": 5,
+          "formBonuses": [
+            {
+              "formId": "own-shape",
+              "name": "Own shape",
+              "healBoostPercent": 10
+            },
+            {
+              "formId": "bear",
+              "name": "Bear",
+              "maxHpPercent": 15
+            },
+            {
+              "formId": "lynx",
+              "name": "Lynx",
+              "critChancePercent": 4
+            }
+          ]
+        },
+        {
+          "rank": 2,
+          "unlockLevel": 20,
+          "formBonuses": [
+            {
+              "formId": "own-shape",
+              "name": "Own shape",
+              "healBoostPercent": 15
+            },
+            {
+              "formId": "bear",
+              "name": "Bear",
+              "maxHpPercent": 20
+            },
+            {
+              "formId": "lynx",
+              "name": "Lynx",
+              "critChancePercent": 6
+            }
+          ]
+        },
+        {
+          "rank": 3,
+          "unlockLevel": 35,
+          "formBonuses": [
+            {
+              "formId": "own-shape",
+              "name": "Own shape",
+              "healBoostPercent": 20
+            },
+            {
+              "formId": "bear",
+              "name": "Bear",
+              "maxHpPercent": 25
+            },
+            {
+              "formId": "lynx",
+              "name": "Lynx",
+              "critChancePercent": 8
+            }
+          ]
         }
       ]
     }

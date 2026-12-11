@@ -2019,5 +2019,1104 @@
         "minPercent": 15
       }
     ]
+  },
+  {
+    "id": "odes-edge",
+    "name": "Ode's Edge",
+    "description": "Mildly raises attack for the duration.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 8,
+        "minPercent": 15
+      }
+    ]
+  },
+  {
+    "id": "odes-edge-ii",
+    "name": "Ode's Edge",
+    "description": "Moderately raises attack for the duration.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 12,
+        "minPercent": 22
+      }
+    ],
+    "rankOf": "odes-edge",
+    "rankLevel": 2
+  },
+  {
+    "id": "odes-edge-iii",
+    "name": "Ode's Edge",
+    "description": "Sharply raises attack for the duration.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 16,
+        "minPercent": 30
+      }
+    ],
+    "rankOf": "odes-edge",
+    "rankLevel": 3
+  },
+  {
+    "id": "odes-fire",
+    "name": "Ode's Fire",
+    "description": "Mildly raises magic power for the duration.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "magicPower",
+        "amount": 10,
+        "minPercent": 16
+      }
+    ]
+  },
+  {
+    "id": "odes-fire-ii",
+    "name": "Ode's Fire",
+    "description": "Moderately raises magic power for the duration.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "magicPower",
+        "amount": 15,
+        "minPercent": 24
+      }
+    ],
+    "rankOf": "odes-fire",
+    "rankLevel": 2
+  },
+  {
+    "id": "odes-fire-iii",
+    "name": "Ode's Fire",
+    "description": "Sharply raises magic power for the duration.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "magicPower",
+        "amount": 20,
+        "minPercent": 32
+      }
+    ],
+    "rankOf": "odes-fire",
+    "rankLevel": 3
+  },
+  {
+    "id": "odes-ward",
+    "name": "Ode's Ward",
+    "description": "Mildly raises defense for the duration.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 6,
+        "minPercent": 12
+      }
+    ]
+  },
+  {
+    "id": "odes-ward-ii",
+    "name": "Ode's Ward",
+    "description": "Moderately raises defense for the duration.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 9,
+        "minPercent": 18
+      }
+    ],
+    "rankOf": "odes-ward",
+    "rankLevel": 2
+  },
+  {
+    "id": "odes-ward-iii",
+    "name": "Ode's Ward",
+    "description": "Sharply raises defense for the duration.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 12,
+        "minPercent": 25
+      }
+    ],
+    "rankOf": "odes-ward",
+    "rankLevel": 3
+  },
+  {
+    "id": "unbroken",
+    "name": "Unbroken",
+    "description": "The bearer gains no fear while active.",
+    "perTurnEffects": [],
+    "fearResistPercent": 100
+  },
+  {
+    "id": "hearth-warmed",
+    "name": "Hearth-Warmed",
+    "description": "Mildly heals the bearer at the start of each round.",
+    "perTurnEffects": [
+      {
+        "kind": "heal",
+        "amount": 5,
+        "offenseMultiplierPercent": 25
+      }
+    ]
+  },
+  {
+    "id": "hearth-warmed-ii",
+    "name": "Hearth-Warmed",
+    "description": "Moderately heals the bearer at the start of each round.",
+    "perTurnEffects": [
+      {
+        "kind": "heal",
+        "amount": 8,
+        "offenseMultiplierPercent": 30
+      }
+    ],
+    "rankOf": "hearth-warmed",
+    "rankLevel": 2
+  },
+  {
+    "id": "hearth-warmed-iii",
+    "name": "Hearth-Warmed",
+    "description": "Sharply heals the bearer at the start of each round.",
+    "perTurnEffects": [
+      {
+        "kind": "heal",
+        "amount": 12,
+        "offenseMultiplierPercent": 35
+      }
+    ],
+    "rankOf": "hearth-warmed",
+    "rankLevel": 3
+  },
+  {
+    "id": "quickstep",
+    "name": "Quickstep",
+    "description": "Raises speed for the duration.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "speed",
+        "amount": 5
+      }
+    ]
+  },
+  {
+    "id": "asleep",
+    "name": "Asleep",
+    "description": "Skips the turn while active. The first direct hit wakes the bearer.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "stuns": true,
+    "removeOnDirectHit": true,
+    "eliteBossMaxTurns": 1
+  },
+  {
+    "id": "lowered-guard",
+    "name": "Lowered Guard",
+    "description": "Lowers defense for a short while.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": -8,
+        "minPercent": -20
+      }
+    ],
+    "harmful": true
+  },
+  {
+    "id": "lowered-guard-ii",
+    "name": "Lowered Guard",
+    "description": "Lowers defense for a short while.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": -10,
+        "minPercent": -26
+      }
+    ],
+    "rankOf": "lowered-guard",
+    "rankLevel": 2,
+    "harmful": true
+  },
+  {
+    "id": "lowered-guard-iii",
+    "name": "Lowered Guard",
+    "description": "Lowers defense for a short while.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": -12,
+        "minPercent": -32
+      }
+    ],
+    "rankOf": "lowered-guard",
+    "rankLevel": 3,
+    "harmful": true
+  },
+  {
+    "id": "long-march",
+    "name": "Long March",
+    "description": "Holding the song: each turn spent playing keeps it going.",
+    "perTurnEffects": [],
+    "channelSkillId": "ballad-of-the-long-march",
+    "endsWithCombat": true
+  },
+  {
+    "id": "keeping-time",
+    "name": "Keeping Time",
+    "description": "Raises attack and magic power, deeper with each stack. Lasts a short while after the song stops.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 5,
+        "minPercent": 10
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "magicPower",
+        "amount": 5,
+        "minPercent": 10
+      }
+    ],
+    "stackable": true,
+    "maxStacks": 3,
+    "outlastsChannelBreak": true
+  },
+  {
+    "id": "keeping-time-ii",
+    "name": "Keeping Time",
+    "description": "Raises attack and magic power, deeper with each stack. Lasts a short while after the song stops.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 6,
+        "minPercent": 12
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "magicPower",
+        "amount": 6,
+        "minPercent": 12
+      }
+    ],
+    "stackable": true,
+    "maxStacks": 3,
+    "rankOf": "keeping-time",
+    "rankLevel": 2,
+    "outlastsChannelBreak": true
+  },
+  {
+    "id": "keeping-time-iii",
+    "name": "Keeping Time",
+    "description": "Raises attack and magic power, deeper with each stack. Lasts a short while after the song stops.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 7,
+        "minPercent": 14
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "magicPower",
+        "amount": 7,
+        "minPercent": 14
+      }
+    ],
+    "stackable": true,
+    "maxStacks": 3,
+    "rankOf": "keeping-time",
+    "rankLevel": 3,
+    "outlastsChannelBreak": true
+  },
+  {
+    "id": "frenzied",
+    "name": "Frenzied",
+    "description": "Skill use may cost the action and injure the bearer. Wears off with the bearer's own turns.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "outlastsChannelBreak": true,
+    "selfHarmOnAct": {
+      "chance": 0.6,
+      "amount": 10,
+      "maxHpPercent": 5
+    }
+  },
+  {
+    "id": "limpet",
+    "name": "Limpet Charge",
+    "description": "Explodes across the enemy side when it expires, the bearer dies, or it is set off.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "detonation": {
+      "amount": 10,
+      "offenseMultiplierPercent": 60,
+      "damageType": "fire",
+      "statusEffectId": "burning",
+      "statusChance": 0.25,
+      "statusDurationTurns": 2,
+      "splashPercent": 65
+    },
+    "separateInstances": true,
+    "volleyFalloffPercent": 20,
+    "uncleansable": true
+  },
+  {
+    "id": "limpet-ii",
+    "name": "Limpet Charge",
+    "description": "Explodes across the enemy side when it expires, the bearer dies, or it is set off.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "detonation": {
+      "amount": 14,
+      "offenseMultiplierPercent": 70,
+      "damageType": "fire",
+      "statusEffectId": "burning",
+      "statusChance": 0.3,
+      "statusDurationTurns": 2,
+      "splashPercent": 65
+    },
+    "rankOf": "limpet",
+    "rankLevel": 2,
+    "separateInstances": true,
+    "volleyFalloffPercent": 20,
+    "uncleansable": true
+  },
+  {
+    "id": "limpet-iii",
+    "name": "Limpet Charge",
+    "description": "Explodes across the enemy side when it expires, the bearer dies, or it is set off.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "detonation": {
+      "amount": 18,
+      "offenseMultiplierPercent": 80,
+      "damageType": "fire",
+      "statusEffectId": "burning",
+      "statusChance": 0.35,
+      "statusDurationTurns": 2,
+      "splashPercent": 65
+    },
+    "rankOf": "limpet",
+    "rankLevel": 3,
+    "separateInstances": true,
+    "volleyFalloffPercent": 20,
+    "uncleansable": true
+  },
+  {
+    "id": "limpet-iiii",
+    "name": "Limpet Charge",
+    "description": "Explodes across the enemy side when it expires, the bearer dies, or it is set off.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "detonation": {
+      "amount": 22,
+      "offenseMultiplierPercent": 95,
+      "damageType": "fire",
+      "statusEffectId": "burning",
+      "statusChance": 0.4,
+      "statusDurationTurns": 2,
+      "splashPercent": 65
+    },
+    "rankOf": "limpet",
+    "rankLevel": 4,
+    "separateInstances": true,
+    "volleyFalloffPercent": 20,
+    "uncleansable": true
+  },
+  {
+    "id": "underfoot-mine",
+    "name": "Underfoot Mine",
+    "description": "A damaging enemy action can trigger it before expiry. The acting enemy takes the largest blast.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "stepTrigger": {
+      "chance": 0.6,
+      "primary": {
+        "amount": 18,
+        "offenseMultiplierPercent": 80
+      },
+      "damageType": "physical",
+      "splashPercent": 65
+    },
+    "volleyFalloffPercent": 20
+  },
+  {
+    "id": "underfoot-mine-ii",
+    "name": "Underfoot Mine",
+    "description": "A damaging enemy action can trigger it before expiry. The acting enemy takes the largest blast.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "stepTrigger": {
+      "chance": 0.6,
+      "primary": {
+        "amount": 24,
+        "offenseMultiplierPercent": 90
+      },
+      "damageType": "physical",
+      "splashPercent": 65
+    },
+    "rankOf": "underfoot-mine",
+    "rankLevel": 2,
+    "volleyFalloffPercent": 20
+  },
+  {
+    "id": "underfoot-mine-iii",
+    "name": "Underfoot Mine",
+    "description": "A damaging enemy action can trigger it before expiry. The acting enemy takes the largest blast.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "stepTrigger": {
+      "chance": 0.6,
+      "primary": {
+        "amount": 30,
+        "offenseMultiplierPercent": 105
+      },
+      "damageType": "physical",
+      "splashPercent": 65
+    },
+    "rankOf": "underfoot-mine",
+    "rankLevel": 3,
+    "volleyFalloffPercent": 20
+  },
+  {
+    "id": "underfoot-mine-iiii",
+    "name": "Underfoot Mine",
+    "description": "A damaging enemy action can trigger it before expiry. The acting enemy takes the largest blast.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "stepTrigger": {
+      "chance": 0.6,
+      "primary": {
+        "amount": 36,
+        "offenseMultiplierPercent": 120
+      },
+      "damageType": "physical",
+      "splashPercent": 65
+    },
+    "rankOf": "underfoot-mine",
+    "rankLevel": 4,
+    "volleyFalloffPercent": 20
+  },
+  {
+    "id": "riveted",
+    "name": "Riveted",
+    "description": "Mildly raises defense for the duration.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 6,
+        "minPercent": 15
+      }
+    ]
+  },
+  {
+    "id": "riveted-ii",
+    "name": "Riveted",
+    "description": "Moderately raises defense for the duration.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 9,
+        "minPercent": 20
+      }
+    ],
+    "rankOf": "riveted",
+    "rankLevel": 2
+  },
+  {
+    "id": "riveted-iii",
+    "name": "Riveted",
+    "description": "Sharply raises defense for the duration.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 12,
+        "minPercent": 25
+      }
+    ],
+    "rankOf": "riveted",
+    "rankLevel": 3
+  },
+  {
+    "id": "riveted-iiii",
+    "name": "Riveted",
+    "description": "Sharply raises defense for the duration.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 15,
+        "minPercent": 30
+      }
+    ],
+    "rankOf": "riveted",
+    "rankLevel": 4
+  },
+  {
+    "id": "brass-shell",
+    "name": "Brass Shell",
+    "description": "While active, raises attack, defense and aggro, draws enemy attacks and replaces the basic attack with melee Piston Strike.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 6,
+        "minPercent": 15
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 8,
+        "minPercent": 20
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "aggro",
+        "amount": 30
+      }
+    ],
+    "targetPull": 0.15,
+    "basicAttackOverride": {
+      "name": "Piston Strike",
+      "amount": 10,
+      "offenseMultiplierPercent": 110,
+      "damageType": "physical"
+    },
+    "spriteId": "brass-shell",
+    "attackRange": "melee",
+    "endsWithCombat": true
+  },
+  {
+    "id": "brass-shell-ii",
+    "name": "Brass Shell",
+    "description": "While active, raises attack, defense and aggro, draws enemy attacks and replaces the basic attack with melee Piston Strike.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 8,
+        "minPercent": 20
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 10,
+        "minPercent": 25
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "aggro",
+        "amount": 30
+      }
+    ],
+    "targetPull": 0.15,
+    "basicAttackOverride": {
+      "name": "Piston Strike",
+      "amount": 12,
+      "offenseMultiplierPercent": 120,
+      "damageType": "physical"
+    },
+    "spriteId": "brass-shell",
+    "attackRange": "melee",
+    "endsWithCombat": true,
+    "rankOf": "brass-shell",
+    "rankLevel": 2
+  },
+  {
+    "id": "brass-shell-iii",
+    "name": "Brass Shell",
+    "description": "While active, raises attack, defense and aggro, draws enemy attacks and replaces the basic attack with melee Piston Strike.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 10,
+        "minPercent": 25
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 12,
+        "minPercent": 30
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "aggro",
+        "amount": 30
+      }
+    ],
+    "targetPull": 0.15,
+    "basicAttackOverride": {
+      "name": "Piston Strike",
+      "amount": 14,
+      "offenseMultiplierPercent": 130,
+      "damageType": "physical"
+    },
+    "spriteId": "brass-shell",
+    "attackRange": "melee",
+    "endsWithCombat": true,
+    "rankOf": "brass-shell",
+    "rankLevel": 3
+  },
+  {
+    "id": "brass-shell-iiii",
+    "name": "Brass Shell",
+    "description": "While active, raises attack, defense and aggro, draws enemy attacks and replaces the basic attack with melee Piston Strike.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 12,
+        "minPercent": 30
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 14,
+        "minPercent": 35
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "aggro",
+        "amount": 30
+      }
+    ],
+    "targetPull": 0.15,
+    "basicAttackOverride": {
+      "name": "Piston Strike",
+      "amount": 16,
+      "offenseMultiplierPercent": 140,
+      "damageType": "physical"
+    },
+    "spriteId": "brass-shell",
+    "attackRange": "melee",
+    "endsWithCombat": true,
+    "rankOf": "brass-shell",
+    "rankLevel": 4
+  },
+  {
+    "id": "gear",
+    "name": "Gear",
+    "description": "A spare gear. Spend one to cast a skill one rank higher.",
+    "perTurnEffects": [],
+    "stackable": true,
+    "maxStacks": 5,
+    "endsWithCombat": true
+  },
+  {
+    "id": "bear",
+    "name": "Bear",
+    "description": "Raises max HP, defense and aggro, lowers speed and grants melee Heavy Paw until the next shift or battle end.",
+    "perTurnEffects": [],
+    "statProfile": {
+      "percent": {
+        "maxHp": 120,
+        "defense": 100,
+        "speed": 60,
+        "attack": 110,
+        "magicPower": 30,
+        "aggro": 180
+      }
+    },
+    "combatRole": "guard",
+    "basicAttackOverride": {
+      "name": "Heavy Paw",
+      "amount": 0,
+      "offenseMultiplierPercent": 90,
+      "damageType": "physical",
+      "isMagic": false
+    },
+    "spriteId": "bear",
+    "attackRange": "melee",
+    "endsWithCombat": true,
+    "formId": "bear"
+  },
+  {
+    "id": "lynx",
+    "name": "Lynx",
+    "description": "Raises speed, lowers defense and grants melee Raking Claws until the next shift or battle end.",
+    "perTurnEffects": [],
+    "statProfile": {
+      "percent": {
+        "maxHp": 100,
+        "defense": 70,
+        "speed": 165,
+        "attack": 140,
+        "magicPower": 25,
+        "aggro": 100
+      }
+    },
+    "combatRole": "attack",
+    "basicAttackOverride": {
+      "name": "Raking Claws",
+      "amount": 0,
+      "offenseMultiplierPercent": 95,
+      "damageType": "physical",
+      "isMagic": false
+    },
+    "spriteId": "lynx",
+    "attackRange": "melee",
+    "endsWithCombat": true,
+    "formId": "lynx"
+  },
+  {
+    "id": "feral",
+    "name": "Feral",
+    "description": "Sharply raises attack, defense and speed on top of the current form. Wears off with the bearer's own actions.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 20,
+        "minPercent": 40
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 10,
+        "minPercent": 25
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "speed",
+        "amount": 4,
+        "minPercent": 30
+      }
+    ],
+    "spriteId": "feral",
+    "tickCategory": "special",
+    "endsWithCombat": true,
+    "formId": "feral"
+  },
+  {
+    "id": "clear-mind",
+    "name": "Clear Mind",
+    "description": "Mildly raises magic power. Wears off with the bearer's own actions.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "magicPower",
+        "amount": 6,
+        "minPercent": 12
+      }
+    ],
+    "tickCategory": "special"
+  },
+  {
+    "id": "clear-mind-ii",
+    "name": "Clear Mind",
+    "description": "Moderately raises magic power. Wears off with the bearer's own actions.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "magicPower",
+        "amount": 8,
+        "minPercent": 16
+      }
+    ],
+    "tickCategory": "special",
+    "rankOf": "clear-mind",
+    "rankLevel": 2
+  },
+  {
+    "id": "clear-mind-iii",
+    "name": "Clear Mind",
+    "description": "Sharply raises magic power. Wears off with the bearer's own actions.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "magicPower",
+        "amount": 10,
+        "minPercent": 20
+      }
+    ],
+    "tickCategory": "special",
+    "rankOf": "clear-mind",
+    "rankLevel": 3
+  },
+  {
+    "id": "thick-hide",
+    "name": "Thick Hide",
+    "description": "Mildly raises defense. Wears off with the bearer's own actions.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 5,
+        "minPercent": 8
+      }
+    ],
+    "tickCategory": "special"
+  },
+  {
+    "id": "thick-hide-ii",
+    "name": "Thick Hide",
+    "description": "Moderately raises defense. Wears off with the bearer's own actions.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 6,
+        "minPercent": 10
+      }
+    ],
+    "tickCategory": "special",
+    "rankOf": "thick-hide",
+    "rankLevel": 2
+  },
+  {
+    "id": "thick-hide-iii",
+    "name": "Thick Hide",
+    "description": "Sharply raises defense. Wears off with the bearer's own actions.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 7,
+        "minPercent": 12
+      }
+    ],
+    "tickCategory": "special",
+    "rankOf": "thick-hide",
+    "rankLevel": 3
+  },
+  {
+    "id": "light-feet",
+    "name": "Light Feet",
+    "description": "Mildly raises speed. Wears off with the bearer's own actions.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "speed",
+        "amount": 2,
+        "minPercent": 20
+      }
+    ],
+    "tickCategory": "special"
+  },
+  {
+    "id": "light-feet-ii",
+    "name": "Light Feet",
+    "description": "Moderately raises speed. Wears off with the bearer's own actions.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "speed",
+        "amount": 3,
+        "minPercent": 25
+      }
+    ],
+    "tickCategory": "special",
+    "rankOf": "light-feet",
+    "rankLevel": 2
+  },
+  {
+    "id": "light-feet-iii",
+    "name": "Light Feet",
+    "description": "Sharply raises speed. Wears off with the bearer's own actions.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "speed",
+        "amount": 4,
+        "minPercent": 30
+      }
+    ],
+    "tickCategory": "special",
+    "rankOf": "light-feet",
+    "rankLevel": 3
+  },
+  {
+    "id": "stalkers-poise",
+    "name": "Stalker's Poise",
+    "description": "Mildly raises speed, dodge chance and critical chance. Wears off with the bearer's own actions.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "speed",
+        "amount": 3,
+        "minPercent": 15
+      }
+    ],
+    "dodgePercent": 32,
+    "critChancePercent": 40,
+    "tickCategory": "special"
+  },
+  {
+    "id": "stalkers-poise-ii",
+    "name": "Stalker's Poise",
+    "description": "Moderately raises speed, dodge chance and critical chance. Wears off with the bearer's own actions.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "speed",
+        "amount": 4,
+        "minPercent": 20
+      }
+    ],
+    "dodgePercent": 36,
+    "critChancePercent": 45,
+    "tickCategory": "special",
+    "rankOf": "stalkers-poise",
+    "rankLevel": 2
+  },
+  {
+    "id": "stalkers-poise-iii",
+    "name": "Stalker's Poise",
+    "description": "Sharply raises speed, dodge chance and critical chance. Wears off with the bearer's own actions.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "speed",
+        "amount": 5,
+        "minPercent": 25
+      }
+    ],
+    "dodgePercent": 40,
+    "critChancePercent": 50,
+    "tickCategory": "special",
+    "rankOf": "stalkers-poise",
+    "rankLevel": 3
+  },
+  {
+    "id": "terrified",
+    "name": "Terrified",
+    "description": "Lowers accuracy. A second layer turns into Panic-Stricken.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "accuracyPenaltyPercent": 30,
+    "stackable": true,
+    "maxStacks": 2,
+    "onMaxStacks": {
+      "statusEffectId": "panic-stricken",
+      "durationTurns": 1
+    }
+  },
+  {
+    "id": "panic-stricken",
+    "name": "Panic-Stricken",
+    "description": "Skips the turn while active.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "stuns": true,
+    "eliteBossMaxTurns": 1
+  },
+  {
+    "id": "bark-ward",
+    "name": "Bark Ward",
+    "description": "Absorbs direct damage until spent or until it runs out. Damage over time goes through.",
+    "perTurnEffects": [],
+    "shield": {
+      "amount": 10,
+      "percent": 65,
+      "stat": "magicPower"
+    },
+    "tickCategory": "statMod"
+  },
+  {
+    "id": "bark-ward-ii",
+    "name": "Bark Ward",
+    "description": "Absorbs direct damage until spent or until it runs out. Damage over time goes through.",
+    "perTurnEffects": [],
+    "shield": {
+      "amount": 14,
+      "percent": 80,
+      "stat": "magicPower"
+    },
+    "tickCategory": "statMod",
+    "rankOf": "bark-ward",
+    "rankLevel": 2
+  },
+  {
+    "id": "bark-ward-iii",
+    "name": "Bark Ward",
+    "description": "Absorbs direct damage until spent or until it runs out. Damage over time goes through.",
+    "perTurnEffects": [],
+    "shield": {
+      "amount": 18,
+      "percent": 100,
+      "stat": "magicPower"
+    },
+    "tickCategory": "statMod",
+    "rankOf": "bark-ward",
+    "rankLevel": 3
+  },
+  {
+    "id": "thorn-mantle",
+    "name": "Thorn Mantle",
+    "description": "Absorbs direct damage until spent or until it runs out. Damage over time goes through.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 5,
+        "minPercent": 8
+      }
+    ],
+    "shield": {
+      "amount": 8,
+      "percent": 45,
+      "stat": "attack"
+    },
+    "tickCategory": "statMod"
+  },
+  {
+    "id": "thorn-mantle-ii",
+    "name": "Thorn Mantle",
+    "description": "Absorbs direct damage until spent or until it runs out. Damage over time goes through.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 7,
+        "minPercent": 12
+      }
+    ],
+    "shield": {
+      "amount": 15,
+      "percent": 52,
+      "stat": "attack"
+    },
+    "tickCategory": "statMod",
+    "rankOf": "thorn-mantle",
+    "rankLevel": 2
+  },
+  {
+    "id": "thorn-mantle-iii",
+    "name": "Thorn Mantle",
+    "description": "Absorbs direct damage until spent or until it runs out. Damage over time goes through.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 10,
+        "minPercent": 16
+      }
+    ],
+    "shield": {
+      "amount": 24,
+      "percent": 60,
+      "stat": "attack"
+    },
+    "tickCategory": "statMod",
+    "rankOf": "thorn-mantle",
+    "rankLevel": 3
   }
 ]

@@ -1,7 +1,7 @@
 import { describe, test, expect } from "bun:test";
 import { RGBA } from "@opentui/core";
-import { SLOT_WIDTH, SLOT_GAP, DIVIDER_WIDTH, BATTLEFIELD_CONTENT_WIDTH } from "../src/ui/layout";
-import { ALL_SPRITES, spriteWidth, spriteHeight, spriteForClass, spriteForMonster, spriteForSummon, assertMonsterSpritesConsistent, renderSpriteInSlot, compositeSpriteRow, torchFrameForFaith, TORCH_SPRITES, CLASS_SPRITES, MONSTER_SPRITES, ELITE_SPRITES, SUMMON_SPRITES, MAX_UNIT_HEIGHT, spriteSlotLayout, type Sprite } from "../src/ui/sprites";
+import { SLOT_WIDTH, SLOT_GAP, DIVIDER_WIDTH, BATTLEFIELD_CONTENT_WIDTH, battlefieldSlotGap } from "../src/ui/layout";
+import { ALL_SPRITES, spriteWidth, spriteHeight, spriteForClass, spriteForMonster, spriteForSummon, assertMonsterSpritesConsistent, renderSpriteInSlot, compositeSpriteRow, torchFrameForFaith, TORCH_SPRITES, CLASS_SPRITES, FORM_SPRITES, MONSTER_SPRITES, ELITE_SPRITES, SUMMON_SPRITES, MAX_UNIT_HEIGHT, spriteSlotLayout, type Sprite } from "../src/ui/sprites";
 import { CLASSES } from "../src/data/classes";
 import { MONSTER_ARCHETYPES, getArchetype, COMBAT_ROOM_ARCHETYPES, GUARD_ROOM_ARCHETYPES, FINAL_BOSS_ARCHETYPE } from "../src/data/monsters";
 import { SUMMON_ARCHETYPES } from "../src/data/summons";
@@ -51,6 +51,22 @@ describe("sprite dimensions and palette consistency", () => {
       return sprite.rows.join("\n");
     });
     expect(new Set(summonSprites).size).toBe(SUMMON_ARCHETYPES.length);
+  });
+
+  test("every form sprite is checked against the unit limits and fits a class slot", async () => {
+    const form: Sprite = { palette: { a: "#112233" }, rows: ["aaaa", "aaaa"] };
+    FORM_SPRITES["fx-form"] = form;
+    try {
+      const specifier = "../src/ui/sprites.ts?with-form";
+      const { ALL_SPRITES: fresh } = (await import(specifier)) as typeof import("../src/ui/sprites");
+      expect(fresh).toContainEqual({ name: "fx-form-form", sprite: form, maxHeight: MAX_UNIT_HEIGHT });
+    } finally {
+      delete FORM_SPRITES["fx-form"];
+    }
+    for (const [id, sprite] of Object.entries(FORM_SPRITES)) {
+      expect(ALL_SPRITES, id).toContainEqual({ name: `${id}-form`, sprite, maxHeight: MAX_UNIT_HEIGHT });
+      expect(spriteWidth(sprite), id).toBeLessThanOrEqual(SLOT_WIDTH);
+    }
   });
 
   test("summon sprite lookup rejects unknown ids", () => {
@@ -207,13 +223,22 @@ describe("battlefield width (normal and elite fights)", () => {
     items.length <= 1 ? [items] : items.flatMap((item, i) => permutations([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => [item, ...rest]));
   const widest = (sprites: Sprite[], count: number) =>
     sprites.map(spriteWidth).sort((a, b) => b - a).slice(0, count);
-  const sideWidth = (widths: number[]) =>
-    Math.max(...permutations(widths).map((order) => spriteSlotLayout(order.map((w) => ({ rows: ["x".repeat(w)], palette: {} })), SLOT_WIDTH, SLOT_GAP).canvasWidth));
+  const asSprites = (widths: number[]) => widths.map((width) => ({ rows: ["x".repeat(width)], palette: {} }));
+  const sideWidth = (widths: number[], gap: number) =>
+    Math.max(...permutations(widths).map((order) => spriteSlotLayout(asSprites(order), SLOT_WIDTH, gap).canvasWidth));
 
-  test("the battlefield fits the panel at 150 wide for normal and elite fights", () => {
-    const party = sideWidth(widest(Object.values(CLASS_SPRITES), 4));
-    const monsters = sideWidth(widest([...Object.values(MONSTER_SPRITES), ...Object.values(ELITE_SPRITES)], 3));
-    expect(party + DIVIDER_WIDTH + monsters).toBeLessThanOrEqual(BATTLEFIELD_CONTENT_WIDTH);
+  test("the battlefield keeps the gap when it fits, and fits without it at 150 wide", () => {
+    const party = widest([...Object.values(CLASS_SPRITES), ...Object.values(FORM_SPRITES)], 4);
+    const monsters = widest([...Object.values(MONSTER_SPRITES), ...Object.values(ELITE_SPRITES)], 3);
+    const gap = battlefieldSlotGap(asSprites(party), asSprites(monsters));
+    expect([0, SLOT_GAP]).toContain(gap);
+    expect(sideWidth(party, gap) + DIVIDER_WIDTH + sideWidth(monsters, gap)).toBeLessThanOrEqual(BATTLEFIELD_CONTENT_WIDTH);
+  });
+
+  test("a two-monster fight keeps the preferred gap", () => {
+    const party = widest([...Object.values(CLASS_SPRITES), ...Object.values(FORM_SPRITES)], 4);
+    const monsters = widest([...Object.values(MONSTER_SPRITES), ...Object.values(ELITE_SPRITES)], 2);
+    expect(battlefieldSlotGap(asSprites(party), asSprites(monsters))).toBe(SLOT_GAP);
   });
 
   test("the torch fits the divider", () => {

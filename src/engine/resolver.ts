@@ -4,7 +4,8 @@ import { getStatusEffect, statusDisplayName, statusSatisfiesRequirement, statusF
 import { t } from "../data/strings";
 import { BALANCE } from "../data/balanceConfig";
 import { resolveRaceProfile } from "../data/monsterRaces";
-import { getClass, ownPassiveRank, passiveRankDef } from "../data/classes";
+import { getClass, ownPassiveRank, passiveFormBonus, passiveRankDef } from "../data/classes";
+import { activeStatusCombatStatSum } from "./party";
 import { adjustFear, formatFear, resistedFearGain } from "./survival";
 import { noteShellHit, shellAdjustedDamage } from "./monsterShell";
 import { advanceBar } from "./monsterBars";
@@ -149,6 +150,48 @@ function applyCombatStatDelta(actor: Actor, stat: CombatStat, amount: number): v
   actor[stat] += amount;
 }
 
+function applyProfileDeltas(actor: Actor, active: ActiveStatusEffect, sign: 1 | -1): void {
+  const amounts = active.profileAmounts!;
+  for (const stat of Object.keys(amounts) as CombatStat[]) {
+    const delta = amounts[stat]!;
+    if (stat !== "maxHp") {
+      applyCombatStatDelta(actor, stat, sign * delta);
+      continue;
+    }
+    const oldMax = actor.maxHp;
+    actor.maxHp = Math.max(1, oldMax + sign * delta);
+    if (actor.hp <= 0 || oldMax <= 0) continue;
+    if (sign === 1) {
+      const numerator = actor.hp * actor.maxHp;
+      actor.hp = Math.max(1, Math.round(numerator / oldMax));
+      const remainder = numerator - actor.hp * oldMax;
+      if (remainder !== 0) {
+        active.profileHpRemainder = remainder;
+        active.profileHpAtShift = actor.hp;
+      }
+    } else {
+      const remainder = actor.hp === active.profileHpAtShift ? active.profileHpRemainder ?? 0 : 0;
+      const numerator = actor.hp * actor.maxHp + remainder;
+      actor.hp = Math.min(actor.maxHp, Math.max(1, Math.floor(numerator / oldMax)));
+    }
+  }
+}
+
+/** Read before any delta of the status lands; the bearer's current statuses are not copied into the form. */
+function computeProfileAmounts(actor: Actor, profile: NonNullable<StatusEffectDefinition["statProfile"]>, bonusMaxHpPercent: number): Partial<Record<CombatStat, number>> {
+  const base = (stat: CombatStat) => getCombatStatValue(actor, stat) - activeStatusCombatStatSum(actor, stat);
+  const amounts: Partial<Record<CombatStat, number>> = {};
+  const percents = { ...profile.percent };
+  if (bonusMaxHpPercent) percents.maxHp = (percents.maxHp ?? 100) + bonusMaxHpPercent;
+  for (const [stat, percent] of Object.entries(percents) as [CombatStat, number][]) {
+    amounts[stat] = Math.round((base(stat) * percent) / 100) - base(stat);
+  }
+  for (const gain of profile.gains ?? []) amounts[gain.to] = (amounts[gain.to] ?? 0) + Math.round((base(gain.from) * gain.percent) / 100);
+  if (amounts.maxHp !== undefined) amounts.maxHp = Math.max(1 - actor.maxHp, amounts.maxHp);
+  for (const stat of Object.keys(amounts) as CombatStat[]) if (amounts[stat] === 0) delete amounts[stat];
+  return amounts;
+}
+
 function getCombatStatValue(actor: Actor, stat: CombatStat): number {
   if (stat === "aggro") return isCharacter(actor) || isSummon(actor) ? actor.aggro : 0;
   if (stat === "magicPower") return isCharacter(actor) || isSummon(actor) ? actor.magicPower : 0;
@@ -176,6 +219,10 @@ export interface ResolveContext {
   gameState?: GameState;
   /** The party's Faith, which scales a fear gain. */
   faith?: number;
+  /** Takes a fear gain after resistance and returns the part that lands. */
+  absorbFearGain?: (character: Character, gain: number) => number;
+  /** An immediate heal-over-time pulse shows its cast animation even at full HP. */
+  showHealAtFullHp?: boolean;
   /** The caller's own crit roll. Undefined with `rollDamage` set: the base crit chance is rolled here. */
   isCrit?: boolean;
   executeBonus?: { hpPercentThreshold: number; bonusDamagePercent?: number; bonusDamageFlat?: number };
@@ -184,6 +231,8 @@ export interface ResolveContext {
   offensiveStatOverride?: number;
   /** The effect came from the source's own class skill; only these heals get the Acolyte passive boost. */
   castByOwnClassSkill?: boolean;
+  /** A shield status placed with this context is this percent larger. */
+  shieldBoostPercent?: number;
   /** For a `linksToCasterSummon` status: the summon whose departure expires it. */
   linkedSummonId?: Id;
   /** Called per over-time effect that actually moved the bearer's HP. */
@@ -194,6 +243,14 @@ export interface ResolveContext {
   unapplied?: true;
   /** HP share (0-1) tested against `executeBonus` instead of current HP; an `unapplied` hit passes the share before the felling hit. */
   executeHpFraction?: number;
+  /** A status this effect applies is scaled by this percent (100 = unchanged). */
+  potencyPercent?: number;
+  /** Sets off a detonating status that ran out, in place of a silent expiry. */
+  detonate?: (bearer: Actor, active: ActiveStatusEffect) => void;
+  /** A device blast: the hit is not turned back on its source by a reflect. */
+  noReflect?: boolean;
+  /** Adds up the damage a shield soaked from the direct hits resolved with this context. */
+  shieldAbsorbed?: { total: number };
 }
 
 function offensiveStatFor(source: Actor, isMagic: boolean | undefined, effect: SkillEffect): number {
@@ -294,28 +351,42 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
         ctx.log.push({ text, kind: "attack", hit: { targetId: target.id, amount: finalDamage, overkill: finalDamage, ...critMark, ...hitSource } });
         return 0;
       }
+      const shield = isSelfTick ? undefined : target.activeStatusEffects.find((s) => s.shieldRemaining !== undefined);
+      const absorbed = shield ? Math.min(shield.shieldRemaining!, finalDamage) : 0;
+      const dealt = finalDamage - absorbed;
+      if (shield && absorbed > 0) {
+        shield.shieldRemaining! -= absorbed;
+        if (ctx.shieldAbsorbed) ctx.shieldAbsorbed.total += absorbed;
+        const wholeHit = dealt === 0 ? { hit: { targetId: target.id, amount: absorbed, overkill: absorbed, ...critMark, ...hitSource } } : {};
+        ctx.log.push({ text: t("resolver.shieldAbsorbs", { target: nameOf(target), shield: statusDisplayName(getStatusEffect(shield.statusEffectId)), amount: absorbed, source: nameOf(source) }), kind: "attack", ...wholeHit });
+        if (shield.shieldRemaining! <= 0) expireStatusEffect(target, shield, ctx);
+      }
       const hpBefore = target.hp;
-      target.hp = Math.max(0, target.hp - finalDamage);
+      target.hp = Math.max(0, target.hp - dealt);
       const shellLog: LogEntry[] = [];
       if (!isSelfTick) noteShellHit(target, { ...ctx, log: shellLog });
       const sourceLabel = isSelfTick && ctx.statusEffectName ? ctx.statusEffectName : nameOf(source);
       const damageText =
         !isSelfTick && ctx.skillName
-          ? t(isCrit ? "resolver.damageWithSkillCrit" : "resolver.damageWithSkill", { target: nameOf(target), amount: finalDamage, source: sourceLabel, skill: ctx.skillName })
-          : t(isCrit ? "resolver.damageCrit" : "resolver.damage", { target: nameOf(target), amount: finalDamage, source: sourceLabel });
+          ? t(isCrit ? "resolver.damageWithSkillCrit" : "resolver.damageWithSkill", { target: nameOf(target), amount: dealt, source: sourceLabel, skill: ctx.skillName })
+          : t(isCrit ? "resolver.damageCrit" : "resolver.damage", { target: nameOf(target), amount: dealt, source: sourceLabel });
       const hpLost = hpBefore - target.hp;
       if (!isSelfTick) noteDamageTaken(target, source.id, hpLost);
-      const overkill = finalDamage - hpLost;
-      const hit = !isSelfTick && hpLost > 0 ? { hit: { targetId: target.id, amount: finalDamage, ...(overkill > 0 ? { overkill } : {}), ...critMark, ...hitSource } } : {};
-      ctx.log.push({ text: damageText, kind: "attack", ...hit, ...(isSelfTick ? damageReaction(target, hpLost, effect.animation ?? null, ctx.statusSourceId) : {}) }, ...shellLog);
-      if (!isSelfTick && hpLost > 0 && target.hp > 0) openWounds(target, source, ctx, effect.ignoreDefensePercent ?? 0);
+      const overkill = dealt - hpLost;
+      const hit = !isSelfTick && hpLost > 0 ? { hit: { targetId: target.id, amount: dealt, ...(overkill > 0 ? { overkill } : {}), ...critMark, ...hitSource } } : {};
+      if (absorbed === 0 || dealt > 0) ctx.log.push({ text: damageText, kind: "attack", ...hit, ...(isSelfTick ? damageReaction(target, hpLost, effect.animation ?? null, ctx.statusSourceId) : {}) });
+      ctx.log.push(...shellLog);
+      if (!isSelfTick && finalDamage > 0 && target.hp > 0) openWounds(target, source, ctx, effect.ignoreDefensePercent ?? 0);
       if (target.hp <= 0) reviveIfGuarded(target, ctx);
       if (target.hp <= 0 && isCharacter(target)) target.isAlive = false;
       if (target.hp <= 0) ctx.log.push({ text: t("resolver.defeated", { target: nameOf(target) }), kind: "death" });
       else if (!isSelfTick && hpLost > 0) healOnHit(target, hpLost, ctx);
-      if (!isSelfTick && finalDamage > 0) reflectDamage(target, source, finalDamage, ctx);
+      if (!isSelfTick && finalDamage > 0 && target.hp > 0) {
+        for (const active of [...target.activeStatusEffects]) if (getStatusEffect(active.statusEffectId).removeOnDirectHit) expireStatusEffect(target, active, ctx);
+      }
+      if (!isSelfTick && !ctx.noReflect && dealt > 0) reflectDamage(target, source, dealt, ctx);
       if (!isSelfTick && effect.lifestealPercent && isActorAlive(source)) {
-        const healed = Math.min(source.maxHp - source.hp, Math.round(finalDamage * (effect.lifestealPercent / 100)));
+        const healed = Math.min(source.maxHp - source.hp, Math.round(dealt * (effect.lifestealPercent / 100)));
         if (healed > 0) {
           source.hp += healed;
           ctx.log.push({ text: t("resolver.heal", { target: nameOf(source), amount: healed }), kind: "heal", ...outcome(source, "heal", source.id) });
@@ -327,7 +398,7 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
       const before = target.hp;
       const healPower =
         ctx.isMagic && (isCharacter(source) || isSummon(source)) ? source.magicPower * ((effect.offenseMultiplierPercent ?? 100) / 100) : 0;
-      const passiveHealBoost = ctx.castByOwnClassSkill && isCharacter(source) ? 1 + (ownPassiveRank(source)?.healBoostPercent ?? 0) / 100 : 1;
+      const passiveHealBoost = ctx.castByOwnClassSkill && isCharacter(source) ? 1 + ((ownPassiveRank(source)?.healBoostPercent ?? 0) + (passiveFormBonus(source)?.healBoostPercent ?? 0)) / 100 : 1;
       const baseHeal =
         Math.max(effect.amount ?? 0, (target.maxHp * (effect.maxHpPercent ?? 0)) / 100) +
         (source.maxHp * (effect.casterMaxHpPercent ?? 0)) / 100;
@@ -337,7 +408,7 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
       const critMultiplier = crit ? critMultiplierOf(effect) : 1;
       target.hp = Math.min(target.maxHp, target.hp + Math.round((baseHeal + healPower) * passiveHealBoost * lowHpBoost * highFearBoost * critMultiplier));
       const healed = target.hp - before;
-      ctx.log.push({ text: t(crit ? "resolver.healCrit" : "resolver.heal", { target: nameOf(target), amount: healed }), kind: "heal", ...(crit ? { healCritOf: target.id } : {}), ...(healed > 0 ? outcome(target, "heal", source.id, effect.animation) : {}) });
+      ctx.log.push({ text: t(crit ? "resolver.healCrit" : "resolver.heal", { target: nameOf(target), amount: healed }), kind: "heal", ...(crit ? { healCritOf: target.id } : {}), ...(healed > 0 || ctx.showHealAtFullHp ? outcome(target, "heal", source.id, effect.animation) : {}) });
       return healed;
     }
     case "restoreMp": {
@@ -356,9 +427,20 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
       const linkedSummonId = effect.linksToCasterSummon ? ctx.linkedSummonId : undefined;
       const casterMagicPower = ctx.isMagic && (isCharacter(source) || isSummon(source)) ? source.magicPower : undefined;
       const landedOf = isPlayerSide(source) !== isPlayerSide(target) ? (isSummon(target) ? target.ownerId : target.id) : undefined;
-      applyStatusEffectToActor(target, effect.statusEffectId, effect.durationTurns, { ...ctx, animation: effect.animation }, magnitudeOverride, linkedSummonId, casterMagicPower, effect.onHitDurationTurns, landedOf, source.id);
-      for (const id of effect.alsoApplyStatusEffectIds ?? [])
-        applyStatusEffectToActor(target, id, effect.durationTurns, { ...ctx, animation: effect.animation }, magnitudeOverride, linkedSummonId, casterMagicPower, effect.onHitDurationTurns, landedOf, source.id);
+      for (const id of [effect.statusEffectId, ...(effect.alsoApplyStatusEffectIds ?? [])]) {
+        const def = getStatusEffect(id);
+        let pulsed = false;
+        if (effect.healOnApply && id === effect.statusEffectId && isActorAlive(target)) {
+          for (const tick of def.perTurnEffects) {
+            if (tick.kind !== "heal") continue;
+            const heal = statusHealTick(tick, casterMagicPower, ctx.potencyPercent);
+            resolveSkillEffect({ ...heal, animation: pulsed ? null : effect.animation }, source, target, { log: ctx.log, showHealAtFullHp: !pulsed });
+            pulsed = true;
+          }
+        }
+        // The opening pulse and the status landing are one beat, not two animations.
+        applyStatusEffectToActor(target, id, effect.durationTurns, { ...ctx, animation: pulsed ? null : effect.animation, shieldBoostPercent: ctx.castByOwnClassSkill && isCharacter(source) ? passiveFormBonus(source)?.healBoostPercent : undefined }, magnitudeOverride, linkedSummonId, casterMagicPower, effect.onHitDurationTurns, landedOf, source.id, placedOffense(id, source, effect, ctx), def.shield ? getCombatStatValue(source, def.shield.stat) : undefined);
+      }
       return 0;
     }
     case "removeStatusEffect": {
@@ -390,7 +472,8 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
       }
       if (!isCharacter(target)) return 0;
       const amount = withPercentOfCurrent(effect, target.survival.fear);
-      const delta = adjustFear(target, amount > 0 ? resistedFearGain(target, amount, ctx.faith ?? BALANCE.faith.initial) : amount);
+      const gain = amount > 0 ? resistedFearGain(target, amount, ctx.faith ?? BALANCE.faith.initial) : amount;
+      const delta = adjustFear(target, amount > 0 && ctx.absorbFearGain ? ctx.absorbFearGain(target, gain) : gain);
       if (delta !== 0) {
         const verb = delta < 0 ? t("resolver.verbDecrease") : t("resolver.verbIncrease");
         ctx.log.push({
@@ -418,7 +501,10 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
     case "summon":
     case "summonMonster":
     case "commandSummons":
-    case "throwDice": {
+    case "throwDice":
+    case "detonateDevices":
+    case "placeFieldStatus":
+    case "shiftForm": {
       // Intercepted by `applySkillEffects` (combat.ts), which has the CombatState to register or run it.
       return 0;
     }
@@ -483,6 +569,13 @@ function healOnHit(actor: Actor, hpLost: number, ctx: ResolveContext): void {
 function passiveReflectPercent(bearer: Actor): number {
   if (!isCharacter(bearer)) return 0;
   return ownPassiveRank(bearer)?.reflectPercent ?? 0;
+}
+
+/** The offense a detonating or stepping status freezes when placed; undefined for any other status. */
+export function placedOffense(statusEffectId: string, source: Actor, effect: SkillEffect, ctx: ResolveContext): number | undefined {
+  const def = getStatusEffect(statusEffectId);
+  const trigger = def.detonation ?? def.stepTrigger;
+  return trigger ? (ctx.offensiveStatOverride ?? offensiveStatFor(source, trigger.isMagic, effect)) : undefined;
 }
 
 /** Harmful statuses on `actor`, each counted once however many stacks it has. */
@@ -553,6 +646,8 @@ function statusKeepsSource(def: StatusEffectDefinition): boolean {
     def.onLandedHitSourceStatus !== undefined ||
     def.buffsAttackerOnHit !== undefined ||
     def.endsWithChannel === true ||
+    def.detonation !== undefined ||
+    def.stepTrigger !== undefined ||
     def.perTurnEffects.some((e) => e.kind === "damage")
   );
 }
@@ -563,20 +658,26 @@ export function noteDamageTaken(target: Actor, attackerId: Id | undefined, hpLos
   target.damageTakenFrom = { ...target.damageTakenFrom, [attackerId]: (target.damageTakenFrom?.[attackerId] ?? 0) + hpLost };
 }
 
+function scaledDelta(delta: number, potencyPercent: number | undefined): number {
+  return potencyPercent === undefined || potencyPercent === 100 ? delta : Math.round((delta * potencyPercent) / 100);
+}
+
 export function applyStatusEffectToActor(
   actor: Actor,
   statusEffectId: string,
-  durationTurns: number | undefined,
+  durationTurns: number | null | undefined,
   ctx: ResolveContext,
   magnitudeOverride?: StatusMagnitudeOverride,
   linkedSummonId?: Id,
   casterMagicPower?: number,
   onHitDurationTurns?: number,
   landedOf?: Id,
-  sourceId?: Id
+  sourceId?: Id,
+  sourceOffense?: number,
+  shieldSourceStat?: number
 ): void {
   const def = getStatusEffect(statusEffectId);
-  if (def.eliteBossMaxTurns !== undefined && durationTurns !== undefined && isMonster(actor) && actor.tier !== "normal") {
+  if (def.eliteBossMaxTurns !== undefined && durationTurns != null && isMonster(actor) && actor.tier !== "normal") {
     durationTurns = Math.min(durationTurns, def.eliteBossMaxTurns);
   }
   if (isImmuneToStatus(actor, def)) {
@@ -587,9 +688,20 @@ export function applyStatusEffectToActor(
     });
     return;
   }
+  const shieldSize = def.shield ? scaledDelta(scaledDelta(Math.round(def.shield.amount + ((shieldSourceStat ?? 0) * def.shield.percent) / 100), ctx.potencyPercent), ctx.shieldBoostPercent === undefined ? undefined : 100 + ctx.shieldBoostPercent) : undefined;
+  if (shieldSize !== undefined) {
+    const rival = actor.activeStatusEffects.find((s) => s.shieldRemaining !== undefined && s.statusEffectId !== statusEffectId);
+    if (rival) {
+      if (rival.shieldRemaining! >= shieldSize) {
+        ctx.log.push({ text: t("resolver.shieldHolds", { target: nameOf(actor), shield: statusDisplayName(getStatusEffect(rival.statusEffectId)) }), kind: "info" });
+        return;
+      }
+      expireStatusEffect(actor, rival, ctx);
+    }
+  }
   const sourceMagicPower = def.perTurnEffects.some((e) => e.kind === "heal" && e.offenseMultiplierPercent !== undefined) ? casterMagicPower : undefined;
   const family = statusFamilyOf(def);
-  const kin = getStatusEffect(family).levelsStack ? [] : actor.activeStatusEffects.filter((s) => statusFamilyOf(getStatusEffect(s.statusEffectId)) === family);
+  const kin = def.separateInstances || getStatusEffect(family).levelsStack ? [] : actor.activeStatusEffects.filter((s) => statusFamilyOf(getStatusEffect(s.statusEffectId)) === family);
   const highest = kin.reduce<ActiveStatusEffect | undefined>((top, s) => (!top || rankLevelOf(getStatusEffect(s.statusEffectId)) > rankLevelOf(getStatusEffect(top.statusEffectId)) ? s : top), undefined);
   const keepHighest = highest !== undefined && rankLevelOf(getStatusEffect(highest.statusEffectId)) > rankLevelOf(def);
   // Every other level goes; the new level's own entry stays only when it is the one being refreshed.
@@ -601,9 +713,10 @@ export function applyStatusEffectToActor(
   if (keepHighest) {
     const highestDef = getStatusEffect(highest.statusEffectId);
     const cap = highest.durationTurns ?? BALANCE.combat.lowerRankStatusExtendDefaultCapTurns;
-    const extended = Math.min(cap, highest.turnsRemaining + BALANCE.combat.lowerRankStatusExtendTurns);
-    const grew = extended > highest.turnsRemaining;
-    highest.turnsRemaining = Math.max(highest.turnsRemaining, extended);
+    const remaining = highest.turnsRemaining;
+    const extended = remaining === undefined ? undefined : Math.min(cap, remaining + BALANCE.combat.lowerRankStatusExtendTurns);
+    const grew = remaining !== undefined && extended !== undefined && extended > remaining;
+    if (grew) highest.turnsRemaining = extended;
     ctx.log.push({
       text: grew
         ? t("resolver.statusExtendedByLowerRank", { actor: nameOf(actor), effect: statusDisplayName(highestDef) })
@@ -615,7 +728,7 @@ export function applyStatusEffectToActor(
     return;
   }
   const statEffects = modifyCombatStatEffects(def, magnitudeOverride);
-  const existingIndex = actor.activeStatusEffects.findIndex((s) => s.statusEffectId === statusEffectId);
+  const existingIndex = def.separateInstances ? -1 : actor.activeStatusEffects.findIndex((s) => s.statusEffectId === statusEffectId);
   if (existingIndex !== -1) {
     // Replaced, not mutated: the new identity drops a refreshed special status out of
     // specialStatusSnapshot, so it doesn't tick on the turn that refreshed it.
@@ -623,24 +736,43 @@ export function applyStatusEffectToActor(
     const stackedBefore = existing.stacks ?? 1;
     const stackedAfter = def.stackable ? Math.min(def.maxStacks ?? 1, stackedBefore + 1) : existing.stacks;
     const gainedANewStack = def.stackable && stackedAfter !== undefined && stackedAfter > stackedBefore;
+    const keptOffense = sourceOffense ?? existing.sourceOffense;
     const appliedAmounts = { ...existing.appliedAmounts };
-    if (gainedANewStack) {
+    if (!def.stackable && ctx.potencyPercent !== undefined && ctx.potencyPercent !== (existing.potencyPercent ?? 100)) {
+      for (const e of statEffects) {
+        const stat = e.combatStat!;
+        applyCombatStatDelta(actor, stat, -(appliedAmounts[stat] ?? e.amount ?? 0));
+      }
+      for (const e of statEffects) {
+        const stat = e.combatStat!;
+        appliedAmounts[stat] = scaledDelta(computeCombatStatDelta(actor, e), ctx.potencyPercent);
+      }
+      for (const e of statEffects) applyCombatStatDelta(actor, e.combatStat!, appliedAmounts[e.combatStat!]!);
+    } else if (gainedANewStack) {
       // Accumulated, not overwritten, so expireStatusEffect undoes the running total.
       for (const e of statEffects) {
-        const delta = computeCombatStatDelta(actor, e);
+        const delta = scaledDelta(computeCombatStatDelta(actor, e), ctx.potencyPercent);
         applyCombatStatDelta(actor, e.combatStat!, delta);
         appliedAmounts[e.combatStat!] = (appliedAmounts[e.combatStat!] ?? 0) + delta;
       }
     }
     actor.activeStatusEffects[existingIndex] = {
       statusEffectId,
-      turnsRemaining: durationTurns ?? existing.turnsRemaining,
-      durationTurns: durationTurns ?? existing.durationTurns,
+      ...(durationTurns !== null ? { turnsRemaining: durationTurns ?? existing.turnsRemaining, durationTurns: durationTurns ?? existing.durationTurns } : {}),
       stacks: stackedAfter,
       appliedAmounts,
+      ...(existing.profileAmounts ? { profileAmounts: existing.profileAmounts } : {}),
+      ...(existing.profileHpRemainder !== undefined ? { profileHpRemainder: existing.profileHpRemainder, profileHpAtShift: existing.profileHpAtShift } : {}),
       linkedSummonId: linkedSummonId ?? existing.linkedSummonId,
       sourceMagicPower: sourceMagicPower ?? existing.sourceMagicPower,
       onHitDurationTurns: onHitDurationTurns ?? existing.onHitDurationTurns,
+      ...(keptOffense !== undefined ? { sourceOffense: keptOffense } : {}),
+      ...(shieldSize !== undefined ? { shieldRemaining: Math.max(existing.shieldRemaining ?? 0, shieldSize), shieldMax: Math.max(existing.shieldMax ?? 0, shieldSize) } : {}),
+      ...(ctx.potencyPercent !== undefined && ctx.potencyPercent !== 100
+        ? { potencyPercent: ctx.potencyPercent }
+        : ctx.potencyPercent === undefined && existing.potencyPercent !== undefined && !(def.detonation || def.stepTrigger)
+          ? { potencyPercent: existing.potencyPercent }
+          : {}),
       ...(statusKeepsSource(def) ? { sourceId: sourceId ?? existing.sourceId } : {}),
     };
     ctx.log.push({
@@ -659,20 +791,26 @@ export function applyStatusEffectToActor(
   }
   // All deltas computed before any lands, so one entry's delta never shifts another's minPercent floor.
   const appliedAmounts: Partial<Record<CombatStat, number>> = {};
-  for (const e of statEffects) appliedAmounts[e.combatStat!] = computeCombatStatDelta(actor, e);
+  for (const e of statEffects) appliedAmounts[e.combatStat!] = scaledDelta(computeCombatStatDelta(actor, e), ctx.potencyPercent);
+  const formBonusMaxHp = isCharacter(actor) && def.formId !== undefined ? ownPassiveRank(actor)?.formBonuses?.find((b) => b.formId === def.formId)?.maxHpPercent ?? 0 : 0;
+  const profileAmounts = def.statProfile ? computeProfileAmounts(actor, def.statProfile, formBonusMaxHp) : undefined;
   const entry: ActiveStatusEffect = {
     statusEffectId,
-    turnsRemaining: durationTurns ?? 1,
-    durationTurns: durationTurns ?? 1,
+    ...(durationTurns !== null ? { turnsRemaining: durationTurns ?? 1, durationTurns: durationTurns ?? 1 } : {}),
     stacks: def.stackable ? 1 : undefined,
     appliedAmounts,
+    ...(profileAmounts ? { profileAmounts } : {}),
     linkedSummonId,
     sourceMagicPower,
     onHitDurationTurns,
+    ...(sourceOffense !== undefined ? { sourceOffense } : {}),
+    ...(shieldSize !== undefined ? { shieldRemaining: shieldSize, shieldMax: shieldSize } : {}),
+    ...(ctx.potencyPercent !== undefined && ctx.potencyPercent !== 100 ? { potencyPercent: ctx.potencyPercent } : {}),
     ...(statusKeepsSource(def) && sourceId !== undefined ? { sourceId } : {}),
   };
   actor.activeStatusEffects.push(entry);
   for (const e of statEffects) applyCombatStatDelta(actor, e.combatStat!, appliedAmounts[e.combatStat!]!);
+  if (profileAmounts) applyProfileDeltas(actor, entry, 1);
   ctx.log.push({
     text: t("resolver.statusApply", { actor: nameOf(actor), effect: statusDisplayName(def) }),
     kind: isHelpfulStatusEffect(def) ? "buff" : "debuff",
@@ -682,10 +820,13 @@ export function applyStatusEffectToActor(
 }
 
 function removeStatusEffectFromActor(actor: Actor, statusEffectId: string | undefined, ctx: ResolveContext): void {
-  // No id means cleanse: the first harmful status, never whatever buff sits at index 0.
+  // No id means cleanse: the first harmful status it can take, never whatever buff sits at index 0.
   const target = statusEffectId
     ? actor.activeStatusEffects.find((s) => s.statusEffectId === statusEffectId)
-    : actor.activeStatusEffects.find((s) => !isHelpfulStatusEffect(getStatusEffect(s.statusEffectId)));
+    : actor.activeStatusEffects.find((s) => {
+        const def = getStatusEffect(s.statusEffectId);
+        return !isHelpfulStatusEffect(def) && !def.uncleansable;
+      });
   if (!target) return;
   expireStatusEffect(actor, target, ctx);
 }
@@ -720,6 +861,7 @@ function undoStatusDeltas(actor: Actor, active: ActiveStatusEffect): void {
       applyCombatStatDelta(actor, e.combatStat, -(active.appliedAmounts?.[e.combatStat] ?? e.amount ?? 0));
     }
   }
+  if (active.profileAmounts) applyProfileDeltas(actor, active, -1);
 }
 
 export function expireStatusEffect(actor: Actor, active: ActiveStatusEffect, ctx: ResolveContext): void {
@@ -749,14 +891,23 @@ export function specialStatusSnapshot(actor: Actor): ReadonlySet<ActiveStatusEff
 }
 
 function decrementAndMaybeExpire(actor: Actor, active: ActiveStatusEffect, ctx: ResolveContext): void {
+  if (active.turnsRemaining === undefined) return;
   active.turnsRemaining -= 1;
   if (active.turnsRemaining <= 0) {
-    expireStatusEffect(actor, active, ctx);
+    if (ctx.detonate && getStatusEffect(active.statusEffectId).detonation) ctx.detonate(actor, active);
+    else expireStatusEffect(actor, active, ctx);
   }
+}
+
+/** Keeps a max-HP heal floor and scales only the flat amount and the caster's snapshotted MAG. */
+function statusHealTick(effect: SkillEffect, sourceMagicPower?: number, potencyPercent?: number): SkillEffect {
+  const amount = ((effect.amount ?? 0) + ((sourceMagicPower ?? 0) * (effect.offenseMultiplierPercent ?? 0)) / 100) * ((potencyPercent ?? 100) / 100);
+  return { ...effect, amount, offenseMultiplierPercent: undefined };
 }
 
 function tickCategoryUnconditionally(actor: Actor, category: "dot" | "statMod", ctx: ResolveContext): void {
   for (const active of [...actor.activeStatusEffects]) {
+    if (!actor.activeStatusEffects.includes(active)) continue;
     const def = getStatusEffect(active.statusEffectId);
     if (statusCategory(def) !== category) continue;
     if (category === "dot") {
@@ -769,10 +920,7 @@ function tickCategoryUnconditionally(actor: Actor, category: "dot" | "statMod", 
           amount = statusDamageAfterDefense(actor, amount);
           amount *= vulnerabilityMultiplier(actor, active.statusEffectId);
         }
-        // A heal keeps its maxHpPercent: the heal branch of resolveSkillEffect already takes the larger of the two.
-        // Its offenseMultiplierPercent scales the caster's magicPower snapshotted on apply, not the bearer's.
-        if (e.kind === "heal") amount += ((active.sourceMagicPower ?? 0) * (e.offenseMultiplierPercent ?? 0)) / 100;
-        const effectToApply = e.kind === "heal" ? { ...e, amount, offenseMultiplierPercent: undefined } : { ...e, amount, maxHpPercent: undefined };
+        const effectToApply = e.kind === "heal" ? statusHealTick(e, active.sourceMagicPower, active.potencyPercent) : { ...e, amount, maxHpPercent: undefined };
         const hpBefore = actor.hp;
         if (effectToApply.kind === "damage") effectToApply.animation = getReactionVisual("damageOverTime", e.animation, def.id);
         resolveSkillEffect(effectToApply, actor, actor, { log: ctx.log, statusEffectName: statusDisplayName(def), statusSourceId: active.sourceId });
@@ -805,7 +953,7 @@ export function tickSpecialEffects(actor: Actor, eligible: ReadonlySet<ActiveSta
   for (const active of [...actor.activeStatusEffects]) {
     const def = getStatusEffect(active.statusEffectId);
     if (statusCategory(def) !== "special") continue;
-    if (!eligible.has(active)) continue;
+    if (!eligible.has(active) || !actor.activeStatusEffects.includes(active)) continue;
     decrementAndMaybeExpire(actor, active, ctx);
   }
 }

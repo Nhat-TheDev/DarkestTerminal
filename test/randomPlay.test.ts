@@ -1,5 +1,6 @@
-import { describe, test, expect } from "bun:test";
+import { describe, test, expect, spyOn } from "bun:test";
 import { Game } from "../src/engine/game";
+import { applyStatusEffectToActor } from "../src/engine/resolver";
 import { App } from "../src/ui/app";
 import { createTestRenderer } from "@opentui/core/testing";
 import {
@@ -15,9 +16,10 @@ import {
 } from "../tools/random-play/checks";
 import { spansToHtml, summarizeRuns } from "../tools/random-play/report";
 import { playRun, loopBreakKey, hasLeftFloor, GUARD_FLOORS, type RunStats } from "../tools/random-play/bot";
-import { TeamPolicy, TEAMS, FEAR_ACT_AT, BUFF_GAP_ROUNDS, allyOffenseGain, chooseExit, chooseRest, chooseRoom, chooseTemple, chooseTempleDonors, defenseCut, mainStriker, newFightMemory, planTurn, skillPower, type TurnPlan } from "../tools/random-play/team";
+import { TeamPolicy, TEAMS, FEAR_ACT_AT, BUFF_GAP_ROUNDS, allyOffenseGain, chooseExit, chooseRest, chooseRoom, chooseTemple, chooseTempleDonors, defenseCut, mainStriker, newFightMemory, planTurn, skillPower, skillValue, type Role, type TurnPlan } from "../tools/random-play/team";
 import { shownOptions } from "../src/engine/reflection";
 import { getRoom } from "../src/engine/dungeon";
+import { recomputeCharacterStats } from "../src/engine/party";
 import { BOSS_FLOOR_INTERVAL } from "../src/data/levelGrowth";
 import type { Character, Room } from "../src/types";
 import { Rng } from "../src/engine/rng";
@@ -179,6 +181,20 @@ describe("random-play bot", () => {
     }
   }, RUN_TIMEOUT_MS);
 
+  test("the Grove team queues valid actions in a guard fight", async () => {
+    const grove = TEAMS.find((t) => t.name === "Grove")!;
+    const queue = spyOn(Game.prototype, "queue");
+    try {
+      const result = await playRun({ gameSeed: 3, botSeed: 11, maxSteps: 150, team: grove, scenario: { name: "guard", depth: 25, level: 35, roomArg: "boss", stopOnLeavingRoom: true } });
+      expect(result.failures).toEqual([]);
+      const actions = queue.mock.results;
+      expect(actions.length).toBeGreaterThan(0);
+      expect(actions.every((action) => action.value === null)).toBe(true);
+    } finally {
+      queue.mockRestore();
+    }
+  }, RUN_TIMEOUT_MS);
+
   test("a run counts as finished once the party leaves the floor it started on", () => {
     const game = new Game(7);
     expect(hasLeftFloor(game, 1)).toBe(false);
@@ -303,6 +319,60 @@ describe("random-play teams", () => {
     expect(plan.kind === "skill" && plan.skill.mpCost).toBe(0);
   });
 
+  test("a striker in a guard fight prefers a comparable attack with a lower MP cost", () => {
+    const { game, actor } = fightWith(["mage", "knight", "acolyte", "rogue"]);
+    actor.level = 46;
+    actor.magicPower = 100;
+    actor.mp = actor.maxMp = 300;
+    actor.unlockedSkillIds = ["arcane-bolt", "lightning-bolt", "frost-lance"];
+    inGuardRoom(game);
+    expect(skillOf(planTurn(game, actor, ["striker"]))).toBe("lightning-bolt");
+  });
+
+  test.each([[1000, "burst"], [700, "burst"], [699, "efficient"], [300, "efficient"], [299, "free"], [0, "free"]] as const)("MP tiers choose an attack at %i MP", (mp, expected) => {
+    const { actor } = fightWith(["mage", "knight", "acolyte", "rogue"]);
+    actor.maxMp = 1000;
+    actor.mp = mp;
+    const attack = (id: string, amount: number, mpCost: number) => ({ ...getEffectiveSkill(getSkill("arcane-bolt"), 1), id, mpCost, effects: [{ kind: "damage" as const, amount, offenseMultiplierPercent: 0 }] });
+    const attacks = [attack("burst", 240, 400), attack("efficient", 140, 40), attack("free", 110, 0)].filter((s) => s.mpCost <= mp);
+    const best = attacks.reduce((a, b) => skillValue(a, actor, 1) >= skillValue(b, actor, 1) ? a : b);
+    expect(best.id).toBe(expected);
+    expect(Number.isFinite(skillValue(best, actor, 1))).toBe(true);
+  });
+
+  test("a level-60 Mage preserves MP with Lightning Bolt against one guard", () => {
+    const { game, actor } = fightWith(["mage", "knight", "acolyte", "rogue"]);
+    actor.level = 60;
+    actor.magicPower = 189;
+    actor.mp = actor.maxMp = 394;
+    for (const ref of game.livingEnemyRefs().slice(1)) {
+      const monster = game.ctx.monsters.find((m) => m.id === ref.id)!;
+      monster.hp = 0;
+    }
+    inGuardRoom(game);
+    expect(skillOf(planTurn(game, actor, ["striker"]))).toBe("lightning-bolt");
+  });
+
+  test("a striker summons an available offensive minion in a guard fight", () => {
+    const { game, actor } = fightWith(["clockmaker", "knight", "acolyte", "rogue"]);
+    actor.level = 46;
+    actor.mp = actor.maxMp = 300;
+    actor.unlockedSkillIds = ["flung-cog", "key-wound-automaton"];
+    inGuardRoom(game);
+    expect(skillOf(planTurn(game, actor, ["striker"]))).toBe("key-wound-automaton");
+  });
+
+  test("an offensive summon skill aimed at an enemy keeps its target", () => {
+    const { game, actor } = fightWith(["ninja", "knight", "acolyte", "rogue"]);
+    actor.level = 46;
+    actor.mp = actor.maxMp = 300;
+    actor.unlockedSkillIds = ["kunai-strike", "shadow-strike"];
+    inGuardRoom(game);
+    const plan = planTurn(game, actor, ["striker"]);
+    expect(skillOf(plan)).toBe("shadow-strike");
+    expect(plan.target?.kind).toBe("monster");
+  });
+
   test("a healer short of its heal's MP does not spend it on fear relief", () => {
     const { game, actor } = fightWith(["acolyte", "knight", "mage", "rogue"]);
     game.state.party[1]!.survival.fear = FEAR_ACT_AT;
@@ -339,6 +409,14 @@ describe("random-play teams", () => {
     expect(skillPower(skill, actor, 1)).toBeCloseTo(sure * Math.min(1, skill.coinFlip!.winChance * 2));
   });
 
+  test("attack ranking counts both stats for hybrid damage", () => {
+    const { actor } = fightWith(["paladin", "knight", "mage", "rogue"]);
+    actor.attack = 40;
+    actor.magicPower = 30;
+    const skill = getEffectiveSkill(getSkill("cross-slash"), 1);
+    expect(skillPower(skill, actor, 1)).toBeGreaterThan(skillPower(skill, { ...actor, magicPower: 0 }, 1));
+  });
+
   test("an attack/magic buff for the allies is cast in a guard fight only when it adds more than the caster's own attack", () => {
     const { game, actor } = fightWith(["jester", "knight", "mage", "rogue"]);
     actor.level = 45;
@@ -371,6 +449,123 @@ describe("random-play teams", () => {
     const statusId = pact.effects!.find((e) => e.kind === "applyStatusEffect")!.statusEffectId!;
     archer!.activeStatusEffects.push({ statusEffectId: statusId, remainingTurns: 2 } as never);
     expect(skillOf(planTurn(game, actor, ["striker"]))).not.toBe("blood-pact");
+  });
+
+  describe("a class with forms", () => {
+    const wear = (actor: Character, ...statusIds: string[]) => {
+      for (const id of statusIds) applyStatusEffectToActor(actor, id, BALANCE.combat.statusLastsFightFromTurns, { log: [] });
+    };
+    function druidFight() {
+      const { game, actor } = fightWith(["druid", "knight", "mage", "rogue"]);
+      actor.level = 45;
+      recomputeCharacterStats(actor, 100, null);
+      actor.hp = actor.maxHp;
+      actor.mp = actor.maxMp;
+      inGuardRoom(game);
+      return { game, actor, ref: { kind: "character" as const, id: actor.id } };
+    }
+    const druidRoles: Role[] = ["striker", "healer"];
+
+    test("an own-shape Druid takes the shape whose bar hits hardest, and queues it without a refusal", () => {
+      const { game, actor, ref } = druidFight();
+      actor.attack = 200;
+      actor.magicPower = 10;
+      const plan = planTurn(game, actor, druidRoles);
+      expect(skillOf(plan)).toBe("change-of-skin");
+      expect(plan.kind === "skill" && plan.form).toBe("lynx");
+      expect(game.queue(ref, "change-of-skin", [ref], { formStatusId: "lynx" })).toBeNull();
+    });
+
+    test("a Druid in a shape that already has a strong ready attack stays and attacks", () => {
+      const { game, actor } = druidFight();
+      wear(actor, "lynx");
+      const plan = planTurn(game, actor, druidRoles);
+      expect(skillOf(plan)).not.toBe("change-of-skin");
+      expect(plan.kind === "skill" && plan.form).toBeUndefined();
+    });
+
+    test("a healer with a wounded ally and no heal in its shape goes back to its own shape; a striker does not", () => {
+      const { game, actor } = druidFight();
+      wear(actor, "lynx");
+      game.state.party[1]!.hp = 1;
+      const healer = planTurn(game, actor, druidRoles);
+      expect(skillOf(healer)).toBe("change-of-skin");
+      expect(healer.kind === "skill" && healer.form).toBeNull();
+      const striker = planTurn(game, actor, ["striker"]);
+      expect(striker.kind === "skill" && striker.form).toBeUndefined();
+    });
+
+    test("a plan never names the shape the Druid wears, and the engine takes every pick", () => {
+      let picks = 0;
+      for (const worn of [[], ["bear"], ["lynx"]]) {
+        for (const wounded of [false, true]) {
+          const { game, actor, ref } = druidFight();
+          wear(actor, ...worn);
+          // With the profile's own record gone, the shape worn looks better than the bar in use.
+          for (const entry of actor.activeStatusEffects) delete entry.profileAmounts;
+          actor.magicPower = 100;
+          if (wounded) game.state.party[1]!.hp = 1;
+          const turn = planTurn(game, actor, druidRoles);
+          if (turn.kind === "skill" && turn.form !== undefined) {
+            expect(turn.form).not.toBe(worn[0] ?? null);
+            expect(game.queue(ref, turn.skill.id, [ref], { formStatusId: turn.form })).toBeNull();
+            picks++;
+          }
+        }
+      }
+      expect(picks).toBeGreaterThan(0);
+    });
+
+    test("the policy presses the digit of the planned shape in the shape picker", async () => {
+      const { game, actor } = druidFight();
+      actor.attack = 200;
+      actor.magicPower = 10;
+      const plan = planTurn(game, actor, druidRoles);
+      expect(plan.kind === "skill" && plan.form).toBe("lynx");
+      const { renderer, mockInput, renderOnce } = await createTestRenderer({ width: 150, height: 45 });
+      const app = new App(renderer, game);
+      const policy = new TeamPolicy(TEAMS.find((t) => t.name === "Grove")!, new Rng(1));
+      try {
+        for (let i = 0; i < 8 && app.debugUiState.kind !== "pickForm"; i++) {
+          mockInput.pressKey(policy.chooseKey(app, parseFooter("[1-9] Choose   [Esc] Back"))!);
+          await renderOnce();
+        }
+        expect(app.debugUiState.kind).toBe("pickForm");
+        expect(policy.chooseKey(app, parseFooter("[1-2] Shape   [Esc] Back"))).toBe("2");
+        mockInput.pressKey("2");
+        await renderOnce();
+        expect(game.state.combat!.queuedActions.find((a) => a.actor.id === actor.id)?.formStatusId).toBe("lynx");
+      } finally {
+        renderer.destroy();
+      }
+    });
+
+    test("a shape is not left for another just while its attacks cool down", () => {
+      const { game, actor } = druidFight();
+      wear(actor, "lynx");
+      actor.cooldownsRemaining["rending-frenzy"] = 2;
+      actor.cooldownsRemaining["hamstring-bite"] = 2;
+      actor.cooldownsRemaining["feral-surge"] = 2;
+      const plan = planTurn(game, actor, druidRoles);
+      expect(plan.kind === "skill" && plan.form).toBeUndefined();
+    });
+
+    test("a shift waits when the Druid cannot pay for it", () => {
+      const { game, actor } = druidFight();
+      actor.mp = 0;
+      expect(skillOf(planTurn(game, actor, druidRoles))).not.toBe("change-of-skin");
+    });
+
+    test("Feral Surge is cast when ready in a shape, and Thorn Tempest while Feral lasts", () => {
+      const { game, actor } = druidFight();
+      wear(actor, "lynx");
+      actor.cooldownsRemaining["rending-frenzy"] = 3;
+      actor.cooldownsRemaining["hamstring-bite"] = 3;
+      actor.cooldownsRemaining["stalkers-poise"] = 3;
+      expect(skillOf(planTurn(game, actor, druidRoles))).toBe("feral-surge");
+      wear(actor, "feral");
+      expect(skillOf(planTurn(game, actor, druidRoles))).toBe("thorn-tempest");
+    });
   });
 
   /** Debuffs on the strongest enemy holding its defense down by half. */
@@ -418,6 +613,9 @@ describe("random-play teams", () => {
   test("a single-target support that is not an attack/magic buff still goes on the weakest ally", () => {
     const { game, actor } = fightWith(["paladin", "archer", "knight", "acolyte"]);
     actor.level = 40;
+    recomputeCharacterStats(actor, 100, null);
+    actor.hp = actor.maxHp;
+    actor.mp = actor.maxMp;
     inGuardRoom(game);
     const [, archer, knight] = game.state.party;
     archer!.attack = 9000;

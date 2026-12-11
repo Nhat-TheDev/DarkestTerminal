@@ -61,9 +61,10 @@ export function describeEffect(ranks: readonly SkillEffect[], offenseStat: Offen
       break;
     }
     case "applyStatusEffect": {
-      used.add("statusEffectId").add("alsoApplyStatusEffectIds");
+      used.add("statusEffectId").add("alsoApplyStatusEffectIds").add("statusByTargetRole");
+      const byRole = field("statusByTargetRole", ({ attack, magic, guard }) => `attack ${attack} / magic ${magic} / guard ${guard}`);
       const ids = across((effect) => [effect.statusEffectId, ...(effect.alsoApplyStatusEffectIds ?? [])].join(" + "));
-      head = `status ${ids}`;
+      head = byRole === undefined ? `status ${ids}` : `status by role: ${byRole}`;
       break;
     }
     case "modifyStat":
@@ -76,8 +77,28 @@ export function describeEffect(ranks: readonly SkillEffect[], offenseStat: Offen
       used.add("removesHarmfulDots");
       head = ranks.some((effect) => effect.removesHarmfulDots) ? "remove every harmful damage-over-time status" : `remove ${field("statusEffectId", String) ?? "one harmful status"}`;
       break;
-    case "summon":
-      head = `summon ${field("summonCastId", String)}`;
+    case "summon": {
+      const cast = field("summonCastId", String);
+      const pool = field("summonCastIds", (ids) => `one of ${ids.join(" / ")}`);
+      head = `summon ${cast ?? pool}`;
+      break;
+    }
+    case "shiftForm": {
+      used.add("formChoices");
+      const choices = (first.formChoices ?? []).map((choice, index) => {
+        const buffs = joinRanks(ranks.map((effect) => effect.formChoices?.[index]?.buffStatusId ?? "—"));
+        return `${choice.formStatusId ?? "own shape"} (${buffs})`;
+      });
+      const lasts = joinRanks(ranks.map((effect) => formatNumber(effect.formChoices?.[0]?.buffDurationTurns ?? 1)));
+      head = `shape of the caster's choice, buff for ${lasts} turns: ${choices.join(", ")}`;
+      break;
+    }
+    case "placeFieldStatus":
+      used.add("statusEffectId");
+      head = `lay on the field: status ${across((effect) => effect.statusEffectId ?? "")}`;
+      break;
+    case "detonateDevices":
+      head = "set off your bombs, mines and summoned automata";
       break;
     case "commandSummons":
       head = `cast one minion's signature skill as your own, off MAG, at ${field("powerPercent", formatNumber) ?? "100"}% of its damage and healing`;
@@ -89,19 +110,23 @@ export function describeEffect(ranks: readonly SkillEffect[], offenseStat: Offen
       head = `${first.kind}${first.amount === undefined ? "" : ` ${amount()}`}`;
   }
 
-  const duration = first.kind === "applyStatusEffect" ? (field("durationTurns", formatNumber) ?? "1") : undefined;
+  const duration = first.kind === "applyStatusEffect" || first.kind === "placeFieldStatus" ? (field("durationTurns", formatNumber) ?? "1") : undefined;
   const qualifiers: (string | undefined)[] = [
     duration === undefined ? undefined : duration === "1" ? "1 turn" : `${duration} turns`,
     field("appliesToRelation", (relation) => (relation === "ally" ? "on allies" : "on enemies")),
-    field("target", (target) => `target ${target}`),
+    field("target", (target) => (target === "randomOtherEnemy" ? "on a random other enemy" : `target ${target}`)),
     field("damageType", String),
     rate("chance", (joined) => `${joined}% chance`),
     rate("critChance", (joined) => `crit ${joined}%`),
     amountOf("critMultiplierPercent", (joined) => `crit x${joined}%`),
     rate("extraHitChance", (joined) => `${joined}% extra hit`),
     field("hitCountRange", ({ min, max }) => `${min}–${max} hits`),
+    field("hitCount", (count) => `${count} hits`),
+    field("onHitStatus", ({ statusEffectId, chance, durationTurns }) => `${percent(chance)}% ${statusEffectId} per hit (${durationTurns} turns)`),
     field("scalesWithStatusStacks", ({ statusEffectId, percentPerStack }) => `+${formatNumber(percentPerStack)}% per ${statusEffectId} stack`),
     field("scalesWithDebuffCount", ({ percentPerDebuff }) => `+${formatNumber(percentPerDebuff)}% per debuff on the target`),
+    field("scalesWithEnemyCount", ({ percentPerExtraEnemy, maxPercent }) => `+${formatNumber(percentPerExtraEnemy)}% per extra enemy, up to +${formatNumber(maxPercent)}%`),
+    field("summonedMonsterDamagePercent", (value) => `${formatNumber(value)}% damage to summoned monsters`),
     field("damageRollFaces", (faces) => `die faces ${faces.map((face) => `${formatNumber(face)}%`).join("/")}`),
     rankOdds(),
     field("excludesCaster", (value) => (value ? "not on the caster" : "")),
@@ -119,6 +144,7 @@ export function describeEffect(ranks: readonly SkillEffect[], offenseStat: Offen
     amountOf("minPercent", (joined) => `min ${joined}%`),
     amountOf("percentOfCurrent", (joined) => `${joined}% of current`),
     field("excludesSummonTargets", (value) => (value ? "not on summons" : "")),
+    field("healOnApply", (value) => (value ? "also heals for one tick immediately" : "")),
     field("linksToCasterSummon", (value) => (value ? "lasts while the summon lives" : "")),
   ];
   const unknown = new Set(ranks.flatMap((effect) => Object.keys(effect)).filter((key) => !used.has(key)));

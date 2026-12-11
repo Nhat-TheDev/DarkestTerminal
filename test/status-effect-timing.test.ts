@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test";
+import { recomputeCharacterStats } from "../src/engine/party";
 import { startCombat, queueAction, resolveRound } from "../src/engine/combat";
 import type { CombatantRef } from "../src/types";
 import { makeCtx, spawnInto } from "./helpers";
@@ -41,11 +42,15 @@ describe("status effect turn-countdown timing, per category", () => {
     const { ctx } = makeCtx();
     const knight = ctx.party.find((p) => p.classId === "knight")!;
     const rat = spawnInto(ctx, "dungeon-rat");
+    // A level-25 Knight kills the rat in one hit — keep it alive so the round ends normally and the 1-turn buff is expired.
+    rat.maxHp = rat.hp = 50000;
     const combat = startCombat("r1", [rat.id], ctx, false);
     const self: CombatantRef = { kind: "character", id: knight.id };
 
     knight.level = 25;
     knight.unlockedSkillIds.push("engage");
+    recomputeCharacterStats(knight, 100, null);
+    knight.hp = knight.maxHp;
     knight.mp = knight.maxMp;
     queueAction(combat, self, "engage", [{ kind: "monster", id: rat.id }], ctx);
     resolveRound(combat, ctx);

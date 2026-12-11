@@ -16,6 +16,7 @@ export const MAX_EQUIPPED_ARTIFACTS = BALANCE.party.maxEquippedArtifacts;
 export function activeStatusCombatStatSum(actor: { activeStatusEffects: ActiveStatusEffect[] }, stat: CombatStat): number {
   let sum = 0;
   for (const active of actor.activeStatusEffects) {
+    sum += active.profileAmounts?.[stat] ?? 0;
     const applied = active.appliedAmounts?.[stat];
     if (applied !== undefined) {
       sum += applied;

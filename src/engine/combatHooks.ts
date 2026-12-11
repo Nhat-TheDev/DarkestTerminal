@@ -11,9 +11,9 @@ import { advanceBar } from "./monsterBars";
 import { getClass, passiveRankDef } from "../data/classes";
 
 export interface SkillEffectHooks {
-  /** Fires per damage effect that resolves against a target, even when it deals nothing. */
+  /** Fires per hit against a living target, even when it deals nothing. */
   onHit?(source: Actor, target: Actor, log: LogEntry[]): void;
-  /** Fires only when the damage dealt is > 0. */
+  /** Fires when a direct hit lands, with the damage that got through (0 when a shield took it all). */
   onDamageDealt?(source: Actor, target: Actor, damage: number, ctx: EngineContext, log: LogEntry[]): void;
   onKill?(source: Actor, target: Actor, log: LogEntry[]): void;
 }
@@ -96,7 +96,7 @@ const targetStatusBonusHook: SkillEffectHooks = {
   onDamageDealt(source, target, damage, ctx, log) {
     if (!isCharacter(source)) return;
     const passive = getClass(source.classId).passiveSkill;
-    if (!passive.requiresTargetStatusId) return;
+    if (!passive.requiresTargetStatusId || damage <= 0) return;
     const targetHasRequiredStatus = target.activeStatusEffects.some((s) => statusSatisfiesRequirement(s.statusEffectId, passive.requiresTargetStatusId!));
     if (!targetHasRequiredStatus) return;
     const rankDef = passiveRankDef(passive, source.level);

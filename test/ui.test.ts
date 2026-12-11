@@ -987,8 +987,7 @@ describe("skillEffectLine: damage/heal scaling description shows the effect's re
 
   test("a flat-amount-only damage effect (e.g. a basic attack) with no offenseMultiplierPercent falls back to 100%", () => {
     const skill = getSkill("slash");
-    const effect = skill.effects![0]!; // amount:0
-    expect(effect.offenseMultiplierPercent).toBeUndefined();
+    const effect = { kind: "damage" as const, amount: 0 };
     expect(skillEffectLine(effect, skill)).toBe("  • 100% Base Attack to an enemy");
   });
 
@@ -2521,5 +2520,14 @@ describe("Camp reflection screen", () => {
     mockInput.pressKey("2");
     await renderOnce();
     expect(game.state.pendingCampReflectionTier).toBeNull();
+  });
+});
+
+describe("skill detail for a status chosen by the target's role", () => {
+  test("names the stats the role-picked statuses raise", () => {
+    const skill = getSkill("ode-to-the-unbroken");
+    const effect = skill.effects!.find((e) => e.statusByTargetRole)!;
+    const line = skillEffectLine(effect, skill)!;
+    expect(line).toContain("100%: Raises the ally's attack, magic power or defense by its role (2t) to an ally");
   });
 });

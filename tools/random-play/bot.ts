@@ -8,7 +8,9 @@ import { SAVE_DIR } from "../../src/engine/paths";
 import { ABILITIES } from "../../src/data/abilities";
 import { BOSS_FLOOR_INTERVAL } from "../../src/data/levelGrowth";
 import { t } from "../../src/data/strings";
-import type { Id } from "../../src/types";
+import { getActorByRef } from "../../src/engine/combat";
+import { canUpgradeSkill, rankTokenStacks } from "../../src/ui/state";
+import type { Character, Id, SkillDefinition } from "../../src/types";
 import { applyDump } from "../dev-save-dump/applyDump";
 import { rmSync, mkdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -122,6 +124,19 @@ export interface RunResult {
 }
 
 const sizeLabel = (s: Size) => `${s.width}x${s.height}`;
+
+/** Spends a rank token on any skill but the basic attack while holding at least half of what the class can hold. */
+export function spendsRankToken(actor: Character, skill: SkillDefinition): boolean {
+  const tokens = rankTokenStacks(actor);
+  return tokens !== null && canUpgradeSkill(actor, skill) && tokens.held * 2 >= tokens.max;
+}
+
+/** `g` on a skill screen that offers it (the body line, not the footer), when this cast should spend a token. */
+function tokenKey(app: App): string | null {
+  const ui = app.debugUiState;
+  if (ui.kind !== "skillDetail" || ui.upgraded) return null;
+  return spendsRankToken(getActorByRef(ui.actorRef, app.debugGame.ctx) as Character, ui.skill) ? "g" : null;
+}
 
 function pick<T>(rng: Rng, items: readonly T[]): T {
   return items[Math.floor(rng.next() * items.length)]!;
@@ -360,8 +375,8 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
         if (step - lastProgressStep >= LOOP_BREAK_STEPS) {
           key = loopBreakKey(rng, footer);
         } else {
-          const wanted = rng.next() < (game.state.combat ? SENSIBLE_CHANCE.combat : SENSIBLE_CHANCE.other) ? (policy.chooseKey(app, footer) ?? footer.keys.find((k) => k === "1" || k === "RETURN") ?? null) : null;
-          const sensible = wanted !== null && footer.keys.includes(wanted) ? wanted : null;
+          const wanted = rng.next() < (game.state.combat ? SENSIBLE_CHANCE.combat : SENSIBLE_CHANCE.other) ? (tokenKey(app) ?? policy.chooseKey(app, footer) ?? footer.keys.find((k) => k === "1" || k === "RETURN") ?? null) : null;
+          const sensible = wanted !== null && (wanted === "g" || footer.keys.includes(wanted)) ? wanted : null;
           key = sensible ?? (footer.keys.length > 0 ? pick(rng, footer.keys) : pick(rng, ["RETURN", "ESCAPE", "1"]));
         }
       }

@@ -96,7 +96,7 @@ describe("combat round structure", () => {
     queueAction(combat, { kind: "character", id: mage.id }, "fireball", [enemy], ctx);
     expect(mage.mp).toBe(mpBefore);
     resolveRound(combat, ctx);
-    expect(mage.mp).toBe(mpBefore - 5);
+    expect(mage.mp).toBe(mpBefore - 8);
   });
 
   test("cooldown decrements each round and re-allows the skill once it hits 0", () => {
@@ -737,6 +737,9 @@ describe("Summoner minion cap and Mastery (summon combatant)", () => {
     const { ctx } = makeCtx();
     const summoner = ctx.party.find((p) => p.classId === "summoner")!;
     summoner.level = 20; // passive rank 2: +1 cap
+    recomputeCharacterStats(summoner, 100, null);
+    summoner.hp = summoner.maxHp;
+    summoner.mp = summoner.maxMp;
     summoner.unlockedSkillIds.push("summon-golem");
     const rat = spawnInto(ctx, "dungeon-rat");
     rat.attack = 0;
@@ -835,6 +838,8 @@ describe("Summoner minion cap and Mastery (summon combatant)", () => {
     const { ctx } = makeCtx();
     const summoner = ctx.party.find((p) => p.classId === "summoner")!;
     summoner.level = 35;
+    recomputeCharacterStats(summoner, 100, null);
+    summoner.hp = summoner.maxHp;
     summoner.mp = summoner.maxMp;
     summoner.unlockedSkillIds.push("summon-hellfire-imp");
     const rat1 = spawnInto(ctx, "dungeon-rat");

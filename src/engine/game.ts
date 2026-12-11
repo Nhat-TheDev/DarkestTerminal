@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { CombatantRef, CombatState, CommandOrder, DroppedJournal, GameState, SkillTarget, Id, Monster, Summon, ArtifactRarity, SlotJournal, ReflectionOutcome } from "../types";
+import type { CombatantRef, CombatState, CommandOrder, DroppedJournal, GameState, PartyStateSnapshot, SkillTarget, Id, Monster, Summon, ArtifactRarity, SlotJournal, ReflectionOutcome } from "../types";
 import { CLASSES, getClass } from "../data/classes";
 import { createFloor } from "../data/floor";
 import {
@@ -592,9 +592,9 @@ export class Game {
     if (this.state.combat && character) breakChannel(character, this.state.combat, this.ctx, this.state.combat.log);
   }
 
-  queue(actorRef: CombatantRef, skillId: string, targets: CombatantRef[]): QueueActionError | null {
+  queue(actorRef: CombatantRef, skillId: string, targets: CombatantRef[], options?: { upgraded?: boolean; formStatusId?: Id | null }): QueueActionError | null {
     if (!this.state.combat) return { reason: t("errors.notInCombat") };
-    return queueAction(this.state.combat, actorRef, skillId, targets, this.ctx);
+    return queueAction(this.state.combat, actorRef, skillId, targets, this.ctx, options);
   }
 
   queueCommand(actorRef: CombatantRef, skillId: string, order: CommandOrder, targets: CombatantRef[]): QueueActionError | null {
@@ -747,10 +747,15 @@ export class Game {
     return outcome;
   }
 
+  private partySnapshot(): PartyStateSnapshot {
+    const { coins, partyExp, satiety, combat } = this.state;
+    return { coins, partyExp, satiety, ...(combat?.partyResource ? { partyResource: combat.partyResource.value } : {}) };
+  }
+
   resolve(): void {
     if (!this.state.combat) return;
     // Coins/EXP/satiety only change in `grantVictoryRewards`, so this is the reveal's baseline for the whole round.
-    this.state.combat.roundStartPartySnapshot = { coins: this.state.coins, partyExp: this.state.partyExp, satiety: this.state.satiety };
+    this.state.combat.roundStartPartySnapshot = this.partySnapshot();
     resolveRound(this.state.combat, this.ctx, this.state.floor.depth, this.state.satiety, this.state.faith);
     // A round can summon monsters the fight did not start with.
     this.noteSeenMonsters();
@@ -843,7 +848,7 @@ export class Game {
         : null;
     // Tag the reward block like resolveRound tags its actions, so the reveal shows these values when it reaches them.
     tagLogRange(combat, rewardBlockStart, snapshotCombatants(combat, this.ctx));
-    tagPartySnapshotRange(combat, rewardBlockStart, { coins: this.state.coins, partyExp: this.state.partyExp, satiety: this.state.satiety });
+    tagPartySnapshotRange(combat, rewardBlockStart, this.partySnapshot());
     // A combat event's win path never calls closeEvent(), so this is its only reflection trigger.
     this.afterEventAction(getRoom(this.state.floor, this.state.currentRoomId).chainVariant === undefined);
   }

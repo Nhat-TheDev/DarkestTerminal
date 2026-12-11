@@ -109,6 +109,10 @@ function validateParty(party: unknown): ValidatedMember[] | { error: string } {
       return { error: `party[${i}].classId "${member.classId}" is unknown.` };
     }
 
+    if (members.some((picked) => picked.classId === member.classId)) {
+      return { error: `party has class "${member.classId}" more than once.` };
+    }
+
     let abilityId: Id | null = null;
     if (member.abilityId !== undefined && member.abilityId !== null) {
       if (typeof member.abilityId !== "string") return { error: `party[${i}].abilityId must be a string or null.` };

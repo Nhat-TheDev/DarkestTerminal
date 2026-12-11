@@ -1,6 +1,7 @@
 import type { App } from "../../src/ui/app";
 import type { Game } from "../../src/engine/game";
-import { getActorByRef, channelStatus, checkSkillUsable, coinFlipWinChance, isCommandSkill } from "../../src/engine/combat";
+import { getActorByRef, channelStatus, checkSkillUsable, coinFlipWinChance, isCommandSkill, withBasicAttackOverride } from "../../src/engine/combat";
+import { activeFormId, getClass, getEffectiveSkill, getSkill, skillInForm } from "../../src/data/classes";
 import { bloodGift, templeActionsAvailable } from "../../src/engine/temple";
 import type { Rng } from "../../src/engine/rng";
 import { pendingReflectionOptions } from "../../src/ui/screens/events";
@@ -30,10 +31,13 @@ export const TEAMS: Team[] = [
   { name: "Conjurers", members: [{ classId: "viking", roles: ["tank"] }, { classId: "acolyte", roles: ["healer"] }, { classId: "summoner", roles: ["striker"] }, { classId: "ninja", roles: ["striker"] }] },
   { name: "Blight", members: [{ classId: "knight", roles: ["tank"] }, { classId: "plague-doctor", roles: ["healer"] }, { classId: "jester", roles: ["striker"] }, { classId: "warlock", roles: ["striker"] }] },
   { name: "Tempo", members: [{ classId: "paladin", roles: ["tank", "healer"] }, { classId: "summoner", roles: ["striker", "healer"] }, { classId: "mage", roles: ["striker"] }, { classId: "archer", roles: ["striker"] }] },
+  { name: "Chorus", members: [{ classId: "viking", roles: ["tank"] }, { classId: "bard", roles: ["healer"] }, { classId: "ninja", roles: ["striker"] }, { classId: "mage", roles: ["striker"] }] },
+  { name: "Workshop", members: [{ classId: "paladin", roles: ["tank"] }, { classId: "acolyte", roles: ["healer"] }, { classId: "clockmaker", roles: ["striker"] }, { classId: "rogue", roles: ["striker"] }] },
+  { name: "Grove", members: [{ classId: "druid", roles: ["striker", "healer"] }, { classId: "knight", roles: ["tank"] }, { classId: "archer", roles: ["striker"] }, { classId: "warlock", roles: ["striker"] }] },
 ];
 
 /** Below this share of max MP a character conserves: heals and fear relief only, or an item, or the free basic attack. */
-export const LOW_MP_SHARE = 0.35;
+export const LOW_MP_SHARE = 0.3;
 export const HURT_HP_SHARE = 0.5;
 /** A healer tops the party up earlier than anyone else heals. */
 export const HEALER_HP_SHARE = 0.7;
@@ -41,11 +45,17 @@ const DANGER_HP_SHARE = 0.35;
 const REST_HP_SHARE = 0.6;
 /** Combat penalties start here, so the bot acts before reaching `FEAR_TARGET`. */
 export const FEAR_ACT_AT = BALANCE.combat.fearTierThresholds[0]!;
+/** A shape is worth a turn only when its bar offers this many times what the worn shape's bar does. */
+export const SHIFT_MARGIN = 1.3;
+/** Stands in for any attack when a shape's bar meets a healer's need, so it beats every bar that does not. */
+const NEED_MET_VALUE = 1e6;
+/** A tank prefers a shape that counts as a guard, among shapes close in value. */
+const GUARD_SHAPE_PREFERENCE = 1.05;
 /** What a status on an enemy is worth, as a share of the caster's offense, when ranking skills. */
 const STATUS_VALUE = 0.4;
 
 export type TurnPlan =
-  | { kind: "skill"; skill: SkillDefinition; target: CombatantRef | null; starved: boolean }
+  | { kind: "skill"; skill: SkillDefinition; target: CombatantRef | null; starved: boolean; /** The shape a `shiftForm` skill takes; null is the class's own. */ form?: Id | null }
   | { kind: "item"; item: ItemDefinition; target: CombatantRef | null };
 
 const hpShare = (c: Character) => c.hp / Math.max(1, c.maxHp);
@@ -57,6 +67,54 @@ function relievesFear(effect: SkillEffect): boolean {
   if (effect.kind !== "applyStatusEffect" || !effect.statusEffectId) return false;
   const status = getStatusEffect(effect.statusEffectId);
   return (status.fearResistPercent ?? 0) > 0 || status.perTurnEffects.some((e) => e.kind === "modifyStat" && e.stat === "fear" && (e.amount ?? 0) < 0);
+}
+
+type FormChoice = NonNullable<SkillEffect["formChoices"]>[number];
+const shiftEffect = (skill: SkillDefinition) => (skill.effects ?? []).find((e) => e.kind === "shiftForm");
+const formOfChoice = (actor: Character, choice: FormChoice) => (choice.formStatusId === undefined ? getClass(actor.classId).defaultFormId : getStatusEffect(choice.formStatusId).formId);
+
+/** `actor` as it would stand in the shape: its attack and magic power rebuilt from the base under that form's stat profile, and only that form's status worn. */
+function inShape(actor: Character, choice: FormChoice): Character {
+  const worn = actor.activeStatusEffects.filter((s) => getStatusEffect(s.statusEffectId).formId !== undefined);
+  const base = { attack: actor.attack, magicPower: actor.magicPower };
+  for (const form of worn) for (const stat of ["attack", "magicPower"] as const) base[stat] -= form.profileAmounts?.[stat] ?? 0;
+  const profile = choice.formStatusId === undefined ? undefined : getStatusEffect(choice.formStatusId).statProfile;
+  const stats = { ...base };
+  for (const stat of ["attack", "magicPower"] as const) stats[stat] = Math.round((base[stat] * (profile?.percent?.[stat] ?? 100)) / 100);
+  for (const gain of profile?.gains ?? []) {
+    if ((gain.to === "attack" || gain.to === "magicPower") && (gain.from === "attack" || gain.from === "magicPower")) stats[gain.to] += Math.round((base[gain.from] * gain.percent) / 100);
+  }
+  const wearing = actor.activeStatusEffects.filter((s) => !worn.includes(s));
+  if (choice.formStatusId !== undefined) wearing.push({ statusEffectId: choice.formStatusId } as Character["activeStatusEffects"][number]);
+  return { ...actor, ...stats, activeStatusEffects: wearing };
+}
+
+/** What a bar offers the situation: the need of a healer when a skill ready in it meets it, else the power of its best attack, whether or not that attack is cooling down, so a shape is not left for another just while its skills recover. */
+function barValue(bar: SkillDefinition[], actor: Character, mp: number, enemyCount: number, need: { heal: boolean; relief: boolean }): number {
+  const affordable = bar.filter((s) => s.mpCost <= mp && (s.usesPerCombat === undefined || (actor.usesRemainingThisCombat[s.id] ?? s.usesPerCombat) > 0));
+  const ready = affordable.filter((s) => (actor.cooldownsRemaining[s.id] ?? 0) <= 0);
+  if ((need.heal && ready.some(isHeal)) || (need.relief && ready.some(isFearRelief))) return NEED_MET_VALUE;
+  return Math.max(0, ...affordable.filter((s) => hitsEnemies(s) || s.slot === 0).map((s) => skillValue(s, actor, enemyCount)));
+}
+
+/** The shape worth taking with `shift` now, or null: its bar must beat the worn shape's by `SHIFT_MARGIN`. */
+function chooseShape(actor: Character, shift: SkillDefinition, bar: SkillDefinition[], roles: Role[], enemyCount: number, need: { heal: boolean; relief: boolean }): Id | null | undefined {
+  const worn = activeFormId(actor);
+  const now = barValue(bar, actor, actor.mp, enemyCount, need);
+  let best: { pick: Id | null; value: number; rank: number } | undefined;
+  for (const choice of shiftEffect(shift)!.formChoices ?? []) {
+    const form = formOfChoice(actor, choice);
+    if (form === worn) continue;
+    const shaped = inShape(actor, choice);
+    const skills = actor.unlockedSkillIds
+      .map((id) => getEffectiveSkill(getSkill(id), actor.level))
+      .filter((s) => skillInForm(s, form))
+      .map((s) => (s.slot === 0 ? withBasicAttackOverride(s, shaped) : s));
+    const value = barValue(skills, shaped, actor.mp - shift.mpCost, enemyCount, need);
+    const rank = roles.includes("tank") && choice.formStatusId !== undefined && getStatusEffect(choice.formStatusId).combatRole === "guard" ? value * GUARD_SHAPE_PREFERENCE : value;
+    if (!best || rank > best.rank) best = { pick: choice.formStatusId ?? null, value, rank };
+  }
+  return best && best.value > now * SHIFT_MARGIN ? best.pick : undefined;
 }
 
 const helpsAllies = (skill: SkillDefinition) => skill.target === "singleAlly" || skill.target === "allAllies" || skill.target === "allAlliesAndEnemies" || skill.target === "self";
@@ -71,8 +129,9 @@ function healingMinionOf(skill: SkillDefinition): Id | null {
   return null;
 }
 const isFearRelief = (skill: SkillDefinition) => helpsAllies(skill) && (skill.effects ?? []).some(relievesFear);
-const hitsEnemies = (skill: SkillDefinition) => skill.target === "singleEnemy" || skill.target === "allEnemies" || skill.target === "allAlliesAndEnemies";
-const hitsAll = (skill: SkillDefinition) => skill.target === "allEnemies" || skill.target === "allAlliesAndEnemies";
+const laysFieldStatus = (skill: SkillDefinition) => (skill.effects ?? []).some((e) => e.kind === "placeFieldStatus");
+const hitsEnemies = (skill: SkillDefinition) => skill.target === "singleEnemy" || skill.target === "allEnemies" || skill.target === "allAlliesAndEnemies" || laysFieldStatus(skill);
+const hitsAll = (skill: SkillDefinition) => skill.target === "allEnemies" || skill.target === "allAlliesAndEnemies" || laysFieldStatus(skill);
 
 /** Rough output of one cast, for ranking a character's own skills against each other. */
 export function skillPower(skill: SkillDefinition, actor: Character, enemyCount: number): number {
@@ -80,14 +139,21 @@ export function skillPower(skill: SkillDefinition, actor: Character, enemyCount:
   let power = 0;
   for (const e of skill.effects ?? []) {
     if (e.kind === "damage") {
-      const hits = e.hitCountRange ? (e.hitCountRange.min + e.hitCountRange.max) / 2 : 1;
-      power += ((e.amount ?? 0) + (offense * (e.offenseMultiplierPercent ?? 100)) / 100) * hits;
-    } else if (e.kind === "applyStatusEffect") {
+      const hits = e.hitCount ?? (e.hitCountRange ? (e.hitCountRange.min + e.hitCountRange.max) / 2 : 1);
+      const damageOffense = e.scalesWithAttackAndMagic ? actor.attack + actor.magicPower : offense;
+      power += ((e.amount ?? 0) + (damageOffense * (e.offenseMultiplierPercent ?? 100)) / 100) * hits;
+    } else if (e.kind === "applyStatusEffect" || e.kind === "placeFieldStatus") {
       power += offense * STATUS_VALUE;
     }
   }
   const total = hitsAll(skill) ? power * enemyCount : power;
   return skill.coinFlip ? total * coinFlipWinChance(skill, actor) : total;
+}
+
+export function skillValue(skill: SkillDefinition, actor: Character, enemyCount: number): number {
+  const share = actor.mp / Math.max(1, actor.maxMp);
+  const costWeight = share >= 0.7 ? 2 : share >= LOW_MP_SHARE ? 4 : 8;
+  return skillPower(skill, actor, enemyCount) / (1 + costWeight * skill.mpCost / Math.max(1, actor.maxMp));
 }
 
 const raisesOffense = (e: StatusEffectDefinition["perTurnEffects"][number]) =>
@@ -243,14 +309,34 @@ export function planTurn(game: Game, actor: Character, roles: Role[], memory: Fi
   const conserving = lowMp && !guardFight;
   const inDanger = party.some((c) => hpShare(c) < DANGER_HP_SHARE) || party.length < game.state.party.length;
 
+  if (guardFight && !game.ctx.summons.some((s) => s.ownerId === actor.id && s.hp > 0)) {
+    const summon = affordable.find((skill) => (skill.effects ?? []).some((effect) => {
+      if (effect.kind !== "summon") return false;
+      const ids = effect.summonCastIds ?? (effect.summonCastId ? [effect.summonCastId] : []);
+      return ids.some((id) => {
+        const archetype = getSummonArchetype(getSummonCast(id).archetypeId);
+        return !archetype.passive && !(archetype.signatureSkillIds ?? []).some((skillId) => has(getSummonSkill(skillId).effects, "heal"));
+      });
+    }));
+    if (summon) return skillOn(summon, summon.target === "singleEnemy" ? focus : null);
+  }
+
   const costliest = Math.max(0, ...usable.map((s) => s.mpCost));
   const attacks = affordable
     .filter((s) => hitsEnemies(s) || s.slot === 0)
     .filter((s) => !conserving || s.mpCost === 0)
     .filter((s) => guardFight || inDanger || s.mpCost === 0 || (!s.isUltimate && s.mpCost < costliest));
-  const best = attacks.reduce<SkillDefinition | undefined>((top, s) => (!top || skillPower(s, actor, enemyRefs.length) > skillPower(top, actor, enemyRefs.length) ? s : top), undefined);
+  const attackValue = (s: SkillDefinition) => skillValue(s, actor, enemyRefs.length);
+  const best = attacks.reduce<SkillDefinition | undefined>((top, s) => (!top || attackValue(s) > attackValue(top) ? s : top), undefined);
   const basic = known[0]!;
   const chosen = best ?? basic;
+
+  const shift = conserving || usable.some((s) => s.isUltimate) ? undefined : usable.find(shiftEffect);
+  if (shift) {
+    const need = { heal: healer && party.some((c) => hpShare(c) < HURT_HP_SHARE), relief: healer && frightened.length > 0 };
+    const form = chooseShape(actor, shift, known, roles, enemyRefs.length, need);
+    if (form !== undefined) return { kind: "skill", skill: shift, target: null, starved: false, form };
+  }
 
   if (!conserving && (roles.includes("tank") || guardFight)) {
     // An attack/magic buff is worth a turn only when it adds more than the caster's own attack would; it is
@@ -435,6 +521,15 @@ export class TeamPolicy {
         if (turn.kind !== "skill") return "ESCAPE";
         const index = skillEntries(getActorByRef(ui.actorRef, game.ctx) as Character).findIndex((sk) => sk.id === turn.skill.id);
         return String(Math.max(0, index) + 1);
+      }
+      case "pickForm": {
+        const turn = this.turnFor(game, ui.actorRef);
+        if (turn.kind !== "skill" || turn.skill.id !== ui.skill.id || turn.form === undefined) return "ESCAPE";
+        const actor = getActorByRef(ui.actorRef, game.ctx) as Character;
+        const worn = activeFormId(actor);
+        const offered = (shiftEffect(ui.skill)?.formChoices ?? []).filter((c) => formOfChoice(actor, c) !== worn);
+        const index = offered.findIndex((c) => (c.formStatusId ?? null) === turn.form);
+        return index < 0 ? "ESCAPE" : String(index + 1);
       }
       case "skillDetail":
         if (!this.turnFor(game, ui.actorRef).target) this.countTurn();
