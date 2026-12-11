@@ -83,6 +83,8 @@ export function getCatalog() {
     statusEffects: STATUS_EFFECTS,
     levelGrowth: {
       maxLevel: MAX_LEVEL,
+      balancePointRates: Object.fromEntries(GROWTH_STATS.map((stat) => [stat, balancePointsRate(stat)])),
+      balancePointSpeedRate: BALANCE_POINTS_SPEED_RATE,
       eliteMultiplier: ELITE_MULTIPLIER,
       bossMultiplier: BOSS_MULTIPLIER,
       expRewardDepthRate: EXP_REWARD_DEPTH_RATE,

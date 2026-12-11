@@ -39,6 +39,18 @@ function badRequest(message: string): Response {
   return json({ error: message }, 400);
 }
 
+function matchesOriginal(current: unknown, original: unknown): boolean {
+  if (original !== null && typeof original === "object" && !Array.isArray(original)) {
+    if (current === null || typeof current !== "object" || Array.isArray(current)) return false;
+    return Object.entries(original).every(([key, value]) => matchesOriginal((current as Record<string, unknown>)[key], value));
+  }
+  return JSON.stringify(current) === JSON.stringify(original);
+}
+
+function staleEdit(): Response {
+  return json({ error: "Data changed on disk. Your draft was kept; reload before saving." }, 409);
+}
+
 function toFearTier(value: unknown): FearTier {
   const n = Number(value);
   return (n === 1 || n === 2 || n === 3 || n === 4 ? n : 1) as FearTier;
@@ -98,22 +110,22 @@ const BALANCE_SURVIVAL_FIELDS = [
   "initialFear", "initialSatiety", "satietyDrainCombat", "satietyDrainEvent", "exhaustedThreshold",
   "exhaustedStatMultiplier", "dyingThreshold", "dyingDamagePerRound", "dyingDamageMaxHpFraction", "campSatietyRestore",
   "eatDrinkRestoreFraction", "eatDrinkSatietyRestore", "chatRestoreFraction", "chatFearRelief",
+  "campReflectionTier1Threshold", "campReflectionTier2Threshold", "campReflectionTier3Threshold", "campReflectionTier4Threshold",
   "fearPerRoundBase", "fearPerRoundLowHp", "fearPerRoundBaseCap", "fearPerRoundLowHpCap",
   "fearPerRoundDepthGrowth", "fearLowHpThresholdFraction", "fearPerHitTaken", "fearPerHitTakenCap", "fearVictoryRelief", "fearVictoryReliefQuick",
   "fearQuickVictoryRoundThreshold", "fearEliteOrBossVictoryRelief", "fearEliteOrBossVictoryReliefQuick",
   "fearEliteOrBossQuickVictoryRoundThreshold",
 ] as const;
-const BALANCE_PARTY_FIELDS = ["maxEquippedArtifacts", "startingExplorationKits", "maxExplorationKits"] as const;
+const BALANCE_PARTY_FIELDS = ["maxEquippedArtifacts", "startingExplorationKits", "maxExplorationKits", "startingCoins"] as const;
 const BALANCE_ITEMS_FIELDS = ["itemDropChance", "trophyDropShare", "groupDropMultiplier"] as const;
 const BALANCE_FLOOR_GENERATION_FIELDS = ["minRouteRooms", "maxRouteRooms", "minRestRoomsPerRoute", "maxRestRoomsPerRoute", "minEventRoomsPerRoute", "commonMaxEventRoomsPerRoute", "maxEventRoomsPerRoute", "manyEventsFloorChance", "maxParallelLanes", "maxLanesPerSplit", "crossMergeChance", "maxCrossBranchRooms", "minLaneRooms", "splitChance", "nestedSplitChance", "eventRoomWeight", "restRoomWeight", "generationAttempts", "typeAttemptsPerShape", "unknownRoomsMeanAtFirstFloor", "unknownRoomsMeanGrowthPerFloor", "unknownRoomsMeanCapDepth", "unknownRoomsSpread"] as const;
 const BALANCE_EVENTS_FIELDS = ["commonTierWeight", "rareTierWeight", "merchantOfferCount", "merchantRefreshCostCoins", "merchantMaxRefreshes", "bloodAltarHpPercent", "collapsedFloorHpPercent", "collapsedFloorSuccessChance", "eventGuardianStatMultiplier", "wanderingHermitExchangeCostCoins"] as const;
-const COIN_DROP_TIERS = ["weak", "medium", "strong", "elite", "boss"] as const;
 const LEVEL_GROWTH_MULTIPLIER_FIELDS = ["maxHp", "attack", "defense", "exp"] as const;
 const LEVEL_GROWTH_TOP_FIELDS = ["expRewardDepthRate", "bossFloorInterval"] as const;
 
-function applyTierRangePatch(target: Record<string, unknown>, patch: Record<string, unknown>, allowedTiers: readonly string[]): string | null {
+function applyTierRangePatch(target: Record<string, unknown>, patch: Record<string, unknown>): string | null {
   for (const [tier, value] of Object.entries(patch)) {
-    if (!allowedTiers.includes(tier)) return `Tier "${tier}" is not editable.`;
+    if (!Object.hasOwn(target, tier)) return `Tier "${tier}" is not editable.`;
     if (!Array.isArray(value) || value.length !== 2 || !value.every((n) => typeof n === "number" && Number.isFinite(n))) {
       return `coinDropByTier.${tier} must be a [min, max] pair of finite numbers.`;
     }
@@ -438,7 +450,7 @@ Bun.serve({
     }
 
     if (req.method === "POST" && url.pathname === "/api/sprites") {
-      let body: { category?: unknown; id?: unknown; sprite?: unknown };
+      let body: { category?: unknown; id?: unknown; sprite?: unknown; base?: unknown };
       try {
         body = (await req.json()) as typeof body;
       } catch {
@@ -446,6 +458,7 @@ Bun.serve({
       }
 
       const { category, id, sprite } = body;
+      if (!Object.hasOwn(body, "base")) return badRequest("Sprite base is required.");
       if (!isCategory(category)) return badRequest(`category must be one of: ${CATEGORIES.join(", ")}.`);
       if (typeof id !== "string" || !/^[a-z][a-z0-9-]*$/.test(id)) {
         return badRequest("id must start with a lowercase letter and contain only lowercase letters/digits/hyphens.");
@@ -455,6 +468,7 @@ Bun.serve({
       
       return queueCombatFxWrite(async () => {
         const data = JSON.parse(await readFile(SPRITES_PATH, "utf8")) as SpritesFile;
+        if (JSON.stringify(data[category][id] ?? null) !== JSON.stringify(body.base)) return json({ error: "Sprite changed on disk. Your draft was kept; reload before saving." }, 409);
         data[category][id] = sprite as SpriteData;
         await writeFile(SPRITES_PATH, JSON.stringify(data, null, 2) + "\n", "utf8");
         return json({ ok: true });
@@ -471,39 +485,31 @@ Bun.serve({
       return new Response(data, { headers: { "content-type": "application/json" } });
     }
 
-    if (req.method === "POST" && url.pathname === "/api/backdrops") {
-      let body: unknown;
+    if (req.method === "POST" && (url.pathname === "/api/backdrops" || url.pathname === "/api/room-names")) {
+      let body: { base?: unknown; data?: unknown };
       try {
-        body = await req.json();
+        body = await req.json() as typeof body;
       } catch {
         return badRequest("Body is not valid JSON.");
       }
-      try {
-        const file = parseBackdrops(body, await roomEntriesOnDisk(), await eventsOnDisk());
-        const outOfBounds = propBoundsError(file);
-        if (outOfBounds) return badRequest(outOfBounds);
-      } catch (e) {
-        return badRequest((e as Error).message);
-      }
-      await writeFile(BACKDROPS_PATH, JSON.stringify(body, null, 2) + "\n", "utf8");
-      return json({ ok: true });
-    }
-
-    if (req.method === "POST" && url.pathname === "/api/room-names") {
-      let body: unknown;
-      try {
-        body = await req.json();
-      } catch {
-        return badRequest("Body is not valid JSON.");
-      }
-      try {
-        const entries = Object.values(parseRoomNames(body)).flat();
-        parseBackdrops(await readJsonFile("backdrops.json"), entries, await eventsOnDisk());
-      } catch (e) {
-        return badRequest((e as Error).message);
-      }
-      await writeFile(ROOM_NAMES_PATH, JSON.stringify(body, null, 2) + "\n", "utf8");
-      return json({ ok: true });
+      if (!body || !Object.hasOwn(body, "base") || !Object.hasOwn(body, "data")) return badRequest("The original and edited data are required.");
+      const isBackdrops = url.pathname === "/api/backdrops";
+      const filename = isBackdrops ? "backdrops.json" : "room-names.json";
+      return queueCombatFxWrite(async () => {
+        if (JSON.stringify(await readJsonFile(filename)) !== JSON.stringify(body.base)) return json({ error: "File changed on disk. Your draft was kept; reload before saving." }, 409);
+        try {
+          if (isBackdrops) {
+            const file = parseBackdrops(body.data, await roomEntriesOnDisk(), await eventsOnDisk());
+            const outOfBounds = propBoundsError(file);
+            if (outOfBounds) return badRequest(outOfBounds);
+          } else {
+            const entries = Object.values(parseRoomNames(body.data)).flat();
+            parseBackdrops(await readJsonFile("backdrops.json"), entries, await eventsOnDisk());
+          }
+        } catch (e) { return badRequest((e as Error).message); }
+        await writeJsonFile(filename, body.data);
+        return json({ ok: true });
+      });
     }
 
     if (req.method === "POST" && url.pathname === "/api/backdrop-preview") {
@@ -604,13 +610,18 @@ Bun.serve({
     }
 
     if (req.method === "POST" && url.pathname === "/api/edit/class") {
-      let body: { classId?: unknown; base?: unknown; growthWeights?: unknown; religionId?: unknown };
+      let body: { classId?: unknown; base?: unknown; growthWeights?: unknown; religionId?: unknown; original?: { base?: unknown; growthWeights?: unknown; religionId?: unknown } };
       try { body = (await req.json()) as typeof body; } catch { return badRequest("Body is not valid JSON."); }
       if (typeof body.classId !== "string") return badRequest("classId is required.");
       return queueCombatFxWrite(async () => {
         const classes = (await readJsonFile("classes.json")) as Record<string, unknown>[];
         const cls = classes.find((c) => c.id === body.classId);
         if (!cls) return badRequest(`Unknown class id "${body.classId}".`);
+        if (body.original?.base !== undefined && !matchesOriginal(cls, body.original.base) || body.original?.religionId !== undefined && !matchesOriginal(cls.religionId, body.original.religionId)) return staleEdit();
+        if (body.original?.growthWeights !== undefined) {
+          const growth = await readJsonFile("growth-weights.json") as { classGrowthWeights: Record<string, unknown> };
+          if (!matchesOriginal(growth.classGrowthWeights[body.classId as string], body.original.growthWeights)) return staleEdit();
+        }
         if (body.base !== undefined) {
           if (typeof body.base !== "object" || body.base === null) return badRequest("base must be an object.");
           const err = applyNumericPatch(cls, body.base as Record<string, unknown>, CLASS_BASE_FIELDS);
@@ -636,13 +647,14 @@ Bun.serve({
     }
     
     if (req.method === "POST" && url.pathname === "/api/edit/monster") {
-      let body: { archetypeId?: unknown; base?: unknown; actionWeights?: unknown };
+      let body: { archetypeId?: unknown; base?: unknown; actionWeights?: unknown; original?: { base?: unknown; actionWeights?: unknown } };
       try { body = (await req.json()) as typeof body; } catch { return badRequest("Body is not valid JSON."); }
       if (typeof body.archetypeId !== "string") return badRequest("archetypeId is required.");
       return queueCombatFxWrite(async () => {
         const monsters = (await readJsonFile("monsters.json")) as Record<string, unknown>[];
         const monster = monsters.find((m) => m.id === body.archetypeId);
         if (!monster) return badRequest(`Unknown monster archetype id "${body.archetypeId}".`);
+        if (body.original?.base !== undefined && !matchesOriginal(monster, body.original.base) || body.original?.actionWeights !== undefined && !matchesOriginal(monster.actionWeights, body.original.actionWeights)) return staleEdit();
         if (body.base !== undefined) {
           if (typeof body.base !== "object" || body.base === null) return badRequest("base must be an object.");
           const err = applyNumericPatch(monster, body.base as Record<string, unknown>, MONSTER_BASE_FIELDS);
@@ -667,82 +679,97 @@ Bun.serve({
     }
 
     if (req.method === "POST" && url.pathname === "/api/edit/balance") {
-      let body: { combat?: unknown; survival?: unknown; party?: unknown; items?: unknown; floorGeneration?: unknown; events?: unknown; currency?: unknown; targeting?: unknown; faith?: unknown; temple?: unknown; rest?: unknown; reflection?: unknown };
+      let body: { combat?: unknown; survival?: unknown; party?: unknown; items?: unknown; floorGeneration?: unknown; events?: unknown; currency?: unknown; targeting?: unknown; faith?: unknown; temple?: unknown; rest?: unknown; reflection?: unknown; original?: unknown };
       try { body = (await req.json()) as typeof body; } catch { return badRequest("Body is not valid JSON."); }
-      const balance = (await readJsonFile("balance-config.json")) as Record<string, unknown>;
-      const flatSections: [string, readonly string[]][] = [
-        ["combat", BALANCE_COMBAT_FIELDS],
-        ["survival", BALANCE_SURVIVAL_FIELDS],
-        ["party", BALANCE_PARTY_FIELDS],
-        ["items", BALANCE_ITEMS_FIELDS],
-        ["floorGeneration", BALANCE_FLOOR_GENERATION_FIELDS],
-        ["events", BALANCE_EVENTS_FIELDS],
-      ];
-      for (const [key, allowed] of flatSections) {
-        const patch = (body as Record<string, unknown>)[key];
-        if (patch === undefined) continue;
-        if (typeof patch !== "object" || patch === null) return badRequest(`${key} must be an object.`);
-        const err = applyNumericPatch(balance[key] as Record<string, unknown>, patch as Record<string, unknown>, allowed);
-        if (err) return badRequest(err);
-      }
-      for (const key of NESTED_BALANCE_SECTIONS) {
-        const patch = body[key];
-        if (patch === undefined) continue;
-        if (typeof patch !== "object" || patch === null) return badRequest(`${key} must be an object.`);
-        const err = applyNestedNumericPatch(balance[key] as Record<string, unknown>, patch as Record<string, unknown>, `${key}.`);
-        if (err) return badRequest(err);
-      }
-      if (NESTED_BALANCE_SECTIONS.some((key) => body[key] !== undefined)) {
-        const err = nestedBalanceError(balance);
-        if (err) return badRequest(err);
-      }
-      if (body.currency !== undefined) {
-        if (typeof body.currency !== "object" || body.currency === null) return badRequest("currency must be an object.");
-        const currencyPatch = body.currency as { coinDropByTier?: unknown };
-        if (currencyPatch.coinDropByTier !== undefined) {
-          if (typeof currencyPatch.coinDropByTier !== "object" || currencyPatch.coinDropByTier === null) return badRequest("currency.coinDropByTier must be an object.");
-          const currency = balance.currency as Record<string, unknown>;
-          const err = applyTierRangePatch(currency.coinDropByTier as Record<string, unknown>, currencyPatch.coinDropByTier as Record<string, unknown>, COIN_DROP_TIERS);
+      return queueCombatFxWrite(async () => {
+        const balance = (await readJsonFile("balance-config.json")) as Record<string, unknown>;
+        if (body.original !== undefined && !matchesOriginal(balance, body.original)) return staleEdit();
+        const flatSections: [string, readonly string[]][] = [
+          ["combat", BALANCE_COMBAT_FIELDS],
+          ["survival", BALANCE_SURVIVAL_FIELDS],
+          ["party", BALANCE_PARTY_FIELDS],
+          ["items", BALANCE_ITEMS_FIELDS],
+          ["floorGeneration", BALANCE_FLOOR_GENERATION_FIELDS],
+          ["events", BALANCE_EVENTS_FIELDS],
+        ];
+        for (const [key, allowed] of flatSections) {
+          const patch = (body as Record<string, unknown>)[key];
+          if (patch === undefined) continue;
+          if (typeof patch !== "object" || patch === null) return badRequest(`${key} must be an object.`);
+          const err = applyNumericPatch(balance[key] as Record<string, unknown>, patch as Record<string, unknown>, allowed);
           if (err) return badRequest(err);
         }
-      }
-      if (body.targeting !== undefined) {
-        if (typeof body.targeting !== "object" || body.targeting === null) return badRequest("targeting must be an object.");
-        const targeting = body.targeting as TargetingConfig;
-        const err = targetingConfigError(targeting);
-        if (err) return badRequest(err);
-        const orphan = MONSTER_ARCHETYPES.find((m) => !(m.aiPattern in targeting.profiles));
-        if (orphan) return badRequest(`${orphan.id} uses aiPattern "${orphan.aiPattern}", which this config drops.`);
-        balance.targeting = {
-          lowHpRankScores: targeting.lowHpRankScores,
-          fearRankScores: targeting.fearRankScores,
-          damageRankScores: targeting.damageRankScores,
-          damageMemoryDecay: targeting.damageMemoryDecay,
-          rangeScores: targeting.rangeScores,
-          profiles: targeting.profiles,
-        };
-      }
-      await writeJsonFile("balance-config.json", balance);
-      return json({ ok: true });
+        if (body.survival !== undefined) {
+          const survival = balance.survival as Record<string, number>;
+          const thresholds = [1, 2, 3, 4].map((tier) => survival[`campReflectionTier${tier}Threshold`]!);
+          if (thresholds.some((value, index) => !Number.isInteger(value) || value < 0 || index > 0 && value <= thresholds[index - 1]!)) return badRequest("Camp reflection thresholds must be non-negative integers in increasing order.");
+        }
+        if (body.party !== undefined) {
+          const party = balance.party as Record<string, number>;
+          if (!Number.isInteger(party.startingCoins) || party.startingCoins! < 0) return badRequest("startingCoins must be a non-negative integer.");
+        }
+        for (const key of NESTED_BALANCE_SECTIONS) {
+          const patch = body[key];
+          if (patch === undefined) continue;
+          if (typeof patch !== "object" || patch === null) return badRequest(`${key} must be an object.`);
+          const err = applyNestedNumericPatch(balance[key] as Record<string, unknown>, patch as Record<string, unknown>, `${key}.`);
+          if (err) return badRequest(err);
+        }
+        if (NESTED_BALANCE_SECTIONS.some((key) => body[key] !== undefined)) {
+          const err = nestedBalanceError(balance);
+          if (err) return badRequest(err);
+        }
+        if (body.currency !== undefined) {
+          if (typeof body.currency !== "object" || body.currency === null) return badRequest("currency must be an object.");
+          const currencyPatch = body.currency as { coinDropByTier?: unknown };
+          if (currencyPatch.coinDropByTier !== undefined) {
+            if (typeof currencyPatch.coinDropByTier !== "object" || currencyPatch.coinDropByTier === null) return badRequest("currency.coinDropByTier must be an object.");
+            const currency = balance.currency as Record<string, unknown>;
+            const err = applyTierRangePatch(currency.coinDropByTier as Record<string, unknown>, currencyPatch.coinDropByTier as Record<string, unknown>);
+            if (err) return badRequest(err);
+          }
+        }
+        if (body.targeting !== undefined) {
+          if (typeof body.targeting !== "object" || body.targeting === null) return badRequest("targeting must be an object.");
+          const targeting = body.targeting as TargetingConfig;
+          const err = targetingConfigError(targeting);
+          if (err) return badRequest(err);
+          const orphan = MONSTER_ARCHETYPES.find((m) => !(m.aiPattern in targeting.profiles));
+          if (orphan) return badRequest(`${orphan.id} uses aiPattern "${orphan.aiPattern}", which this config drops.`);
+          balance.targeting = {
+            lowHpRankScores: targeting.lowHpRankScores,
+            fearRankScores: targeting.fearRankScores,
+            damageRankScores: targeting.damageRankScores,
+            damageMemoryDecay: targeting.damageMemoryDecay,
+            rangeScores: targeting.rangeScores,
+            profiles: targeting.profiles,
+          };
+        }
+        await writeJsonFile("balance-config.json", balance);
+        return json({ ok: true });
+      });
     }
 
     if (req.method === "POST" && url.pathname === "/api/edit/level-growth") {
-      let body: { eliteMultiplier?: unknown; bossMultiplier?: unknown; top?: unknown };
+      let body: { eliteMultiplier?: unknown; bossMultiplier?: unknown; top?: unknown; original?: { eliteMultiplier?: unknown; bossMultiplier?: unknown; top?: unknown } };
       try { body = (await req.json()) as typeof body; } catch { return badRequest("Body is not valid JSON."); }
-      const levelGrowth = (await readJsonFile("level-growth.json")) as Record<string, unknown>;
-      for (const [field, key] of [["eliteMultiplier", body.eliteMultiplier], ["bossMultiplier", body.bossMultiplier]] as const) {
-        if (key === undefined) continue;
-        if (typeof key !== "object" || key === null) return badRequest(`${field} must be an object.`);
-        const err = applyNumericPatch(levelGrowth[field] as Record<string, unknown>, key as Record<string, unknown>, LEVEL_GROWTH_MULTIPLIER_FIELDS);
-        if (err) return badRequest(err);
-      }
-      if (body.top !== undefined) {
-        if (typeof body.top !== "object" || body.top === null) return badRequest("top must be an object.");
-        const err = applyNumericPatch(levelGrowth, body.top as Record<string, unknown>, LEVEL_GROWTH_TOP_FIELDS);
-        if (err) return badRequest(err);
-      }
-      await writeJsonFile("level-growth.json", levelGrowth);
-      return json({ ok: true });
+      return queueCombatFxWrite(async () => {
+        const levelGrowth = (await readJsonFile("level-growth.json")) as Record<string, unknown>;
+        if (body.original?.eliteMultiplier !== undefined && !matchesOriginal(levelGrowth.eliteMultiplier, body.original.eliteMultiplier) || body.original?.bossMultiplier !== undefined && !matchesOriginal(levelGrowth.bossMultiplier, body.original.bossMultiplier) || body.original?.top !== undefined && !matchesOriginal(levelGrowth, body.original.top)) return staleEdit();
+        for (const [field, key] of [["eliteMultiplier", body.eliteMultiplier], ["bossMultiplier", body.bossMultiplier]] as const) {
+          if (key === undefined) continue;
+          if (typeof key !== "object" || key === null) return badRequest(`${field} must be an object.`);
+          const err = applyNumericPatch(levelGrowth[field] as Record<string, unknown>, key as Record<string, unknown>, LEVEL_GROWTH_MULTIPLIER_FIELDS);
+          if (err) return badRequest(err);
+        }
+        if (body.top !== undefined) {
+          if (typeof body.top !== "object" || body.top === null) return badRequest("top must be an object.");
+          const err = applyNumericPatch(levelGrowth, body.top as Record<string, unknown>, LEVEL_GROWTH_TOP_FIELDS);
+          if (err) return badRequest(err);
+        }
+        await writeJsonFile("level-growth.json", levelGrowth);
+        return json({ ok: true });
+      });
     }
 
     if (req.method === "GET" && url.pathname === "/api/level-by-depth") {
@@ -828,12 +855,17 @@ Bun.serve({
           if (entryError) return badRequest(entryError);
           entry = body.entry as { id: string };
           base = body.base;
+        } else {
+          let body: { base?: unknown };
+          try { body = await req.json() as typeof body; } catch { return badRequest("Body is not valid JSON."); }
+          if (!body || !Object.hasOwn(body, "base")) return badRequest("The original entry is required.");
+          base = body.base;
         }
         return queueCombatFxWrite(async () => {
           const entries = (await readJsonFile(file)) as { id: string }[];
           const index = entries.findIndex((e) => e.id === id);
           if (index === -1) return badRequest(`"${id}" does not exist.`);
-          if (entry && JSON.stringify(entries[index]) !== JSON.stringify(base)) return json({ error: `"${id}" changed on disk since it was loaded. Reload it before saving.` }, 409);
+          if (JSON.stringify(entries[index]) !== JSON.stringify(base)) return json({ error: `"${id}" changed on disk since it was loaded. Reload it before saving.` }, 409);
           if (entry && entry.id !== id && entries.some((e) => e.id === entry.id)) return badRequest(`"${entry.id}" already exists.`);
           const pairingError = entityType === "item" ? trophyPairingError(entries[index], entry) : null;
           if (pairingError) return badRequest(pairingError);

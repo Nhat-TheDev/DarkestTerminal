@@ -13,6 +13,114 @@ const saveStart = editor.indexOf("  async function saveHandler() {");
 const saveEnd = editor.indexOf('\n  categoryEl.addEventListener("change"', saveStart);
 const saveSource = editor.slice(saveStart, saveEnd);
 
+test("saving a balance form does not rerender over edits made during the request", async () => {
+  const start = editor.indexOf("function wireSaveButton(");
+  const end = editor.indexOf("/** Generic edit card", start);
+  let handler!: () => Promise<void>, resolve!: () => void;
+  let value = 1, rerenders = 0;
+  const pending = new Promise<void>((done) => { resolve = done; });
+  const status = { textContent: "", className: "" };
+  const context = { apiPost: async () => pending, waitForServerRestart: async () => {} };
+  const wire = runInNewContext(editor.slice(start, end) + "\nwireSaveButton", context) as (button: unknown, status: unknown, path: string, read: () => unknown, after: () => void) => void;
+  wire({ addEventListener: (_: string, fn: typeof handler) => { handler = fn; } }, status, "/save", () => ({ value }), () => { rerenders++; });
+  const saving = handler();
+  value = 2;
+  resolve();
+  await saving;
+  expect(rerenders).toBe(0);
+  expect(status.textContent).toContain("newer edits");
+});
+
+test("rebalance form sends the value it loaded as its conflict baseline", async () => {
+  const start = editor.indexOf("function wireSaveButton(");
+  const end = editor.indexOf("/** Generic edit card", start);
+  let handler!: () => Promise<void>, initialize!: () => void, value = 1, sent: any;
+  const context = { setTimeout: (fn: () => void) => { initialize = fn; }, apiPost: async (_path: string, body: unknown) => { sent = body; }, waitForServerRestart: async () => {} };
+  const wire = runInNewContext(editor.slice(start, end) + "\nwireSaveButton", context);
+  wire({ addEventListener: (_: string, fn: typeof handler) => { handler = fn; } }, { textContent: "", className: "" }, "/api/edit/balance", () => ({ party: { startingCoins: value } }));
+  initialize();
+  value = 2;
+  await handler();
+  expect(sent.original).toEqual({ party: { startingCoins: 1 } });
+  expect(sent.party.startingCoins).toBe(2);
+});
+
+test("monster EXP editor uses the JSON base reward for an elite", () => {
+  const start = editor.indexOf("function buildMonsterExpEditCard(");
+  const end = editor.indexOf("\nfunction buildMonsterActionWeightsEditCard", start);
+  let value: unknown;
+  const node = { appendChild() {} };
+  const context = { META: { monsters: [{ id: "fixture", expReward: 12 }] },
+    el: () => node, editField: (_id: string, _label: string, v: unknown) => { value = v; return node; }, wireSaveButton() {} };
+  runInNewContext(editor.slice(start, end) + '\nbuildMonsterExpEditCard("fixture", { final: { expReward: 36 } })', context);
+  expect(value).toBe(12);
+});
+
+test("Data Editor preserves edits made while an existing entry is saving", async () => {
+  const start = editor.indexOf('  saveBtn.addEventListener("click", async () => {', editor.indexOf('const FORM_RENDERERS'));
+  const end = editor.indexOf("  let deleteArmed", start);
+  let handler!: () => Promise<void>, release!: () => void, shown = 0;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  const entry = { id: "fixture", name: "Before", description: "Text" };
+  let name = "Submitted";
+  const context = {
+    saveBtn: { addEventListener: (_: string, fn: typeof handler) => { handler = fn; } },
+    currentForm: { collect: () => ({ ...entry, name }) }, currentEntry: entry,
+    typeEl: { value: "item" }, listEl: { value: "" }, entries: [entry],
+    setDataStatus() {}, showForm() { shown++; }, loadList: async () => {}, loadReferenceData: async () => {},
+    waitForServerRestart: async () => {}, fetch: async () => { await pending; return { ok: true, json: async () => ({ ok: true }) }; },
+  };
+  runInNewContext(editor.slice(start, end), context);
+  const saving = handler();
+  name = "Newer draft";
+  release();
+  await saving;
+  expect(shown).toBe(0);
+  expect(name).toBe("Newer draft");
+});
+
+test.each([false, true])("Data Editor refreshes disk changes while preserving draft=%s", async (dirty) => {
+  const start = editor.indexOf("  async function refreshDataEditor(");
+  expect(start).toBeGreaterThan(-1);
+  const end = editor.indexOf("\n  typeEl.addEventListener", start);
+  const original = { id: "fixture", name: "Original" }, latest = { id: "fixture", name: "Latest" };
+  let shown: unknown;
+  const context = { currentEntry: original, currentForm: { collect: () => ({ ...original, name: dirty ? "Draft" : "Original" }) },
+    formBaseline: JSON.stringify(original), dataRefreshing: false, typeEl: { value: "item" }, listEl: { value: "fixture" }, entries: [original],
+    api: async () => [latest], renderList() {}, showForm: (entry: unknown) => { shown = entry; } };
+  await runInNewContext(editor.slice(start, end) + "\nrefreshDataEditor()", context);
+  expect(context.entries).toEqual([latest]);
+  expect(shown).toEqual(dirty ? undefined : latest);
+});
+
+test.each([false, true])("Sprite Editor refreshes disk changes while preserving draft=%s", async (dirty) => {
+  const start = editor.indexOf("  async function refreshSpriteEditor(");
+  expect(start).toBeGreaterThan(-1);
+  const end = editor.indexOf("\n  function currentSection()", start);
+  const old = { rows: ["A"], palette: { A: "#ffffff" } }, latest = { rows: ["A"], palette: { A: "#000000" } };
+  const data = { classes: { hero: old } }, disk = { classes: { hero: latest } };
+  let loaded: unknown;
+  const context = { spritesData: data, spriteRefreshing: false, category: "classes", existingIdEl: { value: "hero" }, idInputEl: { value: "hero" },
+    grid: [["A"]], palette: { A: dirty ? "#ff0000" : "#ffffff" }, api: async () => disk,
+    currentSection: () => context.spritesData.classes, populateExistingIds() {}, loadSpriteIntoEditor: (sprite: unknown) => { loaded = sprite; } };
+  await runInNewContext(editor.slice(start, end) + "\nrefreshSpriteEditor()", context);
+  expect(loaded).toEqual(dirty ? undefined : latest);
+  expect(context.spritesData).toEqual(dirty ? data : disk);
+});
+
+test("Backdrop refresh updates clean rooms but preserves an unsaved backdrop", async () => {
+  const start = editor.indexOf("  async function refreshBackdropData(");
+  expect(start).toBeGreaterThan(-1);
+  const end = editor.indexOf("\n  bd(\"bdRooms\")", start);
+  const baseBackdrop = { pixel: 0 }, draft = { pixel: 1 }, baseRooms = { room: "Old" }, newRooms = { room: "New" };
+  const context = { backdrops: draft, roomNames: baseRooms, savedBackdrops: baseBackdrop, savedRoomNames: baseRooms, backdropRefreshing: false, structuredClone,
+    api: async (url: string) => url === "/api/backdrops" ? { pixel: 2 } : newRooms,
+    renderRooms() {}, renderScene() {}, schedulePreview() {} };
+  await runInNewContext(editor.slice(start, end) + "\nrefreshBackdropData()", context);
+  expect(context.backdrops).toBe(draft);
+  expect(context.roomNames).toBe(newRooms);
+});
+
 test.each(["during", "after"])("sprite cache retains the submitted palette when colors change %s saving", async (when) => {
   expect(saveStart).toBeGreaterThan(-1);
   expect(saveEnd).toBeGreaterThan(saveStart);

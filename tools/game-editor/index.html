@@ -370,11 +370,11 @@
           <select id="char-class"></select>
         </div>
         <div class="field">
-          <label for="char-level">Level (1-100)</label>
-          <input type="number" id="char-level" min="1" max="100" value="1" />
+          <label for="char-level" id="char-level-label">Level</label>
+          <input type="number" id="char-level" min="1" value="1" />
         </div>
         <div class="field">
-          <input type="range" id="char-level-slider" min="1" max="100" value="1" />
+          <input type="range" id="char-level-slider" min="1" value="1" />
         </div>
       </div>
       <div class="row">
@@ -818,25 +818,21 @@ function signedPct(n, digits) {
   return n > 0 ? "+" + v + "%" : v + "%";
 }
 
-// Mirrors characterBalancePoints()/monsterBalancePoints() in tools/rebalance-editor/calc.ts exactly
-// (tier1 rates = data/level-growth.json tiers[0]; speedRate is calc.ts's hand-picked BALANCE_POINTS_SPEED_RATE),
-// so the Rebalance tab's score can recompute live while typing, without a round-trip per keystroke.
-const BALANCE_TIER1_RATES = { attack: 3, defense: 2, maxHp: 14, maxMp: 6, magicPower: 3 };
-const BALANCE_SPEED_RATE = 12;
-
 function characterBalancePointsClient(base) {
+  const rates = META.levelGrowth.balancePointRates;
   return (
-    base.attack / BALANCE_TIER1_RATES.attack +
-    base.defense / BALANCE_TIER1_RATES.defense +
-    base.maxHp / BALANCE_TIER1_RATES.maxHp +
-    base.maxMp / BALANCE_TIER1_RATES.maxMp +
-    base.magicPower / BALANCE_TIER1_RATES.magicPower +
-    base.speed / BALANCE_SPEED_RATE
+    base.attack / rates.attack +
+    base.defense / rates.defense +
+    base.maxHp / rates.maxHp +
+    base.maxMp / rates.maxMp +
+    base.magicPower / rates.magicPower +
+    base.speed / META.levelGrowth.balancePointSpeedRate
   );
 }
 
 function monsterBalancePointsClient(base) {
-  return base.attack / BALANCE_TIER1_RATES.attack + base.defense / BALANCE_TIER1_RATES.defense + base.hp / BALANCE_TIER1_RATES.maxHp + base.speed / BALANCE_SPEED_RATE;
+  const rates = META.levelGrowth.balancePointRates;
+  return base.attack / rates.attack + base.defense / rates.defense + base.hp / rates.maxHp + base.speed / META.levelGrowth.balancePointSpeedRate;
 }
 
 /** weak/medium/strong come from the archetype's own `powerTier`; guard-only archetypes (Giant Spider, Dragon, ...)
@@ -919,22 +915,40 @@ async function waitForServerRestart(maxAttempts = 40, intervalMs = 250) {
  * bun --watch restart to finish (see waitForServerRestart), then calls `afterSave()` to
  * re-render just the affected panel(s) — same pattern as tools/sprite-editor (refetch + patch
  * the DOM in place, no full-page reload). `readBody` may throw to abort with a client-side error. */
-function wireSaveButton(saveBtn, status, apiPath, readBody, afterSave) {
+function wireSaveButton(saveBtn, status, apiPath, readBody, afterSave, afterSaveKeepsDraft = false) {
+  let saving = false;
+  let original;
+  const rebalance = apiPath.startsWith("/api/edit/");
+  if (rebalance) {
+    let attempts = 0;
+    const capture = () => {
+      try { original = readBody(); } catch { if (++attempts < 20) setTimeout(capture, 50); }
+    };
+    setTimeout(capture, 0);
+  }
   saveBtn.addEventListener("click", async () => {
+    if (saving) return;
+    saving = true;
     status.textContent = "Saving...";
     status.className = "save-status";
     try {
-      await apiPost(apiPath, readBody());
+      const body = readBody();
+      const submitted = JSON.stringify(body);
+      if (rebalance && original === undefined) throw new Error("Could not read the original values. Reload before saving.");
+      await apiPost(apiPath, rebalance ? { ...body, original } : body);
+      if (rebalance) original = JSON.parse(submitted);
       status.textContent = "Saved — refreshing…";
       status.className = "save-status ok";
       await waitForServerRestart();
-      status.textContent = "Saved.";
+      let changed = true;
+      try { changed = JSON.stringify(readBody()) !== submitted; } catch {}
+      status.textContent = changed ? "Saved; newer edits remain unsaved." : "Saved.";
       status.className = "save-status ok";
-      if (afterSave) await afterSave();
+      if (afterSave && (!changed || afterSaveKeepsDraft)) await afterSave(body);
     } catch (err) {
       status.textContent = "Error: " + err.message;
       status.className = "save-status error";
-    }
+    } finally { saving = false; }
   });
 }
 
@@ -1065,6 +1079,8 @@ async function boot() {
   }
 
   populateFearTierSelect($("#global-fear-tier"));
+  $("#char-level-label").textContent = `Level (1-${META.levelGrowth.maxLevel})`;
+  $("#char-level").max = $("#char-level-slider").max = String(META.levelGrowth.maxLevel);
   populateClassSelect($("#char-class"));
   populateMonsterSelect($("#mon-archetype"));
   populateClassSelect($("#rb-char-class"));
@@ -1750,7 +1766,7 @@ function buildMonsterBaseEditCard(archetypeId, data, tierAvgInfo) {
 
 function buildMonsterExpEditCard(archetypeId, data) {
   const card = el("div", { class: "card" }, [el("h3", { text: "Exp reward" })]);
-  card.appendChild(el("div", { class: "edit-form" }, [editField("edit-mon-expReward", "expReward", data.final.expReward)]));
+  card.appendChild(el("div", { class: "edit-form" }, [editField("edit-mon-expReward", "expReward", META.monsters.find((monster) => monster.id === archetypeId).expReward)]));
   const saveRow = el("div", { class: "edit-form" });
   const saveBtn = el("button", { class: "action", text: "Save" });
   const status = el("span", { class: "save-status" });
@@ -1837,8 +1853,8 @@ async function renderRebalanceMonster() {
 function renderRebalanceCoin() {
   const out = $("#rb-coin-output");
   out.innerHTML = "";
-  const tiers = ["weak", "medium", "strong", "elite", "boss"];
   const coin = META.balance.currency.coinDropByTier;
+  const tiers = Object.keys(coin);
   const card = el("div", { class: "card" }, [el("h3", { text: "Coin drop by tier" })]);
   const form = el("div", { class: "edit-form" });
   for (const tier of tiers) {
@@ -2154,7 +2170,8 @@ function renderOther() {
   out.appendChild(el("p", { class: "hint", text: "roomCompositionTemplates (monster power tiers per combat room) is a nested structure not editable here — edit data/balance-config.json directly." }));
 
   out.appendChild(el("h2", { class: "tab-section-title", text: "Party" }));
-  out.appendChild(buildBalanceEditCard("Party", "data/balance-config.json", "party", Object.entries(b.party).map(([key, value]) => ({ key, value })), renderOther));
+  out.appendChild(buildBalanceEditCard("Party", "data/balance-config.json", "party", ["maxEquippedArtifacts", "startingExplorationKits", "maxExplorationKits", "startingCoins"].filter((key) => typeof b.party[key] === "number").map((key) => ({ key, value: b.party[key] })), renderOther));
+  out.appendChild(el("p", { class: "hint", text: `Party size: ${b.party.size} (read-only). Starting items: ${Object.entries(b.party.startingItems).map(([id, count]) => `${id}: ${count}`).join(", ")} (read-only).` }));
 
   out.appendChild(el("h2", { class: "tab-section-title", text: "Combat / AI" }));
   out.appendChild(
@@ -2270,6 +2287,7 @@ boot();
   const ERASER = ".";
 
   let spritesData = null;       // full file contents from the server
+  let spriteRefreshing = false;
   let category = "classes";
   let width = 9, height = 9;
   let grid = [];                // grid[row][col] = palette key or "."
@@ -2348,6 +2366,28 @@ boot();
     EVENT_IDS = (await (await fetch("/api/events")).json()).map((e) => e.id);
     SUMMON_IDS = (await (await fetch("/api/summons")).json()).archetypes.map((a) => a.id);
     TEMPLE_SPRITE_IDS = (await (await fetch("/api/religions")).json()).map((r) => r.templeSpriteId);
+  }
+
+  async function refreshSpriteEditor() {
+    if (spriteRefreshing || !spritesData) return;
+    const selectedCategory = category, id = existingIdEl.value;
+    const base = currentSection()[id];
+    const draft = () => JSON.stringify({ rows: grid.map((row) => row.join("")), palette });
+    if (!base || idInputEl.value !== id || draft() !== JSON.stringify(base)) return;
+    spriteRefreshing = true;
+    try {
+      const latest = await api("/api/sprites");
+      if (category !== selectedCategory || existingIdEl.value !== id || idInputEl.value !== id || draft() !== JSON.stringify(base)) return;
+      if (JSON.stringify(latest) === JSON.stringify(spritesData)) return;
+      spritesData = latest;
+      populateExistingIds();
+      if (currentSection()[id]) {
+        existingIdEl.value = id;
+        idInputEl.value = id;
+        loadSpriteIntoEditor(currentSection()[id]);
+      } else if (existingIdEl.value) loadBtnHandler();
+      else newBtnHandler();
+    } finally { spriteRefreshing = false; }
   }
 
   function currentSection() {
@@ -2692,7 +2732,7 @@ boot();
       const res = await fetch("/api/sprites", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ category: savedCategory, id, sprite }),
+        body: JSON.stringify({ category: savedCategory, id, sprite, base: section[id] ?? null }),
       });
       const data = await res.json();
       if (!data.ok) {
@@ -2740,6 +2780,7 @@ boot();
   elId("moveRightBtn").addEventListener("click", () => moveBtnHandler(1, 0));
   elId("addColorBtn").addEventListener("click", addColorHandler);
   elId("saveBtn").addEventListener("click", saveHandler);
+  setInterval(() => { if (!document.hidden) refreshSpriteEditor().catch(() => {}); }, 2000);
 
   (async function init() {
     maxHeightLabel.textContent = String(maxHeight());
@@ -2763,8 +2804,6 @@ boot();
 (() => {
   let combatFxCatalog = { presets: {} };
   const SKILL_TARGETS = ["self", "singleAlly", "allAllies", "singleEnemy", "allEnemies", "singleAllyOrEnemy", "allAlliesAndEnemies"];
-  const ITEM_TIERS = ["common", "uncommon", "rare", "unique", "epic", "legendary"];
-  const DAMAGE_TYPES = ["physical", "magic", "fire", "ice", "lightning", "poison", "bleed", "holy"];
   const COMBAT_STATS = ["attack", "defense", "aggro", "speed", "magicPower", "maxHp"];
   const SKILL_EFFECT_KINDS = ["damage", "heal", "restoreMp", "applyStatusEffect", "removeStatusEffect", "modifyStat", "modifyCombatStat", "summon", "summonMonster", "commandSummons"];
   const SKILL_EFFECT_FIELDS = {
@@ -2799,7 +2838,6 @@ boot();
     curseAggroBoost: ["amount"],
   };
   const STAT_BOOST_STATS = ["attack", "defense", "maxHp", "maxMp", "magicPower", "speed"];
-  const MONSTER_TYPES = ["balanced", "tanky", "armored", "striker", "glass", "bruiser", "sentinel"];
   const POWER_TIERS = ["", "weak", "medium", "strong"];
   const ATTACK_RANGES = ["melee", "ranged"];
   const MONSTER_ROLES = ["normal", "elite", "boss"];
@@ -2820,6 +2858,7 @@ boot();
   let entries = [];
   let currentEntry = null; // null = creating a new entry
   let currentForm = null;  // { collect() }
+  let formBaseline = null, dataRefreshing = false;
   let monsterRaces = [];
   let monsterTraits = [];
   let monsterSkillsCatalog = [];
@@ -2918,7 +2957,7 @@ boot();
     const target = selectInput(["", ...SKILL_TARGETS], effect.target || "");
     const offenseMultiplierPercent = numberInput(effect.offenseMultiplierPercent, "1");
     const minPercent = numberInput(effect.minPercent, "1");
-    const damageType = selectInput(["", ...DAMAGE_TYPES], effect.damageType || "");
+    const damageType = selectInput(["", ...Object.keys(combatFxCatalog.damageTypes || {})], effect.damageType || "");
     const stat = selectInput(["", "fear", "satiety"], effect.stat || "");
     const combatStat = selectInput(["", ...COMBAT_STATS], effect.combatStat || "");
     const statusEffectId = textInput(effect.statusEffectId || "");
@@ -3124,7 +3163,7 @@ boot();
     // non-final-boss entry so it's never accidentally left blank.
     const minFloor = numberInput(entry.finalBoss ? undefined : (entry.minFloor ?? 0), "10");
     const minFloorHint = el("p", { class: "hint", text: "Required, non-negative multiple of 10 — leave empty only when Final boss is checked." });
-    const monsterType = selectInput(MONSTER_TYPES, entry.monsterType || "balanced");
+    const monsterType = selectInput(Object.keys(META.levelGrowth.monsterTypeMultiplier), entry.monsterType || "balanced");
     const aiPattern = selectInput(Object.keys(META.balance.targeting.profiles), entry.aiPattern || "aggressive");
     const powerTier = selectInput(POWER_TIERS, entry.powerTier || "");
     const attackRange = selectInput(ATTACK_RANGES, entry.attackRange || "melee");
@@ -3276,7 +3315,7 @@ boot();
     const name = textInput(entry.name);
     const description = el("textarea", { rows: "2", style: "width:100%;" }, [document.createTextNode(entry.description || "")]);
     const target = selectInput(SKILL_TARGETS, entry.target || "self");
-    const tier = selectInput(ITEM_TIERS, entry.tier || "common");
+    const tier = selectInput(Object.keys(META.balance.items.tierWeights), entry.tier || "common");
     const groupItem = checkboxField("Group trophy (drop weight scaled by groupDropMultiplier)", entry.groupItem);
     const combatUsable = checkboxField("Usable in combat", entry.combatUsable);
     const campKit = checkboxField("Camp kit (spent by Camp; exactly 1 item)", entry.campKit);
@@ -3492,6 +3531,7 @@ boot();
     currentEntry = entry;
     formLegend.textContent = TYPE_LABELS[typeEl.value] + (entry ? ": " + entry.id : " (new)");
     currentForm = FORM_RENDERERS[typeEl.value](entry);
+    try { formBaseline = JSON.stringify(currentForm.collect()); } catch { formBaseline = null; }
     deleteBtn.style.display = entry ? "" : "none";
     setDataStatus("");
   }
@@ -3512,6 +3552,25 @@ boot();
     ]);
   }
 
+  async function refreshDataEditor() {
+    if (dataRefreshing || !currentForm) return;
+    const type = typeEl.value, form = currentForm, entry = currentEntry, selected = listEl.value;
+    dataRefreshing = true;
+    try {
+      const latest = await api("/api/data/" + type);
+      if (typeEl.value !== type || currentForm !== form) return;
+      entries = latest;
+      renderList();
+      listEl.value = selected;
+      if (!entry || formBaseline === null) return;
+      let current;
+      try { current = JSON.stringify(form.collect()); } catch { return; }
+      if (current !== formBaseline) return;
+      const updated = latest.find((item) => item.id === entry.id);
+      if (JSON.stringify(updated) !== JSON.stringify(entry)) showForm(updated || null);
+    } finally { dataRefreshing = false; }
+  }
+
   typeEl.addEventListener("change", async () => {
     await loadReferenceData();
     await loadList();
@@ -3528,9 +3587,11 @@ boot();
     if (entry) showForm(entry);
   });
   newBtn.addEventListener("click", () => { listEl.value = ""; showForm(null); });
+  setInterval(() => { if (!document.hidden) refreshDataEditor().catch(() => {}); }, 2000);
 
   saveBtn.addEventListener("click", async () => {
     let body;
+    const submittedForm = currentForm, submittedType = typeEl.value;
     try {
       body = currentForm.collect();
     } catch (err) {
@@ -3555,9 +3616,18 @@ boot();
       }
       setDataStatus("Saved — refreshing…", "ok");
       await waitForServerRestart();
+      if (currentForm !== submittedForm || typeEl.value !== submittedType) return;
       if (typeEl.value === "monster-skill" || typeEl.value === "status") await loadReferenceData();
       await loadList();
+      if (currentForm !== submittedForm || typeEl.value !== submittedType) return;
       const saved = entries.find((e) => e.id === body.id);
+      let changed = true;
+      try { changed = JSON.stringify(currentForm.collect()) !== JSON.stringify(body); } catch {}
+      if (changed) {
+        currentEntry = saved || body;
+        setDataStatus("Saved; newer edits remain unsaved.", "ok");
+        return;
+      }
       listEl.value = body.id;
       showForm(saved || null);
       setDataStatus("Saved.", "ok");
@@ -3579,7 +3649,7 @@ boot();
     deleteBtn.textContent = "Delete";
     setDataStatus("Deleting...");
     try {
-      const res = await fetch("/api/data/" + typeEl.value + "/" + currentEntry.id, { method: "DELETE" });
+      const res = await fetch("/api/data/" + typeEl.value + "/" + currentEntry.id, { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ base: currentEntry }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
       setDataStatus("Deleted — refreshing…", "ok");
@@ -3610,6 +3680,9 @@ boot();
 
   let backdrops = null;
   let roomNames = null;
+  let savedBackdrops = null;
+  let savedRoomNames = null;
+  let backdropRefreshing = false;
   let eventScenes = [];         // events that name their own scene: { id, name, backdrop }
   let selectedRoom = null;      // { type, index } or { event: id }
   let monstersMeta = [];
@@ -3919,9 +3992,28 @@ boot();
   async function load() {
     let events;
     [backdrops, roomNames, events] = await Promise.all([api("/api/backdrops"), api("/api/room-names"), api("/api/events")]);
+    savedBackdrops = structuredClone(backdrops);
+    savedRoomNames = structuredClone(roomNames);
     eventScenes = events.filter((e) => typeof e.backdrop === "string").map((e) => ({ id: e.id, name: e.name, backdrop: e.backdrop }));
     if (!selectedRoom) selectRoom("combat", 0);
     else { renderRooms(); renderScene(); schedulePreview(); }
+  }
+
+  async function refreshBackdropData() {
+    if (backdropRefreshing || !backdrops || !roomNames) return;
+    const beforeBackdrops = JSON.stringify(backdrops), beforeRooms = JSON.stringify(roomNames);
+    backdropRefreshing = true;
+    try {
+      const [latestBackdrops, latestRooms] = await Promise.all([api("/api/backdrops"), api("/api/room-names")]);
+      let changed = false;
+      if (beforeBackdrops === JSON.stringify(savedBackdrops) && beforeBackdrops === JSON.stringify(backdrops) && beforeBackdrops !== JSON.stringify(latestBackdrops)) {
+        backdrops = latestBackdrops; savedBackdrops = structuredClone(latestBackdrops); changed = true;
+      }
+      if (beforeRooms === JSON.stringify(savedRoomNames) && beforeRooms === JSON.stringify(roomNames) && beforeRooms !== JSON.stringify(latestRooms)) {
+        roomNames = latestRooms; savedRoomNames = structuredClone(latestRooms); changed = true;
+      }
+      if (changed) { renderRooms(); renderScene(); schedulePreview(); }
+    } finally { backdropRefreshing = false; }
   }
 
   bd("bdRooms").addEventListener("change", (e) => {
@@ -3986,8 +4078,9 @@ boot();
   bd("bdShadow").addEventListener("change", schedulePreview);
 
   const status = bd("bdSaveStatus");
-  wireSaveButton(bd("bdSaveBackdrops"), status, "/api/backdrops", () => backdrops, load);
-  wireSaveButton(bd("bdSaveRooms"), status, "/api/room-names", () => roomNames, load);
+  wireSaveButton(bd("bdSaveBackdrops"), status, "/api/backdrops", () => ({ base: savedBackdrops, data: structuredClone(backdrops) }), (body) => { savedBackdrops = body.data; }, true);
+  wireSaveButton(bd("bdSaveRooms"), status, "/api/room-names", () => ({ base: savedRoomNames, data: structuredClone(roomNames) }), (body) => { savedRoomNames = body.data; }, true);
+  setInterval(() => refreshBackdropData().catch(() => {}), 2000);
 
   (async function init() {
     const meta = await api("/api/meta");
@@ -4420,14 +4513,15 @@ boot();
   fx('PreviewContext').onchange = () => { playTick = 0; };
   for (const name of ['Class', 'Monster']) fx(name).onchange = () => drawPreview();
   fx('Effect').onchange = () => selectEffect(fx('Effect').value);
-  async function reload() {
-    if (reloading || dirty && !confirm('Discard unsaved changes and reload?')) return;
-    stopPlayback();
+  async function reload(automatic = false) {
+    if (reloading || dirty && (automatic || !confirm('Discard unsaved changes and reload?'))) return;
     const selectedEffect = effect, before = JSON.stringify(file), epoch = saveEpoch, token = '?t=' + Date.now();
     reloading = true; catalogRequest++;
     try {
       const [loaded, loadedCatalogs] = await Promise.all([api('/api/combat-fx' + token), api('/api/combat-fx-catalogs' + token)]);
       if (saveEpoch !== epoch || effect !== selectedEffect || JSON.stringify(file) !== before) throw new Error('Your draft changed while reloading. Reload again to discard those edits.');
+      if (automatic && JSON.stringify(loaded) === baseline && JSON.stringify(loadedCatalogs) === JSON.stringify(catalogs)) return;
+      stopPlayback();
       file = loaded; applyCatalogs(loadedCatalogs); index = 0; baseline = JSON.stringify(file);
       refreshEffectList(); error(); renderFrame(); renderPalette(); renderMappings(); updateDirty(); drawPreview();
     } finally { reloading = false; }
@@ -4536,6 +4630,7 @@ boot();
   }).observe(panel, { attributes: true, attributeFilter: ['class'] });
   fx('Play').disabled = true;
   fx('Effect').disabled = true;
+  setInterval(() => { if (!saving && !presetBusy && !parseBusy) reload(true).catch(() => {}); }, 2000);
   reload().catch((err) => error('Load: ' + err.message));
 })();
 
