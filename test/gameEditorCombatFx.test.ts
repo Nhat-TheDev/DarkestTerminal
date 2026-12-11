@@ -4,6 +4,7 @@ import { CLASSES } from "../src/data/classes";
 import { MONSTER_ARCHETYPES } from "../src/data/monsters";
 import { IMPACT_TICKS, SESSION_MIN_TICKS } from "../src/ui/revealQueue";
 import { editSkillEffectAnimation, editCombatFxPreset, mergeCombatFxDraft, mergeCombatFxEffect, previewCombatFx } from "../tools/game-editor/combatFxPreview";
+import { NESTED_BALANCE_SECTIONS, nestedBalanceError } from "../tools/game-editor/balanceCheck";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { runInNewContext } from "node:vm";
@@ -337,6 +338,8 @@ function editorServer(files: Record<string, unknown>, beforeRead?: (filename: st
     writeFile: async (filename: string, data: string) => { files[path.basename(filename)] = JSON.parse(data); },
     assertMonsterDataConsistent() {}, assertMonsterKitConsistent() {}, MONSTER_ARCHETYPES: [], MONSTER_SKILLS: [],
     mergeCombatFxDraft, mergeCombatFxEffect, editCombatFxPreset, editSkillEffectAnimation, validateAnimationReferences, validateReactionReferences, validateReactionAnimation,
+    NESTED_BALANCE_SECTIONS, nestedBalanceError,
+    parseBackdrops: (value: unknown) => value, parseRoomNames: (value: unknown) => value, propBoundsError: () => null,
   });
   return (endpoint: string, method: string, body?: unknown) => fetch(new Request("http://localhost" + endpoint, { method, body: JSON.stringify(body) }));
 }
@@ -386,7 +389,7 @@ test("summon sprites save within the player slot and reject oversized rows or co
   };
   const originalClass = structuredClone(files["sprites.json"].classes);
   const request = editorServer(files);
-  const body = { category: "summons", id: "fixture-summon", sprite };
+  const body = { category: "summons", id: "fixture-summon", sprite, base: null };
   expect((await request("/api/sprites", "POST", body)).status).toBe(200);
   expect(files["sprites.json"].summons[body.id]).toEqual(sprite);
   expect(files["sprites.json"].classes).toEqual(originalClass);
@@ -413,7 +416,7 @@ test.each([
   const request = editorServer(files);
   const endpoint = "/api/data/" + type + "/" + id;
   for (const method of ["PUT", "DELETE"]) {
-    const response = await request(endpoint, method, method === "PUT" ? { entry: { ...entry, id: "renamed" }, base: entry } : undefined);
+    const response = await request(endpoint, method, method === "PUT" ? { entry: { ...entry, id: "renamed" }, base: entry } : { base: entry });
     expect(response.status).toBe(400);
     const { error } = await response.json() as { error: string };
     expect(error).toContain(mapping + "." + id);
@@ -424,7 +427,7 @@ test.each([
   expect((await request(endpoint, "PUT", { entry: updated, base: entry })).status).toBe(200);
   expect(files[filename]).toEqual([updated]);
   delete table[id];
-  expect((await request(endpoint, "DELETE")).status).toBe(200);
+  expect((await request(endpoint, "DELETE", { base: updated })).status).toBe(200);
   expect(files[filename]).toEqual([]);
 });
 
@@ -436,7 +439,7 @@ test("an effect save cannot restore a mapping after the catalog ID disappears", 
   draft.items[id] = "thrust";
   const files = { "combat-fx.json": base, "items.json": [{ id }] };
   const request = editorServer(files);
-  expect((await request("/api/data/item/" + id, "DELETE")).status).toBe(200);
+  expect((await request("/api/data/item/" + id, "DELETE", { base: { id } })).status).toBe(200);
   const save = await request("/api/combat-fx", "POST", { base, draft });
   expect(save.status).toBe(400);
   const { error } = await save.json() as { error: string };
@@ -524,7 +527,7 @@ test("a copied frame parses back unchanged and malformed frame JSON is rejected 
 
 test.each(["edit", "effect change"])("Reload preserves a newer draft after an in-flight %s", async (change) => {
   const editor = readFileSync(new URL("../tools/game-editor/index.html", import.meta.url), "utf8");
-  const start = editor.indexOf("  async function reload() {");
+  const start = editor.indexOf("  async function reload(");
   const source = editor.slice(start, editor.indexOf("\n  fx('Reload').onclick", start));
   let release!: (value: object) => void;
   const result = new Promise((resolve) => { release = resolve; });
@@ -542,9 +545,37 @@ test.each(["edit", "effect change"])("Reload preserves a newer draft after an in
   expect(context.file).toBe(draft);
 });
 
+test("automatic Combat Effects refresh leaves an unsaved draft untouched without prompting", async () => {
+  const editor = readFileSync(new URL("../tools/game-editor/index.html", import.meta.url), "utf8");
+  const start = editor.indexOf("  async function reload(");
+  const source = editor.slice(start, editor.indexOf("\n  function applyCatalogs", start));
+  let prompts = 0, requests = 0;
+  const draft = { pixel: 1 };
+  const context = { file: draft, effect: "thrust", dirty: true, reloading: false, saveEpoch: 0, catalogRequest: 0, baseline: "", index: 0,
+    confirm: () => { prompts++; return true; }, stopPlayback() {}, api: async () => { requests++; return {}; },
+    applyCatalogs() {}, refreshEffectList() {}, error() {}, renderFrame() {}, renderPalette() {}, renderMappings() {}, updateDirty() {}, drawPreview() {} };
+  await runInNewContext(source + "\nreload(true)", context);
+  expect(context.file).toBe(draft);
+  expect(prompts).toBe(0);
+  expect(requests).toBe(0);
+});
+
+test("automatic Combat Effects refresh loads changed JSON when there is no draft", async () => {
+  const editor = readFileSync(new URL("../tools/game-editor/index.html", import.meta.url), "utf8");
+  const start = editor.indexOf("  async function reload(");
+  const source = editor.slice(start, editor.indexOf("\n  function applyCatalogs", start));
+  const old = { pixel: 1 }, updated = { pixel: 2 };
+  const context = { file: old, effect: "thrust", dirty: false, reloading: false, saveEpoch: 0, catalogRequest: 0, baseline: JSON.stringify(old), index: 0, catalogs: {},
+    stopPlayback() {}, api: async (url: string) => url.startsWith("/api/combat-fx-catalogs") ? {} : updated,
+    applyCatalogs() {}, refreshEffectList() {}, error() {}, renderFrame() {}, renderPalette() {}, renderMappings() {}, updateDirty() {}, drawPreview() {} };
+  await runInNewContext(source + "\nreload(true)", context);
+  expect(context.file).toBe(updated);
+  expect(context.baseline).toBe(JSON.stringify(updated));
+});
+
 test("catalog refresh updates preview choices and mappings while returning to the tab preserves the draft", async () => {
   const editor = readFileSync(new URL("../tools/game-editor/index.html", import.meta.url), "utf8");
-  const start = editor.indexOf("  async function reload() {");
+  const start = editor.indexOf("  async function reload(");
   const source = editor.slice(start, editor.indexOf("\n  fx('Reload').onclick", start));
   const observerStart = editor.indexOf("  const panel = document.getElementById('panel-combat-fx');", start);
   const observer = editor.slice(observerStart, editor.indexOf("\n  fx('Play').disabled", observerStart));
@@ -654,7 +685,7 @@ test("selected-frame preview does not lose frames when duration is shorter than 
 
 test("a pending Reload cannot overwrite the draft after Save starts", async () => {
   const editor = readFileSync(new URL("../tools/game-editor/index.html", import.meta.url), "utf8");
-  const start = editor.indexOf("  async function reload() {");
+  const start = editor.indexOf("  async function reload(");
   const source = editor.slice(start, editor.indexOf("\n  fx('Reload').onclick", start));
   let release!: (value: object) => void;
   const result = new Promise((resolve) => { release = resolve; });
@@ -1055,4 +1086,90 @@ test.each(["monster-skills", "classes"] as const)("animation saves preserve conc
     expect(saved.map((entry) => entry.id)).toEqual([skill.id, "new-fixture-skill"]);
     expect(saved[0]!.effects[0]!.animation).toBe("fireball");
   }
+});
+
+
+test("balance editor saves survival thresholds and party coins without changing starting items", async () => {
+  const balance = JSON.parse(readFileSync(new URL("../data/balance-config.json", import.meta.url), "utf8"));
+  const files = { "balance-config.json": balance };
+  const request = editorServer(files);
+  const originalItems = structuredClone(balance.party.startingItems);
+  const survival = { campReflectionTier1Threshold: 4, campReflectionTier2Threshold: 8, campReflectionTier3Threshold: 15, campReflectionTier4Threshold: 25 };
+  expect((await request("/api/edit/balance", "POST", { survival })).status).toBe(200);
+  expect(files["balance-config.json"].survival.campReflectionTier1Threshold).toBe(4);
+  expect((await request("/api/edit/balance", "POST", { party: { startingCoins: 55 } })).status).toBe(200);
+  expect(files["balance-config.json"].party.startingCoins).toBe(55);
+  expect(files["balance-config.json"].party.startingItems).toEqual(originalItems);
+  expect((await request("/api/edit/balance", "POST", { survival: { campReflectionTier1Threshold: 99 } })).status).toBe(400);
+});
+
+test("coin drop editor accepts tiers present in JSON and rejects new tiers", async () => {
+  const balance = JSON.parse(readFileSync(new URL("../data/balance-config.json", import.meta.url), "utf8"));
+  balance.currency.coinDropByTier.custom = [1, 2];
+  const files = { "balance-config.json": balance };
+  const request = editorServer(files);
+  expect((await request("/api/edit/balance", "POST", { currency: { coinDropByTier: { custom: [2, 3] } } })).status).toBe(200);
+  expect(files["balance-config.json"].currency.coinDropByTier.custom).toEqual([2, 3]);
+  expect((await request("/api/edit/balance", "POST", { currency: { coinDropByTier: { missing: [2, 3] } } })).status).toBe(400);
+});
+
+test("sprite save rejects a changed sprite and preserves the newer file", async () => {
+  const base = { rows: ["A"], palette: { A: "#ffffff" } };
+  const current = { rows: ["A"], palette: { A: "#000000" } };
+  const files = { "sprites.json": { classes: { hero: current } } };
+  const result = await editorServer(files)("/api/sprites", "POST", { category: "classes", id: "hero", base, sprite: base });
+  expect(result.status).toBe(409);
+  expect(files["sprites.json"].classes.hero).toEqual(current);
+});
+
+test.each(["backdrops", "room-names"])("%s save refuses to overwrite a newer file", async (name) => {
+  const files: Record<string, unknown> = { [`${name}.json`]: { value: 2 }, "room-names.json": {}, "events.json": [], "backdrops.json": {} };
+  files[`${name}.json`] = { value: 2 };
+  const response = await editorServer(files)(`/api/${name}`, "POST", { base: { value: 1 }, data: { value: 3 } });
+  expect(response.status).toBe(409);
+  expect(files[`${name}.json`]).toEqual({ value: 2 });
+});
+
+test("deleting a data entry rejects a stale base", async () => {
+  const base = { id: "fixture", name: "Before", description: "Fixture" };
+  const current = { ...base, name: "After" };
+  const files = { "items.json": [current], "combat-fx.json": structuredClone(COMBAT_FX) };
+  const result = await editorServer(files)("/api/data/item/fixture", "DELETE", { base });
+  expect(result.status).toBe(409);
+  expect(files["items.json"]).toEqual([current]);
+});
+
+test("balance writes wait for earlier writes before reading the file", async () => {
+  const balance = JSON.parse(readFileSync(new URL("../data/balance-config.json", import.meta.url), "utf8"));
+  let release!: () => void, reads = 0;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const request = editorServer({ "balance-config.json": balance }, async (filename) => {
+    if (filename === "balance-config.json" && ++reads === 1) await gate;
+  });
+  const first = request("/api/edit/balance", "POST", { party: { startingCoins: 52 } });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const second = request("/api/edit/balance", "POST", { party: { startingCoins: 53 } });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const readsBeforeRelease = reads;
+  release();
+  await Promise.all([first, second]);
+  expect(readsBeforeRelease).toBe(1);
+});
+
+test.each(["class", "monster", "balance", "level-growth"])("rebalance %s refuses to overwrite a value changed on disk", async (kind) => {
+  const classes = structuredClone(CLASSES), monsters = structuredClone(MONSTER_ARCHETYPES);
+  const balance = JSON.parse(readFileSync(new URL("../data/balance-config.json", import.meta.url), "utf8"));
+  const growth = JSON.parse(readFileSync(new URL("../data/level-growth.json", import.meta.url), "utf8"));
+  const files = { "classes.json": classes, "monsters.json": monsters, "balance-config.json": balance, "level-growth.json": growth };
+  const bodies: Record<string, unknown> = {
+    class: { classId: classes[0]!.id, base: { baseAttack: classes[0]!.baseAttack + 2 }, original: { base: { baseAttack: classes[0]!.baseAttack + 1 } } },
+    monster: { archetypeId: monsters[0]!.id, base: { baseAttack: monsters[0]!.baseAttack + 2 }, original: { base: { baseAttack: monsters[0]!.baseAttack + 1 } } },
+    balance: { party: { startingCoins: balance.party.startingCoins + 2 }, original: { party: { startingCoins: balance.party.startingCoins + 1 } } },
+    "level-growth": { top: { bossFloorInterval: growth.bossFloorInterval + 2 }, original: { top: { bossFloorInterval: growth.bossFloorInterval + 1 } } },
+  };
+  const request = editorServer(files);
+  const before = JSON.stringify(files);
+  const response = await request("/api/edit/" + kind, "POST", bodies[kind]);
+  expect(response.status).toBe(409);
+  expect(JSON.stringify(files)).toBe(before);
 });
