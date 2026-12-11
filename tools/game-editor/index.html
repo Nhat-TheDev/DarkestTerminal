@@ -189,6 +189,37 @@
   button.action.primary { background: var(--title); color: var(--title-ink); font-weight: bold; }
   button.action.primary:hover { background: var(--title-hover); }
 
+  /* Rebalance skill cards */
+  .skill-card { overflow: visible; }
+  .skill-card > summary { margin: 0; }
+  .skill-card[open] { border-color: var(--border-accent); }
+  .skill-card label { color: #aa9c86; font-size: 12px; }
+  .skill-body { display: flex; flex-direction: column; gap: 12px; padding-top: 6px; }
+  .skill-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 220px)); gap: 8px 12px; align-items: end; }
+  .skill-grid .field { min-width: 0; }
+  .skill-grid .field.wide { grid-column: 1 / -1; }
+  .skill-card input[type="number"], .skill-card input[type="text"], .skill-card select, .skill-card textarea { width: 100%; min-width: 0; }
+  .skill-card textarea { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--control-radius); padding: var(--control-padding); font-family: inherit; font-size: 12px; resize: vertical; }
+  .skill-card .invalid { border-color: var(--danger); }
+  .field.check { flex-direction: row; align-items: center; gap: 6px; min-width: 0; color: var(--text); }
+  .skill-card .field.check { color: var(--text); }
+  .skill-flags { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+  .field-hint { margin: 0; font-size: 11px; }
+  .field-hint:empty { display: none; }
+  .skill-card fieldset { margin: 0; }
+  .skill-subtitle { margin: 4px 0 6px; font-size: 12px; font-weight: normal; color: var(--title); text-transform: uppercase; letter-spacing: 0.05em; }
+  .rank-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 10px; }
+  .rank-tab { background: transparent; color: var(--dim); border: 1px solid transparent; border-bottom: none; border-radius: 3px 3px 0 0; padding: 5px 12px; font-family: inherit; font-size: 12px; cursor: pointer; }
+  .rank-tab:hover { color: var(--text); }
+  .rank-tab.active { color: var(--title); border-color: var(--border); background: var(--panel-bg); }
+  .rank-panel { display: flex; flex-direction: column; gap: 12px; }
+  .effect-card { border: 1px solid var(--border); border-radius: 4px; background: var(--panel-bg); padding: 8px 10px; margin-bottom: 8px; }
+  .effect-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .effect-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .effect-add select { width: auto; min-width: 160px; }
+  .skill-actions { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding: 8px 0; background: var(--bg); border-top: 1px solid var(--border); }
+  .skill-actions .save-status { margin-left: 4px; }
+
   /* Sprite editor specific styles */
   #panel-sprites fieldset { margin-bottom: 0; min-width: 0; }
   #panel-sprites .row { gap: 6px; }
@@ -1753,14 +1784,14 @@ function rebalanceSkillCard(original, identity, catalogs) {
   const cacheKey = JSON.stringify(identity);
   let state = rebalanceSkillDrafts.get(cacheKey);
   if (!state || !state.saving && !draftIsDirty(state)) {
-    state = { base: structuredClone(original), draft: structuredClone(original), invalid: new Map(), saving: false };
+    state = { base: structuredClone(original), draft: structuredClone(original), invalid: new Map(), saving: false, rank: 0 };
     rebalanceSkillDrafts.set(cacheKey, state);
   }
-  const card = el("details", { class: "card" });
+  const card = el("details", { class: "card skill-card" });
   const title = el("summary");
   const status = el("span", { class: "save-status", role: "status" });
   const save = el("button", { class: "action", type: "button", text: "Save" });
-  const discard = el("button", { type: "button", text: "Discard changes" });
+  const discard = el("button", { class: "action", type: "button", text: "Discard changes" });
   let refreshComparison = () => {};
   function updateStatus() {
     const dirty = draftIsDirty(state);
@@ -1772,76 +1803,220 @@ function rebalanceSkillCard(original, identity, catalogs) {
   state.update = updateStatus;
   state.status = status;
   card.appendChild(title);
-  const advanced = el("details", {}, [el("summary", { text: "Advanced settings" }), el("p", { class: "hint", text: "Less common settings include their technical names. Locked values require changes to related game data." })]);
-  function renderFields(value, container, path = "", readonly = false, inEffect = false, inAdvanced = false) {
+
+  const statusName = (id) => catalogs.statuses.find((entry) => entry.id === id)?.name || id;
+  const isRanked = Array.isArray(state.draft.ranks);
+  const rankSignatures = isRanked ? state.base.ranks.map((rank) => (rank.effects || []).map((effect) => effect.kind).join()) : [];
+  const effectCountEditable = rankSignatures.every((signature) => signature === rankSignatures[0]);
+  const effectLists = () => isRanked ? state.draft.ranks.map((rank) => rank.effects).filter(Array.isArray) : Array.isArray(state.draft.effects) ? [state.draft.effects] : [];
+  const activeEffects = () => (isRanked ? state.draft.ranks[state.rank]?.effects : state.draft.effects) || [];
+  const activePath = () => isRanked ? `ranks.${state.rank}.effects` : "effects";
+  const dropEffectErrors = () => { for (const path of [...state.invalid.keys()]) if (path.includes("effects.")) state.invalid.delete(path); };
+
+  function renderField(value, key, item, fieldPath, container, { readonly = false, inEffect = false, inAdvanced = false, optional = false, numericIndex = false, path = "" } = {}) {
+    if (typeof item === "boolean") {
+      const input = el("input", { type: "checkbox" });
+      input.checked = item;
+      if (readonly) input.disabled = true;
+      input.addEventListener("input", () => { value[key] = input.checked; updateStatus(); refreshComparison(); });
+      container.appendChild(el("label", { class: "field check" }, [input, skillFieldLabels[key] || readableSkillKey(key)]));
+      return;
+    }
+    const label = numericIndex ? `Entry ${Number(key) + 1}` : skillFieldLabels[key] || (inAdvanced ? `${readableSkillKey(key)} (${key})` : readableSkillKey(key));
+    const isStatus = /status(?:effect)?id$/i.test(key) || numericIndex && /status(?:effect)?ids$/i.test(path);
+    const isAnimation = /animation$/i.test(key);
+    const isTarget = key === "target";
+    const isDamageType = /damageType$/i.test(key);
+    const selectValues = skillRules().effectSelectFields[key];
+    const isSelect = isStatus || isAnimation || isTarget || isDamageType || !!selectValues;
+    const isNumber = typeof item === "number" || item === undefined && !isSelect;
+    const isLongText = typeof item === "string" && ["description", "shortDescription"].includes(key);
+    let input;
+    if (isSelect && (typeof item === "string" || item === undefined)) {
+      input = el("select");
+      let choices = isStatus ? catalogs.statuses.map((s) => [s.id, s.name === s.id ? s.id : `${s.name} (${s.id})`])
+        : isAnimation ? Object.entries(catalogs.presets).filter(([, preset]) => inEffect && ["damage", "throwDice"].includes(value.kind) || preset.phase === "impact" && (preset.placement ?? "target") === "target").map(([id]) => [id, id])
+        : isDamageType ? catalogs.damageTypes.map((id) => [id, readableSkillKey(id)])
+        : selectValues ? selectValues.map((id) => [id, readableSkillKey(id)])
+        : skillRules().targets.filter((id) => !inEffect || skillRules().effectTargets.includes(id)).map((id) => [id, skillTargetLabels[id] ?? id]);
+      if (item !== undefined && !choices.some(([id]) => id === item)) choices = [[item, `${item} (current)`], ...choices];
+      if (optional) choices = [["", isAnimation ? "Game default" : "None"], ...choices];
+      for (const [id, name] of choices) input.appendChild(el("option", { value: id, text: name }));
+      input.value = item ?? "";
+    } else if (isLongText) {
+      input = el("textarea", { rows: "2" });
+      input.value = item;
+    } else {
+      input = el("input", { type: isNumber ? "number" : "text" });
+      if (isNumber) {
+        input.value = state.invalid.has(fieldPath) ? state.invalid.get(fieldPath) : item === undefined ? "" : String(isProbabilityField(key) ? probabilityToPercent(item) : item);
+        input.step = "any";
+        if (isProbabilityField(key) || isPercentChanceField(key)) { input.min = "0"; input.max = "100"; }
+      } else input.value = item === null ? "" : item;
+    }
+    if (readonly || item === null || /ids?$/i.test(key) && !isStatus) input.disabled = true;
+    const hint = el("span", { class: "hint field-hint" });
+    const sync = () => {
+      let invalid = false;
+      if (isNumber) {
+        const number = Number(input.value);
+        const bounded = isProbabilityField(key) || isPercentChanceField(key);
+        const minimum = skillRules().integerFieldMinimums[key];
+        const integer = minimum !== undefined;
+        if (input.value === "" && optional) {
+          state.invalid.delete(fieldPath); hint.textContent = ""; delete value[key];
+        } else if (input.value === "" || !Number.isFinite(number) || bounded && (number < 0 || number > 100) || integer && (!Number.isInteger(number) || number < minimum)) {
+          invalid = true;
+          state.invalid.set(fieldPath, input.value); hint.textContent = bounded ? "Enter a number from 0 to 100." : integer ? `Enter a whole number of at least ${minimum}.` : "Enter a number.";
+        } else { state.invalid.delete(fieldPath); hint.textContent = ""; value[key] = isProbabilityField(key) ? percentToProbability(number) : number; }
+      } else if (optional && input.value === "") delete value[key];
+      else value[key] = input.value;
+      input.className = invalid ? "invalid" : "";
+      updateStatus(); refreshComparison();
+    };
+    input.addEventListener("input", sync);
+    if (state.invalid.has(fieldPath)) { hint.textContent = "Enter a valid number."; input.className = "invalid"; }
+    const field = el("label", { class: isLongText ? "field wide" : "field" }, [label, input, hint]);
+    if (key === "offenseMultiplierPercent") input.title = "Percent of the caster's attack or magic power.";
+    container.appendChild(field);
+  }
+
+  function renderFields(value, container, path = "", readonly = false, inEffect = false, inAdvanced = false, skip = null) {
     for (const [key, item] of Object.entries(value)) {
+      if (skip?.has(key)) continue;
       const fieldPath = path ? `${path}.${key}` : key;
       const numericIndex = Array.isArray(value);
       if (item !== null && typeof item === "object") {
         let label = readableSkillKey(key);
         if (numericIndex && item.rank !== undefined) label = `Rank ${item.rank}`;
-        else if (numericIndex && item.kind) label = `${readableSkillKey(item.kind)}${item.statusEffectId ? `: ${catalogs.statuses.find((s) => s.id === item.statusEffectId)?.name || item.statusEffectId}` : ""}`;
+        else if (numericIndex && item.kind) label = `${readableSkillKey(item.kind)}${item.statusEffectId ? `: ${statusName(item.statusEffectId)}` : ""}`;
         else if (numericIndex) label = `Entry ${Number(key) + 1}`;
         const group = el("fieldset", {}, [el("legend", { text: label })]);
         const locked = readonly || skillRules().lockedGroups.includes(key);
         if (locked) { group.disabled = true; group.appendChild(el("p", { class: "hint", text: "Read only: this setting links to other game data." })); }
-        renderFields(item, group, fieldPath, locked, inEffect || key === "effects", inAdvanced);
+        const inner = el("div", { class: "skill-grid" });
+        group.appendChild(inner);
+        renderFields(item, inner, fieldPath, locked, inEffect || key === "effects", inAdvanced);
         container.appendChild(group);
         continue;
       }
       if (["id", "name", "slot", "rank", "kind"].includes(key)) continue;
-      const label = numericIndex ? `Entry ${Number(key) + 1}` : skillFieldLabels[key] || (inAdvanced ? `${readableSkillKey(key)} (${key})` : readableSkillKey(key));
-      let input;
-      const isStatus = /status(?:effect)?id$/i.test(key) || numericIndex && /status(?:effect)?ids$/i.test(path);
-      const isAnimation = /animation$/i.test(key);
-      const isTarget = key === "target";
-      const isDamageType = /damageType$/i.test(key);
-      if (typeof item === "string" && (isStatus || isAnimation || isTarget || isDamageType)) {
-        input = el("select");
-        let choices = isStatus ? catalogs.statuses.map((s) => [s.id, `${s.name} (${s.id})`]) : isAnimation ? Object.entries(catalogs.presets).filter(([, preset]) => inEffect && ["damage", "throwDice"].includes(value.kind) || preset.phase === "impact" && (preset.placement ?? "target") === "target").map(([id]) => [id, id]) : isDamageType ? catalogs.damageTypes.map((id) => [id, readableSkillKey(id)]) : skillRules().targets.filter((id) => !inEffect || skillRules().effectTargets.includes(id)).map((id) => [id, skillTargetLabels[id] ?? id]);
-        if (!choices.some(([id]) => id === item)) choices = [[item, `${item} (current)`], ...choices];
-        for (const [id, name] of choices) input.appendChild(el("option", { value: id, text: name }));
-        input.value = item;
-      } else {
-        input = el("input", { type: typeof item === "boolean" ? "checkbox" : typeof item === "number" ? "number" : "text" });
-        if (typeof item === "boolean") input.checked = item;
-        else input.value = state.invalid.has(fieldPath) ? state.invalid.get(fieldPath) : item === null ? "" : String(isProbabilityField(key) ? probabilityToPercent(item) : item);
-        if (typeof item === "number") input.step = "any";
-        if (isProbabilityField(key) || isPercentChanceField(key)) { input.min = "0"; input.max = "100"; }
-      }
-      if (readonly || item === null || /ids?$/i.test(key) && !isStatus) input.disabled = true;
-      const hint = el("span", { class: "hint" });
-      const sync = () => {
-        if (typeof item === "number") {
-          const number = Number(input.value);
-          const bounded = isProbabilityField(key) || isPercentChanceField(key);
-          const minimum = skillRules().integerFieldMinimums[key];
-          const integer = minimum !== undefined;
-          if (input.value === "" || !Number.isFinite(number) || bounded && (number < 0 || number > 100) || integer && (!Number.isInteger(number) || number < minimum)) {
-            state.invalid.set(fieldPath, input.value); hint.textContent = bounded ? "Enter a number from 0 to 100." : integer ? `Enter a whole number of at least ${minimum}.` : "Enter a number.";
-          } else { state.invalid.delete(fieldPath); hint.textContent = ""; value[key] = isProbabilityField(key) ? percentToProbability(number) : number; }
-        } else value[key] = typeof item === "boolean" ? input.checked : input.value;
-        updateStatus(); refreshComparison();
-      };
-      input.addEventListener("input", sync);
-      if (state.invalid.has(fieldPath)) hint.textContent = "Enter a valid number.";
-      const field = el("label", { class: "field" }, [label, input, hint]);
-      if (!input.disabled && key === "offenseMultiplierPercent") field.appendChild(el("span", { class: "hint", text: "Percent of the caster's attack or magic power used by this effect." }));
-      container.appendChild(field);
+      renderField(value, key, item, fieldPath, container, { readonly, inEffect, inAdvanced, numericIndex, path });
     }
   }
-  const primary = el("div");
-  const common = {}, uncommon = {};
+
+  function effectRow(index) {
+    const effect = activeEffects()[index];
+    const required = skillRules().effectRequiredFields[effect.kind] || [];
+    const path = `${activePath()}.${index}`;
+    const shown = new Set(["kind", "animation", ...(skillRules().effectFields[effect.kind] || [])]);
+    const row = el("div", { class: "effect-card" });
+    const remove = el("button", { class: "action", type: "button", text: "Delete" });
+    remove.disabled = activeEffects().length <= 1 || !effectCountEditable;
+    if (remove.disabled) remove.title = effectCountEditable ? "A skill needs at least one effect." : "The ranks of this skill have different effects.";
+    let armed = false;
+    remove.addEventListener("click", () => {
+      if (!armed) { armed = true; remove.textContent = "Click again to delete"; return; }
+      for (const list of effectLists()) list.splice(index, 1);
+      dropEffectErrors();
+      renderEffects(); updateStatus(); refreshComparison();
+    });
+    remove.addEventListener("blur", () => { armed = false; remove.textContent = "Delete"; });
+    const name = `${index + 1} · ${readableSkillKey(effect.kind)}${effect.statusEffectId ? `: ${statusName(effect.statusEffectId)}` : ""}`;
+    row.appendChild(el("div", { class: "effect-head" }, [el("strong", { text: name }), remove]));
+    const grid = el("div", { class: "skill-grid" });
+    for (const key of ["animation", ...(skillRules().effectFields[effect.kind] || [])]) {
+      renderField(effect, key, effect[key], `${path}.${key}`, grid, { inEffect: true, optional: !required.includes(key) });
+    }
+    row.appendChild(grid);
+    if (Object.keys(effect).some((key) => !shown.has(key))) {
+      const more = el("details", {}, [el("summary", { text: "More settings" })]);
+      const inner = el("div", { class: "skill-grid" });
+      more.appendChild(inner);
+      renderFields(effect, inner, path, false, true, true, shown);
+      row.appendChild(more);
+    }
+    return row;
+  }
+
+  function addEffect(kind) {
+    const effect = { kind, ...structuredClone(skillRules().newEffectDefaults[kind] || {}) };
+    if (kind === "applyStatusEffect") {
+      if (!catalogs.statuses.length) { status.textContent = "No status effects exist to apply."; status.className = "save-status error"; return; }
+      effect.statusEffectId = catalogs.statuses[0].id;
+    }
+    for (const list of effectLists()) list.push(structuredClone(effect));
+    dropEffectErrors();
+    renderEffects(); updateStatus(); refreshComparison();
+  }
+
+  const effectsHost = el("div", { class: "effects" });
+  function renderEffects() {
+    const list = activeEffects();
+    const kind = el("select", { "aria-label": "Effect kind" });
+    for (const id of skillRules().addableEffectKinds) kind.appendChild(el("option", { value: id, text: readableSkillKey(id) }));
+    kind.value = skillRules().addableEffectKinds[0];
+    const add = el("button", { class: "action", type: "button", text: "+ Add effect" });
+    add.addEventListener("click", () => addEffect(kind.value));
+    const controls = effectCountEditable ? [kind, add] : [];
+    if (isRanked) controls.push(el("span", { class: "hint field-hint", text: effectCountEditable ? "Effects are shared by every rank: adding or deleting applies to all of them." : "The ranks of this skill have different effects, so effects can be edited but not added or deleted." }));
+    effectsHost.replaceChildren(el("h4", { class: "skill-subtitle", text: `Effects (${list.length})` }), ...list.map((_, index) => effectRow(index)), el("div", { class: "effect-add" }, controls));
+  }
+
+  const body = el("div", { class: "skill-body" });
+  const common = {}, flags = {}, uncommon = {};
   for (const [key, value] of Object.entries(state.draft)) {
-    if (["id", "name", "slot"].includes(key)) continue;
-    (skillFieldLabels[key] || ["effects", "ranks"].includes(key) ? common : uncommon)[key] = value;
+    if (["id", "name", "slot", "effects", "ranks"].includes(key)) continue;
+    (typeof value === "boolean" && skillFieldLabels[key] ? flags : skillFieldLabels[key] ? common : uncommon)[key] = value;
   }
   // The top-level groups reference the draft's nested values; primitive edits must write back too.
   function renderTop(group, container, inAdvanced = false) {
     const proxy = new Proxy(group, { set(target, key, value) { target[key] = value; state.draft[key] = value; return true; } });
     renderFields(proxy, container, "", false, false, inAdvanced);
   }
-  if (Array.isArray(state.draft.ranks)) {
+  const grid = el("div", { class: "skill-grid" });
+  renderTop(common, grid);
+  body.appendChild(grid);
+  if (Object.keys(flags).length) {
+    const chips = el("div", { class: "skill-flags" });
+    renderTop(flags, chips);
+    body.appendChild(chips);
+  }
+
+  const rankHost = el("div", { class: "rank-host" });
+  function renderRank() {
+    const ranks = state.draft.ranks;
+    const tabs = el("div", { class: "rank-tabs", role: "tablist" });
+    ranks.forEach((rank, index) => {
+      const tab = el("button", { type: "button", role: "tab", class: index === state.rank ? "rank-tab active" : "rank-tab", "aria-selected": String(index === state.rank), text: `Rank ${rank.rank ?? index + 1}` });
+      tab.addEventListener("click", () => { state.rank = index; renderRank(); });
+      tabs.appendChild(tab);
+    });
+    const panel = el("div", { class: "rank-panel" });
+    const fields = el("div", { class: "skill-grid" });
+    renderFields(ranks[state.rank], fields, `ranks.${state.rank}`, false, false, false, new Set(["effects"]));
+    panel.appendChild(fields);
+    if (effectLists().length) { renderEffects(); panel.appendChild(effectsHost); }
+    rankHost.replaceChildren(tabs, panel);
+  }
+  if (isRanked) {
+    if (state.rank >= state.draft.ranks.length) state.rank = 0;
+    renderRank();
+    body.appendChild(rankHost);
+  } else if (effectLists().length) {
+    renderEffects();
+    body.appendChild(effectsHost);
+  }
+
+  if (Object.keys(uncommon).length) {
+    const advanced = el("details", {}, [el("summary", { text: "Advanced settings" }), el("p", { class: "hint", text: "Less common settings include their technical names. Locked values require changes to related game data." })]);
+    const inner = el("div", { class: "skill-grid" });
+    advanced.appendChild(inner);
+    renderTop(uncommon, inner, true);
+    body.appendChild(advanced);
+  }
+
+  if (isRanked) {
     const table = el("table");
     refreshComparison = () => {
       const ranks = state.draft.ranks;
@@ -1856,17 +2031,10 @@ function rebalanceSkillCard(original, identity, catalogs) {
       table.replaceChildren(...rows);
     };
     refreshComparison();
-    primary.appendChild(table);
+    body.appendChild(el("details", { class: "rank-compare" }, [el("summary", { text: "Rank comparison (read only)" }), table]));
   }
-  renderTop(common, primary);
-  renderTop(uncommon, advanced, true);
-  card.appendChild(primary);
-  if (Object.keys(uncommon).length) card.appendChild(advanced);
-  if (identity.catalog === "classes") {
-    const preview = el("button", { type: "button", text: "Open Testing (saved values)" });
-    preview.addEventListener("click", () => { $("#char-class").value = identity.classId; renderSimulator(); $('nav button[data-panel="testing"]').click(); });
-    card.appendChild(preview);
-  }
+  card.appendChild(body);
+
   discard.addEventListener("click", () => { if (state.saving) return; rebalanceSkillDrafts.delete(cacheKey); const replacement = rebalanceSkillCard(state.base, identity, catalogs); replacement.open = true; card.replaceWith(replacement); });
   save.addEventListener("click", async () => {
     if (state.saving) return;
@@ -1883,7 +2051,13 @@ function rebalanceSkillCard(original, identity, catalogs) {
     } catch (error) { message = `Error: ${error.message} Your draft is kept. Copy your edits before reloading the latest data.`; failed = true; }
     finally { state.saving = false; state.update(); if (message) state.status.textContent = message; state.status.className = failed ? "save-status error" : "save-status"; }
   });
-  card.appendChild(el("div", { class: "edit-form" }, [save, discard, status]));
+  const actions = [save, discard];
+  if (identity.catalog === "classes") {
+    const preview = el("button", { class: "action", type: "button", text: "Open Testing (saved values)" });
+    preview.addEventListener("click", () => { $("#char-class").value = identity.classId; renderSimulator(); $('nav button[data-panel="testing"]').click(); });
+    actions.push(preview);
+  }
+  card.appendChild(el("div", { class: "skill-actions" }, [...actions, status]));
   updateStatus();
   return card;
 }
