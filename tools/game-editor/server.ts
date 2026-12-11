@@ -302,9 +302,73 @@ function validateEntry(entry: unknown): string | null {
   return null;
 }
 
+function leafError(key: string, base: unknown, entry: unknown, statuses: Set<string>, damageTypes: Set<string>): string | null {
+  if (/damageType$/i.test(key) && typeof entry === "string" && !damageTypes.has(entry)) return `Unknown damage type "${entry}".`;
+  if (SKILL_RULES.probabilityFields.includes(key) && typeof entry === "number" && (entry < 0 || entry > 1)) return `Field "${key}" must be between 0 and 1.`;
+  if (SKILL_RULES.percentChanceFields.includes(key) && typeof entry === "number" && (entry < 0 || entry > 100)) return `Field "${key}" must be between 0 and 100.`;
+  if (["id", "name", "slot", "rank", "kind"].includes(key) && base !== entry) return `Field "${key}" cannot be changed.`;
+  if (key === "target" && base !== entry && (typeof entry !== "string" || !SKILL_RULES.targets.includes(entry))) return `Invalid target.`;
+  const minimum = SKILL_RULES.integerFieldMinimums[key];
+  if (typeof entry === "number" && minimum !== undefined && (!Number.isInteger(entry) || entry < minimum)) return `Invalid value for "${key}".`;
+  if (typeof entry === "string" && base !== entry && /status(?:effect)?ids?$/i.test(key) && !statuses.has(entry)) return `Unknown status "${entry}".`;
+  if (typeof entry === "string" && base !== entry && /ids?$/i.test(key) && !/status(?:effect)?ids?$/i.test(key)) return `Reference "${key}" cannot be changed.`;
+  return null;
+}
+
+function effectError(base: Record<string, unknown> | undefined, effect: unknown, statuses: Set<string>, damageTypes: Set<string>): string | null {
+  if (effect === null || typeof effect !== "object" || Array.isArray(effect)) return "Every effect must be an object.";
+  const entry = effect as Record<string, unknown>;
+  const kind = entry.kind;
+  if (typeof kind !== "string" || !Object.hasOwn(SKILL_RULES.effectFields, kind)) return `Unknown effect kind "${String(kind)}".`;
+  if (!base && !SKILL_RULES.addableEffectKinds.includes(kind)) return `A "${kind}" effect cannot be added.`;
+  const allowed = new Set(["kind", "animation", ...SKILL_RULES.effectFields[kind]!]);
+  for (const key of Object.keys(entry)) {
+    if (key === "kind") continue;
+    if (key === "animation") {
+      if (entry[key] !== null && typeof entry[key] !== "string") return `Invalid value for "animation".`;
+      continue;
+    }
+    if (base && Object.hasOwn(base, key)) {
+      const error = skillEditError(base[key], entry[key], statuses, damageTypes, key);
+      if (error) return error;
+      continue;
+    }
+    if (!allowed.has(key)) return `Field "${key}" does not belong to a "${kind}" effect.`;
+    const value = entry[key];
+    if (value !== null && typeof value === "object") return `Field "${key}" cannot be added.`;
+    if (typeof value === "number" && !Number.isFinite(value)) return `Invalid value for "${key}".`;
+    const error = leafError(key, undefined, value, statuses, damageTypes);
+    if (error) return error;
+  }
+  if (base) for (const key of Object.keys(base)) {
+    if (!Object.hasOwn(entry, key) && (!allowed.has(key) || key === "kind")) return `Field "${key}" cannot be removed.`;
+  }
+  for (const key of SKILL_RULES.effectRequiredFields[kind] ?? []) if (entry[key] === undefined) return `A "${kind}" effect needs "${key}".`;
+  if (entry.target !== undefined && (typeof entry.target !== "string" || !SKILL_RULES.effectTargets.includes(entry.target))) return "An effect target must be self or an all-targets option.";
+  if (kind === "modifyStat" && entry.stat !== undefined && !SKILL_RULES.effectSelectFields.stat!.includes(String(entry.stat)) && base?.stat !== entry.stat) return `Unknown stat "${String(entry.stat)}".`;
+  if (kind === "modifyCombatStat" && entry.combatStat !== undefined && !SKILL_RULES.effectSelectFields.combatStat!.includes(String(entry.combatStat)) && base?.combatStat !== entry.combatStat) return `Unknown combat stat "${String(entry.combatStat)}".`;
+  return null;
+}
+
+function effectListError(base: unknown[], entry: unknown, statuses: Set<string>, damageTypes: Set<string>): string | null {
+  if (!Array.isArray(entry)) return `Field "effects" must be a list.`;
+  if (base.length > 0 && entry.length === 0) return "A skill needs at least one effect.";
+  const seen = new Map<string, number>();
+  for (const effect of entry) {
+    const kind = (effect as { kind?: unknown } | null)?.kind;
+    const occurrence = seen.get(String(kind)) ?? 0;
+    seen.set(String(kind), occurrence + 1);
+    const matches = base.filter((candidate) => (candidate as { kind?: unknown }).kind === kind);
+    const error = effectError(matches[occurrence] as Record<string, unknown> | undefined, effect, statuses, damageTypes);
+    if (error) return error;
+  }
+  return null;
+}
+
 function skillEditError(base: unknown, entry: unknown, statuses: Set<string>, damageTypes: Set<string>, key = ""): string | null {
   if (SKILL_RULES.lockedGroups.includes(key) && JSON.stringify(base) !== JSON.stringify(entry)) return `Field "${key}" cannot be changed.`;
   if (base === null || entry === null) return base === entry ? null : `Field "${key}" cannot be changed.`;
+  if (key === "effects" && Array.isArray(base)) return effectListError(base, entry, statuses, damageTypes);
   if (Array.isArray(base)) {
     if (!Array.isArray(entry) || base.length !== entry.length) return `Field "${key}" cannot change length.`;
     for (let i = 0; i < base.length; i++) {
@@ -324,16 +388,7 @@ function skillEditError(base: unknown, entry: unknown, statuses: Set<string>, da
     return null;
   }
   if (typeof base !== typeof entry || typeof entry === "number" && !Number.isFinite(entry)) return `Invalid value for "${key}".`;
-  if (/damageType$/i.test(key) && typeof entry === "string" && !damageTypes.has(entry)) return `Unknown damage type "${entry}".`;
-  if (SKILL_RULES.probabilityFields.includes(key) && typeof entry === "number" && (entry < 0 || entry > 1)) return `Field "${key}" must be between 0 and 1.`;
-  if (SKILL_RULES.percentChanceFields.includes(key) && typeof entry === "number" && (entry < 0 || entry > 100)) return `Field "${key}" must be between 0 and 100.`;
-  if (["id", "name", "slot", "rank", "kind"].includes(key) && base !== entry) return `Field "${key}" cannot be changed.`;
-  if (key === "target" && base !== entry && (typeof entry !== "string" || !SKILL_RULES.targets.includes(entry))) return `Invalid target.`;
-  const minimum = SKILL_RULES.integerFieldMinimums[key];
-  if (typeof entry === "number" && minimum !== undefined && (!Number.isInteger(entry) || entry < minimum)) return `Invalid value for "${key}".`;
-  if (typeof entry === "string" && base !== entry && /status(?:effect)?ids?$/i.test(key) && !statuses.has(entry)) return `Unknown status "${entry}".`;
-  if (typeof entry === "string" && base !== entry && /ids?$/i.test(key) && !/status(?:effect)?ids?$/i.test(key)) return `Reference "${key}" cannot be changed.`;
-  return null;
+  return leafError(key, base, entry, statuses, damageTypes);
 }
 
 type ItemEntry = { id: string; tier?: string; archetypeIds?: string[]; effects?: unknown[] };
@@ -663,6 +718,13 @@ Bun.serve({
         if (error) return badRequest(error);
         if (body.catalog !== "passive") {
           const skill = body.entry as SkillDefinition;
+          const currentSkill = current as SkillDefinition;
+          const rankSignatures = (source: SkillDefinition) => (source.ranks ?? []).map((rank) => (rank.effects ?? []).map((effect) => effect.kind).join());
+          const baseSignatures = rankSignatures(currentSkill), entrySignatures = rankSignatures(skill);
+          if (baseSignatures.every((signature) => signature === baseSignatures[0])) {
+            if (entrySignatures.some((signature) => signature !== entrySignatures[0])) return badRequest("Every rank needs the same effects in the same order.");
+          } else if (entrySignatures.join("|") !== baseSignatures.join("|")) return badRequest("The ranks of this skill have different effects, so effects cannot be added or deleted.");
+          if (currentSkill.slot === 0 && currentSkill.effects?.some((effect) => effect.kind === "damage") && !skill.effects?.some((effect) => effect.kind === "damage")) return badRequest("The basic attack must keep a damage effect.");
           for (const effect of [...(skill.effects ?? []), ...(skill.ranks ?? []).flatMap((rank) => rank.effects ?? [])]) {
             if (!effect.rankWeights) continue;
             if (!effect.rankWeights.some((weight) => weight > 0)) return badRequest(`Every rank weight for "${effect.statusEffectId}" is zero.`);

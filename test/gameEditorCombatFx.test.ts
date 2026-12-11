@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { COMBAT_FX, validateAnimationReferences, validateReactionReferences, validateReactionAnimation, type CombatFxConfig } from "../src/data/combatFx";
 import { CLASSES } from "../src/data/classes";
 import { MONSTER_ARCHETYPES } from "../src/data/monsters";
@@ -1158,7 +1158,7 @@ test("rebalance summon percent edits retain nested fields across rerender and sa
     addEventListener(type: string, callback: () => unknown) { this.events[type] = callback; }
     replaceWith() {}
   }
-  const catalogs = { statuses: [], presets: {} };
+  const catalogs = { statuses: [], presets: {}, damageTypes: [] };
   const skill = { id: "fire", name: "Fire", slot: 0, effects: [{ kind: "damage", amount: 8, chance: 0.6, extra: { rare: 4 } }] };
   const identity = { catalog: "summons", skillId: "fire" };
   const submitted: { entry: typeof skill }[] = [];
@@ -1168,7 +1168,7 @@ test("rebalance summon percent edits retain nested fields across rerender and sa
   const input = (card: Element) => nodes(card).find((n) => n.tag === "label" && n.children[0] === "Chance (%)")!.children[1] as Element;
   let card = api.rebalanceSkillCard(skill, identity, catalogs);
   expect(input(card).value).toBe("60");
-  input(card).value = ""; input(card).events.input!();
+  input(card).value = "150"; input(card).events.input!();
   await nodes(card).find((n) => n.tag === "button" && n.textContent === "Save")!.events.click!();
   expect(submitted).toHaveLength(0);
   input(card).value = "75"; input(card).events.input!();
@@ -1234,7 +1234,7 @@ test("rebalance prevents discard across rerenders until a pending save completes
     replaceWith(next: Element) { this.replacement = next; }
   }
   const skill = { id: "fire", name: "Fire", slot: 0, effects: [{ kind: "damage", amount: 8 }] };
-  const identity = { catalog: "summons", skillId: "fire" }, catalogs = { statuses: [], presets: {} };
+  const identity = { catalog: "summons", skillId: "fire" }, catalogs = { statuses: [], presets: {}, damageTypes: [] };
   let release!: () => void;
   const pending = new Promise<void>((resolve) => { release = resolve; });
   const context = { window: { addEventListener() {} }, META: { skillRules: SKILL_RULES }, structuredClone, el: (tag: string, attrs?: Record<string, string>, children?: (Element | string)[]) => new Element(tag, attrs, children), apiPost: async () => { await pending; }, waitForServerRestart: async () => {} };
@@ -1350,4 +1350,158 @@ test.each(["class", "monster", "balance", "level-growth"])("rebalance %s refuses
   const response = await request("/api/edit/" + kind, "POST", bodies[kind]);
   expect(response.status).toBe(409);
   expect(JSON.stringify(files)).toBe(before);
+});
+
+describe("skill effects can be added and deleted", () => {
+  const ranked = () => ({
+    id: "fire", name: "Fire", slot: 1, target: "singleEnemy",
+    ranks: [
+      { rank: 1, unlockLevel: 1, mpCost: 3, effects: [{ kind: "damage", amount: 8 }] },
+      { rank: 2, unlockLevel: 5, mpCost: 4, effects: [{ kind: "damage", amount: 12 }] },
+    ],
+  });
+  const withEffects = (skill: ReturnType<typeof ranked>, mutate: (effects: Record<string, unknown>[]) => void) => {
+    const entry = structuredClone(skill);
+    for (const rank of entry.ranks) mutate(rank.effects as Record<string, unknown>[]);
+    return entry;
+  };
+  const saveSummon = async (skill: ReturnType<typeof ranked>, entry: unknown) => {
+    const files = { "summons.json": { archetypes: [], casts: [], skills: [structuredClone(skill)] }, "combat-fx.json": structuredClone(COMBAT_FX) };
+    const response = await editorServer(files)("/api/edit/skill", "POST", { catalog: "summons", skillId: skill.id, base: skill, entry });
+    return { response, saved: files["summons.json"].skills[0] as unknown as ReturnType<typeof ranked> };
+  };
+
+  test("an effect added to every rank is saved", async () => {
+    const skill = ranked();
+    const { response, saved } = await saveSummon(skill, withEffects(skill, (effects) => effects.push({ kind: "heal", amount: 3 })));
+    expect(response.status).toBe(200);
+    expect(saved.ranks.map((rank) => rank.effects.map((effect) => effect.kind))).toEqual([["damage", "heal"], ["damage", "heal"]]);
+  });
+
+  test("an effect deleted from every rank is saved", async () => {
+    const skill = ranked();
+    for (const rank of skill.ranks) rank.effects.push({ kind: "heal", amount: 3 } as never);
+    const { response, saved } = await saveSummon(skill, withEffects(skill, (effects) => effects.shift()));
+    expect(response.status).toBe(200);
+    expect(saved.ranks.map((rank) => rank.effects.map((effect) => effect.kind))).toEqual([["heal"], ["heal"]]);
+  });
+
+  test.each([
+    ["an effect added to one rank only", (entry: ReturnType<typeof ranked>) => { entry.ranks[0]!.effects.push({ kind: "heal", amount: 3 } as never); }],
+    ["a skill left with no effect", (entry: ReturnType<typeof ranked>) => { for (const rank of entry.ranks) rank.effects.length = 0; }],
+    ["an unknown effect kind", (entry: ReturnType<typeof ranked>) => { for (const rank of entry.ranks) rank.effects.push({ kind: "explode", amount: 1 } as never); }],
+    ["a summon effect that did not exist", (entry: ReturnType<typeof ranked>) => { for (const rank of entry.ranks) rank.effects.push({ kind: "summon" } as never); }],
+    ["a field that does not belong to the kind", (entry: ReturnType<typeof ranked>) => { for (const rank of entry.ranks) rank.effects.push({ kind: "heal", amount: 3, damageType: "fire" } as never); }],
+    ["a new effect without its required amount", (entry: ReturnType<typeof ranked>) => { for (const rank of entry.ranks) rank.effects.push({ kind: "damage" } as never); }],
+    ["a required amount removed", (entry: ReturnType<typeof ranked>) => { for (const rank of entry.ranks) delete (rank.effects[0] as { amount?: number }).amount; }],
+  ])("%s is rejected without writing", async (_name, mutate) => {
+    const skill = ranked();
+    const entry = structuredClone(skill);
+    mutate(entry);
+    const { response, saved } = await saveSummon(skill, entry);
+    expect(response.status).toBe(400);
+    expect(saved).toEqual(skill);
+  });
+
+  test("an optional field can be cleared from an existing effect", async () => {
+    const skill = ranked();
+    for (const rank of skill.ranks) (rank.effects[0] as Record<string, unknown>).chance = 0.5;
+    const { response, saved } = await saveSummon(skill, withEffects(skill, (effects) => delete effects[0]!.chance));
+    expect(response.status).toBe(200);
+    expect(saved.ranks[0]!.effects[0]).toEqual({ kind: "damage", amount: 8 });
+  });
+
+  test("every shipped skill can be saved unchanged", async () => {
+    const statuses = JSON.parse(readFileSync(new URL("../data/status-effects.json", import.meta.url), "utf8"));
+    const summons = JSON.parse(readFileSync(new URL("../data/summons.json", import.meta.url), "utf8"));
+    const files = { "classes.json": structuredClone(CLASSES), "summons.json": summons, "status-effects.json": statuses, "combat-fx.json": structuredClone(COMBAT_FX) };
+    const request = editorServer(files);
+    const rejected: string[] = [];
+    const save = async (label: string, body: Record<string, unknown>) => {
+      const response = await request("/api/edit/skill", "POST", { ...body, entry: structuredClone(body.base) });
+      if (response.status !== 200) rejected.push(`${label}: ${(await response.json() as { error: string }).error}`);
+    };
+    for (const cls of CLASSES) {
+      for (const skill of cls.skills) await save(`${cls.id}/${skill.id}`, { catalog: "classes", classId: cls.id, skillId: skill.id, base: skill });
+      await save(`${cls.id}/passive`, { catalog: "passive", classId: cls.id, base: cls.passiveSkill });
+    }
+    for (const skill of summons.skills) await save(`summon/${skill.id}`, { catalog: "summons", skillId: skill.id, base: skill });
+    expect(rejected).toEqual([]);
+  });
+
+  test("a skill whose ranks already differ keeps its effect count", async () => {
+    const skill = ranked();
+    skill.ranks[1]!.effects.push({ kind: "heal", amount: 3 } as never);
+    const added = withEffects(skill, (effects) => effects.push({ kind: "heal", amount: 1 }));
+    expect((await saveSummon(skill, added)).response.status).toBe(400);
+    const edited = structuredClone(skill);
+    edited.ranks[1]!.effects[1]!.amount = 5;
+    expect((await saveSummon(skill, edited)).response.status).toBe(200);
+  });
+
+  test("the basic attack keeps a damage effect", async () => {
+    const classes = structuredClone(CLASSES), cls = classes[0]!;
+    const skill = structuredClone(cls.skills.find((entry) => entry.slot === 0)!);
+    const files = { "classes.json": classes, "combat-fx.json": structuredClone(COMBAT_FX) };
+    const entry = structuredClone(skill);
+    entry.effects = [{ kind: "heal", amount: 1 }];
+    const response = await editorServer(files)("/api/edit/skill", "POST", { catalog: "classes", classId: cls.id, skillId: skill.id, base: skill, entry });
+    expect(response.status).toBe(400);
+  });
+
+  class Element {
+    tag: string; children: (Element | string)[] = []; events: Record<string, () => unknown> = {}; value = ""; textContent = ""; disabled = false;
+    constructor(tag: string, attrs: Record<string, string> = {}, children: (Element | string)[] = []) { this.tag = tag; this.children = children; this.textContent = attrs.text ?? ""; this.value = attrs.value ?? ""; }
+    appendChild(child: Element | string) { this.children.push(child); return child; }
+    replaceChildren(...children: (Element | string)[]) { this.children = children; }
+    addEventListener(type: string, callback: () => unknown) { this.events[type] = callback; }
+    replaceWith() {}
+  }
+  const nodes = (node: Element): Element[] => [node, ...node.children.flatMap((child) => typeof child === "string" ? [] : nodes(child))];
+  const button = (card: Element, text: string) => nodes(card).filter((n) => n.tag === "button" && n.textContent === text);
+
+  function mountCard(skill: ReturnType<typeof ranked>) {
+    const html = readFileSync(new URL("../tools/game-editor/index.html", import.meta.url), "utf8");
+    const start = html.indexOf("const rebalanceSkillDrafts = new Map();");
+    const end = html.indexOf("// Rebalance tab — monster:", start);
+    const submitted: { entry: ReturnType<typeof ranked> }[] = [];
+    const catalogs = { statuses: [], presets: {}, damageTypes: [] };
+    const context = {
+      window: { addEventListener() {} }, META: { skillRules: SKILL_RULES }, structuredClone,
+      el: (tag: string, attrs?: Record<string, string>, children?: (Element | string)[]) => new Element(tag, attrs, children),
+      apiPost: async (_path: string, body: { entry: ReturnType<typeof ranked> }) => { submitted.push(structuredClone(body)); }, waitForServerRestart: async () => {},
+    };
+    const api = runInNewContext(html.slice(start, end) + "\n({ rebalanceSkillCard })", context) as { rebalanceSkillCard: (s: unknown, i: unknown, c: unknown) => Element };
+    return { card: api.rebalanceSkillCard(skill, { catalog: "summons", skillId: skill.id }, catalogs), submitted };
+  }
+
+  test("the card adds an effect to every rank and saves it", async () => {
+    const { card, submitted } = mountCard(ranked());
+    expect(button(card, "Delete")[0]!.disabled).toBe(true);
+    button(card, "+ Add effect")[0]!.events.click!();
+    expect(nodes(card).some((n) => n.tag === "h4" && n.textContent === "Effects (2)")).toBe(true);
+    await button(card, "Save")[0]!.events.click!();
+    expect(submitted[0]!.entry.ranks.map((rank) => rank.effects.map((effect) => effect.kind))).toEqual([["damage", "damage"], ["damage", "damage"]]);
+  });
+
+  test("the card offers no add or delete when the ranks already differ", () => {
+    const skill = ranked();
+    skill.ranks[1]!.effects.push({ kind: "heal", amount: 3 } as never);
+    const { card } = mountCard(skill);
+    expect(button(card, "+ Add effect")).toHaveLength(0);
+    expect(button(card, "Delete").every((entry) => entry.disabled)).toBe(true);
+  });
+
+  test("deleting an effect needs a second click and removes it from every rank", async () => {
+    const { card, submitted } = mountCard(ranked());
+    button(card, "+ Add effect")[0]!.events.click!();
+    const first = button(card, "Delete")[0]!;
+    first.events.click!();
+    expect(first.textContent).toBe("Click again to delete");
+    expect(nodes(card).some((n) => n.tag === "h4" && n.textContent === "Effects (2)")).toBe(true);
+    first.events.click!();
+    expect(nodes(card).some((n) => n.tag === "h4" && n.textContent === "Effects (1)")).toBe(true);
+    await button(card, "Save")[0]!.events.click!();
+    expect(submitted[0]!.entry.ranks.map((rank) => rank.effects.length)).toEqual([1, 1]);
+  });
 });
