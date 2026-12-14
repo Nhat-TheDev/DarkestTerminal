@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { parseArgs } from "../dev-save-dump/args";
 import { getClass } from "../../src/data/classes";
 import { TEAMS, type Team } from "../random-play/team";
-import { compareToBaseline, findCurveIssues, mean, pct, rowKey, type BenchRow } from "./bench";
+import { compareToBaseline, findCurveIssues, findCurveWarnings, mean, pct, rowKey, type BenchRow } from "./bench";
 
 export interface CurveRun {
   label: string;
@@ -102,6 +102,8 @@ export function curveComment(head: CurveRun, base: CurveRun | null, findings: st
     `**Check: ${findings.length === 0 ? "passed" : `${findings.length} failure${findings.length === 1 ? "" : "s"}`}** · ${head.rows.length} guards · ${fights} fights · this PR ${head.label}${base ? ` vs base ${base.label}` : ""}`,
   ];
   if (findings.length > 0) out.push("", ...findings.map((f) => `- ${f}`));
+  const warnings = findCurveWarnings(head.rows);
+  if (warnings.length > 0) out.push("", `**Outside the expected win rate (${warnings.length}, not a failure)**`, "", ...warnings.map((w) => `- ${w}`));
 
   if (!base) out.push("", "The base branch has no `bun run curve`, so there is nothing to compare against.");
   out.push(...teamsSection(head, base, teams));

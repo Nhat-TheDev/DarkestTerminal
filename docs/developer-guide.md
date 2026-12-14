@@ -191,9 +191,12 @@ artifacts are not modelled yet.
 
 `bun run curve --check` runs every guard with the default options and exits non-zero when a rule in
 `findCurveIssues` (`tools/curve/bench.ts`) fails: a guard whose whole win-rate interval sits below
-`MIN_GUARD_WIN_RATE`, a final boss won more than `FOUNDER_WIN_RATE_SLACK` more often than the hardest
-guard, or a boss taking more than `BOSS_HP_LOST_TOLERANCE` less of the party's HP than its elite on
-the floors just before it. A move from the base branch is reported, not failed: whether it is
+`MIN_GUARD_WIN_RATE` (a boss on a floor that has a `BOSS_WIN_RATE_BANDS` band is judged by that band
+instead), a final boss won more than `FOUNDER_WIN_RATE_SLACK` more often than the hardest guard, or a
+boss taking more than `BOSS_HP_LOST_TOLERANCE` less of the party's HP than its elite on the floors
+just before it. A deep boss whose whole interval sits above or below its floor's band is a warning
+(`findCurveWarnings`), printed as `WARN curve:` and listed in the pull request comment, never a
+failure. A move from the base branch is reported, not failed: whether it is
 intended is the reviewer's call. The `curve` job of `.github/workflows/random-play.yml` runs the check
 on eligible pull requests and on every push to `main` or a `release/**` branch, and keeps `curve.json`
 and `report.html` as the `guard-curve` artifact for 90 days. On a pull request it takes the base

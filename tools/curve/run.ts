@@ -6,7 +6,7 @@ import { parseArgs } from "../dev-save-dump/args";
 // SAVE_DIR is read when the engine is first imported, so it must be set before anything from src/ loads.
 process.env.DARKEST_TERMINAL_SAVE_DIR = mkdtempSync(join(tmpdir(), "darkest-terminal-curve-saves-"));
 const { BALANCE } = await import("../../src/data/balanceConfig");
-const { benchRow, compareToBaseline, findCurveIssues, guardCases, pct } = await import("./bench");
+const { benchRow, compareToBaseline, findCurveIssues, findCurveWarnings, guardCases, pct } = await import("./bench");
 const { TEAMS } = await import("../random-play/team");
 const { table, escapeHtml, htmlPage } = await import("../random-play/report");
 type BenchRow = import("./bench").BenchRow;
@@ -94,6 +94,9 @@ console.log(`report: ${join(outDir, "report.html")}\ndata:   ${join(outDir, "cur
 
 if (check) {
   const findings = findCurveIssues(rows);
+  const warnings = findCurveWarnings(rows);
+  for (const w of warnings) console.log(`WARN curve: ${w}`);
+  console.log(`${warnings.length} curve warnings`);
   for (const f of findings) console.log(`FAIL curve: ${f}`);
   console.log(`${findings.length} curve failures`);
   process.exit(findings.length > 0 ? 1 : 0);

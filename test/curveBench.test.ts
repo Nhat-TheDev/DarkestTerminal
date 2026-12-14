@@ -1,6 +1,6 @@
 import { describe, test, expect, spyOn } from "bun:test";
 import { Game } from "../src/engine/game";
-import { benchRow, compareToBaseline, findCurveIssues, guardCases, guardFight, quantile, wilson, MAX_ROUNDS, BATCH_PER_TEAM, MIN_GUARD_WIN_RATE, BOSS_HP_LOST_TOLERANCE, FOUNDER_WIN_RATE_SLACK, type BenchRow, type TeamStats } from "../tools/curve/bench";
+import { benchRow, bossBandAt, compareToBaseline, findCurveIssues, findCurveWarnings, guardCases, guardFight, quantile, wilson, MAX_ROUNDS, BATCH_PER_TEAM, MIN_GUARD_WIN_RATE, BOSS_HP_LOST_TOLERANCE, FOUNDER_WIN_RATE_SLACK, type BenchRow, type TeamStats } from "../tools/curve/bench";
 import { curveComment } from "../tools/curve/comment";
 import { TEAMS, type Team } from "../tools/random-play/team";
 import { BALANCE } from "../src/data/balanceConfig";
@@ -184,6 +184,50 @@ describe("curve check", () => {
     expect(findCurveIssues(rows)).toEqual([]);
     rows[1] = { ...rows[1]!, winRate: 0.3 - 2 * FOUNDER_WIN_RATE_SLACK };
     expect(findCurveIssues(rows)).toEqual([expect.stringContaining("the final boss wins 30%")]);
+  });
+
+  describe("expected win rate of a deep boss", () => {
+    const lowFounder = { ...founder, winRate: 0.02, winLow: 0, winHigh: 0.04 };
+    const deep = (fields: Partial<BenchRow>) => [row("a", "boss", 95, fields), lowFounder];
+
+    test("a boss inside its floor's band passes, even far below the guard minimum", () => {
+      const band = bossBandAt(95)!;
+      const winRate = (band.min + band.max) / 2;
+      expect(winRate).toBeLessThan(MIN_GUARD_WIN_RATE);
+      const rows = deep({ winRate, winLow: band.min, winHigh: band.max });
+      expect(findCurveIssues(rows)).toEqual([]);
+      expect(findCurveWarnings(rows)).toEqual([]);
+    });
+
+    test("a boss whose whole interval sits outside its band only warns", () => {
+      const band = bossBandAt(95)!;
+      const easy = deep({ winRate: band.max + 0.2, winLow: band.max + 0.1, winHigh: band.max + 0.3 });
+      expect(findCurveIssues(easy)).toEqual([]);
+      expect(findCurveWarnings(easy)).toEqual([expect.stringContaining("a boss 95 wins")]);
+      expect(findCurveWarnings(easy)[0]).toContain("above");
+      const hard = deep({ winRate: 0, winLow: 0, winHigh: band.min - 0.005 });
+      expect(findCurveIssues(hard)).toEqual([]);
+      expect(findCurveWarnings(hard)[0]).toContain("below");
+    });
+
+    test("a boss whose interval only reaches into the band does not warn", () => {
+      const band = bossBandAt(95)!;
+      expect(findCurveWarnings(deep({ winRate: band.max + 0.02, winLow: band.max - 0.01, winHigh: band.max + 0.05 }))).toEqual([]);
+    });
+
+    test("a floor on a band's lower bound belongs to that band, and floors below the first band have none", () => {
+      expect(bossBandAt(100)).not.toBe(bossBandAt(99));
+      expect(bossBandAt(FOUNDER_FLOOR_DEPTH)).toBe(bossBandAt(100));
+      expect(bossBandAt(15)).toBeUndefined();
+    });
+
+    test("a boss on a floor without a band and an elite on any floor still fail below the guard minimum", () => {
+      const rows = passing();
+      rows[1] = { ...rows[1]!, winRate: 0.1, winLow: 0.05, winHigh: MIN_GUARD_WIN_RATE - 0.01 };
+      rows[2] = { ...founder, winRate: 0.1, winLow: 0.05, winHigh: 0.15 };
+      expect(findCurveIssues(rows)).toEqual([expect.stringContaining("a boss 15 wins")]);
+      expect(findCurveWarnings(rows)).toEqual([]);
+    });
   });
 
   test("a boss taking clearly less HP than its elite on the floors before it fails", () => {

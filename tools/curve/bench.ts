@@ -265,6 +265,23 @@ export function compareToBaseline(now: BenchRow[], before: BenchRow[]): RowChang
 
 /** A guard fails once its whole 95% interval sits below this win rate. */
 export const MIN_GUARD_WIN_RATE = 0.25;
+/** A boss on floors from `from` up to (not including) `to` is expected to be won between `min` and `max` of the time. */
+export interface BossBand {
+  from: number;
+  to: number;
+  min: number;
+  max: number;
+}
+/** Deep bosses outgrow a level-capped party, so their expected win rate falls with depth. A boss outside its band only warns; below the first band the guard minimum still fails. */
+export const BOSS_WIN_RATE_BANDS: BossBand[] = [
+  { from: 50, to: 60, min: 0.1, max: 0.3 },
+  { from: 60, to: 70, min: 0.08, max: 0.25 },
+  { from: 70, to: 80, min: 0.05, max: 0.18 },
+  { from: 80, to: 90, min: 0.03, max: 0.12 },
+  { from: 90, to: 100, min: 0.01, max: 0.07 },
+  { from: 100, to: Infinity, min: 0, max: 0.05 },
+];
+export const bossBandAt = (depth: number): BossBand | undefined => BOSS_WIN_RATE_BANDS.find((b) => depth >= b.from && depth < b.to);
 /** The final boss may be won this much more often than the hardest guard before it fails. */
 export const FOUNDER_WIN_RATE_SLACK = 0.2;
 /** A boss may take this much less of the party's HP than its elite on the floors just before it. */
@@ -274,7 +291,7 @@ export const BOSS_HP_LOST_TOLERANCE = 0.02;
 export function findCurveIssues(rows: BenchRow[]): string[] {
   const found: string[] = [];
   for (const row of rows) {
-    if (row.winHigh < MIN_GUARD_WIN_RATE) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval below ${pct(MIN_GUARD_WIN_RATE)}`);
+    if (row.winHigh < MIN_GUARD_WIN_RATE && !(row.tier === "boss" && bossBandAt(row.depth))) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval below ${pct(MIN_GUARD_WIN_RATE)}`);
   }
 
   const founder = rows.find((r) => r.id === FINAL_BOSS_ARCHETYPE.id);
@@ -292,5 +309,19 @@ export function findCurveIssues(rows: BenchRow[]): string[] {
     }
   }
 
+  return found;
+}
+
+/** What `bun run curve --check` reports without failing: a boss whose whole interval sits outside its floor's expected band. */
+export function findCurveWarnings(rows: BenchRow[]): string[] {
+  const found: string[] = [];
+  for (const row of rows) {
+    const band = row.tier === "boss" ? bossBandAt(row.depth) : undefined;
+    if (!band) continue;
+    const floors = band.to === Infinity ? `${band.from}+` : `${band.from}-${band.to - 1}`;
+    const expected = `the expected ${pct(band.min)}-${pct(band.max)} on floors ${floors}`;
+    if (row.winHigh < band.min) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval below ${expected}`);
+    else if (row.winLow > band.max) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval above ${expected}`);
+  }
   return found;
 }
