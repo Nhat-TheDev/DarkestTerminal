@@ -516,7 +516,7 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
 }
 
 /** Each `woundOnHit` status on a bearer that survived a direct hit tears it for more, the more so the lower its HP; the hit's own defense ignore carries over. */
-function openWounds(bearer: Actor, attacker: Actor, ctx: ResolveContext, ignoreDefensePercent: number): void {
+export function openWounds(bearer: Actor, attacker: Actor, ctx: ResolveContext, ignoreDefensePercent: number): void {
   for (const active of bearer.activeStatusEffects) {
     const def = getStatusEffect(active.statusEffectId);
     const wound = def.woundOnHit;

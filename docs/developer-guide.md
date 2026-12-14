@@ -43,10 +43,9 @@ outside one, close to a third come from the footer at random, so stray menus sti
 The policy works from what each member's roles and skills allow. A member holds one or more roles: a
 healer heals from 70% HP rather than 50% and keeps the MP for its cheapest heal, a tank opens with
 support skills, a striker attacks. A healer counts calling up a minion that has a healing skill as a
-heal while that minion is not on the field. A character with a `shiftForm` skill plans shapes instead of attacks (`chooseShape`, `tools/random-play/team.ts`): for every shape it does not wear it rebuilds the stats under that shape's profile (`inShape`), scores the shape's skill bar by what a healer needs or else the power of its best attack, and shifts only when that beats the worn shape's bar by `SHIFT_MARGIN`; a tank leans toward a shape that counts as a guard. The choice travels as `TurnPlan.form` (a form status id, `null` for the own shape), is queued as `{ formStatusId }` by the curve bench and typed into the `pickForm` screen by the bot. The Grove team (Druid, Knight, Archer, Warlock) plays it. An attack or magic buff for allies goes on the hardest
-hitter, at most once every 3 rounds per caster, and waits for an opening: the guard's defense held
-down by at least 10% by debuffs, or else 6 rounds without a buff. A buff that only raises attack or
-magic must add more than the caster's own attack would, or half of it inside an opening. A skill that
+heal while that minion is not on the field. A character with a `shiftForm` skill plans shapes instead of attacks (`chooseShape`, `tools/random-play/team.ts`): for every shape it does not wear it rebuilds the stats under that shape's profile (`inShape`), scores the shape's skill bar by what a healer needs or else the power of its best attack, and shifts only when that beats the worn shape's bar by `SHIFT_MARGIN`; a tank leans toward a shape that counts as a guard. The choice travels as `TurnPlan.form` (a form status id, `null` for the own shape), is queued as `{ formStatusId }` by the curve bench and typed into the `pickForm` screen by the bot. The Grove team (Druid, Knight, Archer, Warlock) plays it. A single-target attack or magic buff goes
+on the eligible ally whose forecast output gains most, at most once every 3 rounds per caster, and waits for an opening: the guard's defense held
+down by at least 10% by debuffs, or else 6 rounds without a buff. Its MP-weighted forecast must beat the caster's alternative attack, or half of it inside an opening. A skill that
 gives an ally MP goes first to the hardest hitter below 30% MP, opening or not. It heals, relieves fear from the point where
 combat penalties start, then attacks, and holds the costliest skills and ultimates for the
 guard unless the party is in danger. Attacks are ranked by estimated output divided by
@@ -56,8 +55,33 @@ attacks need a larger payoff as reserves fall. Shape attack bars use the same ra
 urgent healing and fear relief retain their priority. Direct damage estimates use the resolver's
 unapplied hit calculation with the current targets' defense, race and statuses, without changing
 combat state or drawing RNG. They include crit probability, extra hits and hit-count ranges, damage
-faces, available dice, conditional bonuses and execute thresholds. Status utility remains a rough
-estimate; this does not simulate an entire cast or future turns. When only one enemy remains, the
+faces, available dice, conditional bonuses and execute thresholds. Status utility is the incremental
+HP-equivalent benefit of applying the effects to cloned actors, compared with their current statuses.
+The forecast includes DoT/HoT ticks, armor and offense changes, accuracy, dodge, shields, reflection,
+revival, wounds torn open by each hit on the bearer, and actions prevented by stun, sleep or silence. It follows the resolver's rank replacement,
+stack limits, refresh rules, immunity and boss duration caps. Per-hit riders use the distribution of
+landed applications; a nonstacking status is not counted once for every hit. Statuses chosen by the
+recipient's combat role use that recipient, and effects already present add only their extra benefit.
+
+The forecast assumes one basic action per fighter per round; a monster's strongest currently ready
+damage skill supplies a threat envelope for control and defensive effects. A full boss telegraph is
+included. Sleep loses its action-prevention value when a faster opponent's forecast hit wakes it.
+Finite durations bound the forecast; fight-long effects without a finite duration get a one-action
+horizon. Future cooldown choices, exact targeting, queued ally actions and full combat survival are
+not simulated. Pure tags and effects without a numeric or action model add no fixed status bonus.
+
+Bomb placement counts the snapshotted blast offense, primary/splash damage, rank and compounded
+volley falloff. Mines use the probability of at least one trigger before expiry. They hold base
+archetype action weights fixed, filter cooldowns and use limits, and omit phase overrides and AI
+conditions. Each unstunned enemy gets one opportunity per remaining round; only a damaging action
+can trigger a mine. Each mine is consumed once. Existing owned devices are
+subtracted when valuing another placement, and a volley rolls its secondary statuses without counting
+nonstacking burns repeatedly. Detonation skills value immediate owned bomb/mine damage and summon
+bursts against their scheduled output, with remaining lifetime discounting the future credit. Other
+casters' devices contribute nothing. This is a utility forecast, not a full stochastic combat rollout.
+Any other support is cast once it is not already up; only an attack or magic buff is held to the forecast.
+
+When only one enemy remains, the
 policy prefers the lowest-MP attack whose minimum direct damage reliably finishes it, after urgent
 healing and recovery. Miss chance, shield HP, revival statuses and remaining boss bars prevent a
 false cheap finisher; multi-enemy fights retain normal attack ranking. In guard fights the policy also calls

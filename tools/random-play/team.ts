@@ -1,9 +1,10 @@
 import type { App } from "../../src/ui/app";
 import type { Game } from "../../src/engine/game";
 import { getActorByRef, channelStatus, checkSkillUsable, coinFlipWinChance, isCommandSkill, withBasicAttackOverride } from "../../src/engine/combat";
-import { activeFormId, getClass, getEffectiveSkill, getSkill, skillInForm, ownPassiveRank, passiveFormBonus } from "../../src/data/classes";
+import { activeFormId, getClass, getEffectiveSkill, getSkill, skillInForm, ownPassiveRank, passiveFormBonus, effectiveCombatRole } from "../../src/data/classes";
 import { bloodGift, templeActionsAvailable } from "../../src/engine/temple";
-import { resolveSkillEffect, combatFearTier, getFearAccuracyPenalty, type Actor } from "../../src/engine/resolver";
+import { resolveSkillEffect, combatFearTier, getFearAccuracyPenalty, isCharacter, openWounds, placedOffense, tickDotEffects, tickStatModEffects, tickSpecialEffects, specialStatusSnapshot, expireStatusEffect, type Actor } from "../../src/engine/resolver";
+import { getArchetype, getMonsterSkill } from "../../src/data/monsters";
 import { barsOf } from "../../src/engine/monsterBars";
 import type { Rng } from "../../src/engine/rng";
 import { pendingReflectionOptions } from "../../src/ui/screens/events";
@@ -15,7 +16,7 @@ import { CAMP_KIT_ITEM_ID } from "../../src/data/items";
 import { getSummonArchetype, getSummonCast, getSummonSkill } from "../../src/data/summons";
 import { combatInventoryEntries, skillEntries } from "../../src/ui/state";
 import { ITEM_PAGE_SIZE } from "../../src/ui/pagination";
-import type { Character, CombatantRef, Id, ItemDefinition, Monster, Room, SkillDefinition, SkillEffect, StatusEffectDefinition, LogEntry } from "../../src/types";
+import type { Character, CombatantRef, Id, ItemDefinition, Monster, Room, SkillDefinition, SkillEffect, StatusEffectDefinition, LogEntry, ActiveStatusEffect, Summon } from "../../src/types";
 import type { FooterInfo } from "./checks";
 import { SATIETY_TARGET } from "./curve";
 
@@ -53,8 +54,6 @@ export const SHIFT_MARGIN = 1.3;
 const NEED_MET_VALUE = 1e6;
 /** A tank prefers a shape that counts as a guard, among shapes close in value. */
 const GUARD_SHAPE_PREFERENCE = 1.05;
-/** What a status on an enemy is worth, as a share of the caster's offense, when ranking skills. */
-const STATUS_VALUE = 0.4;
 
 export type TurnPlan =
   | { kind: "skill"; skill: SkillDefinition; target: CombatantRef | null; starved: boolean; /** The shape a `shiftForm` skill takes; null is the class's own. */ form?: Id | null }
@@ -208,23 +207,330 @@ function damagePower(skill: SkillDefinition, actor: Character, target: Actor, en
   return total;
 }
 
-/** Expected direct output plus a rough status value; actual targets supply defense, race and status context. */
-export function skillPower(skill: SkillDefinition, actor: Character, enemyCount: number, targets?: readonly Monster[]): number {
-  const offense = skill.isMagic ? actor.magicPower : actor.attack;
-  const fallback: Character = { ...actor, hp: actor.maxHp, defense: 0, activeStatusEffects: [] };
-  const victims: readonly Actor[] = targets?.length ? targets : Array.from({ length: Math.max(1, enemyCount) }, () => fallback);
-  let power = 0;
-  for (const [index, target] of victims.entries()) {
-    power += damagePower(skill, actor, target, victims.length, index);
-    for (const e of skill.effects ?? []) if (e.kind === "applyStatusEffect" || e.kind === "placeFieldStatus") power += offense * STATUS_VALUE * effectShare(e, skill, index, victims.length) * (e.chance ?? 1) * accuracy(skill, actor);
+interface SkillContext {
+  party?: readonly Character[];
+  allyTarget?: Character;
+  field?: readonly ActiveStatusEffect[];
+  summons?: readonly Summon[];
+}
+
+function hitOutput(source: Actor, target: Actor, effect: SkillEffect, offense?: number, potency = 100): number {
+  const probe = (isCrit: boolean) => {
+    const log: LogEntry[] = [];
+    resolveSkillEffect(effect, source, target, { log, unapplied: true, isCrit, offensiveStatOverride: offense, bonusDamagePercent: potency - 100 });
+    return log.find((entry) => entry.hit)?.hit?.amount ?? 0;
+  };
+  const chance = BALANCE.combat.baseCritChancePercent / 100;
+  return probe(false) * (1 - chance) + probe(true) * chance;
+}
+
+/** One basic action per fighter per forecast round; silence also removes a ready monster skill's extra threat. */
+function actionOutput(source: Actor, target: Actor): number {
+  if (target.activeStatusEffects.some((s) => getStatusEffect(s.statusEffectId).untargetable)) return 0;
+  const statuses = source.activeStatusEffects.map((s) => getStatusEffect(s.statusEffectId));
+  if (statuses.some((s) => s.stuns || s.inert)) return 0;
+  let output: number;
+  if (isCharacter(source)) {
+    const basic = withBasicAttackOverride(getEffectiveSkill(getClass(source.classId).skills.find((s) => s.slot === 0)!, source.level), source);
+    output = damagePower(basic, source, target, 1, 0);
+  } else {
+    output = hitOutput(source, target, { kind: "damage", amount: 0, offenseMultiplierPercent: 100 });
+    if ("tier" in source && !statuses.some((s) => s.silences)) {
+      const kit = getArchetype(source.archetypeId);
+      const choices = Object.keys(kit.actionWeights?.[source.tier] ?? {}).filter((id) => id !== "basicAttack");
+      if (source.tier === "boss" && kit.bossTelegraph && (source.telegraphMeter ?? 0) >= kit.bossTelegraph.meterLength) choices.push(kit.bossTelegraph.skillId);
+      for (const id of choices) {
+        if ((source.skillCooldowns?.[id] ?? 0) > 0) continue;
+        const skill = getMonsterSkill(id);
+        if (skill.usesPerCombat !== undefined && (source.skillUses?.[id] ?? 0) >= skill.usesPerCombat) continue;
+        const damage = (skill.effects ?? []).filter((e) => e.kind === "damage").reduce((sum, e) => sum + hitOutput(source, target, e) * (e.hitCount ?? 1) * (e.chance ?? 1), 0);
+        output = Math.max(output, damage);
+      }
+    }
+    output *= Math.max(0, 1 - statuses.reduce((sum, s) => sum + (s.accuracyPenaltyPercent ?? 0), 0) / 100);
   }
+  const undodged = target.activeStatusEffects.reduce((chance, s) => chance * (1 - (getStatusEffect(s.statusEffectId).dodgePercent ?? 0) / 100), 1 - (isCharacter(target) ? ownPassiveRank(target)?.dodgePercent ?? 0 : 0) / 100);
+  return output * Math.max(0, undodged);
+}
+
+function forecastTurns(target: Actor, effect: SkillEffect): number {
+  const durations = [...target.activeStatusEffects.map((s) => s.turnsRemaining), effect.durationTurns].filter((n): n is number => n !== undefined && n > 0 && n < BALANCE.combat.statusLastsFightFromTurns);
+  return Math.max(1, ...durations);
+}
+
+function statusStream(target: Actor, friendly: boolean, opponents: readonly Actor[], turns: number, receivers: number, actions = true): number {
+  const projected = structuredClone(target);
+  let value = 0;
+  for (let turn = 0; turn < turns; turn++) {
+    const before = projected.hp;
+    if (actions && turn === 0 && isCharacter(projected)) for (const active of projected.activeStatusEffects) {
+      const def = getStatusEffect(active.statusEffectId);
+      if (!def.onHitStatusEffectId) continue;
+      const basic = withBasicAttackOverride(getEffectiveSkill(getClass(projected.classId).skills.find((s) => s.slot === 0)!, projected.level), projected);
+      const probability = 1 - (1 - accuracy(basic, projected)) ** Math.min(turns, active.turnsRemaining ?? turns);
+      value += (friendly ? 1 : -1) * probability * opponents.reduce((sum, other) => sum + statusOutput({ kind: "applyStatusEffect", statusEffectId: def.onHitStatusEffectId, durationTurns: (active.onHitDurationTurns ?? 1) + Math.min(turns, active.turnsRemaining ?? turns) - 1 }, projected, other, basic, false, opponents, [projected]), 0) / Math.max(1, opponents.length);
+    }
+    tickDotEffects(projected, { log: [] });
+    value += (friendly ? 1 : -1) * (projected.hp - before);
+    if (projected.hp <= 0) break;
+    if (!actions) {
+      tickStatModEffects(projected, { log: [] });
+      tickSpecialEffects(projected, specialStatusSnapshot(projected), { log: [] });
+      continue;
+    }
+    const defs = projected.activeStatusEffects.map((s) => getStatusEffect(s.statusEffectId));
+    const sleeping = defs.some((s) => s.stuns && s.removeOnDirectHit);
+    const awake = sleeping ? { ...projected, activeStatusEffects: projected.activeStatusEffects.filter((s) => !getStatusEffect(s.statusEffectId).removeOnDirectHit) } : projected;
+    const actsBeforeHit = !sleeping || opponents.every((other) => other.speed < projected.speed);
+    const outgoing = opponents.length ? opponents.reduce((sum, other) => sum + actionOutput(actsBeforeHit ? projected : awake, other), 0) / opponents.length : 0;
+    const incoming = opponents.reduce((sum, other) => sum + actionOutput(other, projected), 0) / Math.max(1, receivers);
+    value += (friendly ? 1 : -1) * (outgoing - incoming);
+    const shield = projected.activeStatusEffects.find((s) => s.shieldRemaining !== undefined);
+    const absorbed = Math.min(incoming, shield?.shieldRemaining ?? 0);
+    if (shield) shield.shieldRemaining! -= absorbed;
+    value += (friendly ? 1 : -1) * absorbed;
+    value += (friendly ? 1 : -1) * incoming * defs.reduce((sum, def) => sum + (def.reflectDamagePercent ?? 0), 0) / 100;
+    if (opponents.length > 0 && defs.some((def) => def.woundOnHit)) {
+      const hits = opponents.filter((other) => actionOutput(other, projected) > 0).length / Math.max(1, receivers);
+      const probe = structuredClone(projected);
+      openWounds(probe, opponents[0]!, { log: [] }, 0);
+      const torn = (projected.hp - probe.hp) * hits;
+      value += (friendly ? -1 : 1) * torn;
+      projected.hp = Math.max(1, projected.hp - torn);
+    }
+    const revive = projected.activeStatusEffects.find((s) => getStatusEffect(s.statusEffectId).reviveHpPercent);
+    if (revive && incoming - absorbed >= projected.hp) {
+      const hp = Math.max(1, Math.round(projected.maxHp * getStatusEffect(revive.statusEffectId).reviveHpPercent! / 100));
+      value += (friendly ? 1 : -1) * hp;
+      expireStatusEffect(projected, revive, { log: [] });
+      projected.hp = hp;
+    } else projected.hp = Math.max(1, projected.hp - (incoming - absorbed));
+    if (outgoing > 0) for (const active of [...projected.activeStatusEffects]) if (getStatusEffect(active.statusEffectId).breakBonus) expireStatusEffect(projected, active, { log: [] });
+    if (incoming > 0) for (const active of [...projected.activeStatusEffects]) if (getStatusEffect(active.statusEffectId).removeOnDirectHit) expireStatusEffect(projected, active, { log: [] });
+    tickStatModEffects(projected, { log: [] });
+    tickSpecialEffects(projected, specialStatusSnapshot(projected), { log: [] });
+  }
+  return value;
+}
+
+function applyProjected(effect: SkillEffect, actor: Actor, target: Actor, skill: Pick<SkillDefinition, "isMagic" | "fromItem">): void {
+  resolveSkillEffect({ ...effect, chance: undefined }, actor, target, { log: [], isMagic: skill.isMagic, castByOwnClassSkill: !skill.fromItem });
+}
+
+/** Distribution of landed riders, including a follow-up only when its base damage effect landed. */
+function riderCounts(effect: SkillEffect): Map<number, number> {
+  const min = effect.hitCount ?? effect.hitCountRange?.min ?? 1;
+  const max = effect.hitCount ?? effect.hitCountRange?.max ?? 1;
+  const outerChance = effect.hitCountRange ? effect.chance ?? 1 : 1;
+  const hit = effect.hitCountRange ? 1 : effect.chance ?? 1, status = effect.onHitStatus?.chance ?? 1, extra = effect.extraHitChance ?? 0;
+  const perHit = [1 - hit + hit * ((1 - extra) * (1 - status) + extra * (1 - status) ** 2), hit * ((1 - extra) * status + extra * 2 * status * (1 - status)), hit * extra * status ** 2];
+  const counts = new Map<number, number>();
+  for (let n = min; n <= max; n++) {
+    let distribution = [1];
+    for (let i = 0; i < n; i++) {
+      const next = Array.from({ length: distribution.length + 2 }, () => 0);
+      for (const [j, probability] of distribution.entries()) for (const [k, chance] of perHit.entries()) next[j + k]! += probability * chance;
+      distribution = next;
+    }
+    for (const [n, probability] of distribution.entries()) if (probability > 0) counts.set(n, (counts.get(n) ?? 0) + probability * outerChance / (max - min + 1));
+  }
+  counts.set(0, (counts.get(0) ?? 0) + 1 - outerChance);
+  return counts;
+}
+
+interface StatusApplication {
+  source?: Actor;
+  effect: SkillEffect;
+  counts: Map<number, number>;
+  population: string;
+  weight: number;
+}
+
+function statusSequence(applications: StatusApplication[], actor: Actor, target: Actor, skill: Pick<SkillDefinition, "isMagic" | "fromItem">, friendly: boolean, foes: readonly Actor[], party: readonly Character[], field?: readonly ActiveStatusEffect[]): number {
+  const opponents: readonly Actor[] = friendly ? foes : party;
+  const turns = Math.max(...applications.map((a) => forecastTurns(target, a.effect)));
+  const receivers = friendly ? party.length : foes.length;
+  const actions = applications.some(({ effect }) => {
+    return [effect.statusEffectId!, ...(effect.alsoApplyStatusEffectIds ?? [])].some((id) => {
+      const def = getStatusEffect(id);
+      return def.perTurnEffects.some((e) => e.kind !== "damage") || !!(def.stuns || def.inert || def.silences || def.accuracyPenaltyPercent || def.dodgePercent || def.critChancePercent || def.damageTakenPercent || def.weakPercent || def.reflectDamagePercent || def.woundOnHit || def.onHitStatusEffectId || def.onMaxStacks || def.basicAttackOverride || def.statProfile || def.shield || def.reviveHpPercent);
+    });
+  });
+  const before = statusStream(target, friendly, opponents, turns, receivers, actions);
+  const devices = field && isCharacter(actor) ? deviceOutput(actor, foes, field, party) : 0;
+  let states = [{ target, probability: 1, populations: {} as Record<string, boolean> }];
+  for (const application of applications) {
+    const next = new Map<string, typeof states[number]>();
+    const add = (state: typeof states[number]) => {
+      if (state.probability <= 0) return;
+      const key = JSON.stringify([state.target, state.populations]);
+      const existing = next.get(key);
+      if (existing) existing.probability += state.probability;
+      else next.set(key, state);
+    };
+    for (const state of states) {
+      const known = state.populations[application.population];
+      if (known === false) { add(state); continue; }
+      if (known === undefined && application.weight < 1) add({ ...state, probability: state.probability * (1 - application.weight), populations: { ...state.populations, [application.population]: false } });
+      for (const [count, probability] of application.counts) {
+        const projected = count > 0 ? structuredClone(state.target) : state.target;
+        const source = application.source ?? actor;
+        for (let i = 0; i < count; i++) applyProjected(application.effect, source.id === projected.id ? projected : source, projected, skill);
+        add({ target: projected, probability: state.probability * probability * (known === undefined ? application.weight : 1), populations: { ...state.populations, [application.population]: true } });
+      }
+    }
+    states = [...next.values()];
+  }
+  return states.reduce((value, state) => {
+    const deviceDelta = field && isCharacter(actor) ? deviceOutput(actor, foes.map((v) => v === target ? state.target : v), field, party) - devices : 0;
+    return value + state.probability * ((friendly ? 1 : -1) * (state.target.hp - target.hp) + statusStream(state.target, friendly, opponents, turns, receivers, actions) - before + deviceDelta);
+  }, 0);
+}
+
+function statusOutput(effect: SkillEffect, actor: Actor, target: Actor, skill: Pick<SkillDefinition, "isMagic" | "fromItem">, friendly: boolean, foes: readonly Actor[], party: readonly Character[]): number {
+  return statusSequence([{ effect, counts: new Map([[1, 1]]), population: "status", weight: 1 }], actor, target, skill, friendly, foes, party);
+}
+
+function blastOutput(actor: Actor, primary: Actor, victims: readonly Actor[], active: ActiveStatusEffect, mine: boolean, share: number, party: readonly Character[]): number {
+  const def = getStatusEffect(active.statusEffectId);
+  const trigger = mine ? def.stepTrigger! : def.detonation!;
+  const hit = "primary" in trigger ? trigger.primary : trigger;
+  let output = 0;
+  for (const target of victims) {
+    const reach = target.id === primary.id ? 1 : trigger.splashPercent / 100;
+    output += hitOutput(actor, target, { kind: "damage", amount: hit.amount * share * reach, offenseMultiplierPercent: hit.offenseMultiplierPercent * share * reach, damageType: trigger.damageType }, active.sourceOffense ?? 0, active.potencyPercent);
+  }
+  return output;
+}
+
+/** Base archetype weights filtered by cooldowns/uses supply a trigger opportunity; future choices and cooldown changes are held fixed. */
+function damagingActionChance(target: Actor): number {
+  if (!("tier" in target)) return 1;
+  if (target.activeStatusEffects.some((s) => getStatusEffect(s.statusEffectId).silences)) return 1;
+  const archetype = getArchetype(target.archetypeId);
+  const telegraph = archetype.bossTelegraph;
+  if (target.tier === "boss" && telegraph && (target.telegraphMeter ?? 0) >= telegraph.meterLength) return getMonsterSkill(telegraph.skillId).effects?.some((e) => e.kind === "damage") ? 1 : 0;
+  let total = 0, damage = 0;
+  for (const [id, weight] of Object.entries(archetype.actionWeights?.[target.tier] ?? { basicAttack: 1 })) {
+    if (id !== "basicAttack") {
+      if ((target.skillCooldowns?.[id] ?? 0) > 0) continue;
+      const skill = getMonsterSkill(id);
+      if (skill.usesPerCombat !== undefined && (target.skillUses?.[id] ?? 0) >= skill.usesPerCombat) continue;
+      if (skill.effects?.some((e) => e.kind === "damage")) damage += weight;
+    } else damage += weight;
+    total += weight;
+  }
+  return total > 0 ? damage / total : 1;
+}
+
+function deviceOutput(actor: Character, victims: readonly Actor[], field: readonly ActiveStatusEffect[], party: readonly Character[], immediate = false): number {
+  let output = 0;
+  const burns: StatusApplication[] = [];
+  for (const bearer of victims) {
+    let share = 1;
+    const bombs = bearer.activeStatusEffects.filter((s) => s.sourceId === actor.id && getStatusEffect(s.statusEffectId).detonation);
+    for (const [index, bomb] of bombs.entries()) {
+      const def = getStatusEffect(bomb.statusEffectId);
+      if (index > 0) share *= 1 - (def.volleyFalloffPercent ?? 0) / 100;
+      output += blastOutput(actor, bearer, victims, bomb, false, share, party);
+      const blast = def.detonation!;
+      if (blast.statusEffectId) burns.push({ effect: { kind: "applyStatusEffect", statusEffectId: blast.statusEffectId, durationTurns: blast.statusDurationTurns }, counts: new Map([[0, 1 - (blast.statusChance ?? 1)], [1, blast.statusChance ?? 1]]), population: `${bearer.id}:${index}`, weight: 1 });
+    }
+  }
+  if (burns.length) for (const target of victims) output += statusSequence(burns, actor, target, {}, false, victims, party);
+  const mines = field.filter((s) => s.sourceId === actor.id && getStatusEffect(s.statusEffectId).stepTrigger);
+  const volley = (primary: Actor, entries: readonly ActiveStatusEffect[]) => {
+    let share = 1;
+    return entries.reduce((sum, mine, index) => {
+      if (index > 0) share *= 1 - (getStatusEffect(mine.statusEffectId).volleyFalloffPercent ?? 0) / 100;
+      return sum + blastOutput(actor, primary, victims, mine, true, share, party);
+    }, 0);
+  };
+  if (immediate) return output + (victims.length ? victims.reduce((sum, target) => sum + volley(target, mines), 0) / victims.length : 0);
+  let untriggered = 1;
+  for (let turn = 0; turn < Math.max(0, ...mines.map((s) => s.turnsRemaining ?? 1)); turn++) {
+    const present = mines.filter((s) => (s.turnsRemaining ?? 1) > turn);
+    const chance = 1 - present.reduce((p, s) => p * (1 - getStatusEffect(s.statusEffectId).stepTrigger!.chance), 1);
+    for (const target of victims) {
+      if (target.activeStatusEffects.some((s) => getStatusEffect(s.statusEffectId).stuns && (s.turnsRemaining ?? 1) > turn)) continue;
+      const trigger = chance * damagingActionChance(target);
+      output += untriggered * trigger * volley(target, present);
+      untriggered *= 1 - trigger;
+    }
+  }
+  return output;
+}
+
+/** Expected direct damage, device output and incremental status benefit in HP-equivalent units. */
+export function skillPower(skill: SkillDefinition, actor: Character, enemyCount: number, targets?: readonly Monster[], context: SkillContext = {}): number {
+  const fallback: Character = { ...actor, hp: actor.maxHp, defense: 0, activeStatusEffects: [] };
+  const victims: readonly Actor[] = targets?.length ? targets : Array.from({ length: Math.max(0, enemyCount) }, (_, i) => ({ ...fallback, id: `${actor.id}-forecast-${i}` }));
+  const party = context.party ?? [actor];
+  let power = 0;
+  for (const [index, target] of victims.entries()) power += damagePower(skill, actor, target, victims.length, index);
+  const statusGroups = new Map<Actor, { friendly: boolean; applications: StatusApplication[] }>();
+  const field = context.field ?? [];
+  const laidField = [...field];
+  const usesDevices = (skill.effects ?? []).some((e) => e.kind === "detonateDevices" || (e.statusEffectId && (getStatusEffect(e.statusEffectId).detonation || getStatusEffect(e.statusEffectId).stepTrigger)));
+  const existingDevices = usesDevices ? deviceOutput(actor, victims, field, party) : 0;
+  for (const effect of skill.effects ?? []) {
+    if (effect.kind === "detonateDevices") {
+      const delay = Math.max(1, ...field.filter((s) => s.sourceId === actor.id).map((s) => s.turnsRemaining ?? 1), ...victims.flatMap((v) => v.activeStatusEffects.filter((s) => s.sourceId === actor.id && getStatusEffect(s.statusEffectId).detonation).map((s) => s.turnsRemaining ?? 1)));
+      power += deviceOutput(actor, victims, field, party, true) - existingDevices / (1 + delay);
+      const bursts: StatusApplication[] = [];
+      let previousRiders = 0;
+      for (const summon of context.summons ?? []) if (summon.ownerId === actor.id && summon.hp > 0 && summon.deathBurst) {
+        const burst = summon.deathBurst;
+        const reach = burst.target === "random" ? 1 / Math.max(1, victims.length) : 1;
+        const value = reach * victims.reduce((sum, target) => sum + hitOutput(summon, target, { kind: "damage", amount: burst.amount, offenseMultiplierPercent: burst.offenseMultiplierPercent }, burst.offensiveStatOverride), 0);
+        if (burst.statusEffectId) bursts.push({ source: summon, effect: { kind: "applyStatusEffect", statusEffectId: burst.statusEffectId, durationTurns: burst.durationTurns }, counts: new Map([[0, 1 - burst.statusEffectChance], [1, burst.statusEffectChance]]), population: summon.id, weight: reach });
+        const riders = bursts.length ? victims.reduce((sum, target) => sum + statusSequence(bursts, actor, target, skill, false, victims, party), 0) : 0;
+        power += (value + riders - previousRiders) * (1 - 1 / (1 + Math.max(1, Math.min(summon.maxActions - summon.actionsTaken, summon.lifeTurnsLeft ?? Infinity))));
+        previousRiders = riders;
+      }
+      continue;
+    }
+    const rider = effect.kind === "damage" ? effect.onHitStatus : undefined;
+    if (effect.kind !== "applyStatusEffect" && effect.kind !== "placeFieldStatus" && !rider) continue;
+    const status: SkillEffect = rider ? { kind: "applyStatusEffect", ...rider } : effect;
+    const friendly = status.appliesToRelation === "ally" || (status.appliesToRelation !== "enemy" && (effect.target === "self" || (effect.target === undefined && helpsAllies(skill) && !laysFieldStatus(skill) && skill.target !== "allAlliesAndEnemies")));
+    const receivers: readonly Actor[] = friendly ? (effect.target === "self" || skill.target === "self" ? [actor] : skill.target === "singleAlly" ? [context.allyTarget ?? party.filter((c) => !skill.targetsOtherAlliesOnly || c.id !== actor.id).sort((a, b) => hpShare(a) - hpShare(b))[0] ?? actor] : party) : victims;
+    for (const [index, target] of receivers.entries()) {
+      if ((effect.excludesCaster && target.id === actor.id) || (effect.excludesSummonTargets && "ownerId" in target)) continue;
+      const share = friendly ? 1 : effectShare(effect, skill, index, victims.length);
+      if (!share || (rider && effect.requiresTargetStatusId && !target.activeStatusEffects.some((s) => statusSatisfiesRequirement(s.statusEffectId, effect.requiresTargetStatusId!)))) continue;
+      const roleId = status.statusByTargetRole && isCharacter(target) ? status.statusByTargetRole[effectiveCombatRole(target)] : undefined;
+      const id = roleId ?? status.statusEffectId;
+      if (!id) continue;
+      const entry = { ...status, statusEffectId: id };
+      const def = getStatusEffect(id);
+      const chance = friendly || effect.kind === "placeFieldStatus" ? 1 : accuracy(skill, actor);
+      if (def.stepTrigger && effect.kind === "placeFieldStatus") {
+        laidField.push({ statusEffectId: id, sourceId: actor.id, sourceOffense: placedOffense(id, actor, entry, { log: [] }), turnsRemaining: entry.durationTurns ?? 1 });
+      } else {
+        const counts = rider ? riderCounts(effect) : new Map<number, number>();
+        if (!rider) {
+          const probability = status.chance ?? 1;
+          counts.set(0, 1 - probability);
+          const min = status.stackCount?.min ?? 1, max = status.stackCount?.max ?? 1;
+          for (let n = min; n <= max; n++) counts.set(n, (counts.get(n) ?? 0) + probability / (max - min + 1));
+        }
+        const group = statusGroups.get(target) ?? { friendly, applications: [] };
+        group.applications.push({ effect: entry, counts, population: String(effect.target ?? skill.target), weight: share * chance });
+        statusGroups.set(target, group);
+      }
+      if (effect.kind === "placeFieldStatus") break;
+    }
+  }
+  if (laidField.length !== field.length) power += deviceOutput(actor, victims, laidField, party) - existingDevices;
+  for (const [target, group] of statusGroups) power += statusSequence(group.applications, actor, target, skill, group.friendly, victims, party, field);
   return skill.coinFlip ? power * coinFlipWinChance(skill, actor) : power;
 }
 
-export function skillValue(skill: SkillDefinition, actor: Character, enemyCount: number, targets?: readonly Monster[]): number {
+export function skillValue(skill: SkillDefinition, actor: Character, enemyCount: number, targets?: readonly Monster[], context: SkillContext = {}): number {
   const share = actor.mp / Math.max(1, actor.maxMp);
   const costWeight = share >= 0.7 ? 2 : share >= LOW_MP_SHARE ? 4 : 8;
-  return skillPower(skill, actor, enemyCount, targets) / (1 + costWeight * skill.mpCost / Math.max(1, actor.maxMp));
+  return skillPower(skill, actor, enemyCount, targets, context) / (1 + costWeight * skill.mpCost / Math.max(1, actor.maxMp));
 }
 
 const raisesOffense = (e: StatusEffectDefinition["perTurnEffects"][number]) =>
@@ -242,34 +548,6 @@ export function mainStriker(skill: SkillDefinition, actor: Character, party: Cha
   return pool.reduce((top, c) => (offense(c) > offense(top) ? c : top), pool[0] ?? actor);
 }
 
-/**
- * Points of attack or magic a pure offense buff adds, summed over the allies it lands on, each ally counted on
- * its own stronger stat. Null for any skill that does anything else as well (fear relief, MP, an on-hit status),
- * since its worth is then more than the raw stat points.
- */
-export function allyOffenseGain(skill: SkillDefinition, actor: Character, party: Character[]): number | null {
-  const effects = skill.effects ?? [];
-  const pure =
-    effects.length > 0 &&
-    effects.every((e) => {
-      if (e.kind !== "applyStatusEffect" || !e.statusEffectId) return false;
-      const status = getStatusEffect(e.statusEffectId);
-      return !status.onHitStatusEffectId && status.perTurnEffects.length > 0 && status.perTurnEffects.every(raisesOffense);
-    });
-  if (!pure) return null;
-  let gain = 0;
-  for (const effect of effects) {
-    const raises = getStatusEffect(effect.statusEffectId!).perTurnEffects;
-    const targets = skill.target === "self" ? [actor] : party.filter((c) => !(effect.excludesCaster && c.id === actor.id));
-    const gains = targets.map((ally) => {
-      const stat = ally.attack >= ally.magicPower ? "attack" : "magicPower";
-      const e = raises.find((r) => r.combatStat === stat);
-      return e ? Math.max(effect.amount ?? e.amount ?? 0, (ally[stat] * (effect.minPercent ?? e.minPercent ?? 0)) / 100) : 0;
-    });
-    gain += skill.target === "singleAlly" ? Math.max(0, ...gains) : gains.reduce((x, y) => x + y, 0);
-  }
-  return gain;
-}
 
 function itemWith(game: Game, matches: (item: ItemDefinition) => boolean): ItemDefinition | undefined {
   return combatInventoryEntries(game.state.inventory).map((e) => e.item).find(matches);
@@ -418,7 +696,15 @@ export function planTurn(game: Game, actor: Character, roles: Role[], memory: Fi
     .filter((s) => hitsEnemies(s) || s.slot === 0)
     .filter((s) => !conserving || s.mpCost === 0)
     .filter((s) => guardFight || inDanger || s.mpCost === 0 || (!s.isUltimate && s.mpCost < costliest));
-  const attackValue = (s: SkillDefinition) => skillValue(s, actor, enemyRefs.length, orderedEnemies);
+  const attackValues = new Map<SkillDefinition, number>();
+  const attackValue = (s: SkillDefinition) => {
+    let value = attackValues.get(s);
+    if (value === undefined) {
+      value = skillValue(s, actor, enemyRefs.length, orderedEnemies, { party, field: game.state.combat?.field, summons: game.ctx.summons });
+      attackValues.set(s, value);
+    }
+    return value;
+  };
   const best = attacks.reduce<SkillDefinition | undefined>((top, s) => (!top || attackValue(s) > attackValue(top) ? s : top), undefined);
   const basic = known[0]!;
   const chosen = best ?? basic;
@@ -431,12 +717,25 @@ export function planTurn(game: Game, actor: Character, roles: Role[], memory: Fi
   }
 
   if (!conserving && (roles.includes("tank") || guardFight)) {
-    // An attack/magic buff is worth a turn only when it adds more than the caster's own attack would; it is
-    // judged on its gain, since a buff that skips the caster never shows on the caster as already active.
-    const ownAttack = skillPower(chosen, actor, enemyRefs.length);
     const weakestFirst = [...party].sort((a, b) => hpShare(a) - hpShare(b));
-    // A single-target attack/magic buff goes on the main striker; any other single-target support on the weakest.
-    const singleTarget = (s: SkillDefinition) => (buffsOffense(s) ? mainStriker(s, actor, party) : weakestFirst.find((c) => !(s.targetsOtherAlliesOnly && c.id === actor.id)) ?? actor);
+    const singleTargets = new Map<SkillDefinition, Character>();
+    const supportValues = new Map<SkillDefinition, number>();
+    const singleTarget = (s: SkillDefinition): Character => {
+      const cached = singleTargets.get(s);
+      if (cached) return cached;
+      const pool = weakestFirst.filter((c) => !(s.targetsOtherAlliesOnly && c.id === actor.id));
+      if (!buffsOffense(s)) return pool[0] ?? actor;
+      const gain = (allyTarget: Character) => skillValue(s, actor, enemyRefs.length, orderedEnemies, { party, allyTarget, field: game.state.combat?.field, summons: game.ctx.summons });
+      let best = pool[0] ?? actor;
+      let value = gain(best);
+      for (const ally of pool.slice(1)) {
+        const next = gain(ally);
+        if (next > value) { best = ally; value = next; }
+      }
+      singleTargets.set(s, best);
+      supportValues.set(s, value);
+      return best;
+    };
     const receivers = (s: SkillDefinition, e: SkillEffect) =>
       s.target === "self" ? [actor] : s.target === "singleAlly" ? [singleTarget(s)] : party.filter((c) => !(e.excludesCaster && c.id === actor.id));
     const alreadyOn = (s: SkillDefinition) =>
@@ -464,14 +763,20 @@ export function planTurn(game: Game, actor: Character, roles: Role[], memory: Fi
       if (pool.length > 0) return buffed(refill, mainStriker(refill, actor, pool));
     }
 
+    const supportValue = (s: SkillDefinition) => {
+      const allyTarget = s.target === "singleAlly" ? singleTarget(s) : undefined;
+      let value = supportValues.get(s);
+      if (value === undefined) {
+        value = skillValue(s, actor, enemyRefs.length, orderedEnemies, { party, allyTarget, field: game.state.combat?.field, summons: game.ctx.summons });
+        supportValues.set(s, value);
+      }
+      return value;
+    };
     const support = affordable.find((s) => {
       if (!helpsAllies(s) || isHeal(s) || has(s.effects, "damage")) return false;
-      if (buffsOffense(s)) {
-        if (!gapPassed || !(opening || longWait)) return false;
-        const gain = allyOffenseGain(s, actor, party);
-        if (gain !== null) return gain > ownAttack * (opening ? OPENING_BUFF_BAR : 1);
-      }
-      return !alreadyOn(s);
+      if (!buffsOffense(s)) return !alreadyOn(s);
+      if (!gapPassed || !(opening || longWait)) return false;
+      return !alreadyOn(s) && supportValue(s) > attackValue(chosen) * (opening ? OPENING_BUFF_BAR : 1);
     });
     if (support) {
       const target = support.target === "singleAlly" ? singleTarget(support) : null;

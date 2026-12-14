@@ -16,16 +16,17 @@ import {
 } from "../tools/random-play/checks";
 import { spansToHtml, summarizeRuns } from "../tools/random-play/report";
 import { playRun, loopBreakKey, hasLeftFloor, stateSignature, GUARD_FLOORS, type RunStats } from "../tools/random-play/bot";
-import { TeamPolicy, TEAMS, FEAR_ACT_AT, BUFF_GAP_ROUNDS, allyOffenseGain, chooseExit, chooseRest, chooseRoom, chooseTemple, chooseTempleDonors, defenseCut, mainStriker, newFightMemory, planTurn, skillPower, skillValue, type Role, type TurnPlan } from "../tools/random-play/team";
+import { TeamPolicy, TEAMS, FEAR_ACT_AT, BUFF_GAP_ROUNDS, chooseExit, chooseRest, chooseRoom, chooseTemple, chooseTempleDonors, defenseCut, newFightMemory, planTurn, skillPower, skillValue, type Role, type TurnPlan } from "../tools/random-play/team";
 import { shownOptions } from "../src/engine/reflection";
 import { getRoom } from "../src/engine/dungeon";
 import { recomputeCharacterStats } from "../src/engine/party";
 import { BOSS_FLOOR_INTERVAL } from "../src/data/levelGrowth";
-import type { Character, Room, SkillEffect } from "../src/types";
+import type { Character, Room, SkillEffect, SkillDefinition, StatusEffectDefinition } from "../src/types";
 import { startCombat } from "../src/engine/combat";
 import { spawnMonster, MONSTER_ARCHETYPES } from "../src/data/monsters";
 import { Rng } from "../src/engine/rng";
 import { RELIGIONS, religionOf } from "../src/data/religions";
+import { STATUS_EFFECTS } from "../src/data/statusEffects";
 import { BALANCE } from "../src/data/balanceConfig";
 import { SATIETY_TARGET } from "../tools/random-play/curve";
 import { getEvent } from "../src/data/events";
@@ -548,6 +549,231 @@ describe("random-play teams", () => {
     expect(turn.kind === "skill" && turn.skill.slot).toBe(0);
   });
 
+  describe("expected skill output", () => {
+    const crit = 1 + BALANCE.combat.baseCritChancePercent / 100 * (BALANCE.combat.defaultCritMultiplierPercent / 100 - 1);
+    function fixture(defs: StatusEffectDefinition[], run: (game: Game, actor: Character, target: ReturnType<typeof spawnMonster>, skill: (effects: SkillEffect[], target?: SkillDefinition["target"]) => SkillDefinition) => void) {
+      STATUS_EFFECTS.push(...defs);
+      try {
+        const { game, actor } = fightWith(["knight", "acolyte", "mage", "rogue"]);
+        actor.attack = 100;
+        actor.defense = 0;
+        const target = oneEnemy(game);
+        target.attack = 100;
+        target.speed = 0;
+        target.skillCooldowns = Object.fromEntries(MONSTER_ARCHETYPES.find((m) => m.id === target.archetypeId)!.skillIds.map((id) => [id, 99]));
+        run(game, actor, target, (effects, target = "singleEnemy") => ({ ...getSkill("slash"), slot: 1, fromItem: true, effects, target }));
+      } finally {
+        for (const def of defs) STATUS_EFFECTS.splice(STATUS_EFFECTS.indexOf(def), 1);
+      }
+    }
+    const definition = (id: string, values: Partial<StatusEffectDefinition>): StatusEffectDefinition => ({ id, name: id, description: "", perTurnEffects: [], ...values });
+    const dot = () => definition("fx-output-dot", { perTurnEffects: [{ kind: "damage", amount: 10 }] });
+    const stun = () => definition("fx-output-stun", { stuns: true, eliteBossMaxTurns: 1 });
+
+    test("a wound on hit is worth one tear per hit the bearer takes over the status's duration", () => {
+      const wound = () => definition("fx-output-wound", { woundOnHit: { amount: 10, minMaxHpPercent: 0, maxMaxHpPercent: 0, fullAtHpPercent: 20, damageType: "physical" } });
+      fixture([wound()], (_game, actor, target, skill) => {
+        const apply = (durationTurns: number) => skill([{ kind: "applyStatusEffect", statusEffectId: "fx-output-wound", durationTurns }]);
+        const one = skillPower(apply(1), actor, 1, [target]);
+        expect(one).toBeGreaterThan(0);
+        expect(skillPower(apply(2), actor, 1, [target])).toBeCloseTo(2 * one);
+      });
+    });
+
+    test("DoT counts real ticks, probability and only the extra duration on refresh", () => {
+      fixture([dot()], (game, actor, target, skill) => {
+        const effect: SkillEffect = { kind: "applyStatusEffect", statusEffectId: "fx-output-dot", durationTurns: 3 };
+        expect(skillPower(skill([effect]), actor, 1, [target])).toBeCloseTo(30);
+        expect(skillPower(skill([{ ...effect, chance: 0.5 }]), actor, 1, [target])).toBeCloseTo(15);
+        applyStatusEffectToActor(target, effect.statusEffectId!, 3, { log: [] });
+        expect(skillPower(skill([effect]), actor, 1, [target])).toBeCloseTo(0);
+        target.activeStatusEffects[0]!.turnsRemaining = 1;
+        expect(skillPower(skill([effect]), actor, 1, [target])).toBeCloseTo(20);
+      });
+    });
+
+    test("stun is valued once across multiple hits, and respects the boss cap", () => {
+      fixture([stun()], (_game, actor, target, skill) => {
+        const status: SkillEffect = { kind: "applyStatusEffect", statusEffectId: "fx-output-stun", durationTurns: 3 };
+        expect(skillPower(skill([status]), actor, 1, [target])).toBeCloseTo(300 * crit);
+        target.tier = "boss";
+        expect(skillPower(skill([status]), actor, 1, [target])).toBeCloseTo(100 * crit);
+        const hit: SkillEffect = { kind: "damage", amount: 10, offenseMultiplierPercent: 0, hitCount: 2, onHitStatus: { statusEffectId: "fx-output-stun", durationTurns: 1, chance: 0.5 } };
+        expect(skillPower(skill([hit]), actor, 1, [target])).toBeCloseTo(20 + 0.75 * 100 * crit);
+        expect(skillPower(skill([{ ...hit, extraHitChance: 0.5 }]), actor, 1, [target])).toBeCloseTo(30 + (1 - 0.375 ** 2) * 100 * crit);
+        expect(skillPower(skill([hit, { ...hit, hitCount: 1, target: "randomOtherEnemy" }]), actor, 1, [target])).toBeCloseTo(30 + 0.875 * 100 * crit);
+      });
+    });
+
+    test("stacking riders use the landed-count distribution and stack cap", () => {
+      fixture([definition("fx-output-stack", { stackable: true, maxStacks: 2, perStackBonusPercent: 100, perTurnEffects: [{ kind: "damage", amount: 10 }] })], (_game, actor, target, skill) => {
+        const hit: SkillEffect = { kind: "damage", amount: 0, offenseMultiplierPercent: 0, hitCount: 3, onHitStatus: { statusEffectId: "fx-output-stack", chance: 0.5, durationTurns: 1 } };
+        const basic = skillPower(skill([{ ...hit, onHitStatus: undefined }]), actor, 1, [target]);
+        expect(skillPower(skill([hit]), actor, 1, [target]) - basic).toBeCloseTo(13.75);
+        const ranged = { ...hit, hitCount: undefined, hitCountRange: { min: 1, max: 3 } };
+        const rangedBasic = skillPower(skill([{ ...ranged, onHitStatus: undefined }]), actor, 1, [target]);
+        expect(skillPower(skill([ranged]), actor, 1, [target]) - rangedBasic).toBeCloseTo((5 + 10 + 13.75) / 3);
+      });
+    });
+
+    test("hitCountRange gates all riders on one outer damage roll", () => {
+      fixture([stun()], (_game, actor, target, skill) => {
+        const hit: SkillEffect = { kind: "damage", amount: 10, offenseMultiplierPercent: 0, chance: 0.5, hitCountRange: { min: 3, max: 3 }, onHitStatus: { statusEffectId: "fx-output-stun", chance: 1, durationTurns: 1 } };
+        const direct = skillPower(skill([{ ...hit, onHitStatus: undefined }]), actor, 1, [target]);
+        expect(skillPower(skill([hit]), actor, 1, [target]) - direct).toBeCloseTo(0.5 * 100 * crit);
+        const fixed = { ...hit, hitCountRange: undefined, hitCount: 3 };
+        expect(skillPower(skill([fixed]), actor, 1, [target]) - direct).toBeCloseTo(0.875 * 100 * crit);
+      });
+    });
+
+    test("direct stackCount ranges are sampled once and shared by attached statuses", () => {
+      fixture([definition("fx-output-stack", { stackable: true, maxStacks: 3, perStackBonusPercent: 100, perTurnEffects: [{ kind: "damage", amount: 10 }] }), definition("fx-output-vulnerable", { vulnerableTo: { statusEffectId: "fx-output-dot", multiplier: 2 } }), dot()], (_game, actor, target, skill) => {
+        const stacks: SkillEffect = { kind: "applyStatusEffect", statusEffectId: "fx-output-stack", durationTurns: 1, stackCount: { min: 1, max: 3 } };
+        expect(skillPower(skill([stacks]), actor, 1, [target])).toBeCloseTo(20);
+        expect(skillPower(skill([{ ...stacks, stackCount: { min: 3, max: 3 } }]), actor, 1, [target])).toBeCloseTo(30);
+        expect(skillPower(skill([{ ...stacks, chance: 0.5 }]), actor, 1, [target])).toBeCloseTo(10);
+        expect(skillPower(skill([{ kind: "applyStatusEffect", statusEffectId: "fx-output-vulnerable", alsoApplyStatusEffectIds: ["fx-output-dot"], durationTurns: 1, chance: 0.5 }]), actor, 1, [target])).toBeCloseTo(10);
+      });
+    });
+
+    test("pure offense support must beat the MP-weighted alternative", () => {
+      fixture([definition("fx-output-buff", { perTurnEffects: [{ kind: "modifyCombatStat", combatStat: "attack", amount: 50 }] })], (game, actor, _target, skill) => {
+        const cls = getClass(actor.classId);
+        const buff = { ...skill([{ kind: "applyStatusEffect", statusEffectId: "fx-output-buff", durationTurns: 1 }], "allAllies"), id: "fx-output-support", fromItem: undefined, mpCost: 100 };
+        cls.skills.push(buff);
+        try {
+          actor.mp = actor.maxMp = 100;
+          actor.unlockedSkillIds = [cls.skills.find((s) => s.slot === 0)!.id, buff.id];
+          inGuardRoom(game);
+          game.state.combat!.roundNumber = 2 * BUFF_GAP_ROUNDS;
+          for (const ally of game.state.party) { ally.attack = 100; ally.magicPower = 0; }
+          expect(skillOf(planTurn(game, actor, ["striker"]))).not.toBe(buff.id);
+        } finally {
+          cls.skills.splice(cls.skills.indexOf(buff), 1);
+        }
+      });
+    });
+
+    test("bombs count primary, splash and compounded falloff rather than generic status points", () => {
+      fixture([definition("fx-output-bomb", { separateInstances: true, volleyFalloffPercent: 20, detonation: { amount: 10, offenseMultiplierPercent: 100, splashPercent: 50 } })], (_game, actor, target, skill) => {
+        const effect: SkillEffect = { kind: "applyStatusEffect", statusEffectId: "fx-output-bomb", durationTurns: 3 };
+        expect(skillPower(skill([effect]), actor, 1, [target])).toBeCloseTo(110 * crit);
+        const other = { ...target, id: "other", activeStatusEffects: [] };
+        expect(skillPower(skill([effect]), actor, 2, [target, other])).toBeCloseTo(110 * crit + 55 * (1 - BALANCE.combat.baseCritChancePercent / 100) + Math.round(55 * BALANCE.combat.defaultCritMultiplierPercent / 100) * BALANCE.combat.baseCritChancePercent / 100);
+        target.activeStatusEffects.push({ statusEffectId: "fx-output-bomb", turnsRemaining: 2, sourceId: actor.id, sourceOffense: 100 });
+        expect(skillPower(skill([effect]), actor, 1, [target])).toBeCloseTo(88 * crit);
+      });
+    });
+
+    test("a volley credits a nonstacking burn only once across its independent rolls", () => {
+      fixture([dot(), definition("fx-output-bomb", { separateInstances: true, volleyFalloffPercent: 20, detonation: { amount: 10, offenseMultiplierPercent: 100, splashPercent: 0, statusEffectId: "fx-output-dot", statusChance: 0.5, statusDurationTurns: 3 } })], (_game, actor, target, skill) => {
+        const effect: SkillEffect = { kind: "applyStatusEffect", statusEffectId: "fx-output-bomb", durationTurns: 3 };
+        expect(skillPower(skill([effect, effect]), actor, 1, [target])).toBeCloseTo(198 * crit + 0.75 * 30);
+      });
+    });
+
+    test("bombs on separate bearers share one secondary status forecast", () => {
+      const bomb = definition("fx-output-bomb", { separateInstances: true, detonation: { amount: 10, offenseMultiplierPercent: 100, splashPercent: 0, statusEffectId: "fx-output-dot", statusChance: 0.5, statusDurationTurns: 3 } });
+      fixture([dot(), bomb], (_game, actor, target, skill) => {
+        const active = { statusEffectId: bomb.id, sourceId: actor.id, sourceOffense: 100, turnsRemaining: 3 };
+        target.activeStatusEffects.push({ ...active });
+        const other = { ...target, id: "other", activeStatusEffects: [{ ...active }] };
+        const detonate = skill([{ kind: "detonateDevices" }], "allEnemies");
+        const withBurn = skillPower(detonate, actor, 2, [target, other]);
+        bomb.detonation!.statusEffectId = undefined;
+        const withoutBurn = skillPower(detonate, actor, 2, [target, other]);
+        expect(withBurn - withoutBurn).toBeCloseTo(45 * 0.75);
+      });
+    });
+
+    test("silence values ready attacks and full boss telegraphs", () => {
+      fixture([definition("fx-output-silence", { silences: true, eliteBossMaxTurns: 1 })], (game, actor, _target, skill) => {
+        const boss = oneEnemy(game, "skeleton-guard");
+        boss.tier = "boss";
+        boss.attack = 100;
+        boss.telegraphMeter = MONSTER_ARCHETYPES.find((m) => m.id === boss.archetypeId)!.bossTelegraph!.meterLength;
+        const silence: SkillEffect = { kind: "applyStatusEffect", statusEffectId: "fx-output-silence", durationTurns: 3 };
+        expect(skillPower(skill([silence]), actor, 1, [boss])).toBeGreaterThan(0);
+        boss.telegraphMeter = 0;
+        boss.skillCooldowns = Object.fromEntries(MONSTER_ARCHETYPES.find((m) => m.id === boss.archetypeId)!.skillIds.map((id) => [id, 99]));
+        expect(skillPower(skill([silence]), actor, 1, [boss])).toBeCloseTo(0);
+      });
+    });
+
+    test("mines explode once, account for trigger chances and existing volleys", () => {
+      const mine = definition("fx-output-mine", { volleyFalloffPercent: 20, stepTrigger: { chance: 0.5, primary: { amount: 100, offenseMultiplierPercent: 0 }, splashPercent: 50 } });
+      fixture([mine], (_game, actor, target, skill) => {
+        const effect: SkillEffect = { kind: "placeFieldStatus", statusEffectId: mine.id, durationTurns: 3 };
+        expect(skillPower(skill([effect], "self"), actor, 1, [target])).toBeCloseTo(87.5 * crit);
+        mine.stepTrigger!.chance = 1;
+        expect(skillPower(skill([effect], "self"), actor, 1, [target])).toBeCloseTo(100 * crit);
+        const field = [{ statusEffectId: mine.id, turnsRemaining: 3, sourceId: actor.id, sourceOffense: 100 }];
+        expect(skillPower(skill([effect], "self"), actor, 1, [target], { field })).toBeCloseTo(80 * crit);
+        mine.stepTrigger!.chance = 0;
+        expect(skillPower(skill([effect], "self"), actor, 1, [target])).toBe(0);
+      });
+    });
+
+    test("detonation uses only owned devices and their frozen offense", () => {
+      fixture([definition("fx-output-mine", { stepTrigger: { chance: 0, primary: { amount: 0, offenseMultiplierPercent: 100 }, splashPercent: 0 } })], (_game, actor, target, skill) => {
+        const field = [{ statusEffectId: "fx-output-mine", turnsRemaining: 3, sourceId: actor.id, sourceOffense: 40 }];
+        const detonate = skill([{ kind: "detonateDevices" }], "allEnemies");
+        expect(skillPower(detonate, actor, 1, [target], { field })).toBeCloseTo(40 * crit);
+        expect(skillPower(detonate, actor, 1, [target], { field: [{ ...field[0]!, sourceId: "another" }] })).toBe(0);
+        expect(skillPower(detonate, actor, 0, [])).toBe(0);
+      });
+    });
+
+    test("multiple summon bursts share the nonstacking status forecast", () => {
+      fixture([stun()], (_game, actor, target, skill) => {
+        const summon = { id: "fx-bot-one", ownerId: actor.id, archetypeId: "fx-bot", name: "Bot", hp: 100, maxHp: 100, attack: 100, defense: 0, magicPower: 0, aggro: 0, speed: 0, activeStatusEffects: [], actionsTaken: 0, maxActions: 3, lifeTurnsLeft: 3, deathBurst: { amount: 10, offenseMultiplierPercent: 0, offensiveStatOverride: 100, statusEffectId: "fx-output-stun", statusEffectChance: 0.65, durationTurns: 1 } };
+        const detonate = skill([{ kind: "detonateDevices" }], "allEnemies");
+        const summons = [summon, { ...summon, id: "fx-bot-two" }];
+        expect(skillPower(detonate, actor, 1, [target], { summons })).toBeCloseTo((20 + (1 - 0.35 ** 2) * 100) * crit * 0.75);
+        applyStatusEffectToActor(target, "fx-output-stun", 1, { log: [] });
+        expect(skillPower(detonate, actor, 1, [target], { summons })).toBeCloseTo(20 * crit * 0.75);
+      });
+    });
+
+    test("armor debuffs, buffs and shields have marginal value; sleep broken before acting does not", () => {
+      fixture([definition("fx-output-break", { perTurnEffects: [{ kind: "modifyCombatStat", combatStat: "defense", amount: -50 }] }), definition("fx-output-buff", { perTurnEffects: [{ kind: "modifyCombatStat", combatStat: "attack", amount: 50 }] }), definition("fx-output-shield", { shield: { amount: 40, percent: 0, stat: "magicPower" } }), definition("fx-output-sleep", { stuns: true, removeOnDirectHit: true })], (_game, actor, target, skill) => {
+        target.defense = 100;
+        expect(skillPower(skill([{ kind: "applyStatusEffect", statusEffectId: "fx-output-break", durationTurns: 2 }]), actor, 1, [target])).toBeGreaterThan(0);
+        const buff: SkillEffect = { kind: "applyStatusEffect", statusEffectId: "fx-output-buff", durationTurns: 2 };
+        expect(skillPower(skill([buff], "self"), actor, 1, [target])).toBeGreaterThan(0);
+        expect(skillPower(skill([{ ...buff, statusEffectId: undefined, statusByTargetRole: { attack: "fx-output-buff", magic: "fx-output-buff", guard: "fx-output-buff" } }], "self"), actor, 1, [target])).toBeGreaterThan(0);
+        applyStatusEffectToActor(actor, buff.statusEffectId!, 2, { log: [] });
+        expect(skillPower(skill([buff], "self"), actor, 1, [target])).toBeCloseTo(0);
+        expect(skillPower(skill([{ kind: "applyStatusEffect", statusEffectId: "fx-output-shield", durationTurns: 2 }], "self"), actor, 1, [target])).toBeCloseTo(40);
+        expect(skillPower(skill([{ kind: "applyStatusEffect", statusEffectId: "fx-output-sleep", durationTurns: 2 }]), actor, 1, [target])).toBeCloseTo(0);
+      });
+    });
+
+    test("immune DoTs have no value and healing ticks respect missing HP", () => {
+      fixture([definition("fx-output-poison", { perTurnEffects: [{ kind: "damage", amount: 10, damageType: "poison" }] }), definition("fx-output-regen", { perTurnEffects: [{ kind: "heal", amount: 20 }] })], (game, actor, _target, skill) => {
+        const immune = oneEnemy(game, "swamp-slime");
+        expect(skillPower(skill([{ kind: "applyStatusEffect", statusEffectId: "fx-output-poison", durationTurns: 3 }]), actor, 1, [immune])).toBeCloseTo(0);
+        immune.attack = 0;
+        actor.hp = actor.maxHp - 60;
+        const regen: SkillEffect = { kind: "applyStatusEffect", statusEffectId: "fx-output-regen", durationTurns: 3 };
+        expect(skillPower(skill([regen], "self"), actor, 1, [immune])).toBeCloseTo(60);
+        applyStatusEffectToActor(actor, "fx-output-regen", 3, { log: [] });
+        expect(skillPower(skill([regen], "self"), actor, 1, [immune])).toBeCloseTo(0);
+      });
+    });
+
+    test("real devices and attached statuses are scored without changing HP, MP, fields or RNG", () => {
+      const { game, actor } = fightWith(["clockmaker", "acolyte", "mage", "rogue"]);
+      actor.level = 46;
+      recomputeCharacterStats(actor, 100, null);
+      const target = oneEnemy(game);
+      const before = JSON.stringify({ state: game.state, monsters: game.ctx.monsters, summons: game.ctx.summons, rng: game.ctx.rng.getState() });
+      const context = { party: game.state.party, field: game.state.combat!.field, summons: game.ctx.summons };
+      for (const id of ["limpet-charge", "underfoot-mines", "midnight-salvo", "fireball"]) expect(Number.isFinite(skillValue(getEffectiveSkill(getSkill(id), actor.level), actor, 1, [target], context))).toBe(true);
+      expect(JSON.stringify({ state: game.state, monsters: game.ctx.monsters, summons: game.ctx.summons, rng: game.ctx.rng.getState() })).toBe(before);
+    });
+  });
+
   test("a free reliable finisher replaces a paid overkill cast", () => {
     const { game, actor } = fightWith(["mage", "knight", "acolyte", "rogue"]);
     actor.level = 35;
@@ -644,11 +870,12 @@ describe("random-play teams", () => {
     expect(skillPower(skill, actor, 1)).toBe(0);
   });
 
-  test("a level-60 Mage switches from Frost Lance to Lightning Bolt as MP falls", () => {
+  test("a level-60 Mage values a stun over a costly speed debuff against a lone guard", () => {
     const { game, actor } = fightWith(["mage", "knight", "acolyte", "rogue"]);
     actor.level = 60;
     actor.magicPower = 189;
     actor.mp = actor.maxMp = 394;
+    actor.unlockedSkillIds = ["arcane-bolt", "lightning-bolt", "frost-lance"];
     for (const ref of game.livingEnemyRefs().slice(1)) {
       const monster = game.ctx.monsters.find((m) => m.id === ref.id)!;
       monster.hp = 0;
@@ -657,7 +884,7 @@ describe("random-play teams", () => {
     enemy.hp = enemy.maxHp = 100000;
     enemy.defense = 0;
     inGuardRoom(game);
-    expect(skillOf(planTurn(game, actor, ["striker"]))).toBe("frost-lance");
+    expect(skillOf(planTurn(game, actor, ["striker"]))).toBe("lightning-bolt");
     actor.mp = Math.floor(actor.maxMp * 0.69);
     expect(skillOf(planTurn(game, actor, ["striker"]))).toBe("lightning-bolt");
   });
@@ -731,10 +958,7 @@ describe("random-play teams", () => {
     actor.level = 45;
     inGuardRoom(game);
     const ballad = getEffectiveSkill(getSkill("battle-ballad"), actor.level);
-    expect(allyOffenseGain(ballad, actor, game.state.party)).toBeGreaterThan(0);
-    // A buff that also does something else is left to the general support rule.
-    expect(allyOffenseGain(getEffectiveSkill(getSkill("poison-coat"), 45), actor, game.state.party)).toBeNull();
-    expect(allyOffenseGain(getEffectiveSkill(getSkill("rally"), 45), actor, game.state.party)).toBeNull();
+    expect(skillPower(ballad, actor, game.livingEnemyRefs().length, undefined, { party: game.state.party })).toBeGreaterThan(0);
     expect(skillOf(planTurn(game, actor, ["striker"]))).not.toBe("battle-ballad");
     for (const ally of game.state.party.slice(1)) ally.attack = ally.magicPower = 5000;
     // Round 1 with the guard's defense intact: a buff waits for an opening or a long enough gap.
@@ -743,25 +967,35 @@ describe("random-play teams", () => {
     expect(skillOf(planTurn(game, actor, ["striker"]))).toBe("battle-ballad");
   });
 
-  test("a single-target attack/magic buff goes on the hardest hitter and waits while that ally still has it", () => {
-    const { game, actor } = fightWith(["warlock", "archer", "knight", "acolyte"]);
+  test("a magic buff goes to the ally gaining output rather than the strongest physical hitter", () => {
+    const { game, actor } = fightWith(["warlock", "archer", "knight", "mage"]);
     inGuardRoom(game);
-    const [, archer, knight] = game.state.party;
+    const [, archer, knight, mage] = game.state.party;
     archer!.attack = 9000;
+    mage!.magicPower = 9000;
     knight!.hp = 1;
     const pact = getEffectiveSkill(getSkill("blood-pact"), actor.level);
-    expect(mainStriker(pact, actor, game.state.party).id).toBe(archer!.id);
     game.state.combat!.roundNumber = 2 * BUFF_GAP_ROUNDS;
     const plan = planTurn(game, actor, ["striker"]);
     expect(skillOf(plan)).toBe("blood-pact");
-    expect(plan.target?.id).toBe(archer!.id);
+    expect(plan.target?.id).toBe(mage!.id);
     const statusId = pact.effects!.find((e) => e.kind === "applyStatusEffect")!.statusEffectId!;
-    archer!.activeStatusEffects.push({ statusEffectId: statusId, remainingTurns: 2 } as never);
+    applyStatusEffectToActor(mage!, statusId, 3, { log: [] });
     expect(skillOf(planTurn(game, actor, ["striker"]))).not.toBe("blood-pact");
   });
 
+  test("a plain support is cast against a guard until it is up, whatever the best attack would deal", () => {
+    const { game, actor } = fightWith(["ninja", "knight", "acolyte", "mage"]);
+    inGuardRoom(game);
+    const smoke = getEffectiveSkill(getSkill("smoke-bomb"), actor.level);
+    actor.unlockedSkillIds = [getClass(actor.classId).skills.find((s) => s.slot === 0)!.id, smoke.id];
+    expect(skillOf(planTurn(game, actor, ["striker"]))).toBe("smoke-bomb");
+    for (const e of smoke.effects!) if (e.kind === "applyStatusEffect") for (const c of game.state.party) applyStatusEffectToActor(c, e.statusEffectId!, 3, { log: [] });
+    expect(skillOf(planTurn(game, actor, ["striker"]))).not.toBe("smoke-bomb");
+  });
+
   describe("a class with forms", () => {
-    const wear = (actor: Character, ...statusIds: string[]) => {
+    const wear =(actor: Character, ...statusIds: string[]) => {
       for (const id of statusIds) applyStatusEffectToActor(actor, id, BALANCE.combat.statusLastsFightFromTurns, { log: [] });
     };
     function druidFight() {
@@ -916,6 +1150,7 @@ describe("random-play teams", () => {
   test("a self buff that also raises attack is not held back for an opening", () => {
     const { game, actor } = fightWith(["rogue", "knight", "mage", "acolyte"]);
     actor.level = 45;
+    actor.unlockedSkillIds = [getClass(actor.classId).skills.find((s) => s.slot === 0)!.id, "poison-coat"];
     inGuardRoom(game);
     expect(skillOf(planTurn(game, actor, ["striker"], newFightMemory()))).toBe("poison-coat");
   });
@@ -944,6 +1179,12 @@ describe("random-play teams", () => {
     knight!.hp = Math.floor(knight!.maxHp * 0.8);
     for (const c of game.state.party) if (c !== knight) c.hp = c.maxHp;
     actor.cooldownsRemaining["defiance"] = 9;
+    actor.unlockedSkillIds = [getClass(actor.classId).skills.find((s) => s.slot === 0)!.id, "guardian-angel"];
+    knight!.level = 40;
+    recomputeCharacterStats(knight!, 100, null);
+    knight!.hp = Math.floor(knight!.maxHp * 0.8);
+    const threat = oneEnemy(game);
+    threat.attack = 10000;
     const plan = planTurn(game, actor, ["tank"]);
     expect(skillOf(plan)).toBe("guardian-angel");
     expect(plan.target?.id).toBe(knight!.id);
