@@ -5,10 +5,15 @@ import { t } from "./strings";
 
 export const STATUS_EFFECTS = statusEffectsJson as unknown as StatusEffectDefinition[];
 
+const positionOf = new Map<string, number>();
+
 export function getStatusEffect(id: string): StatusEffectDefinition {
-  const def = STATUS_EFFECTS.find((s) => s.id === id);
-  if (!def) throw new Error(`Unknown status effect: ${id}`);
-  return def;
+  const cached = STATUS_EFFECTS[positionOf.get(id) ?? -1];
+  if (cached?.id === id) return cached;
+  const position = STATUS_EFFECTS.findIndex((s) => s.id === id);
+  if (position < 0) throw new Error(`Unknown status effect: ${id}`);
+  positionOf.set(id, position);
+  return STATUS_EFFECTS[position]!;
 }
 
 export function latestActiveStatus(actor: { activeStatusEffects: { statusEffectId: Id }[] }, carries: (def: StatusEffectDefinition) => boolean): StatusEffectDefinition | undefined {
