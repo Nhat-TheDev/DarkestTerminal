@@ -16,14 +16,43 @@ export type SkillEffectKind =
   | "summon"
   | "summonMonster"
   | "commandSummons"
-  | "throwDice";
+  | "throwDice"
+  | "detonateDevices"
+  | "shiftForm"
+  | "overlayForm"
+  | "placeFieldStatus";
 
 export type DamageType = "physical" | "magic" | "fire" | "ice" | "lightning" | "poison" | "bleed" | "holy";
 
 export type CombatStat = "attack" | "defense" | "aggro" | "speed" | "magicPower" | "maxHp";
 
+export type CombatRole = "attack" | "magic" | "guard";
+
+export interface PartyResourceDefinition {
+  name: string;
+  start: number;
+  max: number;
+  /** Share of each fear gain the resource soaks. */
+  absorbedFearPercent: number;
+  /** Fear soaked per point spent. */
+  fearPerPoint: number;
+  /** Lost per monster direct hit on a party character. */
+  drainPerHit: number;
+  /** Gained per own-class skill cast in slots 1-6 and per channel pulse. */
+  gainPerCast: number;
+}
+
 export interface SkillEffect {
   kind: SkillEffectKind;
+  /** For `applyStatusEffect`, in place of `statusEffectId`: the status a character target gets for its class `combatRole`. */
+  statusByTargetRole?: Record<CombatRole, Id>;
+  /** For `shiftForm`: the shapes the caster may take, one chosen when the cast is queued; `buffStatusId` lands with the new form for `buffDurationTurns`. */
+  formChoices?: { formId: Id; buffStatusId: Id; buffDurationTurns: number }[];
+  /** For `overlayForm`: the overlay the caster takes over its shape for `durationTurns` of its own turns. */
+  formId?: Id;
+  scalesWithEnemyCount?: { percentPerExtraEnemy: number; maxPercent: number };
+  /** Damage multiplier percent against a monster with a `summonerId`. */
+  summonedMonsterDamagePercent?: number;
   animation?: string | null;
   amount?: number;
   /** "satiety" is party-wide, so resolving it needs the GameState. */
@@ -34,6 +63,8 @@ export interface SkillEffect {
   statusEffectId?: Id;
   /** Applied with `statusEffectId` under the same roll, so a multi-status proc lands or misses together. */
   alsoApplyStatusEffectIds?: Id[];
+  /** For `applyStatusEffect`: heal immediately for one tick of the primary status, without spending a turn of its duration. */
+  healOnApply?: boolean;
   /** Once the status lands, picks the level of its `rankOf` family by these weights; index 0 is `statusEffectId` itself, index 1 its `rankLevel` 2, and so on. */
   rankWeights?: number[];
   chance?: number;
@@ -56,6 +87,9 @@ export interface SkillEffect {
   critMultiplierPercent?: number;
   /** On success the effect resolves a second time against the same target. */
   extraHitChance?: number;
+  /** Sequential hits, each followed by its own status roll. */
+  hitCount?: number;
+  onHitStatus?: { statusEffectId: Id; chance: number; durationTurns: number; animation?: string | null };
   /** For an `allEnemies` damage effect: hits per enemy, rolled per enemy, inclusive. Absent = 1. */
   hitCountRange?: { min: number; max: number };
   /** Damage multiplier `1 + stacks * percentPerStack / 100`, counting the target's stacks of `statusEffectId`. */
@@ -66,8 +100,8 @@ export interface SkillEffect {
   durationTurns?: number;
   /** Turns the status an on-hit rider applies lasts on each hit target; absent = 1. */
   onHitDurationTurns?: number;
-  /** Per-effect target override; only `self`/`all*` kinds resolve, a `single*` override is skipped. */
-  target?: SkillTarget;
+  /** Per-effect target override; only `self`/`all*` kinds resolve, a `single*` override is skipped. `randomOtherEnemy` lands on one random living, targetable enemy other than the skill's first target, or on that target when it is the only one. */
+  target?: SkillTarget | "randomOtherEnemy";
   /** Filters the skill's already-resolved targets by side, relative to `isPlayerSide`, not the caster. */
   appliesToRelation?: "ally" | "enemy";
   /** For `modifyCombatStat`: delta is the larger magnitude of `amount` or `actorStat * minPercent / 100`, sign kept. */
@@ -105,6 +139,8 @@ export interface SkillEffect {
   excludesCaster?: boolean;
   /** For `commandSummons`: the commanded minion skill's damage and healing, both flat and scaled, at this percent. */
   powerPercent?: number;
+  /** For `summon`: the pool of `SummonCast` ids this round's variant is rolled from. */
+  summonCastIds?: Id[];
 }
 
 export type SummonSourceStat = "maxHp" | "attack" | "defense" | "magicPower";
@@ -112,26 +148,47 @@ export type SummonSourceStat = "maxHp" | "attack" | "defense" | "magicPower";
 /** Value = `base + percent / 100 * owner[sourceStat]`; a tuple `percent` is indexed by the casting skill's rank. */
 export interface SummonStatFormula {
   base: number;
-  percent: number | [number, number, number];
+  percent: number | [number, number, number] | [number, number, number, number];
   sourceStat: SummonSourceStat;
 }
 
-/** Shared by all 3 ranks of `skillId`; that skill's effective rank picks from any per-rank tuple. */
+/** Replaces the normal weighted choice with HP-based healing priorities. */
+export interface SummonHealTriage {
+  singleSkillId: Id;
+  partySkillId: Id;
+  criticalHpPercent: number;
+  groupMissingHpPercent: number;
+  groupMinAllies: number;
+}
+
+/** Shared by a skill's ranks; the effective rank picks from any per-rank tuple. */
 export interface SummonCast {
   id: Id;
   skillId: Id;
   archetypeId: Id;
   maxActions: number;
+  coreCost?: number;
+  maxActivePerType?: number;
+  /** Rounds the summon lasts; it ends, with its burst, at the end of the round that uses the last one. */
+  lifeTurns?: number;
+  /** A second cast of this archetype stays beside the first instead of replacing it. */
+  stacksWithSameType?: boolean;
+  /** The burst also fires when the summon is replaced by a newer one. */
+  burstsWhenEvicted?: boolean;
+  /** Frozen onto the summon only when its cast rank reaches `fromRank`. */
+  healTriage?: SummonHealTriage & { fromRank: 1 | 2 | 3 };
   stat: Record<SummonSourceStat, SummonStatFormula>;
   aggro: number;
-  /** AoE burst when the summon dies or runs out of `maxActions`, never on dismiss/replace; tuples resolve by rank and are frozen onto `Summon.deathBurst` at spawn. */
+  /** AoE burst when the summon dies or runs out of `maxActions`, never on dismiss/replace (unless `burstsWhenEvicted`); tuples resolve by rank and are frozen onto `Summon.deathBurst` at spawn. */
   onDeath?: {
-    offenseMultiplierPercent: number | [number, number, number];
-    amount: number | [number, number, number];
+    offenseMultiplierPercent: number | [number, number, number] | [number, number, number, number];
+    amount: number | [number, number, number] | [number, number, number, number];
     sourceStat: SummonSourceStat;
     statusEffectId?: Id;
-    statusEffectChance: number | [number, number, number];
+    statusEffectChance: number | [number, number, number] | [number, number, number, number];
     durationTurns?: number;
+    /** Who the burst hits: every enemy or one random enemy. */
+    target?: "all" | "random";
   };
 }
 
@@ -221,6 +278,8 @@ export interface SkillDefinition {
   effects?: SkillEffect[];
   slot: 0 | 1 | 2 | 3 | 4 | 5 | 6;
   unlockLevel: number;
+  /** The forms in which the skill shows and can be queued; absent = every form. */
+  forms?: Id[];
   /** Set only on the stand-in skill for a used item: item damage and heals never crit. */
   fromItem?: true;
   usesPerCombat?: number;
@@ -229,6 +288,7 @@ export interface SkillDefinition {
   isBuff?: boolean;
   isMagic?: boolean;
   ranks?: SkillRankDefinition[];
+  upgradeEffects?: SkillEffect[];
   conditionalBonus?: { requiresStatusId: Id; ignoreDefensePercentBonus: number; consumesStatus?: boolean };
   /** Bonus damage while the target's HP is below `hpPercentThreshold` of its maxHp; unrelated to the Boss execute charge. */
   executeBonus?: { hpPercentThreshold: number; bonusDamagePercent?: number; bonusDamageFlat?: number };
@@ -279,6 +339,7 @@ export interface CoinFlip {
 
 export interface PassiveRankDefinition {
   rank: 1 | 2 | 3;
+  partyResourcePowerPercentPerPoint?: number;
   unlockLevel: number;
   maxHpPercent?: number;
   defensePercent?: number;
@@ -288,6 +349,8 @@ export interface PassiveRankDefinition {
   bonusPercent?: number;
   bonusFlat?: number;
   healBoostPercent?: number;
+  /** Standing bonuses that apply only while `formId` is the owner's active form; `name` is that form's display name in the passive's text. `healBoostPercent` also scales the size of a shield the owner places. */
+  formBonuses?: { formId: Id; name: string; maxHpPercent?: number; healBoostPercent?: number; critChancePercent?: number }[];
   debuffResistPercent?: number;
   hpThresholdPercent?: number;
   thresholdStatusEffectId?: Id; // kept applied while HP is below hpThresholdPercent
@@ -296,6 +359,10 @@ export interface PassiveRankDefinition {
   critMultiplierPercent?: number;
   dodgePercent?: number;
   secondCloneChancePercent?: number;
+  bonusRankTokenChancePercent?: number;
+  rankTokenCostReduction?: number;
+  maxSummonCores?: number;
+  deathSave?: { hpPercent: number; stunStatusId: Id; stunTurns: number };
   minionMaxHpPercent?: number;
   minionAttackPercent?: number;
   maxActiveMinions?: number;
@@ -310,6 +377,9 @@ export type GrowthSwapStat = "attack" | "magicPower";
 
 export interface PassiveSkillDefinition {
   id: Id;
+  partyResource?: PartyResourceDefinition;
+  /** A stackable resource spent to raise a cast's rank or overcharge it. */
+  rankTokens?: { statusEffectId: Id; gainOnBasicAttackHit: number; gainPerRound: number; gainOnKill?: number; persistsBetweenCombats?: boolean; upgradeCostsBySlot?: number[]; overchargePercent: number };
   name: string;
   description: string;
   ranks: PassiveRankDefinition[]; // exactly 3
@@ -364,6 +434,7 @@ export interface Religion {
 
 export interface CharacterClass {
   id: Id;
+  combatRole: CombatRole;
   name: string;
   style: UnitStyle;
   description: string;
@@ -383,6 +454,8 @@ export interface CharacterClass {
   /** Abilities the party-select screen marks as a good fit for this class. */
   recommendedAbilityIds: Id[];
   skills: SkillDefinition[];
+  /** The shape the class enters every combat in; absent for a class without forms. */
+  defaultFormId?: Id;
   passiveSkill: PassiveSkillDefinition;
   /** A hand of dice the class carries through a fight: `startCount` at the start of every combat, at most `maxCount`; a `throwDice` effect lands at most `maxPerTarget` of them on one enemy. */
   dice?: { startCount: number; maxCount: number; maxPerTarget: number };
@@ -405,18 +478,90 @@ export interface Character {
   survival: SurvivalStats;
   unlockedSkillIds: Id[];
   activeStatusEffects: ActiveStatusEffect[];
+  /** Only during a combat, for a class with a `defaultFormId`. */
+  form?: CharacterForm;
   isAlive: boolean;
   usesRemainingThisCombat: Record<Id, number>;
   cooldownsRemaining: Record<Id, number>;
   /** Dice in hand during a fight, for a class with `CharacterClass.dice`; absent outside combat. */
   dice?: number;
+  deathSaveUsed?: boolean;
   equippedArtifactIds: Id[];
   /** Fixed at character select for the whole run; `null`/absent = none. */
   equippedAbilityId?: Id | null;
 }
 
+/** Every form declares every field. A `null` falls back: a shape to its class, an overlay to the shape beneath it. */
+export interface FormDefinition {
+  id: Id;
+  name: string;
+  description: string;
+  /** A character wears one `shape` at a time; an `overlay` lies on top of it for a few turns. */
+  kind: "shape" | "overlay";
+  /** 100 = unchanged. A shape's percents are of the character's own stats, an overlay's of the stats in the shape beneath. Temporary statuses never count. */
+  statPercent: Record<CombatStat, number>;
+  combatRole: CombatRole | null;
+  attackRange: AttackRange | null;
+  /** Replaces the class's basic attack (slot 0). */
+  basicAttack: {
+    name: string;
+    amount: number;
+    offenseMultiplierPercent: number;
+    damageType: DamageType;
+    isMagic: boolean;
+    /** False: a landed basic attack gives the wearer none of its class's rank tokens. */
+    grantsRankTokens: boolean;
+    /** The stronger strike a rank token buys, on a cooldown of its own. */
+    upgrade: { amount: number; offenseMultiplierPercent: number; cooldownTurns: number } | null;
+  } | null;
+  /** A key of the `forms` section of data/sprites.json. */
+  spriteId: Id | null;
+  /** This share (0–1) of every monster's targeting chance goes to the wearer, as with a status's `targetPull`. */
+  targetPull: number;
+  /** When an overlay loses a turn: after the wearer's own turn (never the one that laid it) or at the end of every round. Null for a shape. */
+  countdown: "ownTurn" | "roundEnd" | null;
+}
+
+export interface WornForm {
+  formId: Id;
+  /** The deltas it applied, undone exactly when it comes off. */
+  statAmounts: Partial<Record<CombatStat, number>>;
+  /** Rounding remainder from the max HP conversion, carried until the form comes off. */
+  hpRemainder?: number;
+  /** HP just after the change, used to recognize an unchanged HP total when the form comes off. */
+  hpAtShift?: number;
+}
+
+export interface CharacterForm {
+  shape: WornForm;
+  overlay?: WornForm & { turnsRemaining: number };
+}
+
 export interface StatusEffectDefinition {
   id: Id;
+  removeOnDirectHit?: boolean;
+  outlastsChannelBreak?: boolean;
+  /** Each time the bearer uses a skill it may lose the action and hurt itself for `amount` plus `maxHpPercent` of its max HP. */
+  selfHarmOnAct?: { chance: number; amount: number; maxHpPercent: number };
+  /**
+   * Blows up on the bearer's side when the status expires, its bearer dies or it is set off; strength is frozen when placed.
+   * The bearer takes the full blast, every other enemy `splashPercent` of it.
+   */
+  detonation?: { amount: number; offenseMultiplierPercent: number; splashPercent: number; damageType?: DamageType; isMagic?: boolean; statusEffectId?: Id; statusChance?: number; statusDurationTurns?: number };
+  /**
+   * Laid on the battlefield by `placeFieldStatus` (a mine). After each damaging monster action every such entry rolls `chance`;
+   * on a hit the monster that acted takes all the caster's mines as one volley, each `primary`, every other enemy
+   * `splashPercent` of each, and those mines leave the field.
+   */
+  stepTrigger?: { chance: number; primary: { amount: number; offenseMultiplierPercent: number }; splashPercent: number; damageType?: DamageType; isMagic?: boolean };
+  /** A cleanse (a `removeStatusEffect` that names no status) passes over this one. */
+  uncleansable?: boolean;
+  /** Every application adds its own entry, with its own turns, instead of refreshing or replacing the one already on the bearer. */
+  separateInstances?: boolean;
+  /** When several entries of a `detonation` or `stepTrigger` status go off together, each one after the first deals this percent less than the one before it. */
+  volleyFalloffPercent?: number;
+  /** Makes the status a shield: it absorbs direct damage up to `amount` plus `percent` of the source's current `stat`, fixed when it lands, then ends. Never stackable. */
+  shield?: { amount: number; percent: number; stat: CombatStat };
   name: string;
   description: string;
   perTurnEffects: SkillEffect[];
@@ -424,6 +569,8 @@ export interface StatusEffectDefinition {
   onHitAoeDamage?: { animation?: string | null; amount: number; isMagic?: boolean; ignoreDefensePercent?: number; offenseMultiplierPercent?: number; damageType?: DamageType };
   accuracyPenaltyPercent?: number;
   stuns?: boolean;
+  /** No actions, incoming statuses, HP recovery or player-side targeting; rank tokens are lost on entry. */
+  inert?: boolean;
   vulnerableTo?: { statusEffectId: Id; multiplier: number };
   rankOf?: Id;
   rankLevel?: 2 | 3 | 4 | 5 | 6;
@@ -445,6 +592,8 @@ export interface StatusEffectDefinition {
   /** The status is removed the instant the bearer lands an attack, and that attack gets this bonus. */
   breakBonus?: { basicAttackGuaranteedCrit?: boolean; skillDamageBonusPercent?: number };
   dodgePercent?: number;
+  /** Added to the bearer's crit chance on its direct hits while the status is on; any finite number, negative lowers it. */
+  critChancePercent?: number;
   /** Shown as a debuff and cleansable even when the status changes no stat, ticks or stuns (a tag such as `marked`). */
   harmful?: boolean;
   /** When the bearer takes direct damage, it deals this percentage of that damage back to the attacker. Status ticks are never reflected. */
@@ -457,7 +606,13 @@ export interface StatusEffectDefinition {
   /** For a stackable status: the moment it reaches `maxStacks`, every stack goes and the bearer gets this status instead. */
   onMaxStacks?: { statusEffectId: Id; durationTurns: number };
   /** While the bearer carries this status, its basic attack (slot 0) becomes this strike instead. */
-  basicAttackOverride?: { name: string; amount: number; offenseMultiplierPercent: number; damageType?: DamageType; isMagic?: boolean };
+  basicAttackOverride?: {
+    name: string;
+    amount: number;
+    offenseMultiplierPercent: number;
+    damageType?: DamageType;
+    isMagic?: boolean;
+  };
   /** Reduces every fear gain on the bearer by this percent, combined with its fearResist. */
   fearResistPercent?: number;
   /** Lowers the land chance of every harmful status an enemy skill applies to the bearer, combined with its `debuffResist`. */
@@ -842,7 +997,16 @@ export interface ReflectionOption extends ReflectionAnswer {
 
 export interface ActiveStatusEffect {
   statusEffectId: Id;
-  turnsRemaining: number;
+  /** 100 = unchanged. */
+  potencyPercent?: number;
+  /** Absent for a persistent rank token. */
+  turnsRemaining?: number;
+  /** The caster's attack or magic power when a detonating or stepping status was placed. */
+  sourceOffense?: number;
+  /** For a shield status: the damage it can still absorb. */
+  shieldRemaining?: number;
+  /** For a shield status: the size it had when it landed, the most `shieldRemaining` has been. */
+  shieldMax?: number;
   /** The duration this level was applied with: how far a lower level of its family may extend it. */
   durationTurns?: number;
   stacks?: number;
@@ -1060,6 +1224,8 @@ export interface Monster {
   shell?: MonsterShellState;
   /** HP each attacker has taken off this monster this combat, by attacker id, fading every round (`targeting.damageMemoryDecay`). */
   damageTakenFrom?: Record<Id, number>;
+  /** Consumed after deaths resolve; a restored boss bar or a revival is not a kill. */
+  pendingKillSourceId?: Id;
 }
 
 /** Player-side combatant from a skill; gone once `actionsTaken` reaches `maxActions` (a stunned turn doesn't count) or `hp` hits 0. */
@@ -1078,6 +1244,9 @@ export interface Summon {
   activeStatusEffects: ActiveStatusEffect[];
   actionsTaken: number;
   maxActions: number;
+  coreCost?: number;
+  /** Rounds left before the summon ends, from `SummonCast.lifeTurns`. */
+  lifeTurnsLeft?: number;
   /** Spawned by the owner's passive: a recast never replaces it and it doesn't count toward the minion cap. */
   fromPassive?: boolean;
   /** Frozen from `SummonCast.onDeath` at spawn; `offensiveStatOverride` is the owner's stat at cast time. */
@@ -1088,7 +1257,12 @@ export interface Summon {
     statusEffectId?: Id;
     statusEffectChance: number;
     durationTurns?: number;
+    target?: "all" | "random";
   };
+  /** Frozen from the casting skill's rank. Older summoned units use their normal weighted choice. */
+  healTriage?: SummonHealTriage;
+  /** Frozen from `SummonCast.burstsWhenEvicted` at spawn. */
+  burstsWhenEvicted?: boolean;
 }
 
 export interface SummonArchetype {
@@ -1128,6 +1302,11 @@ export interface QueuedAction {
   actor: CombatantRef;
   source: ActionSource;
   targets: CombatantRef[];
+  /** Spends a rank token: the skill resolves one rank higher. */
+  upgraded?: boolean;
+  summonCastId?: Id;
+  /** The shape picked for a `shiftForm` cast. */
+  formId?: Id;
 }
 
 export type LogEntryKind = "attack" | "heal" | "buff" | "debuff" | "item" | "death" | "info";
@@ -1143,6 +1322,8 @@ export interface CombatantSnapshot {
   /** Characters only. */
   fear?: number;
   activeStatusEffects?: ActiveStatusEffect[];
+  /** Characters only. */
+  form?: CharacterForm;
   /** Monsters only: the state of a shell bearer's shell. */
   shell?: MonsterShellState;
   /** Monsters only: filled icons of a boss's telegraph meter. */
@@ -1155,6 +1336,8 @@ export interface PartyStateSnapshot {
   coins: number;
   partyExp: number;
   satiety: number;
+  /** The party resource's value; absent when the fight has none. */
+  partyResource?: number;
 }
 
 /**
@@ -1209,7 +1392,7 @@ export interface CombatEffectCue {
 
 export interface HitMark {
   amount: number;
-  /** Absent = the target took all of `amount`; a hit after the target has fallen is all overkill. */
+  /** Absent = the target took all of `amount`; a hit after the target has fallen, or one a shield took whole, is all overkill. */
   overkill?: number;
   crit?: true;
 }
@@ -1240,8 +1423,13 @@ export interface LogEntry {
 
 export interface CombatState {
   roomId: Id;
+  partyResource?: { ownerId: Id; value: number };
+  /** Per character, the `SummonCast` id rolled for this round's variant of a `summonCastIds` skill. */
+  rolledSummonCasts?: Record<Id, Id>;
   combatants: Combatant[];
   roundNumber: number;
+  /** Statuses laid on the battlefield itself rather than on an actor (a mine); each placement is its own entry, in the order placed. */
+  field?: ActiveStatusEffect[];
   /** The round each Watchful bearer last took a hit for an ally; it fires at most once per round. */
   watchfulRound?: Record<Id, number>;
   phase: "command" | "resolution" | "over";

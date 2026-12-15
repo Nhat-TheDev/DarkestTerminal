@@ -5,7 +5,7 @@ import { Rng, derivedRng } from "./rng";
 import { getItem } from "../data/items";
 import { getEvent, RETIRED_CHARACTER_EVENT_IDS } from "../data/events";
 import { getReligion } from "../data/religions";
-import { getClass, getSkill } from "../data/classes";
+import { CLASSES, getClass, getSkill } from "../data/classes";
 import { SUMMON_ARCHETYPES } from "../data/summons";
 import { getStatusEffect } from "../data/statusEffects";
 import { ABILITIES } from "../data/abilities";
@@ -185,7 +185,8 @@ function isKnown(lookup: (id: Id) => unknown, id: Id): boolean {
 /** Snapshots are display-only: no stat to take back. */
 function stripUnknownStatuses(snapshot: CombatantSnapshot[] | undefined): void {
   for (const unit of snapshot ?? []) {
-    if (unit.activeStatusEffects) unit.activeStatusEffects = unit.activeStatusEffects.filter((s) => isKnown(getStatusEffect, s.statusEffectId));
+    if (!unit.activeStatusEffects) continue;
+    unit.activeStatusEffects = unit.activeStatusEffects.filter((s) => isKnown(getStatusEffect, s.statusEffectId));
   }
 }
 
@@ -216,6 +217,7 @@ function migrateCombat(combat: CombatState): void {
     a.source.kind === "skill" ? isKnown(getSkill, a.source.skillId) : isKnown(getItem, a.source.itemId)
   );
   stripUnknownStatuses(combat.roundStartSnapshot);
+  if (combat.field) combat.field = combat.field.filter((s) => isKnown(getStatusEffect, s.statusEffectId));
   for (const entry of combat.log) {
     stripUnknownStatuses(entry.snapshot);
     const session = entry.session;

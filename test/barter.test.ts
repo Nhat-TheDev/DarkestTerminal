@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test";
+import { clearCombatResources } from "../src/engine/combat";
 import { Game } from "../src/engine/game";
 import { enterRoom, getRoom } from "../src/engine/dungeon";
 import { spawnMonster } from "../src/data/monsters";
@@ -175,7 +176,8 @@ describe("applying pending barter buffs", () => {
     const before = game.state.party.map((c) => ({ attack: c.attack, speed: c.speed, defense: c.defense }));
     enterRoom(game.state, room, game.ctx);
     game.state.party.forEach((c, i) => {
-      expect(c.attack).toBeGreaterThan(before[i]!.attack);
+      if (before[i]!.attack > 0) expect(c.attack).toBeGreaterThan(before[i]!.attack);
+      else expect(c.attack).toBe(0);
       expect(c.speed).toBeGreaterThan(before[i]!.speed);
       expect(c.defense).toBeGreaterThan(before[i]!.defense);
     });
@@ -208,6 +210,7 @@ describe("applying pending barter buffs", () => {
 
   test("regeneration and magic power buffs end with the fight too", () => {
     const { game, room, monster } = bossRoomGame(9);
+    clearCombatResources(game.ctx);
     game.state.pendingBarterBuffs = ["slime-solution", "warband-trophy"];
     const magic = game.state.party.map((c) => c.magicPower);
     enterRoom(game.state, room, game.ctx);

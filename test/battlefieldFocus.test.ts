@@ -3,7 +3,7 @@ import { resolveRenderLib } from "@opentui/core";
 import { FOCUS_COLOR, FOCUS_GLYPH, MARKER_COLOR, blankIconBand, buildSideSpriteArea, dimColor, dimSprite, fearDeltas, focusedUnit, markerReading, tierFrameHeight, unitFocus, type FocusIcon } from "../src/ui/battlefieldFocus";
 import { t } from "../src/data/strings";
 import { ICON_BAND_ROWS, SLOT_GAP, SLOT_WIDTH, UNIT_BLOCK_HEIGHT } from "../src/ui/layout";
-import { MAX_BOSS_HEIGHT, MAX_ELITE_HEIGHT, MAX_UNIT_HEIGHT, compositeSpriteRow, spriteSlotLayout, type Sprite } from "../src/ui/sprites";
+import { MAX_BOSS_HEIGHT, MAX_ELITE_HEIGHT, MAX_UNIT_HEIGHT, compositeSpriteRow, spriteSlotLayout, spriteWidth, type Sprite } from "../src/ui/sprites";
 import type { LogSession } from "../src/types";
 
 function session(partial: Partial<LogSession>): LogSession {
@@ -315,7 +315,7 @@ describe("spriteSlotLayout", () => {
 
   test("matches where compositeSpriteRow really draws each sprite", () => {
     const { starts, canvasWidth } = spriteSlotLayout([wide, normal], SLOT_WIDTH, SLOT_GAP);
-    expect(starts).toEqual([0, 16]); // the 14-wide first sprite pushes the whole row right by 1
+    expect(starts).toEqual([0, SLOT_WIDTH + SLOT_GAP + Math.floor((SLOT_WIDTH - spriteWidth(normal)) / 2)]); // the 14-wide first sprite pushes the whole row right by 1
     const row = compositeSpriteRow([wide, normal], SLOT_WIDTH, 1, SLOT_GAP)[0]!;
     expect(row).toHaveLength(canvasWidth);
   });
@@ -378,7 +378,7 @@ describe("icons above the sprites", () => {
     const lines = area([normal], [icons]);
     const line = lines[iconRow(lines)]!;
     expect(line.trim()).toBe(`${FOCUS_GLYPH.support}${FOCUS_GLYPH.buff}${FOCUS_GLYPH.heal}`);
-    expect(line.indexOf(FOCUS_GLYPH.buff)).toBe(6);
+    expect(line.indexOf(FOCUS_GLYPH.buff)).toBe(Math.floor(SLOT_WIDTH / 2));
   });
 
   test("icons are centred on even and odd sprite widths, a spare column going to their left", () => {
@@ -399,7 +399,7 @@ describe("icons above the sprites", () => {
     const lines = area([normal], [[shield]], [unit], [{ glyph: "-12", color: MARKER_COLOR.damage.party }]);
     const line = lines[iconRow(lines)]!;
     expect(line.trim()).toBe(`${FOCUS_GLYPH.shield} -12`);
-    expect(line.indexOf(FOCUS_GLYPH.shield)).toBe(6 - 2);
+    expect(line.indexOf(FOCUS_GLYPH.shield)).toBe(Math.floor(SLOT_WIDTH / 2) - 2);
   });
 
   test("a marker with no icon stands alone", () => {

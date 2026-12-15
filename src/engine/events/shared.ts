@@ -5,9 +5,15 @@ import { t } from "../../data/strings";
 import { getRoom } from "../dungeon";
 import { escalationThreshold, getEvent } from "../../data/events";
 import { BALANCE } from "../../data/balanceConfig";
+import { isInert } from "../../data/statusEffects";
 import { LORE_EXPOSURE_EVENT_IDS } from "../../data/loreExposure";
 
+export function eventParticipants(state: GameState): Character[] {
+  return state.party.filter((c) => c.isAlive && !isInert(c));
+}
+
 export function payHpPercent(character: Character, percent: number): number | null {
+  if (!character.isAlive || isInert(character)) return null;
   const cost = Math.floor((character.maxHp * percent) / 100);
   if (cost >= character.hp) return null;
   character.hp -= cost;
@@ -109,10 +115,10 @@ export function pickReflectionPrompt(state: GameState, room: Room, event: EventD
 }
 
 export function findPartyMemberOrError(state: GameState, characterId: Id): Character | PartyActionError {
-  const character = state.party.find((c) => c.id === characterId);
+  const character = eventParticipants(state).find((c) => c.id === characterId);
   return character ?? { reason: t("errors.characterNotFound") };
 }
 
 export function findArtifactOwner(state: GameState, artifactId: Id): Character | undefined {
-  return state.party.find((c) => c.equippedArtifactIds.includes(artifactId));
+  return eventParticipants(state).find((c) => c.equippedArtifactIds.includes(artifactId));
 }

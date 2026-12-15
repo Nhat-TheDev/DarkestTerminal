@@ -2917,6 +2917,64 @@
         }
       ]
     },
+    "healing-chorus": {
+      "placement": "target",
+      "phase": "impact",
+      "ticks": 6,
+      "palette": {
+        "A": "#80d89d",
+        "B": "#70a58d",
+        "C": "#ffe6a8"
+      },
+      "frames": [
+        {
+          "offsetX": -4,
+          "offsetY": 0,
+          "rows": [
+            ".A.....A.",
+            "BA.....AB"
+          ]
+        },
+        {
+          "offsetX": -4,
+          "offsetY": -1,
+          "rows": [
+            "..C...C..",
+            ".AA...AA.",
+            "BA.....AB"
+          ]
+        },
+        {
+          "offsetX": -4,
+          "offsetY": -2,
+          "rows": [
+            "..AA..AA.",
+            "..A...A..",
+            ".BA..BA..",
+            ".BB..BB.."
+          ]
+        },
+        {
+          "offsetX": -4,
+          "offsetY": -4,
+          "rows": [
+            "..CC..CC.",
+            "..A...A..",
+            ".BA..BA..",
+            ".BB..BB.."
+          ]
+        },
+        {
+          "offsetX": -4,
+          "offsetY": -6,
+          "rows": [
+            "..A...A..",
+            ".B.....B.",
+            "...B.B..."
+          ]
+        }
+      ]
+    },
     "mana": {
       "placement": "target",
       "phase": "impact",

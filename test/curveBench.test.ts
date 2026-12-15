@@ -1,5 +1,6 @@
-import { describe, test, expect } from "bun:test";
-import { benchRow, compareToBaseline, findCurveIssues, guardCases, guardFight, quantile, wilson, MAX_ROUNDS, BATCH_PER_TEAM, MIN_GUARD_WIN_RATE, BOSS_HP_LOST_TOLERANCE, FOUNDER_WIN_RATE_SLACK, type BenchRow, type TeamStats } from "../tools/curve/bench";
+import { describe, test, expect, spyOn } from "bun:test";
+import { Game } from "../src/engine/game";
+import { benchRow, bossBandAt, compareToBaseline, findCurveIssues, findCurveWarnings, guardCases, guardFight, quantile, wilson, MAX_ROUNDS, BATCH_PER_TEAM, MIN_GUARD_WIN_RATE, BOSS_HP_LOST_TOLERANCE, FOUNDER_WIN_RATE_SLACK, type BenchRow, type TeamStats } from "../tools/curve/bench";
 import { curveComment } from "../tools/curve/comment";
 import { TEAMS, type Team } from "../tools/random-play/team";
 import { BALANCE } from "../src/data/balanceConfig";
@@ -7,6 +8,7 @@ import { getClass } from "../src/data/classes";
 import { FINAL_BOSS_ARCHETYPE, MONSTER_ARCHETYPES } from "../src/data/monsters";
 import { BOSS_FLOOR_INTERVAL } from "../src/data/levelGrowth";
 import { FOUNDER_FLOOR_DEPTH } from "../src/data/endings";
+import { applyStatusEffectToActor } from "../src/engine/resolver";
 
 describe("guard bench statistics", () => {
   test("the Wilson interval stays inside 0..1 and narrows with more fights", () => {
@@ -52,6 +54,69 @@ describe("guard bench cases", () => {
     expect(result.hpLost).toBeLessThanOrEqual(1);
     expect(result.won && result.timedOut).toBe(false);
     expect(guardFight(guard, TEAMS[0]!, 3, 5)).toEqual(result);
+  });
+
+  test.each([
+    ["Chorus", "bard", "long-march", "breakChannel"],
+    ["Tempo", "paladin", "vigil-channel", "holdChannel"],
+  ] as const)("the guard executor handles urgent healing while %s channels", (teamName, classId, statusId, method) => {
+    const original = Game.prototype.livingCharactersNeedingAction;
+    let channelActorId: string | undefined;
+    const actions = spyOn(Game.prototype, "livingCharactersNeedingAction").mockImplementation(function (this: Game) {
+      if (!channelActorId) {
+        const actor = this.state.party.find((c) => c.classId === classId)!;
+        channelActorId = actor.id;
+        for (const ally of this.state.party) ally.hp = Math.max(1, Math.round(ally.maxHp * 0.2));
+        applyStatusEffectToActor(actor, statusId, 2, { log: [] });
+      }
+      return original.call(this);
+    });
+    const decision = spyOn(Game.prototype, method);
+    try {
+      guardFight(cases[0]!, TEAMS.find((t) => t.name === teamName)!, 3, 35);
+      expect(decision.mock.calls.some(([ref]) => ref.id === channelActorId)).toBe(true);
+    } finally {
+      actions.mockRestore();
+      decision.mockRestore();
+    }
+  });
+
+  test("the Grove team's planned guard actions are accepted", () => {
+    const grove = TEAMS.find((t) => t.name === "Grove")!;
+    const guard = cases.find((c) => c.tier === "boss" && c.depth === 35)!;
+    const queue = spyOn(Game.prototype, "queue");
+    try {
+      guardFight(guard, grove, 1, 38);
+      expect(queue.mock.calls.length).toBeGreaterThan(0);
+      expect(queue.mock.results.every((result) => result.value === null)).toBe(true);
+    } finally {
+      queue.mockRestore();
+    }
+  });
+
+  test("the guard executor queues empty basics while every enemy is airborne", () => {
+    const needing = Game.prototype.livingCharactersNeedingAction;
+    let applied = false;
+    const actions = spyOn(Game.prototype, "livingCharactersNeedingAction").mockImplementation(function (this: Game) {
+      if (!applied) {
+        applied = true;
+        for (const monster of this.ctx.monsters) if (this.state.combat?.combatants.some((c) => c.ref.id === monster.id)) applyStatusEffectToActor(monster, "airborne", 1, { log: [] });
+        for (const actor of this.state.party) actor.mp = 0;
+        this.state.inventory = {};
+      }
+      return needing.call(this);
+    });
+    const queue = spyOn(Game.prototype, "queue");
+    try {
+      const result = guardFight(cases[0]!, TEAMS[0]!, 3, 5);
+      expect(queue.mock.calls.slice(0, 4).every(([, , targets]) => targets.length === 0)).toBe(true);
+      expect(queue.mock.results.every((result) => result.value === null)).toBe(true);
+      expect(result.rounds).toBeGreaterThan(1);
+      expect(result.timedOut).toBe(false);
+    } finally {
+      queue.mockRestore();
+      actions.mockRestore();
+    }
   });
 
   test("a fight takes a Faith: the party ends with more fear at 0 than at 100, and the default is the configured typical level", () => {
@@ -119,6 +184,50 @@ describe("curve check", () => {
     expect(findCurveIssues(rows)).toEqual([]);
     rows[1] = { ...rows[1]!, winRate: 0.3 - 2 * FOUNDER_WIN_RATE_SLACK };
     expect(findCurveIssues(rows)).toEqual([expect.stringContaining("the final boss wins 30%")]);
+  });
+
+  describe("expected win rate of a deep boss", () => {
+    const lowFounder = { ...founder, winRate: 0.02, winLow: 0, winHigh: 0.04 };
+    const deep = (fields: Partial<BenchRow>) => [row("a", "boss", 95, fields), lowFounder];
+
+    test("a boss inside its floor's band passes, even far below the guard minimum", () => {
+      const band = bossBandAt(95)!;
+      const winRate = (band.min + band.max) / 2;
+      expect(winRate).toBeLessThan(MIN_GUARD_WIN_RATE);
+      const rows = deep({ winRate, winLow: band.min, winHigh: band.max });
+      expect(findCurveIssues(rows)).toEqual([]);
+      expect(findCurveWarnings(rows)).toEqual([]);
+    });
+
+    test("a boss whose whole interval sits outside its band only warns", () => {
+      const band = bossBandAt(95)!;
+      const easy = deep({ winRate: band.max + 0.2, winLow: band.max + 0.1, winHigh: band.max + 0.3 });
+      expect(findCurveIssues(easy)).toEqual([]);
+      expect(findCurveWarnings(easy)).toEqual([expect.stringContaining("a boss 95 wins")]);
+      expect(findCurveWarnings(easy)[0]).toContain("above");
+      const hard = deep({ winRate: 0, winLow: 0, winHigh: band.min - 0.005 });
+      expect(findCurveIssues(hard)).toEqual([]);
+      expect(findCurveWarnings(hard)[0]).toContain("below");
+    });
+
+    test("a boss whose interval only reaches into the band does not warn", () => {
+      const band = bossBandAt(95)!;
+      expect(findCurveWarnings(deep({ winRate: band.max + 0.02, winLow: band.max - 0.01, winHigh: band.max + 0.05 }))).toEqual([]);
+    });
+
+    test("a floor on a band's lower bound belongs to that band, and floors below the first band have none", () => {
+      expect(bossBandAt(100)).not.toBe(bossBandAt(99));
+      expect(bossBandAt(FOUNDER_FLOOR_DEPTH)).toBe(bossBandAt(100));
+      expect(bossBandAt(15)).toBeUndefined();
+    });
+
+    test("a boss on a floor without a band and an elite on any floor still fail below the guard minimum", () => {
+      const rows = passing();
+      rows[1] = { ...rows[1]!, winRate: 0.1, winLow: 0.05, winHigh: MIN_GUARD_WIN_RATE - 0.01 };
+      rows[2] = { ...founder, winRate: 0.1, winLow: 0.05, winHigh: 0.15 };
+      expect(findCurveIssues(rows)).toEqual([expect.stringContaining("a boss 15 wins")]);
+      expect(findCurveWarnings(rows)).toEqual([]);
+    });
   });
 
   test("a boss taking clearly less HP than its elite on the floors before it fails", () => {

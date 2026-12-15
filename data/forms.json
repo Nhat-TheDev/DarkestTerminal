@@ -1,0 +1,246 @@
+[
+  {
+    "id": "own-shape",
+    "name": "Own shape",
+    "description": "Raises magic power and lowers attack until the next shift or battle end.",
+    "kind": "shape",
+    "statPercent": {
+      "maxHp": 100,
+      "attack": 40,
+      "defense": 100,
+      "magicPower": 130,
+      "speed": 100,
+      "aggro": 100
+    },
+    "combatRole": "magic",
+    "attackRange": "ranged",
+    "basicAttack": null,
+    "spriteId": null,
+    "targetPull": 0,
+    "countdown": null
+  },
+  {
+    "id": "bear",
+    "name": "Bear",
+    "description": "Raises max HP, defense and aggro, lowers speed and grants melee Heavy Paw until the next shift or battle end.",
+    "kind": "shape",
+    "statPercent": {
+      "maxHp": 120,
+      "attack": 140,
+      "defense": 100,
+      "magicPower": 10,
+      "speed": 50,
+      "aggro": 180
+    },
+    "combatRole": "guard",
+    "attackRange": "melee",
+    "basicAttack": {
+      "name": "Heavy Paw",
+      "amount": 0,
+      "offenseMultiplierPercent": 100,
+      "damageType": "physical",
+      "isMagic": false,
+      "grantsRankTokens": true,
+      "upgrade": null
+    },
+    "spriteId": "bear",
+    "targetPull": 0,
+    "countdown": null
+  },
+  {
+    "id": "lynx",
+    "name": "Lynx",
+    "description": "Raises speed, lowers defense and grants melee Raking Claws until the next shift or battle end.",
+    "kind": "shape",
+    "statPercent": {
+      "maxHp": 90,
+      "attack": 185,
+      "defense": 60,
+      "magicPower": 5,
+      "speed": 160,
+      "aggro": 100
+    },
+    "combatRole": "attack",
+    "attackRange": "melee",
+    "basicAttack": {
+      "name": "Raking Claws",
+      "amount": 0,
+      "offenseMultiplierPercent": 105,
+      "damageType": "physical",
+      "isMagic": false,
+      "grantsRankTokens": true,
+      "upgrade": null
+    },
+    "spriteId": "lynx",
+    "targetPull": 0,
+    "countdown": null
+  },
+  {
+    "id": "feral",
+    "name": "Feral",
+    "description": "Sharply raises attack, defense and speed on top of the current form. Wears off with the bearer's own actions.",
+    "kind": "overlay",
+    "statPercent": {
+      "maxHp": 100,
+      "attack": 140,
+      "defense": 125,
+      "magicPower": 100,
+      "speed": 130,
+      "aggro": 100
+    },
+    "combatRole": null,
+    "attackRange": null,
+    "basicAttack": null,
+    "spriteId": "feral",
+    "targetPull": 0,
+    "countdown": "ownTurn"
+  },
+  {
+    "id": "on-foot",
+    "name": "On Foot",
+    "description": "The class's own stats, unchanged, until a shell goes over them.",
+    "kind": "shape",
+    "statPercent": {
+      "maxHp": 100,
+      "attack": 100,
+      "defense": 100,
+      "magicPower": 100,
+      "speed": 100,
+      "aggro": 100
+    },
+    "combatRole": null,
+    "attackRange": null,
+    "basicAttack": null,
+    "spriteId": null,
+    "targetPull": 0,
+    "countdown": null
+  },
+  {
+    "id": "brass-shell",
+    "name": "Brass Shell",
+    "description": "Raises attack, defense and aggro; grants an upgradeable melee basic attack. Basic attacks generate no Gears.",
+    "kind": "overlay",
+    "statPercent": {
+      "maxHp": 100,
+      "attack": 115,
+      "defense": 120,
+      "magicPower": 100,
+      "speed": 100,
+      "aggro": 475
+    },
+    "combatRole": null,
+    "attackRange": "melee",
+    "basicAttack": {
+      "name": "Piston Strike",
+      "amount": 2,
+      "offenseMultiplierPercent": 90,
+      "damageType": "physical",
+      "isMagic": false,
+      "grantsRankTokens": false,
+      "upgrade": {
+        "amount": 10,
+        "offenseMultiplierPercent": 110,
+        "cooldownTurns": 2
+      }
+    },
+    "spriteId": "brass-shell",
+    "targetPull": 0.15,
+    "countdown": "roundEnd"
+  },
+  {
+    "id": "brass-shell-ii",
+    "name": "Brass Shell",
+    "description": "Raises attack, defense and aggro; grants an upgradeable melee basic attack. Basic attacks generate no Gears.",
+    "kind": "overlay",
+    "statPercent": {
+      "maxHp": 100,
+      "attack": 120,
+      "defense": 125,
+      "magicPower": 100,
+      "speed": 100,
+      "aggro": 475
+    },
+    "combatRole": null,
+    "attackRange": "melee",
+    "basicAttack": {
+      "name": "Piston Strike",
+      "amount": 3,
+      "offenseMultiplierPercent": 90,
+      "damageType": "physical",
+      "isMagic": false,
+      "grantsRankTokens": false,
+      "upgrade": {
+        "amount": 12,
+        "offenseMultiplierPercent": 120,
+        "cooldownTurns": 2
+      }
+    },
+    "spriteId": "brass-shell",
+    "targetPull": 0.15,
+    "countdown": "roundEnd"
+  },
+  {
+    "id": "brass-shell-iii",
+    "name": "Brass Shell",
+    "description": "Raises attack, defense and aggro; grants an upgradeable melee basic attack. Basic attacks generate no Gears.",
+    "kind": "overlay",
+    "statPercent": {
+      "maxHp": 100,
+      "attack": 125,
+      "defense": 130,
+      "magicPower": 100,
+      "speed": 100,
+      "aggro": 475
+    },
+    "combatRole": null,
+    "attackRange": "melee",
+    "basicAttack": {
+      "name": "Piston Strike",
+      "amount": 4,
+      "offenseMultiplierPercent": 90,
+      "damageType": "physical",
+      "isMagic": false,
+      "grantsRankTokens": false,
+      "upgrade": {
+        "amount": 14,
+        "offenseMultiplierPercent": 130,
+        "cooldownTurns": 2
+      }
+    },
+    "spriteId": "brass-shell",
+    "targetPull": 0.15,
+    "countdown": "roundEnd"
+  },
+  {
+    "id": "brass-shell-iiii",
+    "name": "Brass Shell",
+    "description": "Raises attack, defense and aggro; grants an upgradeable melee basic attack. Basic attacks generate no Gears.",
+    "kind": "overlay",
+    "statPercent": {
+      "maxHp": 100,
+      "attack": 130,
+      "defense": 135,
+      "magicPower": 100,
+      "speed": 100,
+      "aggro": 475
+    },
+    "combatRole": null,
+    "attackRange": "melee",
+    "basicAttack": {
+      "name": "Piston Strike",
+      "amount": 5,
+      "offenseMultiplierPercent": 90,
+      "damageType": "physical",
+      "isMagic": false,
+      "grantsRankTokens": false,
+      "upgrade": {
+        "amount": 16,
+        "offenseMultiplierPercent": 140,
+        "cooldownTurns": 2
+      }
+    },
+    "spriteId": "brass-shell",
+    "targetPull": 0.15,
+    "countdown": "roundEnd"
+  }
+]

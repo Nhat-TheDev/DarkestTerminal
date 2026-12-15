@@ -10,8 +10,8 @@ import { BOSS_FLOOR_INTERVAL } from "../../src/data/levelGrowth";
 import { FOUNDER_FLOOR_DEPTH } from "../../src/data/endings";
 import type { Character, Id, MonsterTier } from "../../src/types";
 import { applyDump } from "../dev-save-dump/applyDump";
-import { newFightMemory, planTurn, type Team } from "../random-play/team";
-import { GUARD_FLOORS } from "../random-play/bot";
+import { newFightMemory, planTurn, shouldHoldChannel, type Team } from "../random-play/team";
+import { GUARD_FLOORS, upgradeOptions } from "../random-play/bot";
 import { firstDepth, levelByDepth } from "../random-play/curve";
 
 export type LevelPick = "min" | "avg" | "max";
@@ -93,14 +93,18 @@ export function guardFight(guard: GuardCase, team: Team, seed: number, level: nu
   while (combat() && !combat()!.outcome && rounds < MAX_ROUNDS) {
     for (const ref of game.livingCharactersNeedingAction()) {
       const actor = party.find((c) => c.id === ref.id)!;
+      const roles = rolesOf.get(actor.classId) ?? ["striker"];
       if (channelStatus(actor)) {
-        game.holdChannel(ref);
-        continue;
+        if (shouldHoldChannel(game, actor, roles)) {
+          game.holdChannel(ref);
+          continue;
+        }
+        game.breakChannel(ref);
       }
-      const turn = planTurn(game, actor, rolesOf.get(actor.classId) ?? ["striker"], memory);
+      const turn = planTurn(game, actor, roles, memory);
       const source = turn.kind === "skill" ? turn.skill : turn.item;
-      const targets = turn.target ? [turn.target] : (game.autoTargets(source.target, ref) ?? [ref]);
-      const err = turn.kind === "skill" ? game.queue(ref, turn.skill.id, targets) : game.queueItem(ref, turn.item.id, targets);
+      const targets = turn.target ? [turn.target] : (game.autoTargets(source.target, ref) ?? []);
+      const err = turn.kind === "skill" ? game.queue(ref, turn.skill.id, targets, { ...(targets.length === 0 ? { upgraded: false } : upgradeOptions(actor, turn.skill, game.ctx)), ...(turn.form !== undefined ? { formId: turn.form } : {}) }) : game.queueItem(ref, turn.item.id, targets);
       if (err && game.queue(ref, actor.unlockedSkillIds[0]!, game.livingEnemyRefs().slice(0, 1))) {
         throw new Error(`${rowKey(guard)} ${team.name} seed ${seed}: ${actor.classId} could queue neither its planned turn (${err.reason}) nor a basic attack`);
       }
@@ -261,6 +265,23 @@ export function compareToBaseline(now: BenchRow[], before: BenchRow[]): RowChang
 
 /** A guard fails once its whole 95% interval sits below this win rate. */
 export const MIN_GUARD_WIN_RATE = 0.25;
+/** A boss on floors from `from` up to (not including) `to` is expected to be won between `min` and `max` of the time. */
+export interface BossBand {
+  from: number;
+  to: number;
+  min: number;
+  max: number;
+}
+/** Deep bosses outgrow a level-capped party, so their expected win rate falls with depth. A boss outside its band only warns; below the first band the guard minimum still fails. */
+export const BOSS_WIN_RATE_BANDS: BossBand[] = [
+  { from: 50, to: 60, min: 0.1, max: 0.3 },
+  { from: 60, to: 70, min: 0.08, max: 0.25 },
+  { from: 70, to: 80, min: 0.05, max: 0.18 },
+  { from: 80, to: 90, min: 0.03, max: 0.12 },
+  { from: 90, to: 100, min: 0.01, max: 0.07 },
+  { from: 100, to: Infinity, min: 0, max: 0.05 },
+];
+export const bossBandAt = (depth: number): BossBand | undefined => BOSS_WIN_RATE_BANDS.find((b) => depth >= b.from && depth < b.to);
 /** The final boss may be won this much more often than the hardest guard before it fails. */
 export const FOUNDER_WIN_RATE_SLACK = 0.2;
 /** A boss may take this much less of the party's HP than its elite on the floors just before it. */
@@ -270,7 +291,7 @@ export const BOSS_HP_LOST_TOLERANCE = 0.02;
 export function findCurveIssues(rows: BenchRow[]): string[] {
   const found: string[] = [];
   for (const row of rows) {
-    if (row.winHigh < MIN_GUARD_WIN_RATE) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval below ${pct(MIN_GUARD_WIN_RATE)}`);
+    if (row.winHigh < MIN_GUARD_WIN_RATE && !(row.tier === "boss" && bossBandAt(row.depth))) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval below ${pct(MIN_GUARD_WIN_RATE)}`);
   }
 
   const founder = rows.find((r) => r.id === FINAL_BOSS_ARCHETYPE.id);
@@ -288,5 +309,19 @@ export function findCurveIssues(rows: BenchRow[]): string[] {
     }
   }
 
+  return found;
+}
+
+/** What `bun run curve --check` reports without failing: a boss whose whole interval sits outside its floor's expected band. */
+export function findCurveWarnings(rows: BenchRow[]): string[] {
+  const found: string[] = [];
+  for (const row of rows) {
+    const band = row.tier === "boss" ? bossBandAt(row.depth) : undefined;
+    if (!band) continue;
+    const floors = band.to === Infinity ? `${band.from}+` : `${band.from}-${band.to - 1}`;
+    const expected = `the expected ${pct(band.min)}-${pct(band.max)} on floors ${floors}`;
+    if (row.winHigh < band.min) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval below ${expected}`);
+    else if (row.winLow > band.max) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval above ${expected}`);
+  }
   return found;
 }

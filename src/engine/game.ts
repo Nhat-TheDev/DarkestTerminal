@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { CombatantRef, CombatState, CommandOrder, DroppedJournal, GameState, SkillTarget, Id, Monster, Summon, ArtifactRarity, SlotJournal, ReflectionOutcome } from "../types";
+import type { CombatantRef, CombatState, CommandOrder, DroppedJournal, GameState, PartyStateSnapshot, SkillTarget, Id, Monster, Summon, ArtifactRarity, SlotJournal, ReflectionOutcome } from "../types";
 import { CLASSES, getClass } from "../data/classes";
 import { createFloor } from "../data/floor";
 import {
@@ -10,6 +10,7 @@ import {
   FOUNDER_VICTORY_REMOVED_EVENT_IDS,
 } from "../data/endings";
 import { FINAL_BOSS_ARCHETYPE, spawnMonster } from "../data/monsters";
+import { leaveForm } from "./forms";
 import { createCharacter, applyPartyExp, resolveArtifactEquip, discardPendingArtifact, grantArtifact, recomputeAllPartyStats, type PartyActionError } from "./party";
 import { restEatDrink, restEatDrinkSatiety, restChat, restPray, chatFaith, adjustFaith, campAction, drainSatiety, drainFaithOnFirstEntry, addItem, SATIETY_DRAIN_COMBAT } from "./survival";
 import { Rng, derivedRng } from "./rng";
@@ -27,7 +28,7 @@ import {
   type QueueActionError,
   livingTargetableMonsterRefs,
   livingCharacterRefs,
-  livingPlayerSideRefs,
+  livingPlayerCastTargetRefs,
   snapshotCombatants,
   tagLogRange,
   tagPartySnapshotRange,
@@ -572,7 +573,7 @@ export class Game {
 
   livingAllyRefs(): CombatantRef[] {
     if (!this.state.combat) return [];
-    return livingPlayerSideRefs(this.state.combat, this.ctx);
+    return livingPlayerCastTargetRefs(this.state.combat, this.ctx);
   }
 
   /** Characters only: summons act via AI and never get a queued action. */
@@ -592,9 +593,9 @@ export class Game {
     if (this.state.combat && character) breakChannel(character, this.state.combat, this.ctx, this.state.combat.log);
   }
 
-  queue(actorRef: CombatantRef, skillId: string, targets: CombatantRef[]): QueueActionError | null {
+  queue(actorRef: CombatantRef, skillId: string, targets: CombatantRef[], options?: { upgraded?: boolean; formId?: Id; summonCastId?: Id }): QueueActionError | null {
     if (!this.state.combat) return { reason: t("errors.notInCombat") };
-    return queueAction(this.state.combat, actorRef, skillId, targets, this.ctx);
+    return queueAction(this.state.combat, actorRef, skillId, targets, this.ctx, options);
   }
 
   queueCommand(actorRef: CombatantRef, skillId: string, order: CommandOrder, targets: CombatantRef[]): QueueActionError | null {
@@ -747,10 +748,15 @@ export class Game {
     return outcome;
   }
 
+  private partySnapshot(): PartyStateSnapshot {
+    const { coins, partyExp, satiety, combat } = this.state;
+    return { coins, partyExp, satiety, ...(combat?.partyResource ? { partyResource: combat.partyResource.value } : {}) };
+  }
+
   resolve(): void {
     if (!this.state.combat) return;
     // Coins/EXP/satiety only change in `grantVictoryRewards`, so this is the reveal's baseline for the whole round.
-    this.state.combat.roundStartPartySnapshot = { coins: this.state.coins, partyExp: this.state.partyExp, satiety: this.state.satiety };
+    this.state.combat.roundStartPartySnapshot = this.partySnapshot();
     resolveRound(this.state.combat, this.ctx, this.state.floor.depth, this.state.satiety, this.state.faith);
     // A round can summon monsters the fight did not start with.
     this.noteSeenMonsters();
@@ -774,6 +780,7 @@ export class Game {
     // Buffs don't carry past a cleared room — debuffs do, and keep ticking down into the next fight.
     for (const c of this.state.party) {
       if (!c.isAlive) continue;
+      leaveForm(c, combat.log);
       for (const active of [...c.activeStatusEffects]) {
         if (isHelpfulStatusEffect(getStatusEffect(active.statusEffectId))) {
           expireStatusEffect(c, active, { log: combat.log });
@@ -843,7 +850,7 @@ export class Game {
         : null;
     // Tag the reward block like resolveRound tags its actions, so the reveal shows these values when it reaches them.
     tagLogRange(combat, rewardBlockStart, snapshotCombatants(combat, this.ctx));
-    tagPartySnapshotRange(combat, rewardBlockStart, { coins: this.state.coins, partyExp: this.state.partyExp, satiety: this.state.satiety });
+    tagPartySnapshotRange(combat, rewardBlockStart, this.partySnapshot());
     // A combat event's win path never calls closeEvent(), so this is its only reflection trigger.
     this.afterEventAction(getRoom(this.state.floor, this.state.currentRoomId).chainVariant === undefined);
   }
@@ -855,6 +862,7 @@ export class Game {
       return;
     }
     const nextDepth = this.state.floor.depth + 1;
+    for (const c of this.state.party) delete c.deathSaveUsed;
     this.state.boon = null;
     recomputeAllPartyStats(this.state);
     this.state.pendingBarterBuffs = []; // a buff bartered for this floor's elite/boss room is lost if the floor ends without it

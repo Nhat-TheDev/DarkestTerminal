@@ -12,7 +12,7 @@ import { STATUS_EFFECTS } from "../src/data/statusEffects";
 import type { LogEntry, SkillEffect } from "../src/types";
 import { makeCtx, spawnInto } from "./helpers";
 import { HIT_BEAT_TICKS, IMPACT_TICKS, RevealQueue } from "../src/ui/revealQueue";
-import { paintCombatFx, type CombatFxAnchor } from "../src/ui/combatFx";
+import { paintCombatFx, sideCombatFxAnchors, type CombatFxAnchor } from "../src/ui/combatFx";
 import { RGBA, type TextChunk, type TextRenderable } from "@opentui/core";
 import { createTestRenderer } from "@opentui/core/testing";
 import { App } from "../src/ui/app";
@@ -1429,6 +1429,52 @@ test("AOE recovery reaches every healed ally and skipped replay clears every pen
   expect(queue.supportFrames).toEqual([]);
   expect(queue.attackFrames).toEqual([]);
   expect(queue.active).toBe(false);
+});
+
+test("Hearthside Refrain paints one opening chorus on the entire party on the same beat", () => {
+  const game = new Game(5, ["bard", "knight", "mage", "rogue"]);
+  const ctx = game.ctx;
+  const rat = spawnMonster("dungeon-rat", 1);
+  ctx.monsters.push(rat);
+  const combat = startCombat("fx-chorus", [rat.id], ctx, false);
+  combat.log = [];
+  const targets = ctx.party;
+  const bard = targets[0]!;
+  const hurt = targets.find((ally) => ally.classId === "knight")!;
+  for (const ally of targets) ally.hp = ally.maxHp;
+  hurt.hp -= 20;
+  const hpBefore = hurt.hp;
+  const skill = getEffectiveSkill(getSkill("hearthside-refrain"), 1);
+  const refs = autoResolveTargets(skill.target, { kind: "character", id: bard.id }, combat, ctx)!;
+  expect(refs.map(({ id }) => id)).toEqual(targets.map(({ id }) => id));
+  runInSession(combat, bard.id, () => applySkillEffects(skill, bard, targets, combat, ctx, combat.log));
+  const preset = COMBAT_FX.presets["healing-chorus"]!;
+  const queue = new RevealQueue();
+  queue.enqueue(combat.log);
+  for (let i = 0; i < IMPACT_TICKS; i++) {
+    queue.tick();
+    expect(queue.supportFrames).toEqual([]);
+  }
+  queue.tick();
+  expect(queue.supportFrames).toEqual(targets.map((ally) => ({ effect: { targetId: ally.id, sourceId: bard.id, visual: "healing-chorus" }, age: 0 })));
+  expect(targets.every((ally) => queue.hasImpacted(ally.id))).toBe(true);
+  const anchors = sideCombatFxAnchors(targets.map((ally) => ({ id: ally.id, sprite: spriteForClass(ally.classId) })), "party", 2);
+  const colors = Object.values(preset.palette).map((hex) => RGBA.fromHex(hex));
+  const pixels = paintCombatFx(background(), anchors, [], 0, COMBAT_FX, queue.supportFrames)
+    .map((row) => row.flatMap((chunk) => Array.from(chunk.text, () => chunk.bg)));
+  for (const { x } of anchors.values()) {
+    expect(pixels.some((row) => row.slice(Math.max(0, x - 2), x + SLOT_WIDTH).some((cell) => cell && colors.some((color) => color.equals(cell))))).toBe(true);
+  }
+  while (queue.active) {
+    queue.tick();
+    expect(queue.supportFrames.every((frame) => frame.age > 0)).toBe(true);
+  }
+  expect(hurt.hp).toBeGreaterThan(hpBefore);
+  expect(bard.hp).toBe(bard.maxHp);
+  hurt.hp = hpBefore;
+  const ticks: LogEntry[] = [];
+  tickDotEffects(hurt, { log: ticks });
+  expect(ticks.flatMap((line) => line.effect?.visual ?? [])).toEqual(["heal"]);
 });
 
 test("successful player and monster summons emit their configured animation, but null and failed summons do not", () => {

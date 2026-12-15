@@ -6,6 +6,30 @@ import { createFloor } from "../src/data/floor";
 import { Rng } from "../src/engine/rng";
 import type { Room } from "../src/types";
 
+test("multi-hit preview separates the primary and other enemy", () => {
+  const skill = getEffectiveSkill(getSkill("rending-frenzy"), 10);
+  const preview = previewSkillDamage(skill, { attack: 100 }, { defense: 0 }, 1, true);
+  expect(preview.totalFinalDamage).toBe(150);
+  expect(preview.perEffect.map((effect) => [effect.hitCount, effect.target])).toEqual([[2, "primary"], [1, "randomOtherEnemy"]]);
+});
+
+test("random hit range shows its bounds and averages damage per target", () => {
+  const skill = getEffectiveSkill(getSkill("shuriken-storm"), 65);
+  const preview = previewSkillDamage(skill, { attack: 100 }, { defense: 0 }, 1, true);
+  const hit = preview.perEffect[0]!;
+  expect(hit.hitCountRange).toEqual({ min: 2, max: 3 });
+  expect(hit.hitCount).toBe(2.5);
+  expect(preview.totalFinalDamage).toBe(hit.finalDamage * 2.5);
+  expect(preview.totalExpectedDamage).toBe(hit.expectedDamage! * 2.5);
+});
+
+test("random hit range includes extra-hit chance in the average", () => {
+  const skill = getEffectiveSkill(getSkill("shuriken-storm"), 65);
+  const effect = { ...skill.effects![0]!, extraHitChance: 0.5 };
+  const preview = previewSkillDamage({ ...skill, effects: [effect] }, { attack: 100 }, { defense: 0 }, 1, true);
+  expect(preview.totalFinalDamage).toBe(preview.perEffect[0]!.finalDamage * 3.75);
+});
+
 describe("game-editor computeDamage: the range of one swing", () => {
   const hit = () => {
     const result = computeDamage({ offense: 100, defense: 20, amount: 30 });

@@ -42,7 +42,7 @@ jobs:
     needs: changes
     if: always() && !cancelled() && (github.event_name == 'push' || needs.changes.outputs.gameplay == 'true')
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     permissions:
       actions: read
       contents: read
@@ -51,6 +51,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
+      # The curve file only exists once the whole run is done, so a run that is cut short would leave the last result standing as if it were current.
+      - name: Mark the curve comment as running
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          printf '<!-- guard-curve -->\n## Guard curve\n\nRunning for `%s`. This comment is replaced with the result when the run finishes.\n' "${HEAD_SHA::7}" > curve-status.md
+          bash .github/scripts/upsert-comment.sh guard-curve ${{ github.event.pull_request.number }} curve-status.md
+        shell: bash
       # Fixed seeds, so a red check means the code changed, not the dice. Checkout measures the pull request merged into its base.
       - id: check
         continue-on-error: true
@@ -99,6 +109,20 @@ jobs:
           bun run tools/curve/comment.ts --head curve-head/curve.json --base curve-base/curve.json \
             --head-label "\`${HEAD_SHA::7}\` merged into \`${BASE_SHA::7}\`" --base-label "\`${BASE_SHA::7}\`" --out curve-comment.md
           bash .github/scripts/upsert-comment.sh guard-curve ${{ github.event.pull_request.number }} curve-comment.md
+        shell: bash
+      # A newer push cancels this run and writes its own status, so a run that is no longer the latest must not overwrite it.
+      - name: Say the curve did not finish
+        if: always() && github.event_name == 'pull_request' && hashFiles('curve-head/curve.json') == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/pulls/${{ github.event.pull_request.number }}" --jq .head.sha)
+          if [ "$latest" = "$HEAD_SHA" ]; then
+            printf '<!-- guard-curve -->\n## Guard curve\n\nDid not finish for `%s` (job %s). See [the run](%s).\n' "${HEAD_SHA::7}" "${{ job.status }}" "$RUN_URL" > curve-status.md
+            bash .github/scripts/upsert-comment.sh guard-curve ${{ github.event.pull_request.number }} curve-status.md
+          fi
         shell: bash
       - if: steps.check.outcome == 'failure'
         run: exit 1

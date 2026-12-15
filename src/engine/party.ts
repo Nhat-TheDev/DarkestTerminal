@@ -1,9 +1,9 @@
-import type { ActiveBoon, ActiveStatusEffect, BoonStat, Character, CharacterClass, CombatStat, GameState, Id } from "../types";
+import type { ActiveBoon, ActiveStatusEffect, BoonStat, Character, CharacterClass, CharacterForm, CombatStat, GameState, Id } from "../types";
 import { classGrowthBonus, levelForTotalExp } from "../data/levelGrowth";
 import { getClass, passiveRankDef } from "../data/classes";
 import { getReligion, religionOf } from "../data/religions";
 import { getArtifact } from "../data/artifacts";
-import { getStatusEffect } from "../data/statusEffects";
+import { getStatusEffect, isInert } from "../data/statusEffects";
 import { artifactStatBoostSum, curseAggroBoostSum, abilityWidenedStatBoost } from "./artifacts";
 import { applyExhaustedMultiplier } from "./survival";
 import { t } from "../data/strings";
@@ -12,9 +12,9 @@ import { GROWTH_WEIGHTS } from "../data/growthWeights";
 
 export const MAX_EQUIPPED_ARTIFACTS = BALANCE.party.maxEquippedArtifacts;
 
-/** Sums the stored `appliedAmounts` (what `expireStatusEffect` will undo); the JSON `amount` is only a fallback for entries saved without them. */
-export function activeStatusCombatStatSum(actor: { activeStatusEffects: ActiveStatusEffect[] }, stat: CombatStat): number {
-  let sum = 0;
+/** What the worn form and every status add to the stat. Sums the stored `appliedAmounts` (what `expireStatusEffect` will undo); the JSON `amount` is only a fallback for entries saved without them. */
+export function activeStatusCombatStatSum(actor: { activeStatusEffects: ActiveStatusEffect[]; form?: CharacterForm }, stat: CombatStat): number {
+  let sum = (actor.form?.shape.statAmounts[stat] ?? 0) + (actor.form?.overlay?.statAmounts[stat] ?? 0);
   for (const active of actor.activeStatusEffects) {
     const applied = active.appliedAmounts?.[stat];
     if (applied !== undefined) {
@@ -251,7 +251,7 @@ export function applyPartyExp(state: GameState, gained: number): void {
     character.unlockedSkillIds = stats.unlockedSkillIds;
     recomputeCharacterStats(character, state.satiety, state.boon);
     if (character.isAlive) {
-      character.hp = character.maxHp;
+      if (!isInert(character)) character.hp = character.maxHp;
       character.mp = character.maxMp;
     }
   }

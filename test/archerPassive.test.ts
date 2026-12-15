@@ -1,6 +1,6 @@
 import { describe, test, expect } from "bun:test";
 import { applySkillEffects, startCombat } from "../src/engine/combat";
-import { getSkill, getEffectiveSkill } from "../src/data/classes";
+import { getSkill, getEffectiveSkill, ownPassiveRank } from "../src/data/classes";
 import { mitigatedOffense } from "../src/engine/resolver";
 import { spawnMonster } from "../src/data/monsters";
 import { makeCtx, withoutDamageRolls } from "./helpers";
@@ -69,7 +69,7 @@ describe("Archer passive: character-level crit", () => {
 
     const effect = skill.effects![0]!;
     const base = (effect.amount ?? 0) + mitigatedOffense(archer.attack * ((effect.offenseMultiplierPercent ?? 100) / 100), target.defense);
-    const expectedWithArcherMultiplier = Math.max(1, Math.round(base * 1.8)); // rank-3 passive 180% beats the skill's default 150%
+    const expectedWithArcherMultiplier = Math.max(1, Math.round(base * ownPassiveRank(archer)!.critMultiplierPercent! / 100));
     expect(dealt).toBe(expectedWithArcherMultiplier);
   });
 

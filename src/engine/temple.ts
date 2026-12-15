@@ -1,6 +1,7 @@
 import type { Character, GameState, Id, Room } from "../types";
 import { BALANCE } from "../data/balanceConfig";
 import { religionOf } from "../data/religions";
+import { isInert } from "../data/statusEffects";
 import { t } from "../data/strings";
 import { getRoom } from "./dungeon";
 import { recomputeAllPartyStats, type PartyActionError } from "./party";
@@ -28,7 +29,7 @@ export type GiveBloodState = "open" | "full" | "none";
 /** What `character` would give at this temple, or `null` when the temple will not take their blood. */
 export function bloodGift(state: GameState, character: Character): BloodGift | null {
   const room = getRoom(state.floor, state.currentRoomId);
-  if (!character.isAlive || room.type !== "temple") return null;
+  if (!character.isAlive || isInert(character) || room.type !== "temple") return null;
   const { hpFloor, matching, other } = BALANCE.temple.giveBlood;
   const floor = Math.max(1, Math.round(character.maxHp * hpFloor));
   const share = character.hp / character.maxHp;

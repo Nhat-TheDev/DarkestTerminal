@@ -8,7 +8,10 @@ import { SAVE_DIR } from "../../src/engine/paths";
 import { ABILITIES } from "../../src/data/abilities";
 import { BOSS_FLOOR_INTERVAL } from "../../src/data/levelGrowth";
 import { t } from "../../src/data/strings";
-import type { Id } from "../../src/types";
+import { getActorByRef, summonCastUnavailable, type EngineContext } from "../../src/engine/combat";
+import { upgradedSkill } from "../../src/data/classes";
+import { canUpgradeSkill, rankTokenStacks } from "../../src/ui/state";
+import type { Character, Id, SkillDefinition } from "../../src/types";
 import { applyDump } from "../dev-save-dump/applyDump";
 import { rmSync, mkdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -123,6 +126,35 @@ export interface RunResult {
 
 const sizeLabel = (s: Size) => `${s.width}x${s.height}`;
 
+/** Spends a rank token on an eligible skill while holding at least half of what the class can hold. */
+export function spendsRankToken(actor: Character, skill: SkillDefinition): boolean {
+  const tokens = rankTokenStacks(actor);
+  return tokens !== null && canUpgradeSkill(actor, skill) && tokens.held * 2 >= tokens.max;
+}
+
+export function upgradeOptions(actor: Character, skill: SkillDefinition, ctx: EngineContext): { upgraded: boolean; summonCastId?: Id } {
+  if (!spendsRankToken(actor, skill)) return { upgraded: false };
+  const pool = upgradedSkill(actor, skill).skill.effects?.find((e) => e.kind === "summon")?.summonCastIds;
+  if (!pool?.length) return { upgraded: true };
+  const summonCastId = pool.find((id) => !summonCastUnavailable(actor, id, ctx));
+  return summonCastId ? { upgraded: true, summonCastId } : { upgraded: false };
+}
+
+/** `g` on a skill screen that offers it (the body line, not the footer), when this cast should spend a token. */
+function tokenKey(app: App): string | null {
+  const ui = app.debugUiState;
+  if (ui.kind !== "skillDetail") return null;
+  if (ui.skill.target === "singleEnemy" && app.debugGame.livingEnemyRefs().length === 0) return ui.upgraded ? "g" : null;
+  const actor = getActorByRef(ui.actorRef, app.debugGame.ctx) as Character;
+  const options = upgradeOptions(actor, ui.skill, app.debugGame.ctx);
+  if (!ui.upgraded) return options.upgraded ? "g" : null;
+  if (!ui.summonCastId && options.summonCastId) {
+    const pool = upgradedSkill(actor, ui.skill).skill.effects?.find((e) => e.kind === "summon")?.summonCastIds ?? [];
+    return String(pool.indexOf(options.summonCastId) + 1);
+  }
+  return null;
+}
+
 function pick<T>(rng: Rng, items: readonly T[]): T {
   return items[Math.floor(rng.next() * items.length)]!;
 }
@@ -185,8 +217,8 @@ function saveFileStamp(): number {
   return existsSync(path) ? statSync(path).mtimeMs : 0;
 }
 
-function stateSignature(game: Game): string {
-  return JSON.stringify([game.state, game.ctx.monsters, game.ctx.summons]);
+export function stateSignature(game: Game): string {
+  return JSON.stringify([game.state, game.ctx.monsters, game.ctx.summons], (key, value) => key === "log" ? undefined : value);
 }
 
 export async function playRun(options: RunOptions): Promise<RunResult> {
@@ -360,8 +392,8 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
         if (step - lastProgressStep >= LOOP_BREAK_STEPS) {
           key = loopBreakKey(rng, footer);
         } else {
-          const wanted = rng.next() < (game.state.combat ? SENSIBLE_CHANCE.combat : SENSIBLE_CHANCE.other) ? (policy.chooseKey(app, footer) ?? footer.keys.find((k) => k === "1" || k === "RETURN") ?? null) : null;
-          const sensible = wanted !== null && footer.keys.includes(wanted) ? wanted : null;
+          const wanted = rng.next() < (game.state.combat ? SENSIBLE_CHANCE.combat : SENSIBLE_CHANCE.other) ? (tokenKey(app) ?? policy.chooseKey(app, footer) ?? footer.keys.find((k) => k === "1" || k === "RETURN") ?? null) : null;
+          const sensible = wanted !== null && (wanted === "g" || footer.keys.includes(wanted)) ? wanted : null;
           key = sensible ?? (footer.keys.length > 0 ? pick(rng, footer.keys) : pick(rng, ["RETURN", "ESCAPE", "1"]));
         }
       }
@@ -427,6 +459,12 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
     }
   }
 
+  if (outcome === "max steps") {
+    if (hasLeftFloor(game, floorDepth)) outcome = FLOOR_CLEARED;
+    else if (scenario?.stopOnLeavingRoom && game.state.currentRoomId !== startRoomId) outcome = ROOM_LEFT;
+    else if (game.state.gameOver !== null && app.debugUiState.kind === "gameover") outcome = game.state.gameOver;
+    else record(failures, [{ type: "stepLimit", detail: `the run did not finish within ${maxSteps} keypresses` }], capture(), size, app.debugUiState.kind);
+  }
   console.error = originalConsoleError;
   setup.renderer.destroy();
   stats.itemsUsed = policy.itemsUsed;

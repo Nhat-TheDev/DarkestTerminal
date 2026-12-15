@@ -6,6 +6,7 @@ import { getRoom } from "../../engine/dungeon";
 import { bloodGift, templeActionsAvailable } from "../../engine/temple";
 import { BALANCE } from "../../data/balanceConfig";
 import { getReligion } from "../../data/religions";
+import { isInert } from "../../data/statusEffects";
 import { t } from "../../data/strings";
 import { digitHint } from "../keyHints";
 import { footnoteLines, footnoteMarker, optionDetailLines } from "../effectLine";
@@ -59,7 +60,7 @@ export function handleDonorKey(ctx: ScreenContext, ui: DonorsUi, key: KeyEvent, 
     finish(ctx, game.templeGiveBlood(ui.selectedIds));
     return;
   }
-  const member = digit === null ? undefined : game.state.party[digit - 1];
+  const member = digit === null ? undefined : game.state.party.filter((c) => c.isAlive && !isInert(c))[digit - 1];
   if (!member) return;
   if (ui.selectedIds.includes(member.id)) {
     ctx.setUi({ kind: "templeDonors", selectedIds: ui.selectedIds.filter((id) => id !== member.id) });
@@ -143,10 +144,10 @@ export function renderDonors(game: Game, ui: DonorsUi): StyledText {
   const religion = getReligion(room.templeReligionId!);
   const { hpFloor, matching, other } = BALANCE.temple.giveBlood;
   const percent = (fraction: number) => Math.round(fraction * 100);
-  const nameWidth = Math.max(...state.party.map((c) => c.name.length));
+  const nameWidth = Math.max(...state.party.filter((c) => c.isAlive && !isInert(c)).map((c) => c.name.length));
 
   const lines: TextChunk[][] = [[colorChunk(t("ui.templeDonorsTitle"), PALETTE.title)]];
-  state.party.forEach((c, i) => {
+  state.party.filter((c) => c.isAlive && !isInert(c)).forEach((c, i) => {
     const gift = bloodGift(state, c);
     const selected = ui.selectedIds.includes(c.id);
     const fields = { n: i + 1, mark: selected ? "x" : " ", name: c.name.padEnd(nameWidth), hp: c.hp, maxHp: c.maxHp };
@@ -178,5 +179,5 @@ export function renderFooter(_game: Game): string {
 }
 
 export function renderDonorsFooter(game: Game): string {
-  return digitHint("ui.footerTempleDonors", game.state.party.length);
+  return digitHint("ui.footerTempleDonors", game.state.party.filter((c) => c.isAlive && !isInert(c)).length);
 }

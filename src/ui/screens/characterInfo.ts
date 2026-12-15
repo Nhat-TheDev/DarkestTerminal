@@ -5,16 +5,17 @@ import { PALETTE, colorChunk, boldColorChunk, plainChunk, joinLines, hpColorFor 
 import type { ScreenContext } from "./context";
 import { digitHint } from "../keyHints";
 import { getReligion } from "../../data/religions";
-import { getClass, getSkill, passiveRankDef } from "../../data/classes";
-import type { ActiveStatusEffect, CombatStat, PassiveRankDefinition, PassiveSkillDefinition, Summon } from "../../types";
+import { getClass, getSkill, passiveRankDef, rankTokenCostAtRank } from "../../data/classes";
+import type { ActiveStatusEffect, CharacterForm, CombatStat, Id, PassiveRankDefinition, PassiveSkillDefinition, Summon } from "../../types";
 import { getArtifact, formatArtifactEffect } from "../../data/artifacts";
-import { getStatusEffect, statusDisplayName, formatStatusEffectMechanics, COMBAT_STAT_LABEL } from "../../data/statusEffects";
+import { getStatusEffect, formatStatusEffectMechanics, COMBAT_STAT_LABEL } from "../../data/statusEffects";
 import { getAbility, formatAbilityEffect } from "../../data/abilities";
 import { wrapText } from "../layout";
+import { formatFormMechanics, getForm } from "../../data/forms";
 import { activeStatusCombatStatSum, characterStatBreakdown, type StatBreakdown } from "../../engine/party";
 import { getSummonArchetype, getSummonSkill } from "../../data/summons";
 import { t } from "../../data/strings";
-import { lastsWholeFight } from "./combat";
+import { lastsWholeFight, statusLabel } from "./combat";
 import { skillLines, statRows } from "./monsterInfo";
 
 export type CharacterInfoUiState = Extract<UiState, { kind: "characterInfo" }>;
@@ -72,6 +73,20 @@ export function formatPassiveEffect(passive: PassiveSkillDefinition, rankDef: Pa
   if (rankDef.healBoostPercent !== undefined) {
     parts.push(t("passive.acolyteHealBoost", { percent: rankDef.healBoostPercent }));
   }
+  if (rankDef.formBonuses !== undefined) {
+    parts.push(
+      rankDef.formBonuses
+        .map((b) => {
+          const bits = [
+            ...(b.maxHpPercent !== undefined ? [t("passive.formMaxHp", { percent: b.maxHpPercent })] : []),
+            ...(b.healBoostPercent !== undefined ? [t("passive.formHealShield", { percent: b.healBoostPercent })] : []),
+            ...(b.critChancePercent !== undefined ? [t("passive.formCrit", { percent: b.critChancePercent })] : []),
+          ];
+          return t("passive.formBonus", { name: b.name, bonuses: bits.join(", ") });
+        })
+        .join(" ")
+    );
+  }
   if (rankDef.debuffResistPercent !== undefined) {
     parts.push(t("passive.acolyteDebuffResist", { percent: rankDef.debuffResistPercent }));
   }
@@ -109,6 +124,21 @@ export function formatPassiveEffect(passive: PassiveSkillDefinition, rankDef: Pa
   if (rankDef.reflectPercent !== undefined) {
     parts.push(t("passive.paladinReflect", { percent: rankDef.reflectPercent }));
   }
+  if (passive.partyResource !== undefined) {
+    const resource = passive.partyResource;
+    parts.push(
+      t("passive.partyResource", {
+        name: resource.name,
+        start: resource.start,
+        max: resource.max,
+        share: resource.absorbedFearPercent,
+        fear: resource.fearPerPoint,
+        drain: resource.drainPerHit,
+        gain: resource.gainPerCast,
+        power: rankDef.partyResourcePowerPercentPerPoint ?? 0,
+      })
+    );
+  }
   if (passive.ignoresFearEffects) parts.push(t("passive.paladinFearImmune"));
   if (rankDef.stackBurstPowerPercent !== undefined && passive.stackBurst) {
     const burst = passive.stackBurst;
@@ -127,6 +157,22 @@ export function formatPassiveEffect(passive: PassiveSkillDefinition, rankDef: Pa
     parts.push(
       t("passive.warlockDeathSpread", { status: getStatusEffect(spread.statusEffectId).name, percent: rankDef.deathSpreadChancePercentPerStack, stacks: spread.stacks })
     );
+  }
+  if (passive.rankTokens) {
+    const tokens = passive.rankTokens;
+    const status = getStatusEffect(tokens.statusEffectId);
+    if (rankDef.bonusRankTokenChancePercent !== undefined) parts.push(t("passive.tokenBonus", { chance: rankDef.bonusRankTokenChancePercent, token: status.name }));
+    if (tokens.gainOnKill) parts.push(t("passive.tokenKills", { gain: tokens.gainOnKill, token: status.name }));
+    if (tokens.persistsBetweenCombats) parts.push(t("passive.tokenPersistent", { token: status.name }));
+    if (tokens.upgradeCostsBySlot) parts.push(t("passive.tokenCosts", { costs: tokens.upgradeCostsBySlot.map((_, slot) => rankTokenCostAtRank(passive, rankDef, slot)).join(" / "), token: status.name }));
+    parts.push(
+      t("passive.rankTokens", { status: status.name, hit: tokens.gainOnBasicAttackHit, round: tokens.gainPerRound, max: status.maxStacks ?? 1, percent: tokens.overchargePercent })
+    );
+  }
+  if (rankDef.maxSummonCores !== undefined) parts.push(t("passive.coreCapacity", { max: rankDef.maxSummonCores }));
+  if (rankDef.deathSave) {
+    const status = getStatusEffect(rankDef.deathSave.stunStatusId);
+    parts.push(t("passive.deathSave", { hp: rankDef.deathSave.hpPercent, turns: rankDef.deathSave.stunTurns, status: status.name }) + (status.inert ? " " + t("passive.deathSaveRequiresAlly") : "") + " " + formatStatusEffectMechanics(status));
   }
   return parts.join(" ");
 }
@@ -150,6 +196,19 @@ function statLines(name: string, stat: StatBreakdown, total: number): TextChunk[
   ];
 }
 
+function formLines({ shape, overlay }: CharacterForm): TextChunk[][] {
+  const item = (id: Id, text: string): TextChunk[][] => {
+    const mechanics = formatFormMechanics(getForm(id));
+    return [[colorChunk(text, PALETTE.text)], ...(mechanics ? detailLines(mechanics) : [])];
+  };
+  return [
+    [colorChunk(t("ui.characterInfoShapeLabel"), PALETTE.text)],
+    ...item(shape.formId, t("ui.characterInfoListItem", { name: getForm(shape.formId).name })),
+    ...(overlay ? item(overlay.formId, t("ui.characterInfoStatusItem", { name: getForm(overlay.formId).name, turns: overlay.turnsRemaining })) : []),
+    [],
+  ];
+}
+
 function statusLines(effects: ActiveStatusEffect[]): TextChunk[][] {
   const lines: TextChunk[][] = [[colorChunk(t("ui.characterInfoStatusLabel"), PALETTE.text)]];
   if (effects.length === 0) {
@@ -159,7 +218,7 @@ function statusLines(effects: ActiveStatusEffect[]): TextChunk[][] {
   for (const active of effects) {
     const def = getStatusEffect(active.statusEffectId);
     // Ranked variants share `def.name`.
-    const name = statusDisplayName(def);
+    const name = statusLabel(def, active);
     lines.push([
       colorChunk(
         active.turnsRemaining === undefined
@@ -279,6 +338,7 @@ export function renderMain(game: Game, ui: CharacterInfoUiState): StyledText | s
   }
 
   lines.push([]);
+  if (character.form) lines.push(...formLines(character.form));
   lines.push(...statusLines(character.activeStatusEffects));
 
   return joinLines(lines);
