@@ -99,11 +99,11 @@
       "magicPower": 0
     },
     "druid": {
-      "attack": 0.3,
-      "defense": 1,
-      "maxHp": 1.15,
-      "maxMp": 1.4,
-      "magicPower": 1.1
+      "attack": 0.95,
+      "defense": 0.8,
+      "maxHp": 1.1,
+      "maxMp": 1.2,
+      "magicPower": 0.95
     }
   },
   "monsterGrowthWeights": {

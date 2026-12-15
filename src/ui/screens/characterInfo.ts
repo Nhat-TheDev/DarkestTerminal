@@ -6,11 +6,12 @@ import type { ScreenContext } from "./context";
 import { digitHint } from "../keyHints";
 import { getReligion } from "../../data/religions";
 import { getClass, getSkill, passiveRankDef, rankTokenCostAtRank } from "../../data/classes";
-import type { ActiveStatusEffect, CombatStat, PassiveRankDefinition, PassiveSkillDefinition, Summon } from "../../types";
+import type { ActiveStatusEffect, CharacterForm, CombatStat, Id, PassiveRankDefinition, PassiveSkillDefinition, Summon } from "../../types";
 import { getArtifact, formatArtifactEffect } from "../../data/artifacts";
 import { getStatusEffect, formatStatusEffectMechanics, COMBAT_STAT_LABEL } from "../../data/statusEffects";
 import { getAbility, formatAbilityEffect } from "../../data/abilities";
 import { wrapText } from "../layout";
+import { formatFormMechanics, getForm } from "../../data/forms";
 import { activeStatusCombatStatSum, characterStatBreakdown, type StatBreakdown } from "../../engine/party";
 import { getSummonArchetype, getSummonSkill } from "../../data/summons";
 import { t } from "../../data/strings";
@@ -195,6 +196,19 @@ function statLines(name: string, stat: StatBreakdown, total: number): TextChunk[
   ];
 }
 
+function formLines({ shape, overlay }: CharacterForm): TextChunk[][] {
+  const item = (id: Id, text: string): TextChunk[][] => {
+    const mechanics = formatFormMechanics(getForm(id));
+    return [[colorChunk(text, PALETTE.text)], ...(mechanics ? detailLines(mechanics) : [])];
+  };
+  return [
+    [colorChunk(t("ui.characterInfoShapeLabel"), PALETTE.text)],
+    ...item(shape.formId, t("ui.characterInfoListItem", { name: getForm(shape.formId).name })),
+    ...(overlay ? item(overlay.formId, t("ui.characterInfoStatusItem", { name: getForm(overlay.formId).name, turns: overlay.turnsRemaining })) : []),
+    [],
+  ];
+}
+
 function statusLines(effects: ActiveStatusEffect[]): TextChunk[][] {
   const lines: TextChunk[][] = [[colorChunk(t("ui.characterInfoStatusLabel"), PALETTE.text)]];
   if (effects.length === 0) {
@@ -324,6 +338,7 @@ export function renderMain(game: Game, ui: CharacterInfoUiState): StyledText | s
   }
 
   lines.push([]);
+  if (character.form) lines.push(...formLines(character.form));
   lines.push(...statusLines(character.activeStatusEffects));
 
   return joinLines(lines);

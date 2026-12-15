@@ -2,6 +2,7 @@ import { StyledText, type TextChunk, type KeyEvent } from "@opentui/core";
 import type { Character, CombatantRef, CombatStat, Id, SkillDefinition, SkillEffect, SkillTarget, ItemDefinition, StatusEffectDefinition } from "../../types";
 import type { Game } from "../../engine/game";
 import { getActorByRef, checkSkillUsable, checkItemUsable, channelStatus, commandableSummons, commandedSkill, isCommandSkill, rolledSummonCast, skillExcludesSummons, deployedDeviceCounts, previewTempoCrossings, summonCoreUsage, summonCastUnavailable } from "../../engine/combat";
+import { formatFormMechanics, getForm } from "../../data/forms";
 import { getSkill, getClass, activeFormId, effectiveSkillRank, upgradedSkill, basicAttackUpgrade, rankTokenCost } from "../../data/classes";
 import { PALETTE, plainChunk, colorChunk, joinLines } from "../theme";
 import { t } from "../../data/strings";
@@ -83,15 +84,11 @@ function shiftFormEffect(skill: SkillDefinition): SkillEffect | undefined {
 
 type FormChoice = NonNullable<SkillEffect["formChoices"]>[number];
 
-function shapeName(choice: FormChoice, own: "ui.shapeOwn" | "ui.shapeOwnInline"): string {
-  return choice.formStatusId === undefined ? t(own) : getStatusEffect(choice.formStatusId).name;
-}
-
 /** The shapes a `shiftForm` skill offers, minus the one the caster is in. */
 function formChoices(game: Game, actorRef: CombatantRef, skill: SkillDefinition): FormChoice[] {
   const actor = getActorByRef(actorRef, game.ctx) as Character;
   const current = activeFormId(actor);
-  return (shiftFormEffect(skill)?.formChoices ?? []).filter((c) => (c.formStatusId === undefined ? getClass(actor.classId).defaultFormId : getStatusEffect(c.formStatusId).formId) !== current);
+  return (shiftFormEffect(skill)?.formChoices ?? []).filter((c) => c.formId !== current);
 }
 
 export interface SkillEffectLineOptions {
@@ -175,7 +172,7 @@ export function skillEffectLine(e: SkillEffect, sk: SkillDefinition, suffixes: P
     const laid = t("ui.skillEffectPlaceField", { status: statusDisplayName(def), turns: statusTurnsSuffix(e.durationTurns ?? 1) });
     return [t("ui.skillEffectBullet", { chance: "100%", body: laid, targetSuffix: "" }), ...statusMechanicsParts(def).map((mechanics) => t("ui.skillEffectStatusDetail", { mechanics }))].join("\n");
   }
-  if (e.kind === "shiftForm") return t("ui.skillEffectShiftForm", { shapes: orList((e.formChoices ?? []).map((c) => shapeName(c, "ui.shapeOwnInline"))) });
+  if (e.kind === "shiftForm") return t("ui.skillEffectShiftForm", { shapes: orList((e.formChoices ?? []).map((c) => getForm(c.formId).name)) });
   const chance = `${Math.round((e.chance ?? 1) * 100)}%`;
   let body: string | null;
   switch (e.kind) {
@@ -218,6 +215,11 @@ export function skillEffectLine(e: SkillEffect, sk: SkillDefinition, suffixes: P
         ? [t("ui.skillOverflowLine", { amount: e.overflowDamage.amount, percent: e.overflowDamage.offenseMultiplierPercent, statLabel: sk.isMagic ? "Magic Power" : "Attack", max: e.overflowDamage.maxHitsPerTarget })]
         : [];
       return [bullet, ...parts.map((mechanics) => t("ui.skillEffectStatusDetail", { mechanics })), ...overflow].join("\n");
+    }
+    case "overlayForm": {
+      const form = getForm(e.formId!);
+      const body = `${t("ui.skillEffectApplyStatus", { status: form.name })}${statusTurnsSuffix(e.durationTurns ?? 1)}`;
+      return [t("ui.skillEffectBullet", { chance, body, targetSuffix }), t("ui.skillEffectStatusDetail", { mechanics: formatFormMechanics(form) })].join("\n");
     }
     case "removeStatusEffect":
       body =
@@ -475,7 +477,7 @@ export function handleKey(ctx: ScreenContext, ui: CombatUiState, key: KeyEvent, 
       if (digit === null) break;
       const choice = formChoices(ctx.game, ui.actorRef, ui.skill)[digit - 1];
       if (!choice) break;
-      const err = ctx.game.queue(ui.actorRef, ui.skill.id, [ui.actorRef], { formStatusId: choice.formStatusId ?? null });
+      const err = ctx.game.queue(ui.actorRef, ui.skill.id, [ui.actorRef], { formId: choice.formId });
       if (err) ctx.reportUnusable(err.reason);
       ctx.syncUiToGameState();
       break;
@@ -649,7 +651,7 @@ export function renderMain(game: Game, ui: CombatUiState, page = 0): string | St
 
     case "pickForm": {
       const lines = [t("ui.chooseShape")];
-      formChoices(game, ui.actorRef, ui.skill).forEach((c, i) => lines.push(t("ui.shapeLine", { i: i + 1, shape: shapeName(c, "ui.shapeOwn"), buff: getStatusEffect(c.buffStatusId).name })));
+      formChoices(game, ui.actorRef, ui.skill).forEach((c, i) => lines.push(t("ui.shapeLine", { i: i + 1, shape: getForm(c.formId).name, buff: getStatusEffect(c.buffStatusId).name })));
       return lines.join("\n");
     }
 

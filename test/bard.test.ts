@@ -315,6 +315,7 @@ describe("Last Encore", () => {
     const normal = 100000 - rat.hp;
     const doubled = 100000 - summoned.hp;
     expect(normal).toBeGreaterThan(0);
-    expect(Math.abs(doubled - normal * 2)).toBeLessThanOrEqual(1);
+    // Each hit is rounded up or down at random, and the doubled rounding of the first adds to that of the second.
+    expect(Math.abs(doubled - normal * 2)).toBeLessThanOrEqual(2);
   });
 });

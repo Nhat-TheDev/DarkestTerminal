@@ -10,6 +10,7 @@ import {
   FOUNDER_VICTORY_REMOVED_EVENT_IDS,
 } from "../data/endings";
 import { FINAL_BOSS_ARCHETYPE, spawnMonster } from "../data/monsters";
+import { leaveForm } from "./forms";
 import { createCharacter, applyPartyExp, resolveArtifactEquip, discardPendingArtifact, grantArtifact, recomputeAllPartyStats, type PartyActionError } from "./party";
 import { restEatDrink, restEatDrinkSatiety, restChat, restPray, chatFaith, adjustFaith, campAction, drainSatiety, drainFaithOnFirstEntry, addItem, SATIETY_DRAIN_COMBAT } from "./survival";
 import { Rng, derivedRng } from "./rng";
@@ -592,7 +593,7 @@ export class Game {
     if (this.state.combat && character) breakChannel(character, this.state.combat, this.ctx, this.state.combat.log);
   }
 
-  queue(actorRef: CombatantRef, skillId: string, targets: CombatantRef[], options?: { upgraded?: boolean; formStatusId?: Id | null; summonCastId?: Id }): QueueActionError | null {
+  queue(actorRef: CombatantRef, skillId: string, targets: CombatantRef[], options?: { upgraded?: boolean; formId?: Id; summonCastId?: Id }): QueueActionError | null {
     if (!this.state.combat) return { reason: t("errors.notInCombat") };
     return queueAction(this.state.combat, actorRef, skillId, targets, this.ctx, options);
   }
@@ -779,6 +780,7 @@ export class Game {
     // Buffs don't carry past a cleared room — debuffs do, and keep ticking down into the next fight.
     for (const c of this.state.party) {
       if (!c.isAlive) continue;
+      leaveForm(c, combat.log);
       for (const active of [...c.activeStatusEffects]) {
         if (isHelpfulStatusEffect(getStatusEffect(active.statusEffectId))) {
           expireStatusEffect(c, active, { log: combat.log });

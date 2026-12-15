@@ -10,6 +10,7 @@ import { t } from "../src/data/strings";
 import { activeFormId, getClass, getSkill } from "../src/data/classes";
 import { getRoom } from "../src/engine/dungeon";
 import { skillEntries } from "../src/ui/state";
+import { wearOverlay, wearShape } from "../src/engine/forms";
 import { applyStatusEffectToActor } from "../src/engine/resolver";
 import { renderMain } from "../src/ui/screens/combat";
 import { previewSkills } from "../src/ui/partySelect";
@@ -27,7 +28,7 @@ async function druidFight(form?: "bear" | "lynx", height = 45, extraMonsters: Mo
   game.state.combat = startCombat(room.id, room.monsterIds, game.ctx, false);
   const druid = game.state.party[0]!;
   druid.mp = druid.maxMp;
-  if (form) applyStatusEffectToActor(druid, form, null, { log: [] });
+  if (form) wearShape(druid, form, []);
   const app = new App(harness.renderer, game, { autoReveal: false });
   await harness.renderOnce();
   const press = async (key: string) => {
@@ -59,7 +60,7 @@ describe("the shape picker", () => {
     expect(frame()).toContain("[1-2] Shape   [Esc] Back   │   [b] Party   [p] Map   [v] Monsters");
     await press("1");
     expect(game.state.combat!.queuedActions).toHaveLength(1);
-    expect(game.state.combat!.queuedActions[0]!.formStatusId).toBe("lynx");
+    expect(game.state.combat!.queuedActions[0]!.formId).toBe("lynx");
     expect(app.debugUiState.kind).not.toBe("pickForm");
     for (const c of game.state.party.slice(1)) {
       expect(game.queue({ kind: "character", id: c.id }, skillEntries(c)[0]!.id, [{ kind: "monster", id: rat.id }])).toBeNull();
@@ -69,11 +70,11 @@ describe("the shape picker", () => {
     renderer.destroy();
   });
 
-  test("picking the own shape queues a null form", async () => {
+  test("picking the own shape queues it like any other", async () => {
     const { press, toPicker, game, renderer } = await druidFight("bear");
     await toPicker();
     await press("2");
-    expect(game.state.combat!.queuedActions[0]).toHaveProperty("formStatusId", null);
+    expect(game.state.combat!.queuedActions[0]).toHaveProperty("formId", "own-shape");
     renderer.destroy();
   });
 
@@ -84,7 +85,7 @@ describe("the shape picker", () => {
     expect(frame()).toContain("  [2] Lynx — Light Feet");
     expect(frame()).not.toContain("Own shape");
     await press("1");
-    expect(game.state.combat!.queuedActions[0]!.formStatusId).toBe("bear");
+    expect(game.state.combat!.queuedActions[0]!.formId).toBe("bear");
     renderer.destroy();
   });
 
@@ -127,7 +128,7 @@ describe("the skill detail", () => {
     const { game, druidRef, druid, renderer } = await druidFight();
     const skill = skillEntries(druid).find((s) => s.id === "change-of-skin")!;
     const text = renderMain(game, { kind: "skillDetail", actorRef: druidRef, skill }) as string;
-    expect(text).toContain("Effects:\n  • Takes a shape of your choice: Bear, Lynx or own shape");
+    expect(text).toContain("Effects:\n  • Takes a shape of your choice: Bear, Lynx or Own shape");
     renderer.destroy();
   });
 
@@ -207,11 +208,10 @@ describe("the combat sidebars at 150×45", () => {
 describe("shape durations on the status line", () => {
   test.each([["bear", "Bear"], ["lynx", "Lynx"]] as const)("%s has no countdown, while Feral does", async (form, name) => {
     const { druid, frame, press, renderer } = await druidFight(form, 80);
-    applyStatusEffectToActor(druid, "feral", 3, { log: [] });
+    wearOverlay(druid, "feral", 3, []);
     await press("1");
     const party = panelRows(frame(), t("ui.panelParty"));
-    expect(party).toContain(name);
-    expect(party).toContain("Feral (3t)");
+    expect(party).toContain(`${name}, Feral (3t)`);
 
     await press("b");
     const details = panelRows(frame(), t("ui.panelMain"));

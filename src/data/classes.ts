@@ -1,7 +1,8 @@
-import type { Character, CharacterClass, CombatRole, Id, SkillDefinition, SkillEffect, SkillRankDefinition, PassiveSkillDefinition, PassiveRankDefinition, StatusEffectDefinition } from "../types";
+import type { Character, CharacterClass, CharacterForm, CombatRole, FormDefinition, Id, SkillDefinition, SkillEffect, SkillRankDefinition, PassiveSkillDefinition, PassiveRankDefinition, StatusEffectDefinition } from "../types";
 import classesJson from "../../data/classes.json";
 import abilitiesJson from "../../data/abilities.json";
-import { STATUS_EFFECTS, assertRankWeights, getStatusEffect, latestActiveStatus } from "./statusEffects";
+import { STATUS_EFFECTS, assertRankWeights } from "./statusEffects";
+import { FORMS, formStrikeOf, formTrait, wornForms } from "./forms";
 import { SUMMON_CASTS } from "./summons";
 import { ATTACK_RANGES } from "./balanceConfig";
 
@@ -17,28 +18,25 @@ export const CLASSES = classesJson as unknown as CharacterClass[];
 /** The basic attack (slot 0), 5 class skills (slots 1-5) and the ultimate (slot 6). */
 export const SKILLS_PER_CLASS = 7;
 
-/** The form of the most recently applied status that declares one, else the class's `defaultFormId`; undefined for a class without forms and for an actor with no class that wears no form status. */
-export function activeFormId(actor: { activeStatusEffects: { statusEffectId: Id }[]; classId?: Id }): Id | undefined {
-  return latestActiveStatus(actor, (d) => d.formId !== undefined)?.formId ?? (actor.classId === undefined ? undefined : getClass(actor.classId).defaultFormId);
+/** The character's active form (an overlay before the shape beneath), else the class's `defaultFormId`; undefined for a class without forms. */
+export function activeFormId(actor: { form?: CharacterForm; classId?: Id }): Id | undefined {
+  return wornForms(actor)[0]?.id ?? (actor.classId === undefined ? undefined : getClass(actor.classId).defaultFormId);
 }
 
-/** The current-rank `formBonuses` entry of the owner's own passive for the latest form it wears that has one, so a form layered on top of another (Feral on the Bear) keeps the one beneath it; with no form status, the class's default form. */
-export function passiveFormBonus(actor: { activeStatusEffects: { statusEffectId: Id }[]; classId?: Id; level?: number }): NonNullable<PassiveRankDefinition["formBonuses"]>[number] | undefined {
+/** The current-rank `formBonuses` entry of the owner's own passive for its active form, or the shape beneath when an overlay has none. */
+export function passiveFormBonus(actor: { form?: CharacterForm; classId?: Id; level?: number }): NonNullable<PassiveRankDefinition["formBonuses"]>[number] | undefined {
   if (actor.classId === undefined || actor.level === undefined) return undefined;
   const bonuses = ownPassiveRank({ classId: actor.classId, level: actor.level })?.formBonuses;
   if (!bonuses) return undefined;
-  const worn = actor.activeStatusEffects.map((s) => getStatusEffect(s.statusEffectId).formId).filter((form): form is Id => form !== undefined);
-  if (worn.length === 0) return bonuses.find((b) => b.formId === getClass(actor.classId!).defaultFormId);
-  for (let i = worn.length - 1; i >= 0; i--) {
-    const bonus = bonuses.find((b) => b.formId === worn[i]);
+  for (const id of actor.form ? wornForms(actor).map((form) => form.id) : [getClass(actor.classId).defaultFormId]) {
+    const bonus = bonuses.find((b) => b.formId === id);
     if (bonus) return bonus;
   }
   return undefined;
 }
 
-/** The combat role of the most recently applied status that declares one, else the class's own. */
-export function effectiveCombatRole(actor: { activeStatusEffects: { statusEffectId: Id }[]; classId: Id }): CombatRole {
-  return latestActiveStatus(actor, (d) => d.combatRole !== undefined)?.combatRole ?? getClass(actor.classId).combatRole;
+export function effectiveCombatRole(actor: { form?: CharacterForm; classId: Id }): CombatRole {
+  return formTrait(actor, "combatRole") ?? getClass(actor.classId).combatRole;
 }
 
 /** Whether `skill` shows and can be queued in `formId`: a skill with no `forms` is in every form. */
@@ -46,26 +44,30 @@ export function skillInForm(skill: { forms?: Id[] }, formId: Id | undefined): bo
   return !skill.forms || (formId !== undefined && skill.forms.includes(formId));
 }
 
-export function isShiftFormStatus(cls: CharacterClass, statusId: Id): boolean {
-  return cls.skills.some((skill) => [...(skill.effects ?? []), ...(skill.ranks ?? []).flatMap((rank) => rank.effects ?? [])]
-    .some((effect) => effect.kind === "shiftForm" && effect.formChoices?.some((choice) => choice.formStatusId === statusId)));
-}
-
-function validateFormChoices(skillId: Id, effect: SkillEffect, statuses: readonly StatusEffectDefinition[]): void {
-  const where = `data/classes.json: skill "${skillId}" shiftForm`;
+function validateFormEffect(skillId: Id, effect: SkillEffect, statuses: readonly StatusEffectDefinition[]): void {
+  const where = `data/classes.json: skill "${skillId}" ${effect.kind}`;
+  const checkForm = (id: Id | undefined, kind: FormDefinition["kind"]) => {
+    const form = FORMS.find((f) => f.id === id);
+    if (!form) throw new Error(`${where} names an unknown formId "${id}"`);
+    if (form.kind !== kind) throw new Error(`${where} formId "${id}" must be a form of kind ${kind} (is ${form.kind})`);
+  };
+  if (effect.kind === "overlayForm") {
+    checkForm(effect.formId, "overlay");
+    if (!Number.isInteger(effect.durationTurns) || effect.durationTurns! <= 0) throw new Error(`${where} needs a positive integer durationTurns (has ${effect.durationTurns})`);
+    return;
+  }
   if (!effect.formChoices?.length) throw new Error(`${where} needs a non-empty "formChoices"`);
   for (const choice of effect.formChoices) {
-    const form = choice.formStatusId === undefined ? undefined : statuses.find((s) => s.id === choice.formStatusId);
-    if (choice.formStatusId !== undefined && !form) throw new Error(`${where} names an unknown formStatusId "${choice.formStatusId}"`);
-    if (form && form.formId === undefined) throw new Error(`${where} formStatusId "${form.id}" is not a form status (it declares no formId)`);
+    checkForm(choice.formId, "shape");
     if (!statuses.some((s) => s.id === choice.buffStatusId)) throw new Error(`${where} names an unknown buffStatusId "${choice.buffStatusId}"`);
     if (!Number.isInteger(choice.buffDurationTurns) || choice.buffDurationTurns <= 0) throw new Error(`${where} needs a positive integer buffDurationTurns (has ${choice.buffDurationTurns})`);
   }
 }
 
-function validateFormSkills(cls: CharacterClass, statuses: readonly StatusEffectDefinition[]): void {
+function validateFormSkills(cls: CharacterClass): void {
   const where = `data/classes.json: class "${cls.id}"`;
-  const known = new Set([...(cls.defaultFormId ? [cls.defaultFormId] : []), ...statuses.flatMap((s) => (s.formId ? [s.formId] : []))]);
+  if (FORMS.find((form) => form.id === cls.defaultFormId)?.kind !== "shape") throw new Error(`${where} needs a "defaultFormId" that is a shape in data/forms.json (has ${cls.defaultFormId})`);
+  const known = new Set(FORMS.map((form) => form.id));
   const classForms = new Set(cls.defaultFormId ? [cls.defaultFormId] : []);
   for (const skill of cls.skills) {
     if (!Number.isInteger(skill.slot) || skill.slot < 0 || skill.slot > SKILLS_PER_CLASS - 1) {
@@ -111,8 +113,8 @@ export function validatePassiveStatusIds(classId: string, passive: PassiveSkillD
   }
 }
 
-function validatePassiveFormBonuses(cls: CharacterClass, statuses: readonly StatusEffectDefinition[]): void {
-  const known = new Set([...(cls.defaultFormId ? [cls.defaultFormId] : []), ...statuses.flatMap((s) => (s.formId ? [s.formId] : []))]);
+function validatePassiveFormBonuses(cls: CharacterClass): void {
+  const known = new Set(FORMS.map((form) => form.id));
   for (const rank of cls.passiveSkill.ranks) {
     const where = `data/classes.json: class "${cls.id}"'s passive rank ${rank.rank} formBonuses`;
     for (const bonus of rank.formBonuses ?? []) {
@@ -148,7 +150,7 @@ export function validateClass(cls: CharacterClass, statuses: readonly StatusEffe
     throw new Error(`data/classes.json: class "${cls.id}" needs a "style" with a 2-letter uppercase "abbr" and a "#rrggbb" "color"`);
   }
   cls.skills = cls.skills.map(normalizeRankedSkill);
-  if (hasForms) validateFormSkills(cls, statuses);
+  if (hasForms || cls.defaultFormId !== undefined) validateFormSkills(cls);
   for (const skill of cls.skills) {
     for (const effect of [...(skill.effects ?? []), ...(skill.ranks ?? []).flatMap((r) => r.effects ?? []), ...(skill.upgradeEffects ?? [])]) {
       const where = `data/classes.json: skill "${skill.id}"`;
@@ -171,7 +173,7 @@ export function validateClass(cls: CharacterClass, statuses: readonly StatusEffe
       for (const id of effect.summonCastIds ?? []) {
         if (!SUMMON_CASTS.some((c) => c.id === id)) throw new Error(`data/classes.json: skill "${skill.id}" names an unknown summonCastIds cast "${id}"`);
       }
-      if (effect.kind === "shiftForm") validateFormChoices(skill.id, effect, statuses);
+      if (effect.kind === "shiftForm" || effect.kind === "overlayForm") validateFormEffect(skill.id, effect, statuses);
       if (effect.kind === "placeFieldStatus") {
         const status = statuses.find((s) => s.id === effect.statusEffectId);
         if (!status?.stepTrigger) throw new Error(`data/classes.json: skill "${skill.id}" lays "${effect.statusEffectId}" on the field, which needs a status with a stepTrigger`);
@@ -187,7 +189,7 @@ export function validateClass(cls: CharacterClass, statuses: readonly StatusEffe
     throw new Error(`data/classes.json: class "${cls.id}"'s passiveSkill must have exactly ranks 1, 2, and 3 (has ${JSON.stringify(passiveRanks)})`);
   }
   validatePassiveStatusIds(cls.id, cls.passiveSkill, statuses);
-  validatePassiveFormBonuses(cls, statuses);
+  validatePassiveFormBonuses(cls);
   const tokens = cls.passiveSkill.rankTokens;
   if (tokens) {
     const def = statuses.find((s) => s.id === tokens.statusEffectId);
@@ -275,8 +277,8 @@ export function rankTokenCostAtRank(passive: PassiveSkillDefinition, rank: Passi
   return Math.max(1, base - (slot === 0 ? 0 : rank?.rankTokenCostReduction ?? 0));
 }
 
-export function basicAttackUpgrade(actor: Character): NonNullable<StatusEffectDefinition["basicAttackOverride"]>["upgrade"] {
-  return latestActiveStatus(actor, (d) => d.basicAttackOverride !== undefined)?.basicAttackOverride?.upgrade;
+export function basicAttackUpgrade(actor: Character): NonNullable<FormDefinition["basicAttack"]>["upgrade"] | undefined {
+  return formStrikeOf(actor)?.upgrade ?? undefined;
 }
 
 /** One rank above the actor's own at its normal MP cost; use authored upgrade effects or overcharge at the top rank. */
@@ -284,14 +286,14 @@ export function upgradedSkill(actor: Character, skill: SkillDefinition): Upgrade
   const normal = getEffectiveSkill(skill, actor.level);
   const basicUpgrade = skill.slot === 0 ? basicAttackUpgrade(actor) : undefined;
   if (basicUpgrade) {
-    const override = latestActiveStatus(actor, (d) => d.basicAttackOverride !== undefined)!.basicAttackOverride!;
+    const strike = formStrikeOf(actor)!;
     return {
       skill: {
         ...normal,
-        name: override.name,
-        isMagic: override.isMagic ?? normal.isMagic,
+        name: strike.name,
+        isMagic: strike.isMagic,
         cooldownTurns: basicUpgrade.cooldownTurns,
-        effects: [{ kind: "damage", animation: normal.effects?.find((e) => e.kind === "damage")?.animation, amount: basicUpgrade.amount, offenseMultiplierPercent: basicUpgrade.offenseMultiplierPercent, damageType: override.damageType }],
+        effects: [{ kind: "damage", animation: normal.effects?.find((e) => e.kind === "damage")?.animation, amount: basicUpgrade.amount, offenseMultiplierPercent: basicUpgrade.offenseMultiplierPercent, damageType: strike.damageType }],
       },
       rank: 1,
       overchargePercent: 0,

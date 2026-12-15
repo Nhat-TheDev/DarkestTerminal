@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test";
+import { clearCombatResources } from "../src/engine/combat";
 import { Game } from "../src/engine/game";
 import { enterRoom, getRoom } from "../src/engine/dungeon";
 import { spawnMonster } from "../src/data/monsters";
@@ -209,6 +210,7 @@ describe("applying pending barter buffs", () => {
 
   test("regeneration and magic power buffs end with the fight too", () => {
     const { game, room, monster } = bossRoomGame(9);
+    clearCombatResources(game.ctx);
     game.state.pendingBarterBuffs = ["slime-solution", "warband-trophy"];
     const magic = game.state.party.map((c) => c.magicPower);
     enterRoom(game.state, room, game.ctx);

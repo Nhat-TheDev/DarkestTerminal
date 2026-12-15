@@ -18,7 +18,8 @@ import {
   onStruckByMonster,
   type EngineContext,
 } from "./combat";
-import { statusAttackRange, getStatusEffect } from "../data/statusEffects";
+import { formTrait, wornForms } from "../data/forms";
+import { getStatusEffect } from "../data/statusEffects";
 import { getClass } from "../data/classes";
 import { getSummonArchetype } from "../data/summons";
 import { Rng } from "./rng";
@@ -116,7 +117,7 @@ function fearOf(c: Targetable): number {
 }
 
 export function effectiveAttackRange(c: Targetable): AttackRange {
-  return statusAttackRange(c, isCharacter(c) ? getClass(c.classId).attackRange : getSummonArchetype(c.archetypeId).attackRange);
+  return isCharacter(c) ? formTrait(c, "attackRange") ?? getClass(c.classId).attackRange : getSummonArchetype(c.archetypeId).attackRange;
 }
 
 /** Ranks whoever has taken HP off `actor`, most first; anyone who has taken none scores the last score. */
@@ -154,7 +155,7 @@ function factorScores(factor: TargetingFactor, actor: Monster, pool: Targetable[
  * The chance each living candidate is picked under the actor's `aiPattern`, before any skill's
  * `targetRules`: every factor turns its scores into shares of 1, and the profile's weights (which
  * sum to 1) mix those shares. `attackRange` is how the attack reaches its target (the `range` factor):
- * the skill's own, or the archetype's for the basic attack and a skill without one. A `targetPull` status hands its bearer that share of the pick first and
+ * the skill's own, or the archetype's for the basic attack and a skill without one. A `targetPull` status or form hands its bearer that share of the pick first and
  * the profile splits what is left; pulls summing past 1 are scaled down to share the whole pick.
  */
 export function targetingWeight(actor: Monster, living: Targetable[], attackRange: AttackRange = getArchetype(actor.archetypeId).attackRange): (c: Targetable) => number {
@@ -167,7 +168,8 @@ export function targetingWeight(actor: Monster, living: Targetable[], attackRang
     const total = living.reduce((sum, c) => sum + score(c), 0);
     for (const c of living) chance.set(c, chance.get(c)! + (weight * score(c)) / total);
   }
-  const pull = new Map(living.map((c) => [c, c.activeStatusEffects.reduce((sum, s) => sum + (getStatusEffect(s.statusEffectId).targetPull ?? 0), 0)]));
+  const pullOf = (c: Targetable) => [...c.activeStatusEffects.map((s) => getStatusEffect(s.statusEffectId)), ...(isCharacter(c) ? wornForms(c) : [])].reduce((sum, { targetPull }) => sum + (targetPull ?? 0), 0);
+  const pull = new Map(living.map((c) => [c, pullOf(c)]));
   const totalPull = living.reduce((sum, c) => sum + pull.get(c)!, 0);
   if (totalPull > 0) {
     const scale = totalPull > 1 ? 1 / totalPull : 1;

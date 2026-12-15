@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { wearShape } from "../src/engine/forms";
 import { getClass, getEffectiveSkill, getSkill, upgradedSkill } from "../src/data/classes";
 import { Game } from "../src/engine/game";
 import { createCharacter } from "../src/engine/party";
@@ -73,7 +74,7 @@ test("Clockmaker uses authored rank 4 with a Gear at the highest normal rank", (
     const upgraded = upgradedSkill(actor, skill);
     expect(upgraded.rank).toBe(4);
     expect(upgraded.overchargePercent).toBe(0);
-    expect(upgraded.skill.effects?.[0]?.statusEffectId).toBe(status);
+    expect(upgraded.skill.effects?.[0]?.statusEffectId ?? upgraded.skill.effects?.[0]?.formId).toBe(status);
   }
   expect(upgradedSkill(actor, getSkill("key-wound-automaton")).rank).toBe(4);
   const effect = { kind: "summon" as const, summonCastId: "cog-brawler" };
@@ -217,7 +218,7 @@ describe("Druid rank choices", () => {
 
   test("Poise applies its defensive stance to the Lynx", () => {
     const { actor, ref, combat, ctx } = scene("druid", 15);
-    applyStatusEffectToActor(actor, "lynx", null, { log: [] });
+    wearShape(actor, "lynx", []);
     const skill = getEffectiveSkill(getSkill("stalkers-poise"), actor.level);
     expect(queueAction(combat, ref, skill.id, [ref], ctx)).toBeNull();
     applySkillEffects(skill, actor, [actor], combat, ctx, combat.log);

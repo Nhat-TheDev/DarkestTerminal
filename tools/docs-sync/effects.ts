@@ -87,12 +87,16 @@ export function describeEffect(ranks: readonly SkillEffect[], offenseStat: Offen
       used.add("formChoices");
       const choices = (first.formChoices ?? []).map((choice, index) => {
         const buffs = joinRanks(ranks.map((effect) => effect.formChoices?.[index]?.buffStatusId ?? "—"));
-        return `${choice.formStatusId ?? "own shape"} (${buffs})`;
+        return `${choice.formId} (${buffs})`;
       });
       const lasts = joinRanks(ranks.map((effect) => formatNumber(effect.formChoices?.[0]?.buffDurationTurns ?? 1)));
       head = `shape of the caster's choice, buff for ${lasts} turns: ${choices.join(", ")}`;
       break;
     }
+    case "overlayForm":
+      used.add("formId");
+      head = `overlay ${across((effect) => effect.formId ?? "")} on the shape worn`;
+      break;
     case "placeFieldStatus":
       used.add("statusEffectId");
       head = `lay on the field: status ${across((effect) => effect.statusEffectId ?? "")}`;
@@ -110,7 +114,7 @@ export function describeEffect(ranks: readonly SkillEffect[], offenseStat: Offen
       head = `${first.kind}${first.amount === undefined ? "" : ` ${amount()}`}`;
   }
 
-  const duration = first.kind === "applyStatusEffect" || first.kind === "placeFieldStatus" ? (field("durationTurns", formatNumber) ?? "1") : undefined;
+  const duration = first.kind === "applyStatusEffect" || first.kind === "placeFieldStatus" || first.kind === "overlayForm" ? (field("durationTurns", formatNumber) ?? "1") : undefined;
   const qualifiers: (string | undefined)[] = [
     duration === undefined ? undefined : duration === "1" ? "1 turn" : `${duration} turns`,
     field("appliesToRelation", (relation) => (relation === "ally" ? "on allies" : "on enemies")),

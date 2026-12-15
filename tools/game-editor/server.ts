@@ -277,9 +277,9 @@ async function catalogErrorOnDisk(entityType: EntityType, entries: { id: string 
       assertMonsterKitConsistent(archetypes, skills);
     }
     if (entityType === "status") {
-      const [classes, sprites] = await Promise.all([readJsonFile("classes.json"), readJsonFile("sprites.json")]) as [CharacterClass[], SpritesFile];
+      const classes = await readJsonFile("classes.json") as CharacterClass[];
       const statuses = entries as StatusEffectDefinition[];
-      for (const status of statuses) validateStatusEffect(status, sprites.forms);
+      for (const status of statuses) validateStatusEffect(status);
       for (const cls of classes) validateClass(cls, statuses);
       const ids = new Set(entries.map((e) => e.id));
       const named = [
@@ -929,6 +929,8 @@ Bun.serve({
     if (req.method === "GET" && url.pathname === "/api/classes") {
       return new Response(await readFile(path.join(DATA_DIR, "classes.json"), "utf8"), { headers: { "content-type": "application/json" } });
     }
+
+    if (req.method === "GET" && url.pathname === "/api/forms") return json(await readJsonFile("forms.json"));
 
     if (req.method === "GET" && url.pathname === "/api/religions") {
       return new Response(await readFile(path.join(DATA_DIR, "religions.json"), "utf8"), { headers: { "content-type": "application/json" } });

@@ -1,15 +1,15 @@
 import { existsSync, readFileSync, renameSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import type { ActiveStatusEffect, CharacterClass, CombatantRef, GameState, Id, Monster, Summon } from "../types";
+import type { ActiveStatusEffect, CharacterClass, CharacterForm, CombatantRef, CombatStat, FormDefinition, GameState, Id, Monster, Summon, WornForm } from "../types";
 import { Game } from "./game";
 import { compareVersions, isVersion, migrateGameState, migrateMonsters, migrateSummons } from "./migration";
 import { recomputeAllPartyStats, MAX_EQUIPPED_ARTIFACTS } from "./party";
-import { CLASSES, isShiftFormStatus } from "../data/classes";
+import { CLASSES } from "../data/classes";
 import { ARTIFACTS } from "../data/artifacts";
 import { ABILITIES } from "../data/abilities";
 import { MONSTER_ARCHETYPES } from "../data/monsters";
 import { SUMMON_CASTS } from "../data/summons";
-import { STATUS_EFFECTS } from "../data/statusEffects";
+import { FORMS } from "../data/forms";
 import { MAX_LEVEL } from "../data/levelGrowth";
 import { BALANCE } from "../data/balanceConfig";
 import { SAVE_DIR, writeFileAtomic } from "./paths";
@@ -169,15 +169,25 @@ function areStatusNumbersValid(statuses: ActiveStatusEffect[], cls?: CharacterCl
     if (turnsRemaining === undefined) {
       const tokens = cls?.passiveSkill.rankTokens;
       const persistentToken = tokens?.persistsBetweenCombats === true && tokens.statusEffectId === status.statusEffectId;
-      if (durationTurns !== undefined || !cls || (!isShiftFormStatus(cls, status.statusEffectId) && !persistentToken)) return false;
+      if (durationTurns !== undefined || !cls || !persistentToken) return false;
     } else if (!isCount(turnsRemaining)) return false;
-    if ([durationTurns, stacks, onHitDurationTurns, countersStruck, status.profileHpAtShift].some((value) => value !== undefined && !isCount(value))) return false;
-    if ([status.sourceOffense, status.sourceMagicPower, status.profileHpRemainder].some((value) => value !== undefined && !Number.isFinite(value))) return false;
+    if ([durationTurns, stacks, onHitDurationTurns, countersStruck].some((value) => value !== undefined && !isCount(value))) return false;
+    if ([status.sourceOffense, status.sourceMagicPower].some((value) => value !== undefined && !Number.isFinite(value))) return false;
     if ([potencyPercent, shieldRemaining, shieldMax].some((value) => value !== undefined && (!Number.isFinite(value) || value < 0))) return false;
     if (shieldRemaining !== undefined && shieldMax !== undefined && shieldRemaining > shieldMax) return false;
-    return [status.appliedAmounts, status.profileAmounts].every((amounts) => amounts === undefined ||
-      (isRecord(amounts) && !Array.isArray(amounts) && Object.values(amounts).every(Number.isFinite)));
+    return status.appliedAmounts === undefined || areStatAmountsValid(status.appliedAmounts);
   });
+}
+
+function areStatAmountsValid(amounts: Partial<Record<CombatStat, number>>): boolean {
+  return isRecord(amounts) && !Array.isArray(amounts) && Object.values(amounts).every(Number.isFinite);
+}
+
+function isFormValid(form: CharacterForm): boolean {
+  const isWornValid = (worn: WornForm, kind: FormDefinition["kind"]) =>
+    isRecord(worn) && FORMS.some((f) => f.id === worn.formId && f.kind === kind) && areStatAmountsValid(worn.statAmounts) &&
+    (worn.hpRemainder === undefined || Number.isFinite(worn.hpRemainder)) && (worn.hpAtShift === undefined || isCount(worn.hpAtShift));
+  return isRecord(form) && isWornValid(form.shape, "shape") && (form.overlay === undefined || (isWornValid(form.overlay, "overlay") && isCount(form.overlay.turnsRemaining)));
 }
 
 function areSaveSummonsValid(summons: Summon[]): boolean {
@@ -225,6 +235,7 @@ export function isSaveStateValid(state: GameState): boolean {
     if (c.deathSaveUsed !== undefined && typeof c.deathSaveUsed !== "boolean") return false;
     const cls = CLASSES.find((entry) => entry.id === c.classId);
     if (!cls || !areStatusNumbersValid(c.activeStatusEffects, cls)) return false;
+    if (c.form !== undefined && (!cls.defaultFormId || !isFormValid(c.form))) return false;
     if (!Number.isInteger(c.level) || c.level < 1 || c.level > MAX_LEVEL) return false;
     if (!Number.isFinite(c.hp) || c.hp < 0 || c.hp > c.maxHp) return false;
     if (!Number.isFinite(c.maxHp) || c.maxHp <= 0) return false;
@@ -273,7 +284,7 @@ export function isSaveStateValid(state: GameState): boolean {
       const effects = [...(skill?.effects ?? []), ...(skill?.ranks ?? []).flatMap((r) => r.effects ?? []), ...(skill?.upgradeEffects ?? [])];
       if (!action.upgraded || !effects.some((e) => e.kind === "summon" && e.summonCastIds?.includes(action.summonCastId!))) return false;
     }
-    if (!combat.queuedActions.every((a) => a.formStatusId == null || (STATUS_EFFECTS.some((status) => status.id === a.formStatusId && status.formId !== undefined)))) return false;
+    if (!combat.queuedActions.every((a) => a.formId === undefined || FORMS.some((form) => form.id === a.formId && form.kind === "shape"))) return false;
   }
   return true;
 }

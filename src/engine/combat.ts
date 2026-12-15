@@ -28,7 +28,9 @@ import { classGrowthBonus } from "../data/levelGrowth";
 import { GROWTH_WEIGHTS } from "../data/growthWeights";
 import { characterBaseStats, activeStatusCombatStatSum } from "./party";
 import { getItem } from "../data/items";
-import { getStatusEffect, latestActiveStatus, statusSatisfiesRequirement, statusDisplayName, statusAtRankLevel, COMBAT_STAT_LABEL, isInert } from "../data/statusEffects";
+import { basicAttackOverrideOf, formStrikeOf } from "../data/forms";
+import { leaveForm, tickOverlay, wearOverlay, wearShape } from "./forms";
+import { getStatusEffect, statusSatisfiesRequirement, statusDisplayName, statusAtRankLevel, COMBAT_STAT_LABEL, isInert } from "../data/statusEffects";
 import { SUMMON_CASTS, getSummonArchetype, getSummonSkill, getSummonCast } from "../data/summons";
 import { spawnMonster } from "../data/monsters";
 import { formShell } from "./monsterShell";
@@ -129,9 +131,9 @@ export function commandableSummons(owner: Character, combat: CombatState, ctx: E
   return orderableSummons(owner, combat, ctx).filter((s) => !hasStunningStatus(s));
 }
 
-/** A `basicAttackOverride` status on the character turns its basic attack into the status's strike. */
+/** A worn form, or a `basicAttackOverride` status, turns the character's basic attack into its own strike. */
 export function withBasicAttackOverride(basic: SkillDefinition, actor: Character): SkillDefinition {
-  const override = latestActiveStatus(actor, (d) => d.basicAttackOverride !== undefined)?.basicAttackOverride;
+  const override = basicAttackOverrideOf(actor);
   if (!override) return basic;
   return {
     ...basic,
@@ -171,6 +173,8 @@ export function startCombat(roomId: string, monsterIds: string[], ctx: EngineCon
     const hand = getClass(c.classId).dice;
     if (hand) c.dice = hand.startCount;
     else delete c.dice;
+    const shape = getClass(c.classId).defaultFormId;
+    if (shape) wearShape(c, shape, []);
   }
   const combatants: Combatant[] = [
     ...ctx.party.filter((c) => c.isAlive).map((c) => ({ ref: { kind: "character" as const, id: c.id }, speed: c.speed })),
@@ -311,7 +315,7 @@ export function queueAction(
   skillId: string,
   chosenTargets: CombatantRef[],
   ctx: EngineContext,
-  options: { upgraded?: boolean; formStatusId?: Id | null; summonCastId?: Id } = {}
+  options: { upgraded?: boolean; formId?: Id; summonCastId?: Id } = {}
 ): QueueActionError | null {
   const actor = getActorByRef(actorRef, ctx);
   const normal = isCharacter(actor) ? getEffectiveSkill(getSkill(skillId), actor.level) : getSkill(skillId);
@@ -325,7 +329,7 @@ export function queueAction(
   if (isCommandSkill(skill)) return { reason: t("errors.commandNeedsMinion") };
   if (options.upgraded && !(isCharacter(actor) && heldRankTokens(actor, skill))) return { reason: t("errors.noRankToken") };
   if (options.upgraded && skill.slot === 0 && !upgradedBasic) return { reason: t("errors.noUpgradeForBasicAttack") };
-  const formErr = isCharacter(actor) ? checkFormPick(actor, skill, options.formStatusId) : null;
+  const formErr = isCharacter(actor) ? checkFormPick(actor, skill, options.formId) : null;
   if (formErr) return formErr;
 
   const summonEffect = (options.upgraded && isCharacter(actor) ? upgradedSkill(actor, skill).skill : skill).effects?.find((e) => e.kind === "summon");
@@ -340,18 +344,17 @@ export function queueAction(
 
   // MP, uses and cooldown are committed when the skill executes (runCharacterTurn), so they don't
   // look spent before the character's turn comes up during the round's reveal.
-  combat.queuedActions.push({ actor: actorRef, source: { kind: "skill", skillId }, targets: chosenTargets, ...(options.upgraded ? { upgraded: true } : {}), ...(options.formStatusId !== undefined ? { formStatusId: options.formStatusId } : {}), ...(options.summonCastId !== undefined ? { summonCastId: options.summonCastId } : {}) });
+  combat.queuedActions.push({ actor: actorRef, source: { kind: "skill", skillId }, targets: chosenTargets, ...(options.upgraded ? { upgraded: true } : {}), ...(options.formId !== undefined ? { formId: options.formId } : {}), ...(options.summonCastId !== undefined ? { summonCastId: options.summonCastId } : {}) });
   return null;
 }
 
 /** A `shiftForm` skill needs a pick that is one of its choices and not the shape the caster is already in; any other skill takes none. */
-function checkFormPick(actor: Character, skill: SkillDefinition, pick: Id | null | undefined): QueueActionError | null {
+function checkFormPick(actor: Character, skill: SkillDefinition, pick: Id | undefined): QueueActionError | null {
   const choices = (skill.effects ?? []).find((e) => e.kind === "shiftForm")?.formChoices;
   if (!choices) return pick === undefined ? null : { reason: t("errors.formNotOffered") };
   if (pick === undefined) return { reason: t("errors.formChoiceNeeded") };
-  if (!choices.some((c) => (c.formStatusId ?? null) === pick)) return { reason: t("errors.formNotOffered") };
-  const taken = pick === null ? getClass(actor.classId).defaultFormId : getStatusEffect(pick).formId;
-  return taken === activeFormId(actor) ? { reason: t("errors.formSameShape") } : null;
+  if (!choices.some((c) => c.formId === pick)) return { reason: t("errors.formNotOffered") };
+  return pick === activeFormId(actor) ? { reason: t("errors.formSameShape") } : null;
 }
 
 /** The actor's class tokens, when enough are held to pay for this upgrade. */
@@ -569,6 +572,7 @@ export function snapshotCombatants(combat: CombatState, ctx: EngineContext): Com
       maxMp: isCharacter ? (actor as Character).maxMp : undefined,
       fear: isCharacter ? (actor as Character).survival.fear : undefined,
       activeStatusEffects: actor.activeStatusEffects.map((s) => ({ ...s })),
+      form: isCharacter ? structuredClone((actor as Character).form) : undefined,
       shell: c.ref.kind === "monster" && (actor as Monster).shell ? { ...(actor as Monster).shell! } : undefined,
       telegraphMeter: c.ref.kind === "monster" ? (actor as Monster).telegraphMeter : undefined,
       barIndex: c.ref.kind === "monster" ? (actor as Monster).barIndex : undefined,
@@ -734,6 +738,7 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
     if (!isActorAlive(actor)) continue;
 
     let eligibleSpecial = specialStatusSnapshot(actor);
+    const overlay = isCharacter(actor) ? actor.form?.overlay : undefined;
     runInSession(
       combat,
       unitId(actor),
@@ -755,7 +760,10 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
             runMonsterTurn(ref, combat, ctx);
           }
         }
-        if (isActorAlive(actor)) tickSpecialEffects(actor, eligibleSpecial, { log: combat.log, detonate });
+        if (isActorAlive(actor)) {
+          tickSpecialEffects(actor, eligibleSpecial, { log: combat.log, detonate });
+          if (isCharacter(actor)) tickOverlay(actor, "ownTurn", overlay, combat.log);
+        }
         afterDeaths(combat, ctx);
       },
       { snapshot, bySummon: ref.kind === "summon", summonActorId: ref.kind === "summon" ? ref.id : undefined }
@@ -782,7 +790,9 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
       combat,
       combatActors(),
       (actor) => {
-        if (isActorAlive(actor)) tickStatModEffects(actor, { log: combat.log, detonate });
+        if (!isActorAlive(actor)) return;
+        tickStatModEffects(actor, { log: combat.log, detonate });
+        if (isCharacter(actor)) tickOverlay(actor, "roundEnd", actor.form?.overlay, combat.log);
       },
       { snapshot }
     );
@@ -1162,7 +1172,7 @@ function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: EngineCon
   });
   if (queued.source.kind === "item" && getItem(queued.source.itemId).effects.length === 0) combat.log.push({ text: t("game.itemNoEffect"), kind: "item" });
   if (commanded) noteSummonActor(combat, commanded.id);
-  const spawnedSummon = applySkillEffects(skill, actor, targets, combat, ctx, combat.log, { upgrade, formStatusId: queued.formStatusId, summonCastId });
+  const spawnedSummon = applySkillEffects(skill, actor, targets, combat, ctx, combat.log, { upgrade, formId: queued.formId, summonCastId });
   if (queued.source.kind === "skill") gainPartyResourceOnCast(actor, skill, combat, ctx);
   if (queued.source.kind === "skill" && skill.grantsDice && actor.isAlive) addDice(actor, skill.grantsDice, combat.log);
   // A summon spawned mid-round isn't in this round's turnQueue, so it acts once right after the cast,
@@ -1500,6 +1510,7 @@ export function clearCombatResources(ctx: EngineContext): void {
   for (const c of ctx.party) {
     preserveRankTokens(c);
     delete c.dice;
+    leaveForm(c, []);
     for (const active of [...c.activeStatusEffects]) {
       if (getStatusEffect(active.statusEffectId).endsWithCombat) expireStatusEffect(c, active, { log: [] });
     }
@@ -1641,7 +1652,7 @@ function resolveOneDamageEffect(
   // An item's effects never crit; a crit passive (the Archer's) lifts damage only, not a heal.
   const critRank = effect.kind === "damage" && isCharacter(source) ? ownPassiveRank(source) : null;
   const passiveCrit = {
-    critChancePercent: (critRank?.critChancePercent ?? 0) + (critRank ? passiveFormBonus(source)?.critChancePercent ?? 0 : 0),
+    critChancePercent: (critRank?.critChancePercent ?? 0) + (critRank && isCharacter(source) ? passiveFormBonus(source)?.critChancePercent ?? 0 : 0),
     critMultiplierPercent: critRank?.critMultiplierPercent ?? BALANCE.combat.defaultCritMultiplierPercent,
   };
   const baseCritChance = (effect.kind === "damage" || effect.kind === "heal") && !skill.fromItem ? BALANCE.combat.baseCritChancePercent / 100 : 0;
@@ -2115,8 +2126,8 @@ interface Cast {
   powerPercent: number;
   /** A Gear-upgraded cast: the rank its summons spawn at and the overcharge they carry. */
   upgrade?: Pick<UpgradedSkill, "rank" | "overchargePercent">;
-  /** The form status picked for a `shiftForm` effect; null is the class's own shape, undefined no pick. */
-  formStatusId?: Id | null;
+  /** The shape picked for a `shiftForm` effect. */
+  formId?: Id;
   summonCastId?: Id;
   deathSaveUsedAtStart: boolean;
   extraEnemies: number;
@@ -2132,7 +2143,7 @@ interface Cast {
 
 /** An effect with its own `target`, and every effect that lands on the caster's side by nature, resolves against its own population instead of the skill's targets. */
 function hasOwnPopulation(e: SkillEffect, skill: SkillDefinition): boolean {
-  return e.kind === "summon" || e.kind === "summonMonster" || e.kind === "commandSummons" || e.kind === "throwDice" || e.kind === "shiftForm" || e.kind === "placeFieldStatus" || (e.target !== undefined && e.target !== skill.target);
+  return e.kind === "summon" || e.kind === "summonMonster" || e.kind === "commandSummons" || e.kind === "throwDice" || e.kind === "shiftForm" || e.kind === "overlayForm" || e.kind === "placeFieldStatus" || (e.target !== undefined && e.target !== skill.target);
 }
 
 /**
@@ -2150,7 +2161,7 @@ export function applySkillEffects(
   combat: CombatState,
   ctx: EngineContext,
   log: LogEntry[],
-  options: { noStackBurst?: boolean; upgrade?: Pick<UpgradedSkill, "rank" | "overchargePercent">; formStatusId?: Id | null; summonCastId?: Id } = {}
+  options: { noStackBurst?: boolean; upgrade?: Pick<UpgradedSkill, "rank" | "overchargePercent">; formId?: Id; summonCastId?: Id } = {}
 ): Summon | undefined {
   if (isInert(source)) return undefined;
   const hasBonus = hasConditionalBonusStatus(skill, source);
@@ -2178,7 +2189,7 @@ export function applySkillEffects(
     casterLowHp,
     powerPercent: partyResourcePowerPercent(source, skill, combat, ctx) + (options.upgrade?.overchargePercent ?? 0),
     upgrade: options.upgrade,
-    formStatusId: options.formStatusId,
+    formId: options.formId,
     summonCastId: options.summonCastId,
     deathSaveUsedAtStart: isCharacter(source) && source.deathSaveUsed === true,
     extraEnemies: isPlayerSide(source) && skill.effects?.some((e) => e.scalesWithEnemyCount)
@@ -2238,14 +2249,11 @@ function detonateDevices(cast: Cast): void {
   afterDeaths(combat, ctx);
 }
 
-/** Drops the previous form and applies the picked shape and its timed buff. */
-function shiftForm(effect: SkillEffect, caster: Character, pick: Id | null | undefined, log: LogEntry[]): void {
-  const choice = pick === undefined ? undefined : effect.formChoices?.find((c) => (c.formStatusId ?? null) === pick);
+/** Puts on the picked shape and its timed buff. */
+function shiftForm(effect: SkillEffect, caster: Character, pick: Id | undefined, log: LogEntry[]): void {
+  const choice = effect.formChoices?.find((c) => c.formId === pick);
   if (!choice) return;
-  for (const active of [...caster.activeStatusEffects]) {
-    if (getStatusEffect(active.statusEffectId).formId !== undefined) expireStatusEffect(caster, active, { log });
-  }
-  if (choice.formStatusId) applyStatusEffectToActor(caster, choice.formStatusId, null, { log });
+  wearShape(caster, choice.formId, log);
   applyStatusEffectToActor(caster, choice.buffStatusId, choice.buffDurationTurns, { log });
 }
 
@@ -2264,7 +2272,11 @@ function castOwnPopulationEffects(cast: Cast): void {
     // A Command cast is resolved as the minion skill it orders (`commandedSkill`); the marker effect itself does nothing.
     if (effect.kind === "commandSummons" || effect.kind === "detonateDevices" || effect.target === "randomOtherEnemy") continue;
     if (effect.kind === "shiftForm") {
-      if (isCharacter(source)) shiftForm(effect, source, cast.formStatusId, log);
+      if (isCharacter(source)) shiftForm(effect, source, cast.formId, log);
+      continue;
+    }
+    if (effect.kind === "overlayForm") {
+      if (isCharacter(source)) wearOverlay(source, effect.formId!, effect.durationTurns!, log, effect.animation);
       continue;
     }
     if (effect.kind === "placeFieldStatus") {
@@ -2488,7 +2500,7 @@ function finishCast(cast: Cast, breakStatus: ReturnType<typeof findBreakBonusSta
   if (cast.landedDamageHit && isCharacter(source) && !casterFell(cast)) passiveSecondCloneProc(source, combat, ctx, log);
   if (cast.landedDamageHit && isCharacter(source) && !casterFell(cast)) applyLandedHitFollowUps(source, ctx, log);
   if (cast.landedDamageHit && isCharacter(source) && skill.slot === 0 && !skill.fromItem && !cast.upgrade && !casterFell(cast)
-    && latestActiveStatus(source, (d) => d.basicAttackOverride !== undefined)?.basicAttackOverride?.grantsRankTokens !== false
+    && formStrikeOf(source)?.grantsRankTokens !== false
     && getClass(source.classId).skills.some((s) => s.id === skill.id)) {
     const tokens = getClass(source.classId).passiveSkill.rankTokens;
     const chance = ownPassiveRank(source)?.bonusRankTokenChancePercent ?? 0;

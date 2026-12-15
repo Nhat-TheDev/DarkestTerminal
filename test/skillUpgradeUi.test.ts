@@ -1,3 +1,4 @@
+import { wearOverlay } from "../src/engine/forms";
 import { describe, test, expect } from "bun:test";
 import { createTestRenderer } from "@opentui/core/testing";
 import { KeyEvent } from "@opentui/core";
@@ -95,7 +96,7 @@ describe("skill info screen: Gear upgrade", () => {
 
   test("Piston Strike offers its Gear upgrade only while ready in Brass Shell", async () => {
     const fight = await clockFight(75, 3);
-    applyStatusEffectToActor(fight.clock, "brass-shell-iii", 10, { log: [] });
+    wearOverlay(fight.clock, "brass-shell-iii", 10, []);
     await fight.openSkill("flung-cog");
     expect(fight.frame()).toContain("Piston Strike");
     expect(fight.frame()).toContain("90%");
@@ -109,7 +110,7 @@ describe("skill info screen: Gear upgrade", () => {
     fight.renderer.destroy();
 
     const cooling = await clockFight(75, 3);
-    applyStatusEffectToActor(cooling.clock, "brass-shell-iii", 10, { log: [] });
+    wearOverlay(cooling.clock, "brass-shell-iii", 10, []);
     cooling.clock.cooldownsRemaining["flung-cog"] = 1;
     await cooling.openSkill("flung-cog");
     expect(cooling.frame()).not.toContain("[g]");

@@ -1,55 +1,45 @@
 import { describe, expect, test } from "bun:test";
-import sprites from "../data/sprites.json";
+import { FORMS, formatFormMechanics, getForm } from "../src/data/forms";
+import { removeOverlay, wearOverlay, wearShape } from "../src/engine/forms";
 import { getClass, getEffectiveSkill, getSkill, passiveFormBonus, skillInForm, validateClass } from "../src/data/classes";
 import { STATUS_EFFECTS, formatStatusEffectMechanics, getStatusEffect, statusFamilyOf } from "../src/data/statusEffects";
 import { applySkillEffects, clearCombatResources, queueAction, resolveRound, startCombat } from "../src/engine/combat";
 import { createCharacter } from "../src/engine/party";
-import { rollHits, applyStatusEffectToActor, expireStatusEffect, resolveSkillEffect, specialStatusSnapshot, tickSpecialEffects } from "../src/engine/resolver";
+import { rollHits, applyStatusEffectToActor, expireStatusEffect, resolveSkillEffect } from "../src/engine/resolver";
 import { skillEntries } from "../src/ui/state";
 import { formatPassiveEffect } from "../src/ui/screens/characterInfo";
 import type { Character, CombatantRef, Monster, StatusEffectDefinition } from "../src/types";
 import { makeCtx, spawnInto, withoutDamageRolls } from "./helpers";
 
-const FORMS = ["bear", "lynx", "feral"];
 const BUFF_FAMILIES = ["clear-mind", "thick-hide", "light-feet", "stalkers-poise"];
 const SHIELD_FAMILIES = ["bark-ward", "thorn-mantle"];
 const family = (base: string) => STATUS_EFFECTS.filter((s) => statusFamilyOf(s) === base).sort((a, b) => (a.rankLevel ?? 1) - (b.rankLevel ?? 1));
 const statDelta = (def: StatusEffectDefinition, stat: string) => def.perTurnEffects.find((e) => e.combatStat === stat);
 
-describe("the Druid's statuses", () => {
-  test("every form status ends with combat and shows a sprite that exists in the forms set", () => {
-    const forms = STATUS_EFFECTS.filter((s) => s.formId !== undefined);
-    expect(forms.length).toBeGreaterThanOrEqual(FORMS.length);
-    for (const def of forms) {
-      expect(def.endsWithCombat, def.id).toBe(true);
-      expect(Object.hasOwn(sprites.forms, def.spriteId ?? ""), def.id).toBe(true);
-    }
+const wears = (c: Character, id: string) => c.form?.shape.formId === id || c.form?.overlay?.formId === id;
+
+describe("the Druid's forms and statuses", () => {
+  test("the four forms are one own shape, two animals and the Feral overlay, and none is a status", () => {
+    expect(["own-shape", "bear", "lynx", "feral"].map((id) => getForm(id).kind)).toEqual(["shape", "shape", "shape", "overlay"]);
+    for (const { id } of FORMS) expect(STATUS_EFFECTS.some((s) => s.id === id), id).toBe(false);
   });
 
-  test("the Bear, Lynx and Feral statuses carry their own id as form id and sprite", () => {
-    for (const id of FORMS) {
-      expect(getStatusEffect(id).formId).toBe(id);
-      expect(getStatusEffect(id).spriteId).toBe(id);
-    }
-  });
-
-  test("the Bear trades speed for max HP and the Lynx trades defense for speed", () => {
-    const bear = getStatusEffect("bear").statProfile!.percent!;
+  test("the own shape trades attack for magic power, the Bear speed for max HP and the Lynx defense for speed", () => {
+    const own = getForm("own-shape").statPercent;
+    expect(own.magicPower).toBeGreaterThan(100);
+    expect(own.attack).toBeLessThan(100);
+    const bear = getForm("bear").statPercent;
     expect(bear.maxHp).toBeGreaterThan(100);
     expect(bear.speed).toBeLessThan(100);
-    const lynx = getStatusEffect("lynx").statProfile!.percent!;
+    const lynx = getForm("lynx").statPercent;
     expect(lynx.speed).toBeGreaterThan(100);
     expect(lynx.defense).toBeLessThan(100);
   });
 
   test("Feral keeps the animal's strike, role and range, and raises attack, defense and speed", () => {
-    const feral = getStatusEffect("feral");
-    expect(feral.statProfile).toBeUndefined();
-    expect(feral.basicAttackOverride).toBeUndefined();
-    expect(feral.combatRole).toBeUndefined();
-    expect(feral.attackRange).toBeUndefined();
-    for (const stat of ["attack", "defense", "speed"]) expect(statDelta(feral, stat)!.amount).toBeGreaterThan(0);
-    expect(feral.tickCategory).toBe("special");
+    const feral = getForm("feral");
+    expect([feral.basicAttack, feral.combatRole, feral.attackRange]).toEqual([null, null, null]);
+    for (const stat of ["attack", "defense", "speed"] as const) expect(feral.statPercent[stat]).toBeGreaterThan(100);
   });
 
   test("Terrified stacks twice into a one-turn stun, and a second layer stuns even an elite for one turn", () => {
@@ -113,8 +103,8 @@ describe("the Druid's statuses", () => {
     }
   });
 
-  test("the buff families and Feral count down on the bearer's own actions", () => {
-    for (const id of [...BUFF_FAMILIES.flatMap((b) => family(b).map((s) => s.id)), "feral"]) expect(getStatusEffect(id).tickCategory, id).toBe("special");
+  test("the buff families count down on the bearer's own actions", () => {
+    for (const id of BUFF_FAMILIES.flatMap((b) => family(b).map((s) => s.id))) expect(getStatusEffect(id).tickCategory, id).toBe("special");
   });
 
   test.each(SHIELD_FAMILIES)("%s absorbs the amount its data gives, from a source with a known stat", (base) => {
@@ -135,13 +125,12 @@ describe("the Druid's statuses", () => {
       expect(formatStatusEffectMechanics(getStatusEffect("thorn-mantle-iii"))).toContain("absorbs 24 + 60% of the caster's attack in damage");
     });
 
-    test("a stat profile lists its shares in a fixed order, then its conversions", () => {
-      expect(formatStatusEffectMechanics(getStatusEffect("bear"))).toContain("reshapes stats: max HP 120%, attack 110%, defense 100%, magic power 30%, speed 60%, aggro 180%");
-    });
-
-    test("a combat role is named for role buffs", () => {
-      expect(formatStatusEffectMechanics(getStatusEffect("bear"))).toContain("counts as the guard role for role buffs");
-      expect(formatStatusEffectMechanics(getStatusEffect("lynx"))).toContain("counts as the attack role for role buffs");
+    test("a form states the stats it changes in a fixed order, its strike, range and role", () => {
+      const { statPercent: p, basicAttack } = getForm("lynx");
+      expect(formatFormMechanics(getForm("lynx"))).toBe(
+        `reshapes stats: max HP ${p.maxHp}%, attack ${p.attack}%, defense ${p.defense}%, magic power ${p.magicPower}%, speed ${p.speed}%; basic attack becomes Raking Claws (${basicAttack!.amount} + ${basicAttack!.offenseMultiplierPercent}% attack); counts as melee while it lasts; counts as the attack role for role buffs`
+      );
+      expect(formatFormMechanics(getForm("bear"))).toContain("counts as the guard role for role buffs");
     });
 
     test("a shield drops the part of its size that is zero", () => {
@@ -183,11 +172,11 @@ function scene(level = 50, monsterCount = 3) {
   const has = (a: { activeStatusEffects: { statusEffectId: string }[] }, id: string) => a.activeStatusEffects.some((x) => x.statusEffectId === id);
   const lost = (m: Monster) => HP - m.hp;
   const round = () => resolveRound(combat, ctx);
-  const cast = (skillId: string, targets: CombatantRef[] = monsterRefs, options?: { formStatusId?: string | null }) => {
+  const cast = (skillId: string, targets: CombatantRef[] = monsterRefs, options?: { formId?: string }) => {
     expect(queueAction(combat, ref, skillId, targets, ctx, options), skillId).toBeNull();
     round();
   };
-  const shift = (form: string | null) => cast("change-of-skin", [ref], { formStatusId: form });
+  const shift = (form: string) => cast("change-of-skin", [ref], { formId: form });
   const wait = () => {
     for (let i = 0; i < 3; i++) round();
   };
@@ -227,17 +216,16 @@ describe("the Druid", () => {
     const hero = createCharacter("dru", "Druid", druid(), 100);
     const listed = () => skillEntries(hero).map((s) => s.id).sort((a, b) => getSkill(a).slot - getSkill(b).slot);
     expect(listed()).toEqual(BARS["own-shape"]!);
-    applyStatusEffectToActor(hero, "bear", null, { log: [] });
+    wearShape(hero, "bear", []);
     expect(listed()).toEqual(BARS.bear!);
-    applyStatusEffectToActor(hero, "feral", 2, { log: [] });
+    wearOverlay(hero, "feral", 2, []);
     expect(listed()).toEqual(BARS.feral!);
-    for (const id of ["feral", "bear"]) expireStatusEffect(hero, hero.activeStatusEffects.find((x) => x.statusEffectId === id)!, { log: [] });
-    applyStatusEffectToActor(hero, "lynx", null, { log: [] });
+    wearShape(hero, "lynx", []);
     expect(listed()).toEqual(BARS.lynx!);
   });
 
-  test("every Change of Skin choice names a form status and the buff of its rank", () => {
-    const family: Record<string, string> = { bear: "thick-hide", lynx: "light-feet", own: "clear-mind" };
+  test("every Change of Skin choice names a shape and the buff of its rank", () => {
+    const family: Record<string, string> = { bear: "thick-hide", lynx: "light-feet", "own-shape": "clear-mind" };
     for (const rank of getSkill("change-of-skin").ranks!) {
       const effects = rank.effects!;
       expect(effects).toHaveLength(1);
@@ -245,15 +233,13 @@ describe("the Druid", () => {
       const choices = effects[0]!.formChoices!;
       expect(choices).toHaveLength(3);
       for (const choice of choices) {
-        const key = choice.formStatusId ?? "own";
-        if (choice.formStatusId) expect(getStatusEffect(choice.formStatusId).formId, key).toBe(choice.formStatusId);
+        const key = choice.formId;
         const buff = getStatusEffect(choice.buffStatusId);
         expect(statusFamilyOf(buff), key).toBe(family[key]!);
         expect(buff.rankLevel ?? 1, key).toBe(rank.rank);
         expect(choice.buffDurationTurns, key).toBe(2);
       }
-      expect(choices.filter((c) => c.formStatusId === undefined)).toHaveLength(1);
-      expect(choices.map((c) => c.formStatusId).filter(Boolean).sort()).toEqual(["bear", "lynx"]);
+      expect(choices.map((c) => c.formId).sort()).toEqual(["bear", "lynx", "own-shape"]);
     }
   });
 
@@ -276,16 +262,14 @@ describe("the Druid", () => {
     test("a shifted form has no turn limit and stays until the next shift", () => {
       const s = scene();
       s.shift("bear");
-      for (let turn = 0; turn < 120; turn++) tickSpecialEffects(s.druid, specialStatusSnapshot(s.druid), { log: [] });
-      const form = s.druid.activeStatusEffects.find((status) => status.statusEffectId === "bear");
-      expect(form).toBeDefined();
-      expect(form?.turnsRemaining).toBeUndefined();
+      for (let turn = 0; turn < 20; turn++) s.round();
+      expect(wears(s.druid, "bear")).toBe(true);
       s.wait();
       s.shift("lynx");
-      expect(s.has(s.druid, "bear")).toBe(false);
-      expect(s.has(s.druid, "lynx")).toBe(true);
+      expect(wears(s.druid, "bear")).toBe(false);
+      expect(wears(s.druid, "lynx")).toBe(true);
       clearCombatResources(s.ctx);
-      expect(s.has(s.druid, "lynx")).toBe(false);
+      expect(wears(s.druid, "lynx")).toBe(false);
     });
 
     test("healing to full HP as Bear keeps the Druid full after returning to its own shape", () => {
@@ -295,13 +279,13 @@ describe("the Druid", () => {
       resolveSkillEffect({ kind: "heal", amount: s.druid.maxHp }, s.druid, s.druid, { log: [] });
       expect(s.druid.hp).toBe(s.druid.maxHp);
       s.wait();
-      s.shift(null);
+      s.shift("own-shape");
       expect(s.druid.hp).toBe(s.druid.maxHp);
     });
 
     test("returning from a severe HP reduction cannot create health", () => {
       const s = scene();
-      const profile = getStatusEffect("lynx").statProfile!.percent!;
+      const profile = getForm("lynx").statPercent;
       const previous = profile.maxHp;
       s.druid.maxHp = 100;
       s.druid.hp = 1;
@@ -312,7 +296,7 @@ describe("the Druid", () => {
           expect(s.druid.maxHp).toBeGreaterThan(0);
           expect(s.druid.hp).toBe(1);
           s.wait();
-          s.shift(null);
+          s.shift("own-shape");
           expect(s.druid.maxHp).toBe(100);
           expect(s.druid.hp).toBe(1);
           s.wait();
@@ -329,13 +313,13 @@ describe("the Druid", () => {
       const share = s.druid.hp / s.druid.maxHp;
       const hpBefore = s.druid.hp;
       s.shift("bear");
-      expect(s.has(s.druid, "bear")).toBe(true);
+      expect(wears(s.druid, "bear")).toBe(true);
       expect(s.druid.maxHp).toBeGreaterThan(before[5]!);
       expect(Math.abs(s.druid.hp - Math.round(share * s.druid.maxHp))).toBeLessThanOrEqual(1);
       expect(s.druid.speed).toBeLessThan(before[2]!);
       s.wait();
-      s.shift(null);
-      expect(s.has(s.druid, "bear")).toBe(false);
+      s.shift("own-shape");
+      expect(wears(s.druid, "bear")).toBe(false);
       for (const id of ["clear-mind-iii"]) expireStatusEffect(s.druid, s.druid.activeStatusEffects.find((x) => x.statusEffectId === id)!, { log: [] });
       expect(stats(s.druid)).toEqual(before);
       expect(Math.abs(s.druid.hp - hpBefore)).toBeLessThanOrEqual(1);
@@ -384,13 +368,13 @@ describe("the Druid", () => {
       s.shift("bear");
       s.wait();
       s.cast("feral-surge");
-      expect(s.has(s.druid, "feral")).toBe(true);
+      expect(wears(s.druid, "feral")).toBe(true);
       expect(skillEntries(s.druid).map((x) => x.id)).toEqual(BARS.feral!);
       s.cast("thorn-lash", [s.monsterRefs[0]!]);
-      expect(s.has(s.druid, "feral")).toBe(true);
+      expect(wears(s.druid, "feral")).toBe(true);
       s.cast("thorn-tempest");
-      expect(s.has(s.druid, "feral")).toBe(false);
-      expect(s.has(s.druid, "bear")).toBe(true);
+      expect(wears(s.druid, "feral")).toBe(false);
+      expect(wears(s.druid, "bear")).toBe(true);
       expect(skillEntries(s.druid).map((x) => x.id).sort((a, b) => getSkill(a).slot - getSkill(b).slot)).toEqual(BARS.bear!);
       const refused = queueAction(s.combat, s.ref, "feral-surge", s.monsterRefs, s.ctx);
       expect(refused).not.toBeNull();
@@ -443,9 +427,8 @@ describe("the Druid", () => {
         const hero = druidAt(rank.unlockLevel);
         expect(passiveFormBonus(hero)).toEqual(rank.formBonuses!.find((bonus) => bonus.formId === "own-shape"));
         for (const form of ["bear", "lynx"]) {
-          applyStatusEffectToActor(hero, form, null, { log: [] });
+          wearShape(hero, form, []);
           expect(passiveFormBonus(hero)).toEqual(rank.formBonuses!.find((bonus) => bonus.formId === form));
-          expireStatusEffect(hero, hero.activeStatusEffects.find((status) => status.statusEffectId === form)!, { log: [] });
         }
       }
     });
@@ -454,9 +437,9 @@ describe("the Druid", () => {
       for (const rank of ranks()) {
         const hero = druidAt(rank.unlockLevel);
         const own = hero.maxHp;
-        const profile = getStatusEffect("bear").statProfile!.percent!.maxHp!;
+        const profile = getForm("bear").statPercent.maxHp;
         const bonus = rank.formBonuses!.find((form) => form.formId === "bear")!.maxHpPercent!;
-        applyStatusEffectToActor(hero, "bear", null, { log: [] });
+        wearShape(hero, "bear", []);
         expect(hero.maxHp).toBe(Math.round(own * (profile + bonus) / 100));
       }
     });
@@ -491,9 +474,9 @@ describe("the Druid", () => {
   });
 
   test("the Bard's Ode gives a Druid the buff of its current form's role", () => {
-    const given = (form: string | null) => {
+    const given = (form: string) => {
       const s = scene();
-      if (form) applyStatusEffectToActor(s.druid, form, 99, { log: [] });
+      wearShape(s.druid, form, []);
       const bard = s.ctx.party.find((c) => c.classId === "bard")!;
       const ode = getEffectiveSkill(getSkill("ode-to-the-unbroken"), bard.level);
       applySkillEffects(ode, bard, [s.druid], s.combat, s.ctx, s.combat.log);
@@ -501,33 +484,33 @@ describe("the Druid", () => {
     };
     expect(given("bear")).toEqual(["odes-ward"]);
     expect(given("lynx")).toEqual(["odes-edge"]);
-    expect(given(null)).toEqual(["odes-fire"]);
+    expect(given("own-shape")).toEqual(["odes-fire"]);
   });
 });
 
 describe("Many Skins while Feral", () => {
   const dress = (animal: string) => {
     const druid = createCharacter("druid-feral", "Druid", getClass("druid"), 50);
-    applyStatusEffectToActor(druid, animal, 99, { log: [] });
+    wearShape(druid, animal, []);
     return druid;
   };
 
   test("Feral on top of the Lynx keeps the Lynx's bonus, and on top of the Bear the Bear's", () => {
     const lynx = dress("lynx");
     expect(passiveFormBonus(lynx)?.formId).toBe("lynx");
-    applyStatusEffectToActor(lynx, "feral", 2, { log: [] });
+    wearOverlay(lynx, "feral", 2, []);
     expect(passiveFormBonus(lynx)?.formId).toBe("lynx");
     const bear = dress("bear");
-    applyStatusEffectToActor(bear, "feral", 2, { log: [] });
+    wearOverlay(bear, "feral", 2, []);
     expect(passiveFormBonus(bear)?.formId).toBe("bear");
   });
 
-  test("with no form status the own shape's bonus applies, and when Feral ends the animal's bonus is the one left", () => {
+  test("outside a fight the own shape's bonus applies, and when Feral ends the animal's bonus is the one left", () => {
     const druid = createCharacter("druid-own", "Druid", getClass("druid"), 50);
     expect(passiveFormBonus(druid)?.formId).toBe("own-shape");
-    applyStatusEffectToActor(druid, "lynx", null, { log: [] });
-    applyStatusEffectToActor(druid, "feral", 2, { log: [] });
-    expireStatusEffect(druid, druid.activeStatusEffects.find((s) => s.statusEffectId === "feral")!, { log: [] });
+    wearShape(druid, "lynx", []);
+    wearOverlay(druid, "feral", 2, []);
+    removeOverlay(druid, []);
     expect(passiveFormBonus(druid)?.formId).toBe("lynx");
   });
 });

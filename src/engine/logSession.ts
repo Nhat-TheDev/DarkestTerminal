@@ -38,6 +38,7 @@ function sameSideRole(effect: SkillEffect): "healed" | "buffed" | null {
     case "restoreMp":
       return "healed";
     case "removeStatusEffect":
+    case "overlayForm":
       return "buffed";
     case "applyStatusEffect": {
       const role = effect.statusEffectId ? statusRole(getStatusEffect(effect.statusEffectId)) : null;

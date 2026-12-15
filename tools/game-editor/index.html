@@ -2714,7 +2714,7 @@ boot();
     } else if (category === "events") {
       text = `ID must match 1 event in data/events.json to take effect in-game: ${EVENT_IDS.join(", ")}.`;
     } else if (category === "forms") {
-      text = `ID must match a spriteId on a status in data/status-effects.json to take effect in-game: ${FORM_IDS.join(", ")}.`;
+      text = `ID must match a spriteId in data/forms.json to take effect in-game: ${FORM_IDS.join(", ")}.`;
     } else if (category === "summons") {
       text = `ID must match a summon archetype in data/summons.json to take effect in-game: ${SUMMON_IDS.join(", ")}.`;
     } else if (category === "treasure") {
@@ -2738,7 +2738,7 @@ boot();
     ROLE_SPRITE_IDS = { monsters: idsWithRole("normal"), elites: idsWithRole("elite"), bosses: idsWithRole("boss") };
     EVENT_IDS = (await (await fetch("/api/events")).json()).map((e) => e.id);
     SUMMON_IDS = (await (await fetch("/api/summons")).json()).archetypes.map((a) => a.id);
-    FORM_IDS = [...new Set((await (await fetch("/api/data/status")).json()).map((s) => s.spriteId).filter(Boolean))].sort();
+    FORM_IDS = [...new Set((await (await fetch("/api/forms")).json()).map((s) => s.spriteId).filter(Boolean))].sort();
     TEMPLE_SPRITE_IDS = (await (await fetch("/api/religions")).json()).map((r) => r.templeSpriteId);
   }
 
@@ -3092,7 +3092,7 @@ boot();
       (category === "monsters" || category === "elites" || category === "bosses") && !ROLE_SPRITE_IDS[category].includes(id)
         ? ` (Warning: "${id}" has no ${category === "monsters" ? "normal" : category === "elites" ? "elite" : "boss"} role in data/monsters.json — the game won't use this sprite.)`
         : category === "forms" && !FORM_IDS.includes(id)
-          ? ` (Warning: no status in data/status-effects.json names "${id}" as its spriteId — the game won't use this sprite.)`
+          ? ` (Warning: no form in data/forms.json names "${id}" as its spriteId — the game won't use this sprite.)`
         : category === "events" && !EVENT_IDS.includes(id)
           ? ` (Warning: "${id}" is not an event id in data/events.json — the game won't use this sprite.)`
           : category === "summons" && !SUMMON_IDS.includes(id)
@@ -3755,8 +3755,6 @@ boot();
     const interruptChance = numberInput(entry.interruptChance, "0.05");
     const removeOnDirectHit = checkboxField("Remove on a direct hit", entry.removeOnDirectHit);
     const outlastsChannelBreak = checkboxField("Outlasts a channel break", entry.outlastsChannelBreak);
-    const spriteId = textInput(entry.spriteId || "");
-    const attackRange = selectInput(["", ...ATTACK_RANGES], entry.attackRange || "");
     const selfHarm = entry.selfHarmOnAct;
     const selfHarmChance = numberInput(selfHarm && selfHarm.chance, "0.05");
     const selfHarmAmount = numberInput(selfHarm && selfHarm.amount, "1");
@@ -3785,10 +3783,6 @@ boot();
       el("div", { class: "row" }, [field("ID", id), field("Name", name)]),
       field("Description", description),
       el("fieldset", {}, [el("legend", { text: "Flags" }), stuns, triggersOverwatch, untargetable, harmful, removeOnDirectHit, outlastsChannelBreak]),
-      el("fieldset", {}, [
-        el("legend", { text: "Form (optional — the sprite and attack range the bearer shows while the status is on)" }),
-        el("div", { class: "row" }, [field("Sprite id (a key of the forms sprites)", spriteId), field("Attack range (empty = the bearer's own)", attackRange)]),
-      ]),
       el("fieldset", {}, [
         el("legend", { text: "Self-harm on act (optional — each skill use may lose the action and hurt the bearer; leave Chance empty to disable)" }),
         el("div", { class: "row" }, [field("Chance (0–1)", selfHarmChance), field("Flat amount", selfHarmAmount), field("Max HP %", selfHarmMaxHp)]),
@@ -3887,8 +3881,6 @@ boot();
         if (volleyFalloffPercent.value !== "") optional.volleyFalloffPercent = Number(volleyFalloffPercent.value);
         if (removeOnDirectHit._checkbox.checked) optional.removeOnDirectHit = true;
         if (outlastsChannelBreak._checkbox.checked) optional.outlastsChannelBreak = true;
-        if (spriteId.value.trim()) optional.spriteId = spriteId.value.trim();
-        if (attackRange.value) optional.attackRange = attackRange.value;
         if (selfHarmChance.value !== "") {
           optional.selfHarmOnAct = { chance: Number(selfHarmChance.value), amount: Number(selfHarmAmount.value) || 0, maxHpPercent: Number(selfHarmMaxHp.value) || 0 };
         }
@@ -3910,7 +3902,7 @@ boot();
           setOrDelete(stepTrigger, "isMagic", stepIsMagic._checkbox.checked ? true : undefined);
           optional.stepTrigger = stepTrigger;
         }
-        for (const k of ["uncleansable", "separateInstances", "volleyFalloffPercent", "removeOnDirectHit", "outlastsChannelBreak", "spriteId", "attackRange", "selfHarmOnAct", "detonation", "stepTrigger", "stuns", "triggersOverwatch", "overwatchShot", "interruptChance", "untargetable", "harmful", "reflectDamagePercent", "stackable", "maxStacks", "perStackBonusPercent", "accuracyPenaltyPercent", "onHitStatusEffectId", "rankOf", "rankLevel", "tickCategory", "vulnerableTo", "onHitAoeDamage", "breakBonus"]) {
+        for (const k of ["uncleansable", "separateInstances", "volleyFalloffPercent", "removeOnDirectHit", "outlastsChannelBreak", "selfHarmOnAct", "detonation", "stepTrigger", "stuns", "triggersOverwatch", "overwatchShot", "interruptChance", "untargetable", "harmful", "reflectDamagePercent", "stackable", "maxStacks", "perStackBonusPercent", "accuracyPenaltyPercent", "onHitStatusEffectId", "rankOf", "rankLevel", "tickCategory", "vulnerableTo", "onHitAoeDamage", "breakBonus"]) {
           setOrDelete(out, k, optional[k]);
         }
         for (const { key, input } of reactionControls) if (out[key]) {

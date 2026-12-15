@@ -1,5 +1,5 @@
 import type { BALANCE } from "../../src/data/balanceConfig";
-import type { AbilityDefinition, ArtifactDefinition, CharacterClass, EventDefinition, GrowthWeightsData, MonsterArchetype, Religion, SkillDefinition, StatusEffectDefinition, SummonArchetype, SummonCast } from "../../src/types";
+import type { AbilityDefinition, ArtifactDefinition, CharacterClass, EventDefinition, FormDefinition, GrowthWeightsData, MonsterArchetype, Religion, SkillDefinition, StatusEffectDefinition, SummonArchetype, SummonCast } from "../../src/types";
 
 export interface DocTable {
   columns: string[];
@@ -13,6 +13,7 @@ export interface DocsData {
   abilities: readonly AbilityDefinition[];
   events: readonly EventDefinition[];
   artifacts: readonly ArtifactDefinition[];
+  forms: readonly FormDefinition[];
   statusEffects: readonly StatusEffectDefinition[];
   growthWeights: GrowthWeightsData;
   monsters: { archetypes: readonly MonsterArchetype[]; skills: readonly SkillDefinition[] };

@@ -7195,6 +7195,7 @@
     "baseMagicPower": 0,
     "attackRange": "ranged",
     "combatRole": "attack",
+    "defaultFormId": "on-foot",
     "personalityId": "craft-pride",
     "religionId": "night-and-silence",
     "recommendedAbilityIds": [
@@ -7517,8 +7518,8 @@
         "cooldownTurns": 6,
         "upgradeEffects": [
           {
-            "kind": "applyStatusEffect",
-            "statusEffectId": "brass-shell-iiii",
+            "kind": "overlayForm",
+            "formId": "brass-shell-iiii",
             "durationTurns": 4,
             "animation": "buff"
           }
@@ -7530,8 +7531,8 @@
             "mpCost": 51,
             "effects": [
               {
-                "kind": "applyStatusEffect",
-                "statusEffectId": "brass-shell",
+                "kind": "overlayForm",
+                "formId": "brass-shell",
                 "durationTurns": 3,
                 "animation": "buff"
               }
@@ -7543,8 +7544,8 @@
             "mpCost": 68,
             "effects": [
               {
-                "kind": "applyStatusEffect",
-                "statusEffectId": "brass-shell-ii",
+                "kind": "overlayForm",
+                "formId": "brass-shell-ii",
                 "durationTurns": 3,
                 "animation": "buff"
               }
@@ -7556,8 +7557,8 @@
             "mpCost": 73,
             "effects": [
               {
-                "kind": "applyStatusEffect",
-                "statusEffectId": "brass-shell-iii",
+                "kind": "overlayForm",
+                "formId": "brass-shell-iii",
                 "durationTurns": 4,
                 "animation": "buff"
               }
@@ -7712,16 +7713,17 @@
                 "kind": "shiftForm",
                 "formChoices": [
                   {
-                    "formStatusId": "bear",
+                    "formId": "bear",
                     "buffStatusId": "thick-hide",
                     "buffDurationTurns": 2
                   },
                   {
-                    "formStatusId": "lynx",
+                    "formId": "lynx",
                     "buffStatusId": "light-feet",
                     "buffDurationTurns": 2
                   },
                   {
+                    "formId": "own-shape",
                     "buffStatusId": "clear-mind",
                     "buffDurationTurns": 2
                   }
@@ -7739,16 +7741,17 @@
                 "kind": "shiftForm",
                 "formChoices": [
                   {
-                    "formStatusId": "bear",
+                    "formId": "bear",
                     "buffStatusId": "thick-hide-ii",
                     "buffDurationTurns": 2
                   },
                   {
-                    "formStatusId": "lynx",
+                    "formId": "lynx",
                     "buffStatusId": "light-feet-ii",
                     "buffDurationTurns": 2
                   },
                   {
+                    "formId": "own-shape",
                     "buffStatusId": "clear-mind-ii",
                     "buffDurationTurns": 2
                   }
@@ -7766,16 +7769,17 @@
                 "kind": "shiftForm",
                 "formChoices": [
                   {
-                    "formStatusId": "bear",
+                    "formId": "bear",
                     "buffStatusId": "thick-hide-iii",
                     "buffDurationTurns": 2
                   },
                   {
-                    "formStatusId": "lynx",
+                    "formId": "lynx",
                     "buffStatusId": "light-feet-iii",
                     "buffDurationTurns": 2
                   },
                   {
+                    "formId": "own-shape",
                     "buffStatusId": "clear-mind-iii",
                     "buffDurationTurns": 2
                   }
@@ -8483,9 +8487,8 @@
                 "chance": 0.7
               },
               {
-                "kind": "applyStatusEffect",
-                "statusEffectId": "feral",
-                "target": "self",
+                "kind": "overlayForm",
+                "formId": "feral",
                 "durationTurns": 2,
                 "animation": "buff"
               }
@@ -8510,9 +8513,8 @@
                 "chance": 0.85
               },
               {
-                "kind": "applyStatusEffect",
-                "statusEffectId": "feral",
-                "target": "self",
+                "kind": "overlayForm",
+                "formId": "feral",
                 "durationTurns": 2,
                 "animation": "buff"
               }
@@ -8537,9 +8539,8 @@
                 "chance": 1
               },
               {
-                "kind": "applyStatusEffect",
-                "statusEffectId": "feral",
-                "target": "self",
+                "kind": "overlayForm",
+                "formId": "feral",
                 "durationTurns": 2,
                 "animation": "buff"
               }

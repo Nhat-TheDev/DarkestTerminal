@@ -18,6 +18,8 @@ import {
   gameFromSave,
   SLOT_IDS,
 } from "../src/engine/save";
+import { wearOverlay, wearShape } from "../src/engine/forms";
+import type { CharacterForm } from "../src/types";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { beginRun, loadProfile, saveProfile } from "../src/engine/profile";
 import { join } from "node:path";
@@ -317,35 +319,32 @@ describe("Save state validation", () => {
     expect(isSaveStateValid(validState())).toBe(true);
   });
 
-  test("loading a legacy countdown normalizes the shifted form and keeps timed Feral", () => {
-    const state = new Game(1, ["druid", "bard", "clockmaker", "knight"]).state;
-    const druid = state.party[0]!;
-    applyStatusEffectToActor(druid, "bear", BALANCE.combat.statusLastsFightFromTurns, { log: [] });
-    druid.activeStatusEffects[0]!.turnsRemaining = 67;
-    applyStatusEffectToActor(druid, "feral", 2, { log: [] });
-    const migrated = migrateGameState(state, APP_VERSION);
-    const [bear, feral] = migrated.party[0]!.activeStatusEffects;
-    expect(bear?.statusEffectId).toBe("bear");
-    expect(bear?.turnsRemaining).toBeUndefined();
-    expect(bear?.durationTurns).toBeUndefined();
-    expect(feral).toMatchObject({ statusEffectId: "feral", turnsRemaining: 2 });
-    expect(isSaveStateValid(migrated)).toBe(true);
+  test("a worn shape and its overlay are valid, and a malformed form is not", () => {
+    const worn = () => {
+      const state = new Game(1, ["druid", "bard", "clockmaker", "knight"]).state;
+      wearShape(state.party[0]!, "bear", []);
+      wearOverlay(state.party[0]!, "feral", 2, []);
+      return { state, form: state.party[0]!.form! };
+    };
+    expect(isSaveStateValid(migrateGameState(worn().state, APP_VERSION))).toBe(true);
+    const broken: ((form: CharacterForm) => void)[] = [
+      (form) => { form.shape.formId = "no-such-form"; },
+      (form) => { form.shape.formId = "feral"; },
+      (form) => { form.overlay!.formId = "bear"; },
+      (form) => { form.overlay!.turnsRemaining = undefined as never; },
+      (form) => { form.shape.statAmounts = { maxHp: "30" } as never; },
+    ];
+    for (const breakIt of broken) {
+      const { state, form } = worn();
+      breakIt(form);
+      expect(isSaveStateValid(state), breakIt.toString()).toBe(false);
+    }
   });
 
-  test.each([
-    ["stunned", undefined],
-    ["feral", undefined],
-    ["bear", 2],
-  ] as const)("a save rejects an invalid omitted countdown for %s", (statusEffectId, durationTurns) => {
+  test("a save rejects a status with no countdown", () => {
     const state = new Game(1, ["druid", "bard", "clockmaker", "knight"]).state;
-    state.party[0]!.activeStatusEffects.push({ statusEffectId, durationTurns });
+    state.party[0]!.activeStatusEffects.push({ statusEffectId: "stunned" });
     expect(isSaveStateValid(migrateGameState(state, APP_VERSION))).toBe(false);
-  });
-
-  test("a shifted form can omit both duration fields", () => {
-    const state = new Game(1, ["druid", "bard", "clockmaker", "knight"]).state;
-    applyStatusEffectToActor(state.party[0]!, "bear", null, { log: [] });
-    expect(isSaveStateValid(migrateGameState(state, APP_VERSION))).toBe(true);
   });
 
   test("a negative combat stat from a status-effect debuff is still valid", () => {
@@ -439,11 +438,11 @@ describe("Save state validation", () => {
       expect(isSaveStateValid(combatWith({ rolledSummonCasts: "x" as never }))).toBe(false);
     });
 
-    test("a queued form must be a form status", () => {
+    test("a queued form must be a shape", () => {
       const actor = { kind: "character" as const, id: "p1" };
       const action = { actor, source: { kind: "skill" as const, skillId: "change-of-skin" }, targets: [actor] };
-      expect(isSaveStateValid(combatWith({ queuedActions: [{ ...action, formStatusId: "bear" }] }))).toBe(true);
-      expect(isSaveStateValid(combatWith({ queuedActions: [{ ...action, formStatusId: "poisoned" }] }))).toBe(false);
+      expect(isSaveStateValid(combatWith({ queuedActions: [{ ...action, formId: "bear" }] }))).toBe(true);
+      for (const formId of ["feral", "poisoned"]) expect(isSaveStateValid(combatWith({ queuedActions: [{ ...action, formId }] }))).toBe(false);
     });
 
     test("status numbers consumed by combat must be finite numbers", () => {
@@ -451,7 +450,6 @@ describe("Save state validation", () => {
         { potencyPercent: "130" },
         { shieldRemaining: -1 },
         { sourceMagicPower: "9" },
-        { profileAmounts: { maxHp: "30" } },
       ]) {
         const state = combatWith({});
         state.party[0]!.activeStatusEffects.push({ statusEffectId: "bark-ward", turnsRemaining: 2, ...patch } as never);

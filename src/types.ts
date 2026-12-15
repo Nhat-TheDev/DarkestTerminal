@@ -19,6 +19,7 @@ export type SkillEffectKind =
   | "throwDice"
   | "detonateDevices"
   | "shiftForm"
+  | "overlayForm"
   | "placeFieldStatus";
 
 export type DamageType = "physical" | "magic" | "fire" | "ice" | "lightning" | "poison" | "bleed" | "holy";
@@ -45,8 +46,10 @@ export interface SkillEffect {
   kind: SkillEffectKind;
   /** For `applyStatusEffect`, in place of `statusEffectId`: the status a character target gets for its class `combatRole`. */
   statusByTargetRole?: Record<CombatRole, Id>;
-  /** For `shiftForm`: the shapes the caster may take, one chosen when the cast is queued. A choice without `formStatusId` is the class's own shape; `buffStatusId` lands with the new form for `buffDurationTurns`. */
-  formChoices?: { formStatusId?: Id; buffStatusId: Id; buffDurationTurns: number }[];
+  /** For `shiftForm`: the shapes the caster may take, one chosen when the cast is queued; `buffStatusId` lands with the new form for `buffDurationTurns`. */
+  formChoices?: { formId: Id; buffStatusId: Id; buffDurationTurns: number }[];
+  /** For `overlayForm`: the overlay the caster takes over its shape for `durationTurns` of its own turns. */
+  formId?: Id;
   scalesWithEnemyCount?: { percentPerExtraEnemy: number; maxPercent: number };
   /** Damage multiplier percent against a monster with a `summonerId`. */
   summonedMonsterDamagePercent?: number;
@@ -451,7 +454,7 @@ export interface CharacterClass {
   /** Abilities the party-select screen marks as a good fit for this class. */
   recommendedAbilityIds: Id[];
   skills: SkillDefinition[];
-  /** The form active while no form status is on the character; absent for a class without forms. */
+  /** The shape the class enters every combat in; absent for a class without forms. */
   defaultFormId?: Id;
   passiveSkill: PassiveSkillDefinition;
   /** A hand of dice the class carries through a fight: `startCount` at the start of every combat, at most `maxCount`; a `throwDice` effect lands at most `maxPerTarget` of them on one enemy. */
@@ -475,6 +478,8 @@ export interface Character {
   survival: SurvivalStats;
   unlockedSkillIds: Id[];
   activeStatusEffects: ActiveStatusEffect[];
+  /** Only during a combat, for a class with a `defaultFormId`. */
+  form?: CharacterForm;
   isAlive: boolean;
   usesRemainingThisCombat: Record<Id, number>;
   cooldownsRemaining: Record<Id, number>;
@@ -484,6 +489,52 @@ export interface Character {
   equippedArtifactIds: Id[];
   /** Fixed at character select for the whole run; `null`/absent = none. */
   equippedAbilityId?: Id | null;
+}
+
+/** Every form declares every field. A `null` falls back: a shape to its class, an overlay to the shape beneath it. */
+export interface FormDefinition {
+  id: Id;
+  name: string;
+  description: string;
+  /** A character wears one `shape` at a time; an `overlay` lies on top of it for a few turns. */
+  kind: "shape" | "overlay";
+  /** 100 = unchanged. A shape's percents are of the character's own stats, an overlay's of the stats in the shape beneath. Temporary statuses never count. */
+  statPercent: Record<CombatStat, number>;
+  combatRole: CombatRole | null;
+  attackRange: AttackRange | null;
+  /** Replaces the class's basic attack (slot 0). */
+  basicAttack: {
+    name: string;
+    amount: number;
+    offenseMultiplierPercent: number;
+    damageType: DamageType;
+    isMagic: boolean;
+    /** False: a landed basic attack gives the wearer none of its class's rank tokens. */
+    grantsRankTokens: boolean;
+    /** The stronger strike a rank token buys, on a cooldown of its own. */
+    upgrade: { amount: number; offenseMultiplierPercent: number; cooldownTurns: number } | null;
+  } | null;
+  /** A key of the `forms` section of data/sprites.json. */
+  spriteId: Id | null;
+  /** This share (0–1) of every monster's targeting chance goes to the wearer, as with a status's `targetPull`. */
+  targetPull: number;
+  /** When an overlay loses a turn: after the wearer's own turn (never the one that laid it) or at the end of every round. Null for a shape. */
+  countdown: "ownTurn" | "roundEnd" | null;
+}
+
+export interface WornForm {
+  formId: Id;
+  /** The deltas it applied, undone exactly when it comes off. */
+  statAmounts: Partial<Record<CombatStat, number>>;
+  /** Rounding remainder from the max HP conversion, carried until the form comes off. */
+  hpRemainder?: number;
+  /** HP just after the change, used to recognize an unchanged HP total when the form comes off. */
+  hpAtShift?: number;
+}
+
+export interface CharacterForm {
+  shape: WornForm;
+  overlay?: WornForm & { turnsRemaining: number };
 }
 
 export interface StatusEffectDefinition {
@@ -509,18 +560,8 @@ export interface StatusEffectDefinition {
   separateInstances?: boolean;
   /** When several entries of a `detonation` or `stepTrigger` status go off together, each one after the first deals this percent less than the one before it. */
   volleyFalloffPercent?: number;
-  /** A key of the `forms` section of data/sprites.json: the sprite the bearer shows while the status is on. */
-  spriteId?: Id;
-  /** The bearer's attack range while the status is on. */
-  attackRange?: AttackRange;
-  /** Makes the status a form: while it is the latest form status on a character, that form is active and picks which skills show. */
-  formId?: Id;
-  /** Reshapes the bearer's stats while the status is on, computed from its base (current value minus every status delta): `percent` sets a stat to that percent of its base (100 = unchanged), `gains` adds a percent of one base stat to another stat. */
-  statProfile?: { percent?: Partial<Record<CombatStat, number>>; gains?: { from: CombatStat; to: CombatStat; percent: number }[] };
   /** Makes the status a shield: it absorbs direct damage up to `amount` plus `percent` of the source's current `stat`, fixed when it lands, then ends. Never stackable. */
   shield?: { amount: number; percent: number; stat: CombatStat };
-  /** The combat role the bearer counts as for `statusByTargetRole` while the status is on. */
-  combatRole?: CombatRole;
   name: string;
   description: string;
   perTurnEffects: SkillEffect[];
@@ -571,8 +612,6 @@ export interface StatusEffectDefinition {
     offenseMultiplierPercent: number;
     damageType?: DamageType;
     isMagic?: boolean;
-    grantsRankTokens?: boolean;
-    upgrade?: { amount: number; offenseMultiplierPercent: number; cooldownTurns: number };
   };
   /** Reduces every fear gain on the bearer by this percent, combined with its fearResist. */
   fearResistPercent?: number;
@@ -960,7 +999,7 @@ export interface ActiveStatusEffect {
   statusEffectId: Id;
   /** 100 = unchanged. */
   potencyPercent?: number;
-  /** Absent when a shifted form lasts until combat ends or the actor shifts again. */
+  /** Absent for a persistent rank token. */
   turnsRemaining?: number;
   /** The caster's attack or magic power when a detonating or stepping status was placed. */
   sourceOffense?: number;
@@ -973,12 +1012,6 @@ export interface ActiveStatusEffect {
   stacks?: number;
   /** Deltas actually applied by `modifyCombatStat`, undone exactly on expiry since the stat may have moved in between. */
   appliedAmounts?: Partial<Record<CombatStat, number>>;
-  /** The deltas a `statProfile` applied, undone exactly on expiry. */
-  profileAmounts?: Partial<Record<CombatStat, number>>;
-  /** Rounding remainder from the max HP conversion, carried until the profile ends. */
-  profileHpRemainder?: number;
-  /** HP just after shifting, used to recognize an unchanged HP total when the profile ends. */
-  profileHpAtShift?: number;
   /** Force-expired the instant this summon leaves combat. */
   linkedSummonId?: Id;
   /** Caster's magicPower at application, so `heal` ticks scale off the caster rather than the bearer. */
@@ -1272,8 +1305,8 @@ export interface QueuedAction {
   /** Spends a rank token: the skill resolves one rank higher. */
   upgraded?: boolean;
   summonCastId?: Id;
-  /** The form status picked for a `shiftForm` cast; null is the class's own shape. */
-  formStatusId?: Id | null;
+  /** The shape picked for a `shiftForm` cast. */
+  formId?: Id;
 }
 
 export type LogEntryKind = "attack" | "heal" | "buff" | "debuff" | "item" | "death" | "info";
@@ -1289,6 +1322,8 @@ export interface CombatantSnapshot {
   /** Characters only. */
   fear?: number;
   activeStatusEffects?: ActiveStatusEffect[];
+  /** Characters only. */
+  form?: CharacterForm;
   /** Monsters only: the state of a shell bearer's shell. */
   shell?: MonsterShellState;
   /** Monsters only: filled icons of a boss's telegraph meter. */

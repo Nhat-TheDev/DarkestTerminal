@@ -131,7 +131,7 @@ function withPercentOfCurrent(effect: SkillEffect, current: number): number {
   return amount + Math.sign(amount) * current * ((effect.percentOfCurrent ?? 0) / 100);
 }
 
-function applyCombatStatDelta(actor: Actor, stat: CombatStat, amount: number): void {
+export function applyCombatStatDelta(actor: Actor, stat: CombatStat, amount: number): void {
   if (stat === "aggro") {
     // Monsters have no aggro or magicPower field, so the change is dropped for them.
     if (isCharacter(actor) || isSummon(actor)) actor.aggro += amount;
@@ -150,51 +150,7 @@ function applyCombatStatDelta(actor: Actor, stat: CombatStat, amount: number): v
   actor[stat] += amount;
 }
 
-function applyProfileDeltas(actor: Actor, active: ActiveStatusEffect, sign: 1 | -1): void {
-  const amounts = active.profileAmounts!;
-  for (const stat of Object.keys(amounts) as CombatStat[]) {
-    const delta = amounts[stat]!;
-    if (stat !== "maxHp") {
-      applyCombatStatDelta(actor, stat, sign * delta);
-      continue;
-    }
-    const oldMax = actor.maxHp;
-    const hpBefore = actor.hp;
-    actor.maxHp = Math.max(1, oldMax + sign * delta);
-    if (actor.hp <= 0 || oldMax <= 0) continue;
-    if (sign === 1) {
-      const numerator = actor.hp * actor.maxHp;
-      actor.hp = Math.max(1, Math.round(numerator / oldMax));
-      const remainder = numerator - actor.hp * oldMax;
-      if (remainder !== 0) {
-        active.profileHpRemainder = remainder;
-        active.profileHpAtShift = actor.hp;
-      }
-    } else {
-      const remainder = actor.hp === active.profileHpAtShift ? active.profileHpRemainder ?? 0 : 0;
-      const numerator = actor.hp * actor.maxHp + remainder;
-      actor.hp = Math.min(actor.maxHp, Math.max(1, Math.floor(numerator / oldMax)));
-    }
-    if (isInert(actor)) actor.hp = Math.min(actor.hp, hpBefore);
-  }
-}
-
-/** Read before any delta of the status lands; the bearer's current statuses are not copied into the form. */
-function computeProfileAmounts(actor: Actor, profile: NonNullable<StatusEffectDefinition["statProfile"]>, bonusMaxHpPercent: number): Partial<Record<CombatStat, number>> {
-  const base = (stat: CombatStat) => getCombatStatValue(actor, stat) - activeStatusCombatStatSum(actor, stat);
-  const amounts: Partial<Record<CombatStat, number>> = {};
-  const percents = { ...profile.percent };
-  if (bonusMaxHpPercent) percents.maxHp = (percents.maxHp ?? 100) + bonusMaxHpPercent;
-  for (const [stat, percent] of Object.entries(percents) as [CombatStat, number][]) {
-    amounts[stat] = Math.round((base(stat) * percent) / 100) - base(stat);
-  }
-  for (const gain of profile.gains ?? []) amounts[gain.to] = (amounts[gain.to] ?? 0) + Math.round((base(gain.from) * gain.percent) / 100);
-  if (amounts.maxHp !== undefined) amounts.maxHp = Math.max(1 - actor.maxHp, amounts.maxHp);
-  for (const stat of Object.keys(amounts) as CombatStat[]) if (amounts[stat] === 0) delete amounts[stat];
-  return amounts;
-}
-
-function getCombatStatValue(actor: Actor, stat: CombatStat): number {
+export function getCombatStatValue(actor: Actor, stat: CombatStat): number {
   if (stat === "aggro") return isCharacter(actor) || isSummon(actor) ? actor.aggro : 0;
   if (stat === "magicPower") return isCharacter(actor) || isSummon(actor) ? actor.magicPower : 0;
   return actor[stat];
@@ -508,7 +464,8 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
     case "throwDice":
     case "detonateDevices":
     case "placeFieldStatus":
-    case "shiftForm": {
+    case "shiftForm":
+    case "overlayForm": {
       // Intercepted by `applySkillEffects` (combat.ts), which has the CombatState to register or run it.
       return 0;
     }
@@ -792,8 +749,6 @@ export function applyStatusEffectToActor(
       ...(durationTurns !== null ? { turnsRemaining: durationTurns ?? existing.turnsRemaining, durationTurns: durationTurns ?? existing.durationTurns } : {}),
       stacks: stackedAfter,
       appliedAmounts,
-      ...(existing.profileAmounts ? { profileAmounts: existing.profileAmounts } : {}),
-      ...(existing.profileHpRemainder !== undefined ? { profileHpRemainder: existing.profileHpRemainder, profileHpAtShift: existing.profileHpAtShift } : {}),
       linkedSummonId: linkedSummonId ?? existing.linkedSummonId,
       sourceMagicPower: sourceMagicPower ?? existing.sourceMagicPower,
       onHitDurationTurns: onHitDurationTurns ?? existing.onHitDurationTurns,
@@ -823,14 +778,11 @@ export function applyStatusEffectToActor(
   // All deltas computed before any lands, so one entry's delta never shifts another's minPercent floor.
   const appliedAmounts: Partial<Record<CombatStat, number>> = {};
   for (const e of statEffects) appliedAmounts[e.combatStat!] = scaledDelta(computeCombatStatDelta(actor, e), ctx.potencyPercent);
-  const formBonusMaxHp = isCharacter(actor) && def.formId !== undefined ? ownPassiveRank(actor)?.formBonuses?.find((b) => b.formId === def.formId)?.maxHpPercent ?? 0 : 0;
-  const profileAmounts = def.statProfile ? computeProfileAmounts(actor, def.statProfile, formBonusMaxHp) : undefined;
   const entry: ActiveStatusEffect = {
     statusEffectId,
     ...(durationTurns !== null ? { turnsRemaining: durationTurns ?? 1, durationTurns: durationTurns ?? 1 } : {}),
     stacks: def.stackable ? 1 : undefined,
     appliedAmounts,
-    ...(profileAmounts ? { profileAmounts } : {}),
     linkedSummonId,
     sourceMagicPower,
     onHitDurationTurns,
@@ -845,7 +797,6 @@ export function applyStatusEffectToActor(
     if (tokens) removeStatusEffectFromActor(actor, tokens.statusEffectId, ctx);
   }
   for (const e of statEffects) applyCombatStatDelta(actor, e.combatStat!, appliedAmounts[e.combatStat!]!);
-  if (profileAmounts) applyProfileDeltas(actor, entry, 1);
   ctx.log.push({
     text: t("resolver.statusApply", { actor: nameOf(actor), effect: statusDisplayName(def) }),
     kind: isHelpfulStatusEffect(def) ? "buff" : "debuff",
@@ -896,7 +847,6 @@ function undoStatusDeltas(actor: Actor, active: ActiveStatusEffect): void {
       applyCombatStatDelta(actor, e.combatStat, -(active.appliedAmounts?.[e.combatStat] ?? e.amount ?? 0));
     }
   }
-  if (active.profileAmounts) applyProfileDeltas(actor, active, -1);
 }
 
 export function expireStatusEffect(actor: Actor, active: ActiveStatusEffect, ctx: ResolveContext): void {

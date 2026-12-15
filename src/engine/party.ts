@@ -1,4 +1,4 @@
-import type { ActiveBoon, ActiveStatusEffect, BoonStat, Character, CharacterClass, CombatStat, GameState, Id } from "../types";
+import type { ActiveBoon, ActiveStatusEffect, BoonStat, Character, CharacterClass, CharacterForm, CombatStat, GameState, Id } from "../types";
 import { classGrowthBonus, levelForTotalExp } from "../data/levelGrowth";
 import { getClass, passiveRankDef } from "../data/classes";
 import { getReligion, religionOf } from "../data/religions";
@@ -12,11 +12,10 @@ import { GROWTH_WEIGHTS } from "../data/growthWeights";
 
 export const MAX_EQUIPPED_ARTIFACTS = BALANCE.party.maxEquippedArtifacts;
 
-/** Sums the stored `appliedAmounts` (what `expireStatusEffect` will undo); the JSON `amount` is only a fallback for entries saved without them. */
-export function activeStatusCombatStatSum(actor: { activeStatusEffects: ActiveStatusEffect[] }, stat: CombatStat): number {
-  let sum = 0;
+/** What the worn form and every status add to the stat. Sums the stored `appliedAmounts` (what `expireStatusEffect` will undo); the JSON `amount` is only a fallback for entries saved without them. */
+export function activeStatusCombatStatSum(actor: { activeStatusEffects: ActiveStatusEffect[]; form?: CharacterForm }, stat: CombatStat): number {
+  let sum = (actor.form?.shape.statAmounts[stat] ?? 0) + (actor.form?.overlay?.statAmounts[stat] ?? 0);
   for (const active of actor.activeStatusEffects) {
-    sum += active.profileAmounts?.[stat] ?? 0;
     const applied = active.appliedAmounts?.[stat];
     if (applied !== undefined) {
       sum += applied;

@@ -1,6 +1,8 @@
 import type { App } from "../../src/ui/app";
 import type { Game } from "../../src/engine/game";
 import { getActorByRef, channelStatus, checkSkillUsable, coinFlipWinChance, isCommandSkill, withBasicAttackOverride } from "../../src/engine/combat";
+import { getForm } from "../../src/data/forms";
+import { tickOverlay, wearOverlay, wearShape } from "../../src/engine/forms";
 import { activeFormId, getClass, getEffectiveSkill, getSkill, skillInForm, ownPassiveRank, passiveFormBonus, effectiveCombatRole } from "../../src/data/classes";
 import { bloodGift, templeActionsAvailable } from "../../src/engine/temple";
 import { resolveSkillEffect, combatFearTier, getFearAccuracyPenalty, isCharacter, openWounds, placedOffense, tickDotEffects, tickStatModEffects, tickSpecialEffects, specialStatusSnapshot, expireStatusEffect, type Actor } from "../../src/engine/resolver";
@@ -56,7 +58,7 @@ const NEED_MET_VALUE = 1e6;
 const GUARD_SHAPE_PREFERENCE = 1.05;
 
 export type TurnPlan =
-  | { kind: "skill"; skill: SkillDefinition; target: CombatantRef | null; starved: boolean; /** The shape a `shiftForm` skill takes; null is the class's own. */ form?: Id | null }
+  | { kind: "skill"; skill: SkillDefinition; target: CombatantRef | null; starved: boolean; /** The shape a `shiftForm` skill takes. */ form?: Id }
   | { kind: "item"; item: ItemDefinition; target: CombatantRef | null };
 
 const hpShare = (c: Character) => c.hp / Math.max(1, c.maxHp);
@@ -71,24 +73,13 @@ function relievesFear(effect: SkillEffect): boolean {
   return (status.fearResistPercent ?? 0) > 0 || status.perTurnEffects.some((e) => e.kind === "modifyStat" && e.stat === "fear" && (e.amount ?? 0) < 0);
 }
 
-type FormChoice = NonNullable<SkillEffect["formChoices"]>[number];
 const shiftEffect = (skill: SkillDefinition) => (skill.effects ?? []).find((e) => e.kind === "shiftForm");
-const formOfChoice = (actor: Character, choice: FormChoice) => (choice.formStatusId === undefined ? getClass(actor.classId).defaultFormId : getStatusEffect(choice.formStatusId).formId);
 
-/** `actor` as it would stand in the shape: its attack and magic power rebuilt from the base under that form's stat profile, and only that form's status worn. */
-function inShape(actor: Character, choice: FormChoice): Character {
-  const worn = actor.activeStatusEffects.filter((s) => getStatusEffect(s.statusEffectId).formId !== undefined);
-  const base = { attack: actor.attack, magicPower: actor.magicPower };
-  for (const form of worn) for (const stat of ["attack", "magicPower"] as const) base[stat] -= form.profileAmounts?.[stat] ?? 0;
-  const profile = choice.formStatusId === undefined ? undefined : getStatusEffect(choice.formStatusId).statProfile;
-  const stats = { ...base };
-  for (const stat of ["attack", "magicPower"] as const) stats[stat] = Math.round((base[stat] * (profile?.percent?.[stat] ?? 100)) / 100);
-  for (const gain of profile?.gains ?? []) {
-    if ((gain.to === "attack" || gain.to === "magicPower") && (gain.from === "attack" || gain.from === "magicPower")) stats[gain.to] += Math.round((base[gain.from] * gain.percent) / 100);
-  }
-  const wearing = actor.activeStatusEffects.filter((s) => !worn.includes(s));
-  if (choice.formStatusId !== undefined) wearing.push({ statusEffectId: choice.formStatusId } as Character["activeStatusEffects"][number]);
-  return { ...actor, ...stats, activeStatusEffects: wearing };
+/** `actor` as it would stand in the shape. */
+function inShape(actor: Character, formId: Id): Character {
+  const shaped = structuredClone(actor);
+  wearShape(shaped, formId, []);
+  return shaped;
 }
 
 /** What a bar offers the situation: the need of a healer when a skill ready in it meets it, else the power of its best attack, whether or not that attack is cooling down, so a shape is not left for another just while its skills recover. */
@@ -99,23 +90,23 @@ function barValue(bar: SkillDefinition[], actor: Character, mp: number, enemyCou
   return Math.max(0, ...affordable.filter((s) => hitsEnemies(s) || s.slot === 0).map((s) => skillValue(s, actor, enemyCount)));
 }
 
-/** The shape worth taking with `shift` now, or null: its bar must beat the worn shape's by `SHIFT_MARGIN`. */
-function chooseShape(actor: Character, shift: SkillDefinition, bar: SkillDefinition[], roles: Role[], enemyCount: number, need: { heal: boolean; relief: boolean }): Id | null | undefined {
+/** The shape worth taking with `shift` now, if any: its bar must beat the worn shape's by `SHIFT_MARGIN`. */
+function chooseShape(actor: Character, shift: SkillDefinition, bar: SkillDefinition[], roles: Role[], enemyCount: number, need: { heal: boolean; relief: boolean }): Id | undefined {
   const worn = activeFormId(actor);
   const now = barValue(bar, actor, actor.mp, enemyCount, need);
-  let best: { pick: Id | null; value: number; rank: number } | undefined;
+  let best: { pick: Id; value: number; rank: number } | undefined;
   for (const choice of shiftEffect(shift)!.formChoices ?? []) {
-    const form = formOfChoice(actor, choice);
+    const form = choice.formId;
     if (form === worn) continue;
-    const shaped = inShape(actor, choice);
+    const shaped = inShape(actor, form);
     const skills = actor.unlockedSkillIds
       .map((id) => getEffectiveSkill(getSkill(id), actor.level))
       .filter((s) => skillInForm(s, form))
       .map((s) => (s.slot === 0 ? withBasicAttackOverride(s, shaped) : s));
     const value = barValue(skills, shaped, actor.mp - shift.mpCost, enemyCount, need);
     if (enemyCount === 0 && value !== NEED_MET_VALUE) continue;
-    const rank = roles.includes("tank") && choice.formStatusId !== undefined && getStatusEffect(choice.formStatusId).combatRole === "guard" ? value * GUARD_SHAPE_PREFERENCE : value;
-    if (!best || rank > best.rank) best = { pick: choice.formStatusId ?? null, value, rank };
+    const rank = roles.includes("tank") && getForm(form).combatRole === "guard" ? value * GUARD_SHAPE_PREFERENCE : value;
+    if (!best || rank > best.rank) best = { pick: form, value, rank };
   }
   return best && best.value > now * SHIFT_MARGIN ? best.pick : undefined;
 }
@@ -155,10 +146,13 @@ function effectShare(effect: SkillEffect, skill: SkillDefinition, index: number,
 
 /** Uses the resolver's unapplied hit path: the hit is calculated but never changes either actor. */
 function damagePower(skill: SkillDefinition, actor: Character, target: Actor, enemies: number, index: number, minimum = false): number {
-  const ownEffects = (skill.effects ?? []).filter((e) => e.kind === "applyStatusEffect" && e.target === "self" && (e.chance ?? 1) === 1);
+  const ownEffects = (skill.effects ?? []).filter((e) => e.kind === "overlayForm" || (e.kind === "applyStatusEffect" && e.target === "self" && (e.chance ?? 1) === 1));
   if (ownEffects.length > 0) {
     actor = structuredClone(actor);
-    for (const effect of ownEffects) resolveSkillEffect(effect, actor, actor, { log: [], isMagic: skill.isMagic });
+    for (const effect of ownEffects) {
+      if (effect.kind === "overlayForm") wearOverlay(actor, effect.formId!, effect.durationTurns!, []);
+      else resolveSkillEffect(effect, actor, actor, { log: [], isMagic: skill.isMagic });
+    }
   }
   const hitChance = accuracy(skill, actor);
   if (minimum && hitChance < 1) return 0;
@@ -276,6 +270,7 @@ function statusStream(target: Actor, friendly: boolean, opponents: readonly Acto
     if (!actions) {
       tickStatModEffects(projected, { log: [] });
       tickSpecialEffects(projected, specialStatusSnapshot(projected), { log: [] });
+      if (isCharacter(projected)) for (const when of ["ownTurn", "roundEnd"] as const) tickOverlay(projected, when, projected.form?.overlay, []);
       continue;
     }
     const defs = projected.activeStatusEffects.map((s) => getStatusEffect(s.statusEffectId));
@@ -309,11 +304,16 @@ function statusStream(target: Actor, friendly: boolean, opponents: readonly Acto
     if (incoming > 0) for (const active of [...projected.activeStatusEffects]) if (getStatusEffect(active.statusEffectId).removeOnDirectHit) expireStatusEffect(projected, active, { log: [] });
     tickStatModEffects(projected, { log: [] });
     tickSpecialEffects(projected, specialStatusSnapshot(projected), { log: [] });
+    if (isCharacter(projected)) for (const when of ["ownTurn", "roundEnd"] as const) tickOverlay(projected, when, projected.form?.overlay, []);
   }
   return value;
 }
 
 function applyProjected(effect: SkillEffect, actor: Actor, target: Actor, skill: Pick<SkillDefinition, "isMagic" | "fromItem">): void {
+  if (effect.kind === "overlayForm") {
+    if (isCharacter(target)) wearOverlay(target, effect.formId!, effect.durationTurns!, []);
+    return;
+  }
   resolveSkillEffect({ ...effect, chance: undefined }, actor, target, { log: [], isMagic: skill.isMagic, castByOwnClassSkill: !skill.fromItem });
 }
 
@@ -351,9 +351,10 @@ function statusSequence(applications: StatusApplication[], actor: Actor, target:
   const turns = Math.max(...applications.map((a) => forecastTurns(target, a.effect)));
   const receivers = friendly ? party.length : foes.length;
   const actions = applications.some(({ effect }) => {
+    if (effect.kind === "overlayForm") return true;
     return [effect.statusEffectId!, ...(effect.alsoApplyStatusEffectIds ?? [])].some((id) => {
       const def = getStatusEffect(id);
-      return def.perTurnEffects.some((e) => e.kind !== "damage") || !!(def.stuns || def.inert || def.silences || def.accuracyPenaltyPercent || def.dodgePercent || def.critChancePercent || def.damageTakenPercent || def.weakPercent || def.reflectDamagePercent || def.woundOnHit || def.onHitStatusEffectId || def.onMaxStacks || def.basicAttackOverride || def.statProfile || def.shield || def.reviveHpPercent);
+      return def.perTurnEffects.some((e) => e.kind !== "damage") || !!(def.stuns || def.inert || def.silences || def.accuracyPenaltyPercent || def.dodgePercent || def.critChancePercent || def.damageTakenPercent || def.weakPercent || def.reflectDamagePercent || def.woundOnHit || def.onHitStatusEffectId || def.onMaxStacks || def.basicAttackOverride || def.shield || def.reviveHpPercent);
     });
   });
   const before = statusStream(target, friendly, opponents, turns, receivers, actions);
@@ -488,6 +489,12 @@ export function skillPower(skill: SkillDefinition, actor: Character, enemyCount:
         power += (value + riders - previousRiders) * (1 - 1 / (1 + Math.max(1, Math.min(summon.maxActions - summon.actionsTaken, summon.lifeTurnsLeft ?? Infinity))));
         previousRiders = riders;
       }
+      continue;
+    }
+    if (effect.kind === "overlayForm") {
+      const group = statusGroups.get(actor) ?? { friendly: true, applications: [] };
+      group.applications.push({ effect, counts: new Map([[1, 1]]), population: "self", weight: 1 });
+      statusGroups.set(actor, group);
       continue;
     }
     const rider = effect.kind === "damage" ? effect.onHitStatus : undefined;
@@ -937,8 +944,8 @@ export class TeamPolicy {
         if (turn.kind !== "skill" || turn.skill.id !== ui.skill.id || turn.form === undefined) return "ESCAPE";
         const actor = getActorByRef(ui.actorRef, game.ctx) as Character;
         const worn = activeFormId(actor);
-        const offered = (shiftEffect(ui.skill)?.formChoices ?? []).filter((c) => formOfChoice(actor, c) !== worn);
-        const index = offered.findIndex((c) => (c.formStatusId ?? null) === turn.form);
+        const offered = (shiftEffect(ui.skill)?.formChoices ?? []).filter((c) => c.formId !== worn);
+        const index = offered.findIndex((c) => c.formId === turn.form);
         return index < 0 ? "ESCAPE" : String(index + 1);
       }
       case "skillDetail":

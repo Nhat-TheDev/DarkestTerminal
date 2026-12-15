@@ -355,7 +355,6 @@ function statusEditor() {
 
 test.each([
   ['stepTrigger "chance"', { stepTrigger: { chance: 30 } }],
-  ["spriteId", { spriteId: "missing-form-sprite" }],
 ])("status CRUD rejects a startup-invalid %s", async (error, patch) => {
   const { files, request } = statusEditor();
   const old = structuredClone(files["status-effects.json"]);
@@ -369,7 +368,7 @@ test.each([
   expect(files["status-effects.json"]).toEqual(old);
 });
 
-test.each(["gear", "bear"])("status CRUD cannot orphan class references to %s", async (id) => {
+test.each(["gear", "thick-hide"])("status CRUD cannot orphan class references to %s", async (id) => {
   const { files, request } = statusEditor();
   const old = structuredClone(files["status-effects.json"]);
   const base = old.find((entry) => entry.id === id)!;

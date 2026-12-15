@@ -1,8 +1,10 @@
+import { removeOverlay, wearOverlay } from "../src/engine/forms";
 import { describe, expect, test } from "bun:test";
 import { getClass, getEffectiveSkill, getSkill, upgradedSkill, validateClass, rankTokenCost } from "../src/data/classes";
-import { STATUS_EFFECTS, isInert, activeSpriteId, getStatusEffect, validateStatusEffect } from "../src/data/statusEffects";
+import { activeSpriteId, getForm, validateForm } from "../src/data/forms";
+import { STATUS_EFFECTS, isInert, getStatusEffect, validateStatusEffect } from "../src/data/statusEffects";
 import { FIELD_SNAPSHOT_ID, applySkillEffects, clearCombatResources, detonateMine, getActorByRef, livingTargetableMonsterRefs, queueAction, resolveRound, rollMineStep, startCombat, checkSkillUsable, withBasicAttackOverride, summonCoreUsage, queueItemAction, livingPlayerCastTargetRefs, livingPlayerSideEnemyFacingRefs, autoResolveTargets } from "../src/engine/combat";
-import { effectiveAttackRange } from "../src/engine/monsterAI";
+import { effectiveAttackRange, targetingWeight } from "../src/engine/monsterAI";
 import { createCharacter, applyPartyExp, resolveArtifactEquip } from "../src/engine/party";
 import { applyStatusEffectToActor, resolveSkillEffect, tickDotEffects, tickSpecialEffects, specialStatusSnapshot } from "../src/engine/resolver";
 import { spriteForForm } from "../src/ui/sprites";
@@ -133,7 +135,7 @@ describe("Gear income and persistence", () => {
 
   test.each(["brass-shell", "brass-shell-ii", "brass-shell-iii", "brass-shell-iiii"])("%s suppresses base and bonus Gear", (id) => {
     const s = scene(35, 1);
-    applyStatusEffectToActor(s.clock, id, 10, { log: [] });
+    wearOverlay(s.clock, id, 10, []);
     let bonusRolled = false;
     s.ctx.rng.chance = () => { bonusRolled = true; return true; };
     s.cast("flung-cog", s.monsterRefs);
@@ -153,7 +155,7 @@ describe("Gear income and persistence", () => {
 
   test.each([false, true])("one kill rewards one Gear even with Brass Shell: %s", (inShell) => {
     const s = scene(5, 2);
-    if (inShell) applyStatusEffectToActor(s.clock, "brass-shell", 10, { log: [] });
+    if (inShell) wearOverlay(s.clock, "brass-shell", 10, []);
     kill(s.clock, s.monsters[0]!);
     kill(s.clock, s.monsters[0]!);
     resolveRound(s.combat, s.ctx);
@@ -1247,20 +1249,20 @@ describe("Walking Engine basic upgrades", () => {
   withoutDamageRolls();
 
   test.each([0, -1, 1.5, NaN])("rejects an upgrade cooldown of %s", (cooldownTurns) => {
-    const status = structuredClone(getStatusEffect("brass-shell"));
-    status.basicAttackOverride!.upgrade!.cooldownTurns = cooldownTurns;
-    expect(() => validateStatusEffect(status)).toThrow(/cooldownTurns/);
+    const form = structuredClone(getForm("brass-shell"));
+    form.basicAttack!.upgrade!.cooldownTurns = cooldownTurns;
+    expect(() => validateForm(form)).toThrow(/cooldownTurns/);
   });
 
   test("rejects invalid upgrade damage", () => {
-    const status = structuredClone(getStatusEffect("brass-shell"));
-    status.basicAttackOverride!.upgrade!.offenseMultiplierPercent = NaN;
-    expect(() => validateStatusEffect(status)).toThrow(/damage/);
+    const form = structuredClone(getForm("brass-shell"));
+    form.basicAttack!.upgrade!.offenseMultiplierPercent = NaN;
+    expect(() => validateForm(form)).toThrow(/damage/);
   });
 
-  test.each([["brass-shell", 10, 110], ["brass-shell-ii", 12, 120], ["brass-shell-iii", 14, 130], ["brass-shell-iiii", 16, 140]] as const)("%s keeps the old strike behind an upgrade", (statusId, amount, percent) => {
+  test.each([["brass-shell", 10, 110], ["brass-shell-ii", 12, 120], ["brass-shell-iii", 14, 130], ["brass-shell-iiii", 16, 140]] as const)("%s keeps the old strike behind an upgrade", (formId, amount, percent) => {
     const s = scene(75, 1);
-    applyStatusEffectToActor(s.clock, statusId, 10, { log: [] });
+    wearOverlay(s.clock, formId, 10, []);
     const basic = withBasicAttackOverride(getSkill("flung-cog"), s.clock);
     expect(basic.effects![0]!.offenseMultiplierPercent).toBe(90);
     const upgrade = upgradedSkill(s.clock, basic);
@@ -1272,7 +1274,7 @@ describe("Walking Engine basic upgrades", () => {
 
   test("the upgrade spends a Gear without refunding it on hit; its cooldown leaves normal attacks and S1/S2 usable", () => {
     const s = scene(75, 1);
-    applyStatusEffectToActor(s.clock, "brass-shell-iii", 10, { log: [] });
+    wearOverlay(s.clock, "brass-shell-iii", 10, []);
     for (let i = 0; i < 2; i++) applyStatusEffectToActor(s.clock, "gear", null, { log: [] });
     const held = () => s.clock.activeStatusEffects.find((a) => a.statusEffectId === "gear")?.stacks ?? 0;
     const before = held();
@@ -1291,7 +1293,7 @@ describe("Walking Engine basic upgrades", () => {
     s.cast("flung-cog", [s.monsterRefs[0]!]);
     expect(canUpgradeSkill(s.clock, skillEntries(s.clock)[0]!)).toBe(true);
     expect(held()).toBe(before - 1);
-    resolveSkillEffect({ kind: "removeStatusEffect", statusEffectId: "brass-shell-iii" }, s.clock, s.clock, { log: [] });
+    removeOverlay(s.clock, []);
     s.ctx.rng.chance = () => false;
     s.cast("flung-cog", [s.monsterRefs[0]!]);
     expect(held()).toBe(before);
@@ -1306,11 +1308,11 @@ describe("Walking Engine basic upgrades", () => {
 
   test("without a Gear the strong strike is rejected; losing the shell before resolution keeps the Gear", () => {
     const s = scene(75, 1);
-    applyStatusEffectToActor(s.clock, "brass-shell-iii", 10, { log: [] });
+    wearOverlay(s.clock, "brass-shell-iii", 10, []);
     expect(queueAction(s.combat, s.ref, "flung-cog", [s.monsterRefs[0]!], s.ctx, { upgraded: true })).not.toBeNull();
     applyStatusEffectToActor(s.clock, "gear", null, { log: [] });
     expect(queueAction(s.combat, s.ref, "flung-cog", [s.monsterRefs[0]!], s.ctx, { upgraded: true })).toBeNull();
-    resolveSkillEffect({ kind: "removeStatusEffect", statusEffectId: "brass-shell-iii" }, s.clock, s.clock, { log: [] });
+    removeOverlay(s.clock, []);
     s.ctx.rng.chance = () => false;
     const hpBefore = s.monsters[0]!.hp;
     resolveRound(s.combat, s.ctx);
@@ -1332,7 +1334,42 @@ describe("Walking Engine", () => {
   });
 
   test("the shell turns the basic attack into a piston strike", () => {
-    expect(getStatusEffect("brass-shell").basicAttackOverride!.name).toBe("Piston Strike");
+    const s = scene();
+    s.cast("walking-engine", [s.ref]);
+    expect(withBasicAttackOverride(getSkill("flung-cog"), s.clock).name).toBe("Piston Strike");
+  });
+
+  test("the shell is a form over the Clockmaker's own shape, held to the end of its last round and gone with the fight", () => {
+    const s = scene(25);
+    const own = [s.clock.attack, s.clock.defense, s.clock.aggro];
+    expect(s.clock.form).toEqual({ shape: { formId: "on-foot", statAmounts: {} } });
+    s.cast("walking-engine", [s.ref]);
+    const { attack, defense, aggro } = getForm("brass-shell").statPercent;
+    expect([s.clock.attack, s.clock.defense, s.clock.aggro]).toEqual([attack, defense, aggro].map((percent, i) => Math.round((own[i]! * percent) / 100)));
+    const turns = getEffectiveSkill(getSkill("walking-engine"), 25).effects![0]!.durationTurns!;
+    for (let round = 1; round < turns; round++) {
+      expect(s.clock.form!.overlay!.turnsRemaining).toBe(turns - round);
+      resolveRound(s.combat, s.ctx);
+    }
+    expect(s.clock.form!.overlay).toBeUndefined();
+    expect([s.clock.attack, s.clock.defense, s.clock.aggro]).toEqual(own);
+    wearOverlay(s.clock, "brass-shell", 3, []);
+    clearCombatResources(s.ctx);
+    expect(s.clock.form).toBeUndefined();
+  });
+
+  test("the shell pulls its share of every monster's targeting", () => {
+    const s = scene();
+    const pool = s.ctx.party;
+    const chance = () => targetingWeight(s.monsters[0]!, pool)(s.clock) / pool.reduce((sum, c) => sum + targetingWeight(s.monsters[0]!, pool)(c), 0);
+    wearOverlay(s.clock, "brass-shell", 3, []);
+    const pulled = chance();
+    const form = getForm("brass-shell");
+    const pull = form.targetPull;
+    form.targetPull = 0;
+    const unpulled = chance();
+    form.targetPull = pull;
+    expect(pulled).toBeCloseTo(pull + (1 - pull) * unpulled, 5);
   });
 });
 

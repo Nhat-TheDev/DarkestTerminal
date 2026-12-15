@@ -32,9 +32,6 @@ describe("status validation for the Clockmaker mechanics", () => {
   test("an unmodified status passes", () => {
     expect(() => validateStatusEffect(status({}))).not.toThrow();
   });
-  test("rejects an unknown spriteId", () => {
-    expect(() => validateStatusEffect(status({ spriteId: "no-such-form" }))).toThrow(/spriteId/);
-  });
   test("rejects a stepTrigger chance outside 0..1", () => {
     expect(() => validateStatusEffect(status({ stepTrigger: { ...step, chance: 1.5 } }))).toThrow(/chance/);
     expect(() => validateStatusEffect(status({ stepTrigger: { ...step, chance: -0.1 } }))).toThrow(/chance/);
@@ -972,8 +969,7 @@ describe("review fixes", () => {
   const slowSm: StatusEffectDefinition = { id: "fx-sm-up", name: "Fixture Boost", description: "x", perTurnEffects: [{ kind: "modifyCombatStat", combatStat: "attack", amount: 10 }] };
   const smBomb: StatusEffectDefinition = { ...bomb, id: "fx-sm-bomb", tickCategory: "statMod", detonation: { amount: 10, offenseMultiplierPercent: 100, splashPercent: 100, statusEffectId: slowSm.id, statusDurationTurns: 2 } };
   const endBomb: StatusEffectDefinition = { ...bomb, id: "fx-end-bomb", tickCategory: "statMod" };
-  const rangeStatus: StatusEffectDefinition = { id: "fx-range", name: "Fixture Range", description: "x", perTurnEffects: [], attackRange: "melee" };
-  const fixtures = [stunBomb, slowSm, smBomb, endBomb, rangeStatus];
+  const fixtures = [stunBomb, slowSm, smBomb, endBomb];
   beforeAll(() => STATUS_EFFECTS.push(...fixtures));
   afterAll(() => {
     for (const def of fixtures) STATUS_EFFECTS.splice(STATUS_EFFECTS.indexOf(def), 1);
@@ -1086,9 +1082,6 @@ describe("review fixes", () => {
   });
 
   describe("mechanics text", () => {
-    test("a status that sets the attack range says so", () => {
-      expect(formatStatusEffectMechanics(rangeStatus)).toContain("counts as melee while it lasts");
-    });
   });
 
   describe("a bomb that ends the fight at round end", () => {

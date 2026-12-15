@@ -20,6 +20,7 @@ export const SKILL_RULES = {
     placeFieldStatus: ["statusEffectId", "durationTurns"],
     detonateDevices: [],
     shiftForm: ["formChoices"],
+    overlayForm: ["formId", "durationTurns"],
   } as Record<string, string[]>,
   effectRequiredFields: {
     damage: ["amount"],

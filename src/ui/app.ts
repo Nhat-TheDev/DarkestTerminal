@@ -15,7 +15,8 @@ import { getSummonArchetype } from "../data/summons";
 import { getReligion } from "../data/religions";
 import { getRoom } from "../engine/dungeon";
 import { getFearTier, isHelpfulStatusEffect } from "../engine/resolver";
-import { activeSpriteId, getStatusEffect } from "../data/statusEffects";
+import { activeSpriteId, getForm } from "../data/forms";
+import { getStatusEffect } from "../data/statusEffects";
 import { isPartyExhausted, isPartyDying } from "../engine/survival";
 import { expCostForLevel, MAX_LEVEL } from "../data/levelGrowth";
 import { t } from "../data/strings";
@@ -1063,7 +1064,7 @@ export class App implements ScreenContext {
       const view = hpOverride?.get(c.id);
       return this.renderCharacterLines(
         view
-          ? { ...c, hp: view.hp, maxHp: view.maxHp ?? c.maxHp, isAlive: view.isAlive, level: view.level ?? c.level, mp: view.mp ?? c.mp, maxMp: view.maxMp ?? c.maxMp, survival: { ...c.survival, fear: view.fear ?? c.survival.fear }, activeStatusEffects: view.activeStatusEffects ?? c.activeStatusEffects }
+          ? { ...c, hp: view.hp, maxHp: view.maxHp ?? c.maxHp, isAlive: view.isAlive, level: view.level ?? c.level, mp: view.mp ?? c.mp, maxMp: view.maxMp ?? c.maxMp, survival: { ...c.survival, fear: view.fear ?? c.survival.fear }, activeStatusEffects: view.activeStatusEffects ?? c.activeStatusEffects, form: view.form }
           : c,
         satiety
       );
@@ -1271,7 +1272,11 @@ export class App implements ScreenContext {
         ...(eff.stacks && eff.stacks > 1 ? [colorChunk(t("ui.statusStacksSuffix", { stacks: eff.stacks }), color)] : []),
       ]);
     }
-    const noteLines = [...abilityLines, ...artifactLines, ...buffLines, ...debuffLines];
+    const { shape, overlay } = c.form ?? {};
+    const formLines: TextChunk[][] = shape
+      ? [[plainChunk("  "), colorChunk([getForm(shape.formId).name, ...(overlay ? [`${getForm(overlay.formId).name}${combatScreen.statusTurnsSuffix(overlay.turnsRemaining)}`] : [])].join(", "), PALETTE.mp)]]
+      : [];
+    const noteLines = [...abilityLines, ...artifactLines, ...formLines, ...buffLines, ...debuffLines];
 
     const summonLines: TextChunk[][] = this.game.ctx.summons
       .filter((s) => s.ownerId === c.id && s.hp > 0)
@@ -1421,7 +1426,7 @@ export class App implements ScreenContext {
       }
       // Read from the replayed snapshot so a clone spawned later in the round isn't shown early.
       const summonCount = this.game.ctx.summons.filter((m) => m.ownerId === c.id && (hpOverride ? hpOverride.get(m.id)?.isAlive === true : m.hp > 0)).length;
-      const formId = activeSpriteId({ activeStatusEffects: view?.activeStatusEffects ?? c.activeStatusEffects });
+      const formId = activeSpriteId({ form: view ? view.form : c.form });
       const label = summonCount > 0 ? `${style.abbr} ${FOCUS_GLYPH.summon.repeat(summonCount)}` : style.abbr;
       return { id, ...focusedUnit({ sprite: formId ? spriteForForm(formId) : spriteForClass(c.classId), label, labelColor: style.color, statusText: `${hp}/${maxHp}`, statusColor: hpColorFor(hp, maxHp), frameHeight }, lens) };
     });

@@ -1,4 +1,5 @@
 import { describe, test, expect, spyOn } from "bun:test";
+import { wearOverlay, wearShape } from "../src/engine/forms";
 import { Game } from "../src/engine/game";
 import { applyStatusEffectToActor } from "../src/engine/resolver";
 import { App } from "../src/ui/app";
@@ -995,9 +996,6 @@ describe("random-play teams", () => {
   });
 
   describe("a class with forms", () => {
-    const wear =(actor: Character, ...statusIds: string[]) => {
-      for (const id of statusIds) applyStatusEffectToActor(actor, id, BALANCE.combat.statusLastsFightFromTurns, { log: [] });
-    };
     function druidFight() {
       const { game, actor } = fightWith(["druid", "knight", "mage", "rogue"]);
       actor.level = 45;
@@ -1016,12 +1014,12 @@ describe("random-play teams", () => {
       const plan = planTurn(game, actor, druidRoles);
       expect(skillOf(plan)).toBe("change-of-skin");
       expect(plan.kind === "skill" && plan.form).toBe("lynx");
-      expect(game.queue(ref, "change-of-skin", [ref], { formStatusId: "lynx" })).toBeNull();
+      expect(game.queue(ref, "change-of-skin", [ref], { formId: "lynx" })).toBeNull();
     });
 
     test("a Druid in a shape that already has a strong ready attack stays and attacks", () => {
       const { game, actor } = druidFight();
-      wear(actor, "lynx");
+      wearShape(actor, "lynx", []);
       const plan = planTurn(game, actor, druidRoles);
       expect(skillOf(plan)).not.toBe("change-of-skin");
       expect(plan.kind === "skill" && plan.form).toBeUndefined();
@@ -1029,23 +1027,23 @@ describe("random-play teams", () => {
 
     test("a healer with a wounded ally and no heal in its shape goes back to its own shape; a striker does not", () => {
       const { game, actor } = druidFight();
-      wear(actor, "lynx");
+      wearShape(actor, "lynx", []);
       game.state.party[1]!.hp = 1;
       const healer = planTurn(game, actor, druidRoles);
       expect(skillOf(healer)).toBe("change-of-skin");
-      expect(healer.kind === "skill" && healer.form).toBeNull();
+      expect(healer.kind === "skill" && healer.form).toBe("own-shape");
       const striker = planTurn(game, actor, ["striker"]);
       expect(striker.kind === "skill" && striker.form).toBeUndefined();
     });
 
     test("an airborne-only fight preserves a healer's urgent shape recovery", () => {
       const { game, actor } = druidFight();
-      wear(actor, "lynx");
+      wearShape(actor, "lynx", []);
       for (const ref of game.livingEnemyRefs()) applyStatusEffectToActor(game.ctx.monsters.find((m) => m.id === ref.id)!, "airborne", 1, { log: [] });
       game.state.party[1]!.hp = 1;
       const turn = planTurn(game, actor, druidRoles);
       expect(skillOf(turn)).toBe("change-of-skin");
-      expect(turn.kind === "skill" && turn.form).toBeNull();
+      expect(turn.kind === "skill" && turn.form).toBe("own-shape");
       expect(skillOf(planTurn(game, actor, ["striker"]))).toBe("thorn-lash");
       game.state.party[1]!.hp = game.state.party[1]!.maxHp;
       expect(skillOf(planTurn(game, actor, druidRoles))).toBe("thorn-lash");
@@ -1053,18 +1051,16 @@ describe("random-play teams", () => {
 
     test("a plan never names the shape the Druid wears, and the engine takes every pick", () => {
       let picks = 0;
-      for (const worn of [[], ["bear"], ["lynx"]]) {
+      for (const worn of ["own-shape", "bear", "lynx"]) {
         for (const wounded of [false, true]) {
           const { game, actor, ref } = druidFight();
-          wear(actor, ...worn);
-          // With the profile's own record gone, the shape worn looks better than the bar in use.
-          for (const entry of actor.activeStatusEffects) delete entry.profileAmounts;
+          wearShape(actor, worn, []);
           actor.magicPower = 100;
           if (wounded) game.state.party[1]!.hp = 1;
           const turn = planTurn(game, actor, druidRoles);
           if (turn.kind === "skill" && turn.form !== undefined) {
-            expect(turn.form).not.toBe(worn[0] ?? null);
-            expect(game.queue(ref, turn.skill.id, [ref], { formStatusId: turn.form })).toBeNull();
+            expect(turn.form).not.toBe(worn);
+            expect(game.queue(ref, turn.skill.id, [ref], { formId: turn.form })).toBeNull();
             picks++;
           }
         }
@@ -1090,7 +1086,7 @@ describe("random-play teams", () => {
         expect(policy.chooseKey(app, parseFooter("[1-2] Shape   [Esc] Back"))).toBe("2");
         mockInput.pressKey("2");
         await renderOnce();
-        expect(game.state.combat!.queuedActions.find((a) => a.actor.id === actor.id)?.formStatusId).toBe("lynx");
+        expect(game.state.combat!.queuedActions.find((a) => a.actor.id === actor.id)?.formId).toBe("lynx");
       } finally {
         renderer.destroy();
       }
@@ -1098,7 +1094,7 @@ describe("random-play teams", () => {
 
     test("a shape is not left for another just while its attacks cool down", () => {
       const { game, actor } = druidFight();
-      wear(actor, "lynx");
+      wearShape(actor, "lynx", []);
       actor.cooldownsRemaining["rending-frenzy"] = 2;
       actor.cooldownsRemaining["hamstring-bite"] = 2;
       actor.cooldownsRemaining["feral-surge"] = 2;
@@ -1114,12 +1110,12 @@ describe("random-play teams", () => {
 
     test("Feral Surge is cast when ready in a shape, and Thorn Tempest while Feral lasts", () => {
       const { game, actor } = druidFight();
-      wear(actor, "lynx");
+      wearShape(actor, "lynx", []);
       actor.cooldownsRemaining["rending-frenzy"] = 3;
       actor.cooldownsRemaining["hamstring-bite"] = 3;
       actor.cooldownsRemaining["stalkers-poise"] = 3;
       expect(skillOf(planTurn(game, actor, druidRoles))).toBe("feral-surge");
-      wear(actor, "feral");
+      wearOverlay(actor, "feral", 2, []);
       expect(skillOf(planTurn(game, actor, druidRoles))).toBe("thorn-tempest");
     });
   });

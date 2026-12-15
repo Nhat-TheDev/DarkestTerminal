@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { CLASSES, activeFormId, effectiveCombatRole, getClass, getSkill, passiveFormBonus, skillInForm, validateClass } from "../src/data/classes";
+import { FORMS, activeSpriteId, getForm, validateForm } from "../src/data/forms";
+import { leaveForm, removeOverlay, tickOverlay, wearOverlay, wearShape } from "../src/engine/forms";
+import { effectiveAttackRange } from "../src/engine/monsterAI";
 import { STATUS_EFFECTS, validateStatusEffect } from "../src/data/statusEffects";
 import { applySkillEffects, queueAction, resolveRound, spawnAdditionalSummon, startCombat, withBasicAttackOverride } from "../src/engine/combat";
 import { recomputeCharacterStats } from "../src/engine/party";
@@ -14,9 +17,23 @@ import { spawnMonster } from "../src/data/monsters";
 import { makeCtx, pickAnyAction, spawnInto, withoutDamageRolls } from "./helpers";
 import { livingCharacterRefs } from "../src/engine/combat";
 import { formatPassiveEffect } from "../src/ui/screens/characterInfo";
-import type { CharacterClass, PassiveRankDefinition, SkillDefinition, StatusEffectDefinition } from "../src/types";
+import type { Character, CharacterClass, FormDefinition, PassiveRankDefinition, SkillDefinition, StatusEffectDefinition } from "../src/types";
 
-const formStatus = (id: string, formId?: string): StatusEffectDefinition => ({ id, name: id, description: "", perTurnEffects: [], endsWithCombat: true, ...(formId ? { formId } : {}) });
+const status = (id: string): StatusEffectDefinition => ({ id, name: id, description: "", perTurnEffects: [], endsWithCombat: true });
+const form = (id: string, statPercent: Partial<FormDefinition["statPercent"]> = {}, over: Partial<FormDefinition> = {}): FormDefinition => ({
+  id,
+  name: id,
+  description: "",
+  kind: "shape",
+  statPercent: { maxHp: 100, attack: 100, defense: 100, magicPower: 100, speed: 100, aggro: 100, ...statPercent },
+  combatRole: null,
+  attackRange: null,
+  basicAttack: null,
+  spriteId: null,
+  targetPull: 0,
+  countdown: over.kind === "overlay" ? "ownTurn" : null,
+  ...over,
+});
 const skill = (id: string, slot: number, over: Partial<SkillDefinition> = {}): SkillDefinition =>
   ({ id, name: id, description: "x", mpCost: 0, target: "singleEnemy", effects: [{ kind: "damage", amount: 1 }], slot, unlockLevel: 1, ...over }) as SkillDefinition;
 
@@ -24,12 +41,12 @@ const remove = (actor: { activeStatusEffects: { statusEffectId: string }[] }, id
   actor.activeStatusEffects = actor.activeStatusEffects.filter((s) => s.statusEffectId !== id) as never;
 };
 
-const statusCount = STATUS_EFFECTS.length;
+const formCount = FORMS.length;
 beforeAll(() => {
-  STATUS_EFFECTS.push(formStatus("fx-bear-shape", "fx-bear"), formStatus("fx-lynx-shape", "fx-lynx"), formStatus("fx-no-form"));
+  FORMS.push(form("fx-own"), form("fx-bear"), form("fx-lynx"), form("fx-over", {}, { kind: "overlay" }));
 });
 afterAll(() => {
-  STATUS_EFFECTS.length = statusCount;
+  FORMS.length = formCount;
 });
 
 describe("active form", () => {
@@ -44,9 +61,7 @@ describe("active form", () => {
       delete cls.defaultFormId;
     }
   }
-  const apply = (hero: Parameters<typeof applyStatusEffectToActor>[0], id: string) => applyStatusEffectToActor(hero, id, 5, { log: [] });
-
-  test("with no form status the class default is active", () => {
+  test("outside a fight the class default is active", () => {
     withForms((hero) => expect(activeFormId(hero)).toBe("fx-own"));
   });
 
@@ -55,33 +70,34 @@ describe("active form", () => {
     expect(activeFormId(ctx.party[0]!)).toBeUndefined();
   });
 
-  test("a form status replaces the default, and a status without a formId changes nothing", () => {
+  test("a worn shape replaces the default, and an overlay is active until it comes off", () => {
     withForms((hero) => {
-      apply(hero, "fx-no-form");
-      expect(activeFormId(hero)).toBe("fx-own");
-      apply(hero, "fx-bear-shape");
+      wearShape(hero, "fx-bear", []);
       expect(activeFormId(hero)).toBe("fx-bear");
-    });
-  });
-
-  test("the later of two form statuses wins and the earlier returns when it is removed", () => {
-    withForms((hero) => {
-      apply(hero, "fx-bear-shape");
-      apply(hero, "fx-lynx-shape");
-      expect(activeFormId(hero)).toBe("fx-lynx");
-      remove(hero, "fx-lynx-shape");
+      wearOverlay(hero, "fx-over", 2, []);
+      expect(activeFormId(hero)).toBe("fx-over");
+      removeOverlay(hero, []);
       expect(activeFormId(hero)).toBe("fx-bear");
-      remove(hero, "fx-bear-shape");
+      leaveForm(hero, []);
       expect(activeFormId(hero)).toBe("fx-own");
     });
   });
 
-  test("a monster has a form only through a form status", () => {
-    const { ctx } = makeCtx();
-    const rat = spawnInto(ctx, "dungeon-rat");
-    applyStatusEffectToActor(rat, "fx-bear-shape", 5, { log: [] });
-    expect(activeFormId(rat)).toBe("fx-bear");
-    expect(activeFormId(spawnInto(ctx, "dungeon-rat"))).toBeUndefined();
+  test("a combat starts every class with forms in its default shape, and a class without forms in none", () => {
+    withForms((hero) => {
+      const { ctx } = makeCtx();
+      ctx.party[0] = hero;
+      startCombat("r1", [spawnInto(ctx, "dungeon-rat").id], ctx, false);
+      expect(hero.form?.shape.formId).toBe("fx-own");
+      expect(ctx.party.filter((c) => !getClass(c.classId).defaultFormId).every((c) => c.form === undefined)).toBe(true);
+    });
+  });
+
+  test("an overlay needs a shape beneath it", () => {
+    withForms((hero) => {
+      wearOverlay(hero, "fx-over", 2, []);
+      expect(hero.form).toBeUndefined();
+    });
   });
 
   test("skillInForm: no forms means every form, otherwise only the listed ones", () => {
@@ -124,7 +140,7 @@ describe("the skill bar follows the form", () => {
       expect(queueAction(combat, me, bearOnly.id, target, ctx)).toEqual({ reason: "This skill belongs to another shape." });
       expect(queueAction(combat, me, ownOnly.id, target, ctx)).toBeNull();
       combat.queuedActions.length = 0;
-      applyStatusEffectToActor(hero, "fx-bear-shape", 5, { log: [] });
+      wearShape(hero, "fx-bear", []);
       expect(queueAction(combat, me, ownOnly.id, target, ctx)).toEqual({ reason: "This skill belongs to another shape." });
       expect(queueAction(combat, me, bearOnly.id, target, ctx)).toBeNull();
     } finally {
@@ -137,7 +153,7 @@ describe("the skill bar follows the form", () => {
     try {
       expect(queueAction(combat, me, anyForm.id, target, ctx)).toBeNull();
       combat.queuedActions.length = 0;
-      applyStatusEffectToActor(hero, "fx-bear-shape", 5, { log: [] });
+      wearShape(hero, "fx-bear", []);
       expect(queueAction(combat, me, anyForm.id, target, ctx)).toBeNull();
     } finally {
       restore();
@@ -149,7 +165,7 @@ describe("the skill bar follows the form", () => {
     try {
       const ids = () => skillEntries(hero).map((s) => s.id).filter((id) => id.startsWith("fx-"));
       expect(ids()).toEqual(["fx-own-only", "fx-any-form"]);
-      applyStatusEffectToActor(hero, "fx-bear-shape", 5, { log: [] });
+      wearShape(hero, "fx-bear", []);
       expect(ids()).toEqual(["fx-bear-only", "fx-any-form"]);
       expect(skillEntries(hero).some((s) => s.slot === 0)).toBe(true);
     } finally {
@@ -161,13 +177,13 @@ describe("the skill bar follows the form", () => {
     const { ctx, hero, combat, restore, target, me } = setup();
     try {
       hero.cooldownsRemaining[ownOnly.id] = 3;
-      applyStatusEffectToActor(hero, "fx-bear-shape", 9, { log: [] });
+      wearShape(hero, "fx-bear", []);
       resolveRound(combat, ctx);
       expect(hero.cooldownsRemaining[ownOnly.id]).toBe(2);
       resolveRound(combat, ctx);
       resolveRound(combat, ctx);
       expect(hero.cooldownsRemaining[ownOnly.id]).toBe(0);
-      remove(hero, "fx-bear-shape");
+      leaveForm(hero, []);
       expect(queueAction(combat, me, ownOnly.id, target, ctx)).toBeNull();
     } finally {
       restore();
@@ -214,10 +230,16 @@ describe("class validation for forms", () => {
     expect(() => validateClass(six)).toThrow(/must have exactly 7 skills/);
   });
 
-  test("a form the class and statuses do not know throws", () => {
+  test("an unknown form throws, as does a default form that is not a shape", () => {
     const cls = formsClass();
     cls.skills[1]!.forms = ["no-such-form"];
     expect(() => validateClass(cls)).toThrow(/unknown form "no-such-form"/);
+    for (const bad of [undefined, "no-such-form", "fx-over"]) expect(() => validateClass({ ...formsClass(), defaultFormId: bad })).toThrow(/"defaultFormId" that is a shape/);
+  });
+
+  test("a default form that is not a shape throws even when no skill names a form", () => {
+    expect(() => validateClass({ ...clone(), defaultFormId: "fx-over" })).toThrow(/"defaultFormId" that is a shape/);
+    expect(() => validateClass({ ...clone(), defaultFormId: "fx-own" })).not.toThrow();
   });
 
   test("a slot outside 0..6 throws", () => {
@@ -263,199 +285,179 @@ describe("class validation for forms", () => {
   });
 
   test("the live classes are untouched", () => {
-    expect(CLASSES.filter((c) => c.id !== "druid").every((c) => c.skills.length === 7 && c.defaultFormId === undefined)).toBe(true);
+    expect(CLASSES.filter((c) => c.id !== "druid").every((c) => c.skills.length === 7)).toBe(true);
   });
 });
 
-describe("form stat profiles", () => {
-  let profileCount = 0;
-  const prof = (id: string, over: Partial<StatusEffectDefinition>): StatusEffectDefinition => ({ ...formStatus(id), ...over });
+describe("form stats", () => {
+  const ALL = { attack: 150, defense: 50, speed: 200, magicPower: 0, aggro: 300, maxHp: 200 };
+  let count = 0;
+  let statuses = 0;
   beforeAll(() => {
-    profileCount = STATUS_EFFECTS.length;
-    STATUS_EFFECTS.push(
-      prof("fx-p-atk", { statProfile: { percent: { attack: 150 } } }),
-      prof("fx-p-atk2", { statProfile: { percent: { attack: 200 } } }),
-      prof("fx-p-all", { statProfile: { percent: { attack: 150, defense: 50, speed: 200, magicPower: 0, aggro: 300, maxHp: 200 } } }),
-      prof("fx-p-gain", { statProfile: { percent: { attack: 100 }, gains: [{ from: "defense", to: "attack", percent: 50 }] } }),
-      prof("fx-p-hp", { statProfile: { percent: { maxHp: 200 } } }),
-      prof("fx-p-hp-half", { statProfile: { percent: { maxHp: 50 } } }),
-      prof("fx-p-hp-tiny", { statProfile: { percent: { maxHp: 1 } } }),
-      prof("fx-buff-atk", { perTurnEffects: [{ kind: "modifyCombatStat", combatStat: "attack", amount: 10 }] })
+    count = FORMS.length;
+    statuses = STATUS_EFFECTS.length;
+    FORMS.push(
+      form("fx-p-atk", { attack: 150 }),
+      form("fx-p-all", ALL),
+      form("fx-p-hp", { maxHp: 200 }),
+      form("fx-p-hp-half", { maxHp: 50 }),
+      form("fx-p-hp-tiny", { maxHp: 1 }),
+      form("fx-p-hp-most", { maxHp: 80 }),
+      form("fx-p-over", { attack: 200 }, { kind: "overlay" })
     );
+    STATUS_EFFECTS.push({ ...status("fx-buff-atk"), perTurnEffects: [{ kind: "modifyCombatStat", combatStat: "attack", amount: 10 }] });
   });
   afterAll(() => {
-    STATUS_EFFECTS.length = profileCount;
+    FORMS.length = count;
+    STATUS_EFFECTS.length = statuses;
   });
 
-  const hero = () => {
-    const h = makeCtx().ctx.party[0]!;
-    h.attack = 40;
-    h.defense = 20;
-    h.speed = 10;
-    h.magicPower = 10;
-    h.aggro = 5;
-    h.maxHp = 200;
-    h.hp = 200;
-    return h;
-  };
-  const give = (h: ReturnType<typeof hero>, id: string) => applyStatusEffectToActor(h, id, 5, { log: [] });
-  const entry = (h: ReturnType<typeof hero>, id: string) => h.activeStatusEffects.find((s) => s.statusEffectId === id)!;
-  const expire = (h: ReturnType<typeof hero>, id: string) => expireStatusEffect(h, entry(h, id), { log: [] });
+  const hero = () => Object.assign(makeCtx().ctx.party[0]!, { attack: 40, defense: 20, speed: 10, magicPower: 10, aggro: 5, maxHp: 200, hp: 200 });
+  type Hero = ReturnType<typeof hero>;
+  const stats = (h: Hero) => [h.attack, h.defense, h.speed, h.magicPower, h.aggro, h.maxHp, h.hp];
+  const wear = (h: Hero, id: string) => wearShape(h, id, []);
+  const leave = (h: Hero) => leaveForm(h, []);
 
-  test("percent sets a stat to that percent of its base, and expiry returns it", () => {
+  test("every stat is set to its percent, and all return exactly", () => {
     const h = hero();
-    give(h, "fx-p-atk");
-    expect(h.attack).toBe(60);
-    expect(entry(h, "fx-p-atk").profileAmounts).toEqual({ attack: 20 });
-    expect(entry(h, "fx-p-atk").appliedAmounts).toEqual({});
-    expire(h, "fx-p-atk");
-    expect(h.attack).toBe(40);
+    wear(h, "fx-p-all");
+    expect(stats(h)).toEqual([60, 10, 20, 0, 15, 400, 400]);
+    expect(h.form!.shape.statAmounts).toEqual({ attack: 20, defense: -10, speed: 10, magicPower: -10, aggro: 10, maxHp: 200 });
+    leave(h);
+    expect(stats(h)).toEqual([40, 20, 10, 10, 5, 200, 200]);
+    expect(h.form).toBeUndefined();
   });
 
-  test("every stat in percent is reshaped, including maxHp, and all return", () => {
+  test("shifting straight from one shape to another measures from the character's own stats", () => {
     const h = hero();
-    give(h, "fx-p-all");
-    expect([h.attack, h.defense, h.speed, h.magicPower, h.aggro, h.maxHp]).toEqual([60, 10, 20, 0, 15, 400]);
-    expire(h, "fx-p-all");
-    expect([h.attack, h.defense, h.speed, h.magicPower, h.aggro, h.maxHp, h.hp]).toEqual([40, 20, 10, 10, 5, 200, 200]);
+    wear(h, "fx-p-all");
+    wear(h, "fx-p-atk");
+    expect(stats(h)).toEqual([60, 20, 10, 10, 5, 200, 200]);
   });
 
-  test("a buff already on the bearer is not copied into the form", () => {
+  test("a buff already on the bearer is not copied into a shape or an overlay", () => {
     const h = hero();
-    give(h, "fx-buff-atk");
-    expect(h.attack).toBe(50);
-    give(h, "fx-p-atk");
-    expect(entry(h, "fx-p-atk").profileAmounts).toEqual({ attack: 20 });
+    applyStatusEffectToActor(h, "fx-buff-atk", 5, { log: [] });
+    wear(h, "fx-p-atk");
     expect(h.attack).toBe(70);
-    expire(h, "fx-p-atk");
+    wearOverlay(h, "fx-p-over", 2, []);
+    expect(h.form!.overlay!.statAmounts).toEqual({ attack: 60 });
+    leave(h);
     expect(h.attack).toBe(50);
-    expect(entry(h, "fx-buff-atk").appliedAmounts).toEqual({ attack: 10 });
-    expire(h, "fx-buff-atk");
-    expect(h.attack).toBe(40);
   });
 
-  test("gains adds a percent of one base stat to another, read before any delta lands", () => {
+  test("an overlay multiplies the stats of the shape beneath, and only its own share comes off", () => {
     const h = hero();
-    give(h, "fx-p-gain");
-    expect(h.attack).toBe(50);
-    expect(entry(h, "fx-p-gain").profileAmounts).toEqual({ attack: 10 });
-    expire(h, "fx-p-gain");
-    expect(h.attack).toBe(40);
+    wear(h, "fx-p-atk");
+    wearOverlay(h, "fx-p-over", 2, []);
+    expect(h.attack).toBe(120);
+    wearOverlay(h, "fx-p-over", 2, []);
+    expect(h.attack).toBe(120);
+    removeOverlay(h, []);
+    expect(h.attack).toBe(60);
   });
 
-  test("HP keeps its share of max HP on apply and on undo", () => {
+  test("an own-turn overlay counts down only after a turn it was worn for, not at the end of a round", () => {
+    const h = hero();
+    wear(h, "fx-p-atk");
+    wearOverlay(h, "fx-p-over", 2, []);
+    tickOverlay(h, "ownTurn", undefined, []);
+    tickOverlay(h, "roundEnd", h.form!.overlay, []);
+    expect(h.form!.overlay!.turnsRemaining).toBe(2);
+    tickOverlay(h, "ownTurn", h.form!.overlay, []);
+    tickOverlay(h, "ownTurn", h.form!.overlay, []);
+    expect(h.form!.overlay).toBeUndefined();
+    expect(h.attack).toBe(60);
+  });
+
+  test("HP keeps its share of max HP both ways", () => {
     const h = hero();
     h.hp = 100;
-    give(h, "fx-p-hp");
+    wear(h, "fx-p-hp");
     expect([h.maxHp, h.hp]).toEqual([400, 200]);
-    expire(h, "fx-p-hp");
+    leave(h);
     expect([h.maxHp, h.hp]).toEqual([200, 100]);
+    Object.assign(h, { maxHp: 100, hp: 7 });
+    wear(h, "fx-p-hp-most");
+    expect([h.maxHp, h.hp]).toEqual([80, 6]);
+    leave(h);
+    expect([h.maxHp, h.hp]).toEqual([100, 7]);
   });
 
   test("a fallen bearer stays at 0 HP, and a living one keeps at least 1", () => {
     const fallen = hero();
     fallen.hp = 0;
-    give(fallen, "fx-p-hp");
+    wear(fallen, "fx-p-hp");
     expect(fallen.hp).toBe(0);
-    expire(fallen, "fx-p-hp");
+    leave(fallen);
     expect(fallen.hp).toBe(0);
     const low = hero();
     low.hp = 1;
-    give(low, "fx-p-hp-tiny");
+    wear(low, "fx-p-hp-tiny");
     expect([low.maxHp, low.hp]).toEqual([2, 1]);
-    expire(low, "fx-p-hp-tiny");
+    leave(low);
     expect([low.maxHp, low.hp]).toEqual([200, 1]);
-    const shrunk = hero();
-    shrunk.hp = 1;
-    give(shrunk, "fx-p-hp-half");
-    expect(shrunk.hp).toBe(1);
+    wear(low, "fx-p-hp-half");
+    expect(low.hp).toBe(1);
   });
 
-  test("a refresh keeps the profile and does not apply it twice", () => {
+  test("a recompute keeps the form, also after a JSON round trip", () => {
     const h = hero();
-    give(h, "fx-p-atk");
-    const before = entry(h, "fx-p-atk").profileAmounts;
-    give(h, "fx-p-atk");
-    expect(h.activeStatusEffects).toHaveLength(1);
-    expect(h.attack).toBe(60);
-    expect(entry(h, "fx-p-atk").profileAmounts).toEqual(before);
-    expire(h, "fx-p-atk");
-    expect(h.attack).toBe(40);
-  });
-
-  test("layered forms stack, and each removal undoes only its own, in either order", () => {
-    const h = hero();
-    give(h, "fx-p-atk");
-    give(h, "fx-p-atk2");
-    expect(h.attack).toBe(100);
-    expire(h, "fx-p-atk2");
-    expect(h.attack).toBe(60);
-    expire(h, "fx-p-atk");
-    expect(h.attack).toBe(40);
-    const g = hero();
-    give(g, "fx-p-atk");
-    give(g, "fx-p-atk2");
-    expire(g, "fx-p-atk");
-    expect(g.attack).toBe(80);
-    expire(g, "fx-p-atk2");
-    expect(g.attack).toBe(40);
-  });
-
-  test("a recompute keeps the profile", () => {
-    const h = hero();
-    give(h, "fx-p-all");
-    const shaped = [h.attack, h.defense, h.speed, h.magicPower, h.aggro, h.maxHp];
     const unshaped = hero();
+    wear(h, "fx-p-all");
+    wearOverlay(h, "fx-p-over", 2, []);
+    const amounts = structuredClone(h.form!);
     recomputeCharacterStats(h, 100, null);
     recomputeCharacterStats(unshaped, 100, null);
-    expect(h.attack - unshaped.attack).toBe(entry(h, "fx-p-all").profileAmounts!.attack!);
-    expect(h.maxHp - unshaped.maxHp).toBe(entry(h, "fx-p-all").profileAmounts!.maxHp!);
-    expect(shaped).toHaveLength(6);
-    expire(h, "fx-p-all");
-    recomputeCharacterStats(h, 100, null);
-    expect(h.attack).toBe(unshaped.attack);
-  });
-
-  test("a JSON round trip keeps profileAmounts and a recompute agrees", () => {
-    const h = hero();
-    give(h, "fx-p-all");
-    recomputeCharacterStats(h, 100, null);
-    const loaded = JSON.parse(JSON.stringify(h)) as typeof h;
-    expect(loaded.activeStatusEffects[0]!.profileAmounts).toEqual(h.activeStatusEffects[0]!.profileAmounts);
-    const { attack, maxHp, aggro } = loaded;
+    expect(h.attack - unshaped.attack).toBe(amounts.shape.statAmounts.attack! + amounts.overlay!.statAmounts.attack!);
+    expect(h.maxHp - unshaped.maxHp).toBe(amounts.shape.statAmounts.maxHp!);
+    const loaded = JSON.parse(JSON.stringify(h)) as Hero;
+    expect(loaded.form).toEqual(h.form);
     recomputeCharacterStats(loaded, 100, null);
-    expect([loaded.attack, loaded.maxHp, loaded.aggro]).toEqual([attack, maxHp, aggro]);
+    expect(stats(loaded)).toEqual(stats(h));
+    leave(h);
+    expect(h.attack).toBe(unshaped.attack);
   });
 });
 
-describe("form combat role", () => {
-  let roleCount = 0;
+describe("what a form lends its wearer", () => {
+  let count = 0;
+  let statuses = 0;
+  const strike = { name: "Maul", amount: 3, offenseMultiplierPercent: 90, damageType: "physical" as const, isMagic: false, grantsRankTokens: true, upgrade: null };
   beforeAll(() => {
-    roleCount = STATUS_EFFECTS.length;
-    STATUS_EFFECTS.push(
-      { ...formStatus("fx-r-guard"), combatRole: "guard" },
-      { ...formStatus("fx-r-magic"), combatRole: "magic" },
-      ...["fx-r-a", "fx-r-m", "fx-r-g"].map((id) => formStatus(id))
-    );
+    count = FORMS.length;
+    statuses = STATUS_EFFECTS.length;
+    FORMS.push(form("fx-r-guard", {}, { combatRole: "guard", attackRange: "melee", basicAttack: strike, spriteId: "bear" }), form("fx-r-over", {}, { kind: "overlay", combatRole: "magic" }));
+    STATUS_EFFECTS.push(...["fx-r-a", "fx-r-m", "fx-r-g"].map(status), { ...status("fx-r-strike"), basicAttackOverride: { name: "Wrench", amount: 1, offenseMultiplierPercent: 10 } });
   });
   afterAll(() => {
-    STATUS_EFFECTS.length = roleCount;
+    FORMS.length = count;
+    STATUS_EFFECTS.length = statuses;
   });
-  const give = (h: Parameters<typeof applyStatusEffectToActor>[0], id: string) => applyStatusEffectToActor(h, id, 5, { log: [] });
 
-  test("effectiveCombatRole: class role by default, the latest declared form role wins, and it falls back", () => {
+  test("the combat role comes from the overlay, then the shape, then the class", () => {
     const h = makeCtx().ctx.party.find((c) => getClass(c.classId).combatRole === "attack")!;
     expect(effectiveCombatRole(h)).toBe("attack");
-    give(h, "fx-no-form");
+    wearShape(h, "fx-bear", []);
     expect(effectiveCombatRole(h)).toBe("attack");
-    give(h, "fx-r-guard");
+    wearShape(h, "fx-r-guard", []);
     expect(effectiveCombatRole(h)).toBe("guard");
-    give(h, "fx-r-magic");
+    wearOverlay(h, "fx-over", 2, []);
+    expect(effectiveCombatRole(h)).toBe("guard");
+    wearOverlay(h, "fx-r-over", 2, []);
     expect(effectiveCombatRole(h)).toBe("magic");
-    remove(h, "fx-r-magic");
-    expect(effectiveCombatRole(h)).toBe("guard");
-    remove(h, "fx-r-guard");
-    expect(effectiveCombatRole(h)).toBe("attack");
+  });
+
+  test("the strike of a form gives way to a status that sets its own; range and sprite stay the form's", () => {
+    const mage = makeCtx().ctx.party.find((c) => c.classId === "mage")!;
+    const basic = getClass("mage").skills.find((s) => s.slot === 0)!;
+    const shown = () => [withBasicAttackOverride(basic, mage).name, effectiveAttackRange(mage), activeSpriteId(mage)];
+    expect(shown()).toEqual([basic.name, "ranged", undefined]);
+    wearShape(mage, "fx-r-guard", []);
+    wearOverlay(mage, "fx-over", 2, []);
+    expect(shown()).toEqual(["Maul", "melee", "bear"]);
+    applyStatusEffectToActor(mage, "fx-r-strike", 5, { log: [] });
+    expect(shown()).toEqual(["Wrench", "melee", "bear"]);
   });
 
   test("statusByTargetRole picks the variant of the form's role", () => {
@@ -468,46 +470,62 @@ describe("form combat role", () => {
     applySkillEffects(roleBuff, ctx.party[0]!, [target], combat, ctx, combat.log);
     expect(landed()).toEqual(["fx-r-a"]);
     target.activeStatusEffects = [];
-    give(target, "fx-r-guard");
+    wearShape(target, "fx-r-guard", []);
     applySkillEffects(roleBuff, ctx.party[0]!, [target], combat, ctx, combat.log);
     expect(landed()).toEqual(["fx-r-g"]);
   });
 });
 
-describe("status profile and role validation", () => {
-  const ok = formStatus("fx-v");
-  test("a valid profile and role pass", () => {
-    expect(() => validateStatusEffect({ ...ok, combatRole: "magic", statProfile: { percent: { attack: 0, maxHp: 150 }, gains: [{ from: "defense", to: "attack", percent: 20 }] } })).not.toThrow();
+describe("form validation", () => {
+  const ok = form("fx-v");
+  test("a form that declares every field passes, and one missing any field is refused", () => {
+    expect(() => validateForm(ok)).not.toThrow();
+    for (const field of Object.keys(ok)) {
+      const partial: Record<string, unknown> = { ...ok };
+      delete partial[field];
+      expect(() => validateForm(partial as never), field).toThrow(new RegExp(`needs a "${field}"`));
+    }
   });
-  test("an unknown role throws", () => {
-    expect(() => validateStatusEffect({ ...ok, combatRole: "tank" as never })).toThrow(/combatRole/);
+  test("an unknown field is refused", () => {
+    expect(() => validateForm({ ...ok, perTurnEffects: [] } as never)).toThrow(/unknown field "perTurnEffects"/);
   });
-  test("a bad percent throws", () => {
-    expect(() => validateStatusEffect({ ...ok, statProfile: { percent: { attack: -1 } } })).toThrow(/percent/);
-    expect(() => validateStatusEffect({ ...ok, statProfile: { percent: { attack: Number.NaN } } })).toThrow(/percent/);
-    expect(() => validateStatusEffect({ ...ok, statProfile: { gains: [{ from: "attack", to: "defense", percent: Infinity }] } })).toThrow(/percent/);
+  test("every stat needs a percent from 0 up, and no other stat is taken", () => {
+    for (const attack of [-1, Number.NaN, Infinity, undefined]) expect(() => validateForm(form("fx-v", { attack }))).toThrow(/statPercent for "attack"/);
+    expect(() => validateForm(form("fx-v", { luck: 100 } as never))).toThrow(/unknown stat "luck"/);
   });
-  test("an unknown stat throws", () => {
-    expect(() => validateStatusEffect({ ...ok, statProfile: { percent: { luck: 100 } as never } })).toThrow(/unknown stat/);
-    expect(() => validateStatusEffect({ ...ok, statProfile: { gains: [{ from: "luck" as never, to: "attack", percent: 10 }] } })).toThrow(/unknown stat/);
-    expect(() => validateStatusEffect({ ...ok, statProfile: { gains: [{ from: "attack", to: "luck" as never, percent: 10 }] } })).toThrow(/unknown stat/);
+  test("a bad kind, role, range, sprite or strike is refused", () => {
+    expect(() => validateForm({ ...ok, kind: "skin" as never })).toThrow(/"kind"/);
+    expect(() => validateForm({ ...ok, combatRole: "tank" as never })).toThrow(/combatRole/);
+    expect(() => validateForm({ ...ok, attackRange: "far" as never })).toThrow(/attackRange/);
+    expect(() => validateForm({ ...ok, spriteId: "no-such" })).toThrow(/spriteId/);
+    const strike = { name: "x", amount: 1, offenseMultiplierPercent: 100, damageType: "physical" as const, isMagic: false, grantsRankTokens: true, upgrade: null };
+    expect(() => validateForm({ ...ok, basicAttack: strike })).not.toThrow();
+    expect(() => validateForm({ ...ok, basicAttack: { ...strike, amount: -1 } })).toThrow(/basicAttack/);
+    expect(() => validateForm({ ...ok, basicAttack: { ...strike, grantsRankTokens: undefined as never } })).toThrow(/grantsRankTokens/);
+    expect(() => validateForm({ ...ok, basicAttack: { ...strike, upgrade: undefined as never } })).toThrow(/"upgrade"/);
+  });
+  test("a target pull outside 0 to 1, a shape that counts down and an overlay that does not are refused", () => {
+    for (const targetPull of [-0.1, 1.1, Number.NaN]) expect(() => validateForm({ ...ok, targetPull })).toThrow(/targetPull/);
+    expect(() => validateForm({ ...ok, countdown: "ownTurn" })).toThrow(/countdown/);
+    expect(() => validateForm({ ...ok, kind: "overlay" })).toThrow(/countdown/);
   });
 });
 
 describe("shifting into a chosen form", () => {
   let shiftCount = 0;
-  const own = { buffStatusId: "fx-sh-b-own", buffDurationTurns: 2 };
-  const bear = { formStatusId: "fx-sh-bear", buffStatusId: "fx-sh-b-bear", buffDurationTurns: 2 };
-  const lynx = { formStatusId: "fx-sh-lynx", buffStatusId: "fx-sh-b-lynx", buffDurationTurns: 3 };
+  let shiftForms = 0;
+  const own = { formId: "fx-own", buffStatusId: "fx-sh-b-own", buffDurationTurns: 2 };
+  const bear = { formId: "fx-sh-bear", buffStatusId: "fx-sh-b-bear", buffDurationTurns: 2 };
+  const lynx = { formId: "fx-sh-lynx", buffStatusId: "fx-sh-b-lynx", buffDurationTurns: 3 };
   const shift = skill("fx-shift", 1, { target: "self", effects: [{ kind: "shiftForm", formChoices: [own, bear, lynx] }] });
   const buff = (id: string, stat: "attack" | "defense" | "speed" | "magicPower") =>
     ({ id, name: id, description: "", tickCategory: "special", endsWithCombat: true, perTurnEffects: [{ kind: "modifyCombatStat", combatStat: stat, amount: 5 }] }) as StatusEffectDefinition;
 
   beforeAll(() => {
     shiftCount = STATUS_EFFECTS.length;
+    shiftForms = FORMS.length;
+    FORMS.push(form("fx-sh-bear", { attack: 150, maxHp: 200 }), form("fx-sh-lynx", { speed: 200, defense: 50 }));
     STATUS_EFFECTS.push(
-      { ...formStatus("fx-sh-bear", "fx-bear"), statProfile: { percent: { attack: 150, maxHp: 200 } } },
-      { ...formStatus("fx-sh-lynx", "fx-lynx"), statProfile: { percent: { speed: 200, defense: 50 } } },
       buff("fx-sh-b-own", "magicPower"),
       buff("fx-sh-b-bear", "defense"),
       buff("fx-sh-b-lynx", "speed")
@@ -515,6 +533,7 @@ describe("shifting into a chosen form", () => {
   });
   afterAll(() => {
     STATUS_EFFECTS.length = shiftCount;
+    FORMS.length = shiftForms;
   });
 
   function setup() {
@@ -532,11 +551,11 @@ describe("shifting into a chosen form", () => {
     Object.assign(hero, { attack: 40, defense: 20, speed: 10, magicPower: 10, aggro: 5, maxHp: 200, hp: 200, mp: 99 });
     const me = { kind: "character" as const, id: hero.id };
     const stats = () => [hero.attack, hero.defense, hero.speed, hero.magicPower, hero.aggro, hero.maxHp, hero.hp];
-    const cast = (pick?: string | null) => {
-      const err = queueAction(combat, me, shift.id, [me], ctx, pick === undefined ? {} : { formStatusId: pick });
+    const cast = (pick?: string) => {
+      const err = queueAction(combat, me, shift.id, [me], ctx, pick === undefined ? {} : { formId: pick });
       return err;
     };
-    const round = (pick: string | null) => {
+    const round = (pick: string) => {
       expect(cast(pick)).toBeNull();
       resolveRound(combat, ctx);
     };
@@ -561,8 +580,8 @@ describe("shifting into a chosen form", () => {
   test("a pick that is not one of the choices is refused", () => {
     const s = setup();
     try {
-      expect(s.cast("fx-bear-shape")).toEqual({ reason: "That shape is not on offer." });
-      expect(s.cast("no-such-status")).toEqual({ reason: "That shape is not on offer." });
+      expect(s.cast("fx-bear")).toEqual({ reason: "That shape is not on offer." });
+      expect(s.cast("no-such-form")).toEqual({ reason: "That shape is not on offer." });
       expect(s.combat.queuedActions).toHaveLength(0);
     } finally {
       s.restore();
@@ -576,7 +595,7 @@ describe("shifting into a chosen form", () => {
       getClass(s.hero.classId).skills.push(plain);
       s.hero.unlockedSkillIds.push(plain.id);
       const target = [{ kind: "monster" as const, id: s.rat.id }];
-      expect(queueAction(s.combat, s.me, plain.id, target, s.ctx, { formStatusId: null })).toEqual({ reason: "That shape is not on offer." });
+      expect(queueAction(s.combat, s.me, plain.id, target, s.ctx, { formId: "fx-own" })).toEqual({ reason: "That shape is not on offer." });
       expect(queueAction(s.combat, s.me, plain.id, target, s.ctx)).toBeNull();
       getClass(s.hero.classId).skills.splice(getClass(s.hero.classId).skills.indexOf(plain), 1);
     } finally {
@@ -587,9 +606,9 @@ describe("shifting into a chosen form", () => {
   test("the form the caster already has is refused, for an animal and for the own shape", () => {
     const s = setup();
     try {
-      expect(s.cast(null)).toEqual({ reason: "Already in that shape." });
+      expect(s.cast("fx-own")).toEqual({ reason: "Already in that shape." });
       expect(s.combat.queuedActions).toHaveLength(0);
-      applyStatusEffectToActor(s.hero, "fx-sh-bear", 5, { log: [] });
+      wearShape(s.hero, "fx-sh-bear", []);
       expect(s.cast("fx-sh-bear")).toEqual({ reason: "Already in that shape." });
       expect(s.combat.queuedActions).toHaveLength(0);
       expect(s.cast("fx-sh-lynx")).toBeNull();
@@ -599,32 +618,31 @@ describe("shifting into a chosen form", () => {
     }
   });
 
-  test("a legal pick queues with the pick on the action, null included", () => {
+  test("a legal pick queues with the pick on the action", () => {
     const s = setup();
     try {
       expect(s.cast("fx-sh-bear")).toBeNull();
-      expect(s.combat.queuedActions[0]!.formStatusId).toBe("fx-sh-bear");
+      expect(s.combat.queuedActions[0]!.formId).toBe("fx-sh-bear");
       s.combat.queuedActions.length = 0;
-      applyStatusEffectToActor(s.hero, "fx-sh-bear", 5, { log: [] });
-      expect(s.cast(null)).toBeNull();
-      expect(s.combat.queuedActions[0]).toHaveProperty("formStatusId", null);
+      wearShape(s.hero, "fx-sh-bear", []);
+      expect(s.cast("fx-own")).toBeNull();
+      expect(s.combat.queuedActions[0]).toHaveProperty("formId", "fx-own");
     } finally {
       s.restore();
     }
   });
 
-  test("resolving shifts the form: new status and profile in, the buff lands, no old form left", () => {
+  test("resolving shifts the form: new stats in, the buff lands, no old form left", () => {
     const s = setup();
     try {
       s.round("fx-sh-bear");
-      expect(activeFormId(s.hero)).toBe("fx-bear");
-      expect(s.ids()).toEqual(["fx-sh-bear", "fx-sh-b-bear"]);
+      expect(activeFormId(s.hero)).toBe("fx-sh-bear");
+      expect(s.ids()).toEqual(["fx-sh-b-bear"]);
       expect(s.stats()).toEqual([60, 25, 10, 10, 5, 400, 400]);
       const buffEntry = s.hero.activeStatusEffects.find((a) => a.statusEffectId === "fx-sh-b-bear")!;
       expect([buffEntry.turnsRemaining, buffEntry.durationTurns]).toEqual([2, 2]);
       s.round("fx-sh-lynx");
-      expect(activeFormId(s.hero)).toBe("fx-lynx");
-      expect(s.ids().filter((id) => id === "fx-sh-bear")).toEqual([]);
+      expect(activeFormId(s.hero)).toBe("fx-sh-lynx");
       expect(s.hero.activeStatusEffects.find((a) => a.statusEffectId === "fx-sh-b-lynx")!.durationTurns).toBe(3);
       expect([s.hero.attack, s.hero.maxHp, s.hero.hp]).toEqual([40, 200, 200]);
       expect(s.hero.speed).toBe(10 + 5 + 10);
@@ -637,11 +655,8 @@ describe("shifting into a chosen form", () => {
     const s = setup();
     try {
       s.round("fx-sh-bear");
-      const entry = s.hero.activeStatusEffects.find((a) => a.statusEffectId === "fx-sh-bear")!;
-      expect(entry.turnsRemaining).toBeUndefined();
-      expect(entry.durationTurns).toBeUndefined();
       for (let i = 0; i < 3; i++) resolveRound(s.combat, s.ctx);
-      expect(activeFormId(s.hero)).toBe("fx-bear");
+      expect(activeFormId(s.hero)).toBe("fx-sh-bear");
     } finally {
       s.restore();
     }
@@ -653,10 +668,8 @@ describe("shifting into a chosen form", () => {
       const before = s.stats();
       s.round("fx-sh-bear");
       s.round("fx-sh-lynx");
-      s.round(null);
+      s.round("fx-own");
       expect(activeFormId(s.hero)).toBe("fx-own");
-      expect(s.ids()).not.toContain("fx-sh-bear");
-      expect(s.ids()).not.toContain("fx-sh-lynx");
       for (const active of [...s.hero.activeStatusEffects]) expireStatusEffect(s.hero, active, { log: [] });
       expect(s.stats()).toEqual(before);
       expect(s.hero.activeStatusEffects).toEqual([]);
@@ -665,25 +678,16 @@ describe("shifting into a chosen form", () => {
     }
   });
 
-  test("a form layered by a plain apply is kept by an unrelated removal and dropped by the next shift", () => {
+  test("a cleanse leaves the form and its overlay alone, and the next shift drops both", () => {
     const s = setup();
     try {
       s.round("fx-sh-bear");
-      const log = { log: [] as never[] };
-      resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: "fx-sh-lynx", durationTurns: 5 }, s.hero, s.hero, log);
-      expect(s.ids()).toContain("fx-sh-bear");
-      expect(s.ids()).toContain("fx-sh-lynx");
-      expect(activeFormId(s.hero)).toBe("fx-lynx");
-      resolveSkillEffect({ kind: "removeStatusEffect", statusEffectId: "fx-no-form" }, s.hero, s.hero, log);
-      resolveSkillEffect({ kind: "removeStatusEffect", removesHarmfulDots: true }, s.hero, s.hero, log);
-      expect(s.ids()).toContain("fx-sh-bear");
-      expect(s.ids()).toContain("fx-sh-lynx");
-      s.round(null);
-      expect(s.ids()).not.toContain("fx-sh-bear");
-      expect(s.ids()).not.toContain("fx-sh-lynx");
+      wearOverlay(s.hero, "fx-over", 5, []);
+      resolveSkillEffect({ kind: "removeStatusEffect" }, s.hero, s.hero, { log: [] });
+      expect(s.hero.form).toMatchObject({ shape: { formId: "fx-sh-bear" }, overlay: { formId: "fx-over" } });
+      s.round("fx-own");
+      expect(s.hero.form!.overlay).toBeUndefined();
       expect(activeFormId(s.hero)).toBe("fx-own");
-      for (const active of [...s.hero.activeStatusEffects]) expireStatusEffect(s.hero, active, { log: [] });
-      expect(s.stats()).toEqual([40, 20, 10, 10, 5, 200, 200]);
     } finally {
       s.restore();
     }
@@ -692,7 +696,7 @@ describe("shifting into a chosen form", () => {
   test("the shift resolves in speed order: a faster monster acts while the old form is still on", () => {
     const s = setup();
     try {
-      applyStatusEffectToActor(s.hero, "fx-sh-bear", 5, { log: [] });
+      wearShape(s.hero, "fx-sh-bear", []);
       s.rat.speed = 1000;
       s.rat.attack = 1;
       expect(s.cast("fx-sh-lynx")).toBeNull();
@@ -702,7 +706,7 @@ describe("shifting into a chosen form", () => {
       const bearGone = texts.findIndex((x) => x.includes("fx-sh-bear") && x.toLowerCase().includes("expire"));
       expect(ratActs).toBeGreaterThanOrEqual(0);
       expect(bearGone).toBeGreaterThan(ratActs);
-      expect(activeFormId(s.hero)).toBe("fx-lynx");
+      expect(activeFormId(s.hero)).toBe("fx-sh-lynx");
     } finally {
       s.restore();
     }
@@ -758,55 +762,55 @@ describe("shifting into a chosen form", () => {
 
     test("the form, its profile and the buff survive a save round trip", () => {
       const { game, hero, me } = fight();
-      expect(game.queue(me, shift.id, [me], { formStatusId: "fx-sh-bear" })).toBeNull();
+      expect(game.queue(me, shift.id, [me], { formId: "fx-sh-bear" })).toBeNull();
       resolveRound(game.state.combat!, game.ctx);
       const loaded = reload(game).ctx.party[0]!;
-      expect(activeFormId(loaded)).toBe("fx-bear");
-      expect(loaded.activeStatusEffects.map((a) => a.statusEffectId)).toEqual(["fx-sh-bear", "fx-sh-b-bear"]);
+      expect(activeFormId(loaded)).toBe("fx-sh-bear");
+      expect(loaded.activeStatusEffects.map((a) => a.statusEffectId)).toEqual(["fx-sh-b-bear"]);
       expect([loaded.attack, loaded.maxHp, loaded.hp]).toEqual([hero.attack, hero.maxHp, hero.hp]);
-      expect(loaded.activeStatusEffects[0]!.profileAmounts).toEqual(hero.activeStatusEffects[0]!.profileAmounts);
+      expect(loaded.form).toEqual(hero.form);
     });
 
     test("a queued shift survives a save round trip and resolves to the same form", () => {
       const { game, me } = fight();
-      expect(game.queue(me, shift.id, [me], { formStatusId: "fx-sh-lynx" })).toBeNull();
+      expect(game.queue(me, shift.id, [me], { formId: "fx-sh-lynx" })).toBeNull();
       const resumed = reload(game);
       const queued = resumed.state.combat!.queuedActions;
       expect(queued).toHaveLength(1);
-      expect(queued[0]!.formStatusId).toBe("fx-sh-lynx");
+      expect(queued[0]!.formId).toBe("fx-sh-lynx");
       resolveRound(resumed.state.combat!, resumed.ctx);
-      expect(activeFormId(resumed.ctx.party[0]!)).toBe("fx-lynx");
+      expect(activeFormId(resumed.ctx.party[0]!)).toBe("fx-sh-lynx");
     });
 
-    test("a queued pick for the own shape (null) survives a save round trip", () => {
+    test("a queued pick for the own shape survives a save round trip", () => {
       const { game, hero, me } = fight();
-      applyStatusEffectToActor(hero, "fx-sh-bear", 5, { log: [] });
-      expect(game.queue(me, shift.id, [me], { formStatusId: null })).toBeNull();
+      wearShape(hero, "fx-sh-bear", []);
+      expect(game.queue(me, shift.id, [me], { formId: "fx-own" })).toBeNull();
       const resumed = reload(game);
-      expect(resumed.state.combat!.queuedActions[0]).toHaveProperty("formStatusId", null);
+      expect(resumed.state.combat!.queuedActions[0]).toHaveProperty("formId", "fx-own");
     });
 
-    test("a save whose queued pick names no status is invalid", () => {
+    test("a save whose queued pick names no shape is invalid", () => {
       const { game, me } = fight();
-      expect(game.queue(me, shift.id, [me], { formStatusId: "fx-sh-bear" })).toBeNull();
+      expect(game.queue(me, shift.id, [me], { formId: "fx-sh-bear" })).toBeNull();
       expect(isSaveStateValid(game.state)).toBe(true);
-      game.state.combat!.queuedActions[0]!.formStatusId = "no-such-status";
+      game.state.combat!.queuedActions[0]!.formId = "no-such-form";
       expect(isSaveStateValid(game.state)).toBe(false);
-      game.state.combat!.queuedActions[0]!.formStatusId = 7 as never;
+      game.state.combat!.queuedActions[0]!.formId = 7 as never;
       expect(isSaveStateValid(game.state)).toBe(false);
     });
 
     test("the form ends with the fight and the character is back in its own shape", () => {
       const { game, hero, rat, me } = fight();
       const before = [hero.attack, hero.defense, hero.speed, hero.maxHp, hero.hp];
-      expect(game.queue(me, shift.id, [me], { formStatusId: "fx-sh-bear" })).toBeNull();
+      expect(game.queue(me, shift.id, [me], { formId: "fx-sh-bear" })).toBeNull();
       resolveRound(game.state.combat!, game.ctx);
-      expect(activeFormId(hero)).toBe("fx-bear");
+      expect(activeFormId(hero)).toBe("fx-sh-bear");
       rat.hp = 0;
       game.state.combat!.phase = "over";
       expect(game.clearFinishedCombat()).toBe(false);
       expect(game.state.combat).toBeNull();
-      expect(hero.activeStatusEffects.map((a) => a.statusEffectId)).not.toContain("fx-sh-bear");
+      expect(hero.form).toBeUndefined();
       expect(activeFormId(hero)).toBe("fx-own");
       expect([hero.attack, hero.defense, hero.speed, hero.maxHp, hero.hp]).toEqual(before);
     });
@@ -817,7 +821,7 @@ describe("shiftForm validation", () => {
   let validationCount = 0;
   beforeAll(() => {
     validationCount = STATUS_EFFECTS.length;
-    STATUS_EFFECTS.push(formStatus("fx-sv-form", "fx-sv"), formStatus("fx-sv-buff"));
+    STATUS_EFFECTS.push(status("fx-sv-buff"));
   });
   afterAll(() => {
     STATUS_EFFECTS.length = validationCount;
@@ -829,18 +833,28 @@ describe("shiftForm validation", () => {
     delete cls.skills[1]!.ranks;
     return cls;
   };
-  const good = { formStatusId: "fx-sv-form", buffStatusId: "fx-sv-buff", buffDurationTurns: 2 };
+  const good = { formId: "fx-bear", buffStatusId: "fx-sv-buff", buffDurationTurns: 2 };
 
-  test("valid choices pass, with and without a form status", () => {
-    expect(() => validateClass(withChoices([good, { buffStatusId: "fx-sv-buff", buffDurationTurns: 1 }]))).not.toThrow();
+  test("valid choices pass", () => {
+    expect(() => validateClass(withChoices([good, { formId: "fx-own", buffStatusId: "fx-sv-buff", buffDurationTurns: 1 }]))).not.toThrow();
   });
   test("empty or missing choices throw", () => {
     expect(() => validateClass(withChoices([]))).toThrow(/non-empty "formChoices"/);
     expect(() => validateClass(withChoices(undefined))).toThrow(/non-empty "formChoices"/);
   });
-  test("an unknown formStatusId throws, and so does one that is not a form", () => {
-    expect(() => validateClass(withChoices([{ ...good, formStatusId: "no-such" }]))).toThrow(/unknown formStatusId "no-such"/);
-    expect(() => validateClass(withChoices([{ ...good, formStatusId: "fx-sv-buff" }]))).toThrow(/not a form status/);
+  test("a missing or unknown formId throws, and so does an overlay", () => {
+    for (const formId of ["no-such", undefined]) expect(() => validateClass(withChoices([{ ...good, formId }]))).toThrow(/unknown formId/);
+    expect(() => validateClass(withChoices([{ ...good, formId: "fx-over" }]))).toThrow(/must be a form of kind shape/);
+  });
+  test("overlayForm needs an overlay and a positive integer duration", () => {
+    const withOverlay = (over: object): CharacterClass => {
+      const cls = withChoices([good]);
+      cls.skills[1]!.effects = [{ kind: "overlayForm", formId: "fx-over", durationTurns: 2, ...over } as never];
+      return cls;
+    };
+    expect(() => validateClass(withOverlay({}))).not.toThrow();
+    expect(() => validateClass(withOverlay({ formId: "fx-bear" }))).toThrow(/must be a form of kind overlay/);
+    for (const durationTurns of [0, 1.5, undefined]) expect(() => validateClass(withOverlay({ durationTurns }))).toThrow(/durationTurns/);
   });
   test("an unknown buffStatusId throws", () => {
     expect(() => validateClass(withChoices([{ ...good, buffStatusId: "no-such" }]))).toThrow(/unknown buffStatusId "no-such"/);
@@ -1537,6 +1551,7 @@ describe("review fixes", () => {
   let savedVariance = 0;
   beforeAll(() => {
     statusCountBefore = STATUS_EFFECTS.length;
+    FORMS.push(form("rv-small"));
     savedCrit = BALANCE.combat.baseCritChancePercent;
     savedVariance = BALANCE.combat.damageVariancePercent;
     BALANCE.combat.baseCritChancePercent = 0;
@@ -1544,7 +1559,6 @@ describe("review fixes", () => {
     STATUS_EFFECTS.push(
       { id: "rv-crit", name: "rv-crit", description: "", perTurnEffects: [], endsWithCombat: true, critChancePercent: 100 },
       { id: "rv-mark", name: "rv-mark", description: "", perTurnEffects: [{ kind: "modifyCombatStat", combatStat: "defense", amount: -1 }], endsWithCombat: true, harmful: true },
-      { id: "rv-small", name: "rv-small", description: "", perTurnEffects: [], endsWithCombat: true, formId: "rv-small", statProfile: { percent: { maxHp: 80 } } },
       { id: "rv-ward", name: "rv-ward", description: "", perTurnEffects: [], endsWithCombat: true, tickCategory: "statMod", shield: { amount: 1000, percent: 0, stat: "defense" } },
       { id: "rv-strike-a", name: "rv-strike-a", description: "", perTurnEffects: [], endsWithCombat: true, basicAttackOverride: { name: "Strike A", amount: 1, offenseMultiplierPercent: 100 } },
       { id: "rv-strike-b", name: "rv-strike-b", description: "", perTurnEffects: [], endsWithCombat: true, basicAttackOverride: { name: "Strike B", amount: 1, offenseMultiplierPercent: 100 } },
@@ -1553,6 +1567,7 @@ describe("review fixes", () => {
   });
   afterAll(() => {
     STATUS_EFFECTS.length = statusCountBefore;
+    FORMS.pop();
     BALANCE.combat.baseCritChancePercent = savedCrit;
     BALANCE.combat.damageVariancePercent = savedVariance;
   });
@@ -1573,24 +1588,12 @@ describe("review fixes", () => {
     expect(ctx.rng.getState()).toBe(before);
   });
 
-  test("a form that shrinks max HP and ends gives the HP back without a free point", () => {
-    const { ctx } = makeCtx(1);
-    const hero = ctx.party[0]!;
-    hero.activeStatusEffects = [];
-    hero.maxHp = 100;
-    hero.hp = 7;
-    applyStatusEffectToActor(hero, "rv-small", 99, { log: [] });
-    expect([hero.maxHp, hero.hp]).toEqual([80, 6]);
-    expireStatusEffect(hero, hero.activeStatusEffects.find((s) => s.statusEffectId === "rv-small")!, { log: [] });
-    expect([hero.maxHp, hero.hp]).toEqual([100, 7]);
-  });
-
-  test("a status whose id left the catalog gives back the deltas of its stat profile too", () => {
+  test("a status whose id left the catalog gives back the deltas it applied", () => {
     const { ctx } = makeCtx(1);
     const rat = spawnInto(ctx, "dungeon-rat");
     const before = rat.attack;
     rat.attack += 20;
-    rat.activeStatusEffects = [{ statusEffectId: "rv-gone-from-catalog", turnsRemaining: 5, durationTurns: 5, appliedAmounts: {}, profileAmounts: { attack: 20 } }];
+    rat.activeStatusEffects = [{ statusEffectId: "rv-gone-from-catalog", turnsRemaining: 5, durationTurns: 5, appliedAmounts: { attack: 20 } }];
     const [migrated] = migrateMonsters([rat]);
     expect(migrated!.activeStatusEffects).toHaveLength(0);
     expect(migrated!.attack).toBe(before);
@@ -1646,10 +1649,10 @@ describe("review fixes", () => {
     hero.unlockedSkillIds.push(formSkill.id);
     try {
       hero.mp = 20;
-      applyStatusEffectToActor(hero, "rv-small", 99, { log: [] });
       const combat = startCombat("r1", [rat.id], ctx, false);
+      wearShape(hero, "rv-small", []);
       expect(queueAction(combat, { kind: "character", id: hero.id }, formSkill.id, [{ kind: "monster", id: rat.id }], ctx)).toBeNull();
-      expireStatusEffect(hero, hero.activeStatusEffects.find((s) => s.statusEffectId === "rv-small")!, { log: [] });
+      leaveForm(hero, []);
       resolveRound(combat, ctx);
       expect(hero.mp).toBe(20);
       expect(hero.cooldownsRemaining[formSkill.id] ?? 0).toBe(0);
@@ -1684,11 +1687,10 @@ describe("passive form bonuses", () => {
     rankDef(3, 10, { formBonuses: [bonus("fx-own", { healBoostPercent: 60 })] }),
   ];
   const ward: StatusEffectDefinition = { id: "fx-fb-ward", name: "fx-fb-ward", description: "", perTurnEffects: [], tickCategory: "statMod", shield: { amount: 100, percent: 0, stat: "defense" } };
-  const profiled = (id: string, formId: string, percent: object): StatusEffectDefinition => ({ ...formStatus(id, formId), statProfile: { percent } as never });
   let count = 0;
   beforeAll(() => {
     count = STATUS_EFFECTS.length;
-    STATUS_EFFECTS.push(formStatus("fx-bear-shape", "fx-bear"), formStatus("fx-lynx-shape", "fx-lynx"), formStatus("fx-no-form"), ward, profiled("fx-fb-bear-p", "fx-bear", { maxHp: 200 }), profiled("fx-fb-bear-plain", "fx-bear", { attack: 100 }), profiled("fx-fb-lynx-p", "fx-lynx", { maxHp: 200 }));
+    STATUS_EFFECTS.push(ward);
   });
   afterAll(() => {
     STATUS_EFFECTS.length = count;
@@ -1712,23 +1714,30 @@ describe("passive form bonuses", () => {
       s.restore();
     }
   };
-  const give = (hero: Parameters<typeof applyStatusEffectToActor>[0], id: string) => applyStatusEffectToActor(hero, id, 5, { log: [] });
+  const give = (hero: Character, id: string) => wearShape(hero, id, []);
+  /** Starts a fight with the hero still in the shape it wore. */
+  const fight = (ctx: ReturnType<typeof setup>["ctx"], hero: Character, ratId: string) => {
+    const worn = hero.form?.shape.formId;
+    const combat = startCombat("r1", [ratId], ctx, false);
+    if (worn) wearShape(hero, worn, []);
+    return combat;
+  };
   const own = (hero: { classId: string }, slot: number, effects: object[]) => ({ ...getClass(hero.classId).skills.find((x) => x.slot === slot)!, effects }) as SkillDefinition;
 
   test("passiveFormBonus reads the entry of the active form at the owner's rank", () => {
     withHero(({ hero }) => {
       expect(passiveFormBonus(hero)).toMatchObject({ healBoostPercent: 10 });
-      give(hero, "fx-bear-shape");
+      give(hero, "fx-bear");
       expect(passiveFormBonus(hero)).toMatchObject({ maxHpPercent: 20 });
-      give(hero, "fx-no-form");
+      wearOverlay(hero, "fx-over", 2, []);
       expect(passiveFormBonus(hero)?.formId).toBe("fx-bear");
     });
     withHero(({ hero }) => {
-      give(hero, "fx-bear-shape");
+      give(hero, "fx-bear");
       expect(passiveFormBonus(hero)).toMatchObject({ maxHpPercent: 40 });
     }, 5);
     withHero(({ hero }) => {
-      give(hero, "fx-bear-shape");
+      give(hero, "fx-bear");
       expect(passiveFormBonus(hero)).toBeUndefined();
       expect(passiveFormBonus(spawnMonster("dungeon-rat", 1) as never)).toBeUndefined();
     }, 10);
@@ -1739,44 +1748,40 @@ describe("passive form bonuses", () => {
       h.maxHp = 200;
       h.hp = 100;
     };
-    const expireForm = (h: ReturnType<typeof setup>["hero"], id: string) => expireStatusEffect(h, h.activeStatusEffects.find((s) => s.statusEffectId === id)!, { log: [] });
+    let before: number[] = [];
+    const shapes = () => ["fx-bear", "fx-lynx"].map((id) => getForm(id).statPercent);
+    beforeAll(() => {
+      before = shapes().map((p) => p.maxHp);
+      for (const p of shapes()) p.maxHp = 200;
+    });
+    afterAll(() => shapes().forEach((p, k) => (p.maxHp = before[k]!)));
 
-    test("raises the profile's max HP percent while landing, keeps the HP share, and expiry undoes it exactly", () => {
+    test("raises the shape's max HP percent, keeps the HP share, and expiry undoes it exactly", () => {
       withHero(({ hero }) => {
         hero200(hero);
-        give(hero, "fx-fb-bear-p");
+        give(hero, "fx-bear");
         expect(hero.maxHp).toBe(440);
         expect(hero.hp).toBe(220);
-        expect(hero.activeStatusEffects.find((s) => s.statusEffectId === "fx-fb-bear-p")!.profileAmounts).toEqual({ maxHp: 240 });
-        expireForm(hero, "fx-fb-bear-p");
+        expect(hero.form!.shape.statAmounts).toEqual({ maxHp: 240 });
+        leaveForm(hero, []);
         expect([hero.maxHp, hero.hp]).toEqual([200, 100]);
       });
     });
 
-    test("a profile with no maxHp percent counts as 100", () => {
+    test("another form gets nothing, and the rank sets the amount", () => {
       withHero(({ hero }) => {
         hero200(hero);
-        give(hero, "fx-fb-bear-plain");
-        expect(hero.maxHp).toBe(240);
-        expireForm(hero, "fx-fb-bear-plain");
-        expect(hero.maxHp).toBe(200);
-      });
-    });
-
-    test("another form's status gets nothing, and the rank sets the amount", () => {
-      withHero(({ hero }) => {
-        hero200(hero);
-        give(hero, "fx-fb-lynx-p");
+        give(hero, "fx-lynx");
         expect(hero.maxHp).toBe(400);
       });
       withHero(({ hero }) => {
         hero200(hero);
-        give(hero, "fx-fb-bear-p");
+        give(hero, "fx-bear");
         expect(hero.maxHp).toBe(480);
       }, 5);
       withHero(({ hero }) => {
         hero200(hero);
-        give(hero, "fx-fb-bear-p");
+        give(hero, "fx-bear");
         expect(hero.maxHp).toBe(400);
       }, 10);
     });
@@ -1785,7 +1790,7 @@ describe("passive form bonuses", () => {
       withHero(({ ctx }) => {
         const other = ctx.party[1]!;
         other.maxHp = 200;
-        give(other, "fx-fb-bear-p");
+        give(other, "fx-bear");
         expect(other.maxHp).toBe(400);
       });
     });
@@ -1793,18 +1798,17 @@ describe("passive form bonuses", () => {
 
   describe("healing and shields", () => {
     const heal = (hero: ReturnType<typeof setup>["hero"], ctx: ReturnType<typeof setup>["ctx"], used: SkillDefinition) => {
+      const combat = fight(ctx, hero, spawnInto(ctx, "dungeon-rat").id);
       hero.maxHp = 100000;
       hero.hp = 1;
-      const rat = spawnInto(ctx, "dungeon-rat");
-      applySkillEffects(used, hero, [hero], startCombat("r1", [rat.id], ctx, false), ctx, []);
+      applySkillEffects(used, hero, [hero], combat, ctx, []);
       return hero.hp - 1;
     };
     const healing = { kind: "heal", amount: 100 };
     const placing = { kind: "applyStatusEffect", statusEffectId: "fx-fb-ward", durationTurns: 3 };
     const shield = (hero: ReturnType<typeof setup>["hero"], ctx: ReturnType<typeof setup>["ctx"], used: SkillDefinition) => {
       remove(hero, "fx-fb-ward");
-      const rat = spawnInto(ctx, "dungeon-rat");
-      applySkillEffects(used, hero, [hero], startCombat("r1", [rat.id], ctx, false), ctx, []);
+      applySkillEffects(used, hero, [hero], fight(ctx, hero, spawnInto(ctx, "dungeon-rat").id), ctx, []);
       return hero.activeStatusEffects.find((s) => s.statusEffectId === "fx-fb-ward")?.shieldRemaining;
     };
 
@@ -1812,7 +1816,7 @@ describe("passive form bonuses", () => {
       withHero(({ ctx, hero }) => {
         expect(heal(hero, ctx, own(hero, 1, [healing]))).toBe(110);
         expect(shield(hero, ctx, own(hero, 1, [placing]))).toBe(110);
-        give(hero, "fx-bear-shape");
+        give(hero, "fx-bear");
         expect(heal(hero, ctx, own(hero, 1, [healing]))).toBe(150);
         expect(shield(hero, ctx, own(hero, 1, [placing]))).toBe(150);
       });
@@ -1824,12 +1828,12 @@ describe("passive form bonuses", () => {
 
     test("a form with no healing bonus, or none at the rank, heals and shields unboosted", () => {
       withHero(({ ctx, hero }) => {
-        give(hero, "fx-lynx-shape");
+        give(hero, "fx-lynx");
         expect(heal(hero, ctx, own(hero, 1, [healing]))).toBe(100);
         expect(shield(hero, ctx, own(hero, 1, [placing]))).toBe(100);
       });
       withHero(({ ctx, hero }) => {
-        give(hero, "fx-bear-shape");
+        give(hero, "fx-bear");
         expect(heal(hero, ctx, own(hero, 1, [healing]))).toBe(100);
       }, 10);
     });
@@ -1876,15 +1880,15 @@ describe("passive form bonuses", () => {
 
   describe("crit chance", () => {
     const hit = { kind: "damage", amount: 20, offenseMultiplierPercent: 0, ignoreDefensePercent: 100 };
-    function dealt(seed: number, formStatusId: string | undefined, level = 1, used?: (hero: ReturnType<typeof setup>["hero"]) => SkillDefinition): number {
+    function dealt(seed: number, formId: string | undefined, level = 1, used?: (hero: ReturnType<typeof setup>["hero"]) => SkillDefinition): number {
       let result = 0;
       const s = setup(level);
       try {
         const rat = spawnInto(s.ctx, "dungeon-rat");
         rat.maxHp = rat.hp = 100000;
         const hero = s.ctx.party[0]!;
-        if (formStatusId) give(hero, formStatusId);
-        applySkillEffects((used ?? ((h) => own(h, 0, [hit])))(hero), hero, [rat], startCombat("r1", [rat.id], s.ctx, false), s.ctx, []);
+        if (formId) give(hero, formId);
+        applySkillEffects((used ?? ((h) => own(h, 0, [hit])))(hero), hero, [rat], fight(s.ctx, hero, rat.id), s.ctx, []);
         result = 100000 - rat.hp;
       } finally {
         s.restore();
@@ -1896,19 +1900,19 @@ describe("passive form bonuses", () => {
 
     test("a 100 bonus always crits in its form and never outside it", () => {
       const base = plain();
-      expect(seeds.every((n) => dealt(n, "fx-lynx-shape") > base)).toBe(true);
-      expect(seeds.every((n) => dealt(n, "fx-bear-shape") === base)).toBe(true);
+      expect(seeds.every((n) => dealt(n, "fx-lynx") > base)).toBe(true);
+      expect(seeds.every((n) => dealt(n, "fx-bear") === base)).toBe(true);
       expect(seeds.every((n) => dealt(n, undefined) === base)).toBe(true);
     });
 
     test("the rank picks the bonus: none at rank 2", () => {
       const base = plain();
-      expect(seeds.every((n) => dealt(n, "fx-lynx-shape", 5) === base)).toBe(true);
+      expect(seeds.every((n) => dealt(n, "fx-lynx", 5) === base)).toBe(true);
     });
 
     test("it never lifts an item's damage", () => {
       const base = plain();
-      expect(seeds.every((n) => dealt(n, "fx-lynx-shape", 1, () => skill("fx-fb-item", 0, { fromItem: true, effects: [hit as never] })) === base)).toBe(true);
+      expect(seeds.every((n) => dealt(n, "fx-lynx", 1, () => skill("fx-fb-item", 0, { fromItem: true, effects: [hit as never] })) === base)).toBe(true);
     });
   });
 
