@@ -30,7 +30,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          changed_files=$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" -- src/ data/)
+          changed_files=$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" -- src/ data/ tools/curve/ tools/random-play/ tools/dev-save-dump/ .github/workflows/random-play.yml)
           if [ -n "$changed_files" ]; then
             echo "gameplay=true" >> "$GITHUB_OUTPUT"
           else
@@ -62,7 +62,8 @@ jobs:
           bash .github/scripts/upsert-comment.sh guard-curve ${{ github.event.pull_request.number }} curve-status.md
         shell: bash
       # Fixed seeds, so a red check means the code changed, not the dice. Checkout measures the pull request merged into its base.
-      - id: check
+      - name: Measure the head curve
+        id: check
         continue-on-error: true
         run: bun run curve --check --out curve-head
       - name: Keep the curve as an artifact

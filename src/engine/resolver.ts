@@ -17,47 +17,59 @@ export { rollHits, damageTakenMultiplier, getCombatStatValue, mitigatedOffense, 
 export { applyCombatStatDelta, openWounds, preserveRankTokens, applyStatusEffectToActor, removeStatusStacks, expireStatusEffect } from "./statuses";
 export { isHelpfulStatusEffect, statDirection, statusRole, statusCategory } from "./statusRoles";
 
+function damageAmount(effect: SkillEffect, source: Actor, target: Actor, ctx: Omit<ResolveContext, "log">, isCrit: boolean): number {
+  const isSelfTick = source === target;
+  const effectiveDefense = target.defense * (1 - (effect.ignoreDefensePercent ?? 0) / 100);
+  const critMultiplier = isCrit ? critMultiplierOf(effect) : 1;
+  const stacks = effect.scalesWithStatusStacks
+    ? target.activeStatusEffects.find((s) => s.statusEffectId === effect.scalesWithStatusStacks!.statusEffectId)?.stacks ?? 0
+    : 0;
+  const stackOffenseBonusPercent = effect.scalesWithStatusStacks ? stacks * effect.scalesWithStatusStacks.percentPerStack : 0;
+  const debuffOffenseBonusPercent = effect.scalesWithDebuffCount ? harmfulStatusCount(target) * effect.scalesWithDebuffCount.percentPerDebuff : 0;
+  const offenseMultiplier = ((effect.offenseMultiplierPercent ?? 100) + stackOffenseBonusPercent + debuffOffenseBonusPercent) / 100;
+  const isExecuteTarget =
+    !isSelfTick && ctx.executeBonus !== undefined && (ctx.executeHpFraction ?? target.hp / target.maxHp) < ctx.executeBonus.hpPercentThreshold / 100;
+  const executeMultiplier = isExecuteTarget && ctx.executeBonus?.bonusDamagePercent ? 1 + ctx.executeBonus.bonusDamagePercent / 100 : 1;
+  const executeFlat = isExecuteTarget ? ctx.executeBonus?.bonusDamageFlat ?? 0 : 0;
+  const bonusMultiplier = !isSelfTick && ctx.bonusDamagePercent ? 1 + ctx.bonusDamagePercent / 100 : 1;
+  const raceMultiplier = raceMultiplierFor(target, effect.damageType ?? "physical");
+  const variancePercent = !isSelfTick && ctx.rollDamage ? BALANCE.combat.damageVariancePercent : 0;
+  const varianceMultiplier = variancePercent > 0 ? 1 + ((ctx.rollDamage!() * 2 - 1) * variancePercent) / 100 : 1;
+  // A varied hit rounds up with the odds of its fraction, so a small hit still moves and the average stays exact.
+  const roundDamage = (value: number) => (variancePercent > 0 ? Math.floor(value + ctx.rollDamage!()) : Math.round(value));
+  const rawDamage = isSelfTick
+    ? Math.round((effect.amount ?? 0) * raceMultiplier)
+    : roundDamage(
+        ((effect.amount ?? 0) +
+          executeFlat +
+          mitigatedOffense((ctx.offensiveStatOverride ?? offensiveStatFor(source, ctx.isMagic, effect)) * offenseMultiplier, effectiveDefense)) *
+          damageMultiplierFor(source) *
+          damageTakenMultiplier(target) *
+          critMultiplier *
+          executeMultiplier *
+          bonusMultiplier *
+          raceMultiplier *
+          varianceMultiplier
+      );
+  const isStatusTick = isSelfTick && ctx.statusEffectName !== undefined;
+  return shellAdjustedDamage(target, raceMultiplier === 0 ? 0 : Math.max(1, rawDamage), isStatusTick);
+}
+
+/** Amount reported by an unapplied direct hit, without rendering a combat log entry. */
+export function forecastDamage(effect: SkillEffect, source: Actor, target: Actor, ctx: Omit<ResolveContext, "log"> & { isCrit: boolean }): number {
+  if (source === target || effect.kind !== "damage") return 0;
+  if (effect.requiresTargetStatusId && !target.activeStatusEffects.some(s => s.statusEffectId === effect.requiresTargetStatusId)) return 0;
+  return damageAmount(effect, source, target, ctx, ctx.isCrit);
+}
+
 export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: Actor, ctx: ResolveContext): number {
   if (isInert(target) && (effect.kind === "heal" || effect.kind === "applyStatusEffect" || effect.kind === "modifyCombatStat" || effect.kind === "removeStatusEffect")) return 0;
   if (effect.requiresTargetStatusId && !target.activeStatusEffects.some((s) => s.statusEffectId === effect.requiresTargetStatusId)) return 0;
   switch (effect.kind) {
     case "damage": {
       const isSelfTick = source === target;
-      const effectiveDefense = target.defense * (1 - (effect.ignoreDefensePercent ?? 0) / 100);
       const isCrit = !isSelfTick && critRolled(ctx);
-      const critMultiplier = isCrit ? critMultiplierOf(effect) : 1;
-      const stacks = effect.scalesWithStatusStacks
-        ? target.activeStatusEffects.find((s) => s.statusEffectId === effect.scalesWithStatusStacks!.statusEffectId)?.stacks ?? 0
-        : 0;
-      const stackOffenseBonusPercent = effect.scalesWithStatusStacks ? stacks * effect.scalesWithStatusStacks.percentPerStack : 0;
-      const debuffOffenseBonusPercent = effect.scalesWithDebuffCount ? harmfulStatusCount(target) * effect.scalesWithDebuffCount.percentPerDebuff : 0;
-      const offenseMultiplier = ((effect.offenseMultiplierPercent ?? 100) + stackOffenseBonusPercent + debuffOffenseBonusPercent) / 100;
-      const isExecuteTarget =
-        !isSelfTick && ctx.executeBonus !== undefined && (ctx.executeHpFraction ?? target.hp / target.maxHp) < ctx.executeBonus.hpPercentThreshold / 100;
-      const executeMultiplier = isExecuteTarget && ctx.executeBonus?.bonusDamagePercent ? 1 + ctx.executeBonus.bonusDamagePercent / 100 : 1;
-      const executeFlat = isExecuteTarget ? ctx.executeBonus?.bonusDamageFlat ?? 0 : 0;
-      const bonusMultiplier = !isSelfTick && ctx.bonusDamagePercent ? 1 + ctx.bonusDamagePercent / 100 : 1;
-      const raceMultiplier = raceMultiplierFor(target, effect.damageType ?? "physical");
-      const variancePercent = !isSelfTick && ctx.rollDamage ? BALANCE.combat.damageVariancePercent : 0;
-      const varianceMultiplier = variancePercent > 0 ? 1 + ((ctx.rollDamage!() * 2 - 1) * variancePercent) / 100 : 1;
-      // A varied hit rounds up with the odds of its fraction, so a small hit still moves and the average stays exact.
-      const roundDamage = (value: number) => (variancePercent > 0 ? Math.floor(value + ctx.rollDamage!()) : Math.round(value));
-      const rawDamage = isSelfTick
-        ? Math.round((effect.amount ?? 0) * raceMultiplier)
-        : roundDamage(
-            ((effect.amount ?? 0) +
-              executeFlat +
-              mitigatedOffense((ctx.offensiveStatOverride ?? offensiveStatFor(source, ctx.isMagic, effect)) * offenseMultiplier, effectiveDefense)) *
-              damageMultiplierFor(source) *
-              damageTakenMultiplier(target) *
-              critMultiplier *
-              executeMultiplier *
-              bonusMultiplier *
-              raceMultiplier *
-              varianceMultiplier
-          );
-      const isStatusTick = isSelfTick && ctx.statusEffectName !== undefined;
-      const finalDamage = shellAdjustedDamage(target, raceMultiplier === 0 ? 0 : Math.max(1, rawDamage), isStatusTick);
+      const finalDamage = damageAmount(effect, source, target, ctx, isCrit);
       const critMark = isCrit ? { crit: true as const } : {};
       const basicAttack = !isCharacter(source) && !ctx.skillName && !ctx.statusEffectName;
       const visual = effect.animation !== undefined ? effect.animation : ctx.attackVisual !== undefined ? ctx.attackVisual : basicAttack

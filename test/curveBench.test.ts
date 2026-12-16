@@ -11,6 +11,28 @@ import { FOUNDER_FLOOR_DEPTH } from "../src/data/endings";
 import { applyStatusEffectToActor } from "../src/engine/resolver";
 
 describe("guard bench statistics", () => {
+  test("tracing keeps seeded results and decisions repeatable", () => {
+    const guard = guardCases()[0]!;
+    const team = TEAMS[0]!;
+    const capture = () => {
+      const events: (readonly unknown[])[] = [];
+      const result = guardFight(guard, team, 3, 5, undefined, {
+        action(event) { events.push(event); },
+        fight(name, rounds, counts) {
+          expect(name).toBe(team.name);
+          expect(rounds).toBeGreaterThan(0);
+          expect(counts.decisions).toBeGreaterThan(0);
+          expect(counts.repeats).toBeLessThanOrEqual(counts.forecasts);
+        },
+      });
+      expect(events.length).toBeGreaterThan(0);
+      return { result, events };
+    };
+    const first = capture();
+    expect(first.result).toEqual(guardFight(guard, team, 3, 5));
+    expect(capture()).toEqual(first);
+  });
+
   test("the Wilson interval stays inside 0..1 and narrows with more fights", () => {
     expect(wilson(0, 0)).toEqual([0, 1]);
     const [low, high] = wilson(50, 100);
