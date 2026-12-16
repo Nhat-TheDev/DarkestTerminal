@@ -5,13 +5,14 @@ import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-const { values: { out, full, rows, teams } } = parseArgs({ options: {
-  out: { type: "string" }, full: { type: "boolean" }, rows: { type: "string" }, teams: { type: "string" },
+const { values: { out, full, rows, teams, workers } } = parseArgs({ options: {
+  workers: { type: "string" }, out: { type: "string" }, full: { type: "boolean" }, rows: { type: "string" }, teams: { type: "string" },
 } });
-if (!out) throw new Error("Usage: bun tools/curve/benchmark.ts --out DIR [--full] [--rows 0,25] [--teams Bulwark,Oath]");
+if (!out) throw new Error("Usage: bun tools/curve/benchmark.ts --out DIR [--workers N|auto] [--full] [--rows 0,25] [--teams Bulwark,Oath]");
 mkdirSync(out, { recursive: true });
 process.env.DARKEST_TERMINAL_SAVE_DIR = mkdtempSync(join(tmpdir(), "curve-benchmark-"));
-const { guardCases, benchRow, rowKey, BATCH_PER_TEAM, findCurveIssues, findCurveWarnings } = await import("./bench");
+const { runRows, workerCount } = await import("./pool");
+const { guardCases, rowKey, BATCH_PER_TEAM, findCurveIssues, findCurveWarnings } = await import("./bench");
 const { TEAMS } = await import("../random-play/team");
 const selected = teams ? teams.split(",").map(name => {
   const team = TEAMS.find(t => t.name === name);
@@ -21,40 +22,27 @@ const selected = teams ? teams.split(",").map(name => {
 const cases = guardCases();
 const indices = rows ? rows.split(",").map(Number) : full ? cases.map((_, i) => i) : [0, 25, 50, 75, 102];
 const sha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-const metadata = { sha, bun: Bun.version, cpus: availableParallelism(), teams: selected.map(t => t.name), indices };
+const guards = indices.map(index => {
+  const guard = cases[index];
+  if (!guard) throw new Error("Unknown guard index " + index);
+  return guard;
+});
+const count = workerCount(workers, guards.length);
+const metadata = { sha, workers: count, bun: Bun.version, cpus: availableParallelism(), teams: selected.map(t => t.name), indices };
 let reference: string | undefined;
 for (let run = 0; run < (full ? 1 : 4); run++) {
   const start = performance.now();
-  const metrics = [];
-  const results = [];
+  const metrics: object[] = [];
+  const results: import("./bench").BenchRow[] = [];
   const actions = createHash("sha256");
-  for (const index of indices) {
-    const guard = cases[index];
-    if (!guard) throw new Error("Unknown guard index " + index);
-    const begin = performance.now();
-    const byTeam = Object.fromEntries(selected.map(t => [t.name, { fights: 0, rounds: 0, decisions: 0, forecasts: 0, repeats: 0, ms: 0 }]));
-    let previous = begin;
-    const row = benchRow(guard, { teams: selected, level: "avg", precision: 0.05, maxFights: full ? 1000 : selected.length * BATCH_PER_TEAM,
-      trace: {
-        action(event) { actions.update(JSON.stringify(event)); },
-        fight(team, rounds, counts) {
-          const stats = byTeam[team]!;
-          stats.fights++;
-          stats.rounds += rounds;
-          stats.decisions += counts.decisions;
-          stats.forecasts += counts.forecasts;
-          stats.repeats += counts.repeats;
-          const now = performance.now();
-          stats.ms += now - previous;
-          previous = now;
-        },
-      },
+  await runRows(guards, { teams: selected, level: "avg", precision: 0.05, maxFights: full ? 1000 : selected.length * BATCH_PER_TEAM },
+    count, true, ({ row, actions: events, ms, byTeam }, position) => {
+      const index = indices[position]!;
+      actions.update(events);
+      results.push(row);
+      metrics.push({ index, key: rowKey(row), ms, byTeam });
+      console.log(run, index, rowKey(row), row.fights, Math.round(ms));
     });
-    results.push(row);
-    const ms = performance.now() - begin;
-    metrics.push({ index, key: rowKey(guard), ms, byTeam });
-    console.log(run, index, rowKey(guard), row.fights, Math.round(ms));
-  }
   const ms = performance.now() - start;
   const snapshot = JSON.stringify({ rows: results, actions: actions.digest("hex"),
     ...(full && !rows && !teams ? { issues: findCurveIssues(results), warnings: findCurveWarnings(results) } : {}) });

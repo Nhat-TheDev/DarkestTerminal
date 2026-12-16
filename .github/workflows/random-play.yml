@@ -16,6 +16,9 @@ concurrency:
 
 jobs:
   changes:
+    permissions:
+      contents: read
+      pull-requests: write
     if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'skip-random-play')
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -25,6 +28,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - id: diff
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -38,95 +42,187 @@ jobs:
           fi
         shell: bash
 
+      - name: Mark the curve comment as running
+        if: steps.diff.outputs.gameplay == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          cd "$RUNNER_TEMP"
+          printf '<!-- guard-curve -->\n## Guard curve\n\nRunning for `%s`. This comment is replaced with the result when the run finishes.\n' "${HEAD_SHA::7}" > curve-status.md
+          git -C "$GITHUB_WORKSPACE" show "$BASE_SHA:.github/scripts/upsert-comment.sh" | bash -s -- guard-curve ${{ github.event.pull_request.number }} curve-status.md
+        shell: bash
+
   curve:
     needs: changes
     if: always() && !cancelled() && (github.event_name == 'push' || needs.changes.outputs.gameplay == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    permissions:
-      actions: read
-      contents: read
-      pull-requests: write
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      # The curve file only exists once the whole run is done, so a run that is cut short would leave the last result standing as if it were current.
-      - name: Mark the curve comment as running
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          printf '<!-- guard-curve -->\n## Guard curve\n\nRunning for `%s`. This comment is replaced with the result when the run finishes.\n' "${HEAD_SHA::7}" > curve-status.md
-          bash .github/scripts/upsert-comment.sh guard-curve ${{ github.event.pull_request.number }} curve-status.md
-        shell: bash
       # Fixed seeds, so a red check means the code changed, not the dice. Checkout measures the pull request merged into its base.
       - name: Measure the head curve
         id: check
         continue-on-error: true
         run: bun run curve --check --out curve-head
       - name: Keep the curve as an artifact
+        id: upload
         if: always() && hashFiles('curve-head/curve.json') != ''
         uses: actions/upload-artifact@v4
         with:
           name: guard-curve
           path: curve-head/
           retention-days: 90
-      # The base commit's own artifact when its push run kept one; otherwise the base is checked out and measured here.
-      - name: Fetch the base branch's curve
-        id: base-artifact
-        if: github.event_name == 'pull_request'
+          overwrite: true
+      - if: always() && steps.check.outcome == 'failure'
+        run: exit 1
+
+  curve-base:
+    needs: changes
+    if: needs.changes.outputs.gameplay == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      unsupported: ${{ steps.support.outputs.unsupported }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: Fetch the exact base curve while head runs
+        id: lookup
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow random-play.yml --branch "$BASE_REF" --event push \
-            --commit "$BASE_SHA" --status completed --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-          [ -n "$run_id" ] && gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n guard-curve -D curve-base
-          test -f curve-base/curve.json
         shell: bash
-      - if: github.event_name == 'pull_request' && steps.base-artifact.outcome != 'success'
-        uses: actions/checkout@v4
+        run: |
+          for attempt in 1 2 3 4; do
+            runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow random-play.yml --branch "$BASE_REF" --event push \
+              --commit "$BASE_SHA" --limit 10 --json databaseId,headSha,status)
+            run_id=$(jq -r --arg sha "$BASE_SHA" '[.[] | select(.headSha == $sha and .status == "completed")][0].databaseId // empty' <<< "$runs")
+            if [ -n "$run_id" ] && gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n guard-curve -D "lookup-$attempt" &&
+              jq -e '.rows | type == "array" and length > 0' "lookup-$attempt/curve.json" >/dev/null; then
+              mkdir curve-base
+              mv "lookup-$attempt/curve.json" curve-base/
+              exit 0
+            fi
+            if [ "$attempt" = 4 ] || ! jq -e --arg sha "$BASE_SHA" 'any(.[]; .headSha == $sha and .status != "completed")' <<< "$runs" >/dev/null; then
+              exit 1
+            fi
+            sleep 20
+          done
+      - uses: actions/checkout@v4
+        if: steps.lookup.outcome != 'success'
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
-      - name: Measure the base branch
-        if: github.event_name == 'pull_request' && steps.base-artifact.outcome != 'success'
-        continue-on-error: true
+          persist-credentials: false
+      - id: support
+        if: steps.lookup.outcome != 'success'
         run: |
-          if [ -f base/tools/curve/run.ts ]; then
-            cd base && bun install --frozen-lockfile && bun run curve --out ../curve-base
-          fi
-      - name: Comment the curve on the pull request
-        if: always() && github.event_name == 'pull_request' && hashFiles('curve-head/curve.json') != ''
+          if [ ! -f base/tools/curve/run.ts ]; then echo "unsupported=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: oven-sh/setup-bun@v2
+        if: steps.lookup.outcome != 'success' && steps.support.outputs.unsupported != 'true'
+      - name: Measure the exact base once
+        if: steps.lookup.outcome != 'success' && steps.support.outputs.unsupported != 'true'
+        working-directory: base
+        run: bun install --frozen-lockfile && bun run curve --out ../curve-base
+      - uses: actions/upload-artifact@v4
+        id: upload
+        if: steps.support.outputs.unsupported != 'true'
+        with:
+          name: curve-base
+          path: curve-base/curve.json
+          retention-days: 1
+          overwrite: true
+
+  curve-report:
+    needs: [changes, curve, curve-base]
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    if: always() && !cancelled() && needs.curve.outputs.artifact != '' && needs.changes.outputs.gameplay == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: guard-curve
+          path: curve-head
+      - uses: actions/download-artifact@v4
+        if: needs.curve-base.outputs.artifact != ''
+        continue-on-error: true
+        with:
+          name: curve-base
+          path: ${{ runner.temp }}/curve-base
+      - name: Render the comparison without write access
         env:
-          GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          UNSUPPORTED: ${{ needs.curve-base.outputs.unsupported }}
         run: |
-          bun run tools/curve/comment.ts --head curve-head/curve.json --base curve-base/curve.json \
-            --head-label "\`${HEAD_SHA::7}\` merged into \`${BASE_SHA::7}\`" --base-label "\`${BASE_SHA::7}\`" --out curve-comment.md
-          bash .github/scripts/upsert-comment.sh guard-curve ${{ github.event.pull_request.number }} curve-comment.md
-        shell: bash
-      # A newer push cancels this run and writes its own status, so a run that is no longer the latest must not overwrite it.
-      - name: Say the curve did not finish
-        if: always() && github.event_name == 'pull_request' && hashFiles('curve-head/curve.json') == ''
+          bun run tools/curve/comment.ts --head curve-head/curve.json --base "$RUNNER_TEMP/curve-base/curve.json" \
+            --head-label "\`${HEAD_SHA::7}\` merged into \`${BASE_SHA::7}\`" --base-label "\`${BASE_SHA::7}\`" \
+            --unsupported "$UNSUPPORTED" --out curve-comment.md
+      - uses: actions/upload-artifact@v4
+        id: upload
+        with:
+          name: curve-comment
+          path: curve-comment.md
+          retention-days: 1
+          overwrite: true
+
+  curve-comment:
+    needs: [changes, curve, curve-report]
+    if: always() && !cancelled() && needs.changes.outputs.gameplay == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: needs.curve-report.outputs.artifact != ''
+        continue-on-error: true
+        with:
+          name: curve-comment
+          path: report
+      - name: Publish only for the current head
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PR: ${{ github.event.pull_request.number }}
+          RESULT: ${{ needs.curve.result }}
         run: |
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/pulls/${{ github.event.pull_request.number }}" --jq .head.sha)
-          if [ "$latest" = "$HEAD_SHA" ]; then
-            printf '<!-- guard-curve -->\n## Guard curve\n\nDid not finish for `%s` (job %s). See [the run](%s).\n' "${HEAD_SHA::7}" "${{ job.status }}" "$RUN_URL" > curve-status.md
-            bash .github/scripts/upsert-comment.sh guard-curve ${{ github.event.pull_request.number }} curve-status.md
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
+          if [ "$latest" != "$HEAD_SHA" ]; then exit 0; fi
+          if [ -s report/curve-comment.md ]; then
+            bash .github/scripts/upsert-comment.sh guard-curve "$PR" report/curve-comment.md
+          else
+            printf '<!-- guard-curve -->\n## Guard curve\n\nReport unavailable for `%s` (check %s). See [the run](%s).\n' "${HEAD_SHA::7}" "$RESULT" "$RUN_URL" > curve-status.md
+            bash .github/scripts/upsert-comment.sh guard-curve "$PR" curve-status.md
           fi
-        shell: bash
-      - if: steps.check.outcome == 'failure'
-        run: exit 1
 
   random-play:
     needs: changes

@@ -1,6 +1,8 @@
 import { describe, test, expect, spyOn } from "bun:test";
+import { CONFIGURED_TEMPLE_CHANCE, withTempleChance } from "./setup";
 import { Game } from "../src/engine/game";
 import { benchRow, bossBandAt, compareToBaseline, findCurveIssues, findCurveWarnings, guardCases, guardFight, quantile, wilson, MAX_ROUNDS, BATCH_PER_TEAM, MIN_GUARD_WIN_RATE, BOSS_HP_LOST_TOLERANCE, FOUNDER_WIN_RATE_SLACK, type BenchRow, type TeamStats } from "../tools/curve/bench";
+import { runRows, workerCount } from "../tools/curve/pool";
 import { curveComment } from "../tools/curve/comment";
 import { TEAMS, type Team } from "../tools/random-play/team";
 import { BALANCE } from "../src/data/balanceConfig";
@@ -9,6 +11,35 @@ import { FINAL_BOSS_ARCHETYPE, MONSTER_ARCHETYPES } from "../src/data/monsters";
 import { BOSS_FLOOR_INTERVAL } from "../src/data/levelGrowth";
 import { FOUNDER_FLOOR_DEPTH } from "../src/data/endings";
 import { applyStatusEffectToActor } from "../src/engine/resolver";
+
+describe("curve workers", () => {
+  const options = { teams: TEAMS.slice(0, 1), level: "avg" as const, precision: 0.05, maxFights: BATCH_PER_TEAM };
+  const cases = guardCases().slice(0, 4);
+
+  test("caps the pool and rejects invalid counts", () => {
+    expect(workerCount("auto", 1)).toBe(1);
+    expect(workerCount("1", 4)).toBe(1);
+    expect(workerCount("100", 2)).toBeLessThanOrEqual(2);
+    for (const value of ["0", "-1", "1.5", "abc"]) expect(() => workerCount(value, 4)).toThrow("--workers");
+  });
+
+  test("worker reuse preserves row order, actions and team results", async () => {
+    const collect = async (workers: number) => {
+      const rows: { row: BenchRow; actions: string }[] = [];
+      await runRows(cases, options, workers, true, ({ row, actions }) => rows.push({ row, actions }));
+      return rows;
+    };
+    const serial = await withTempleChance(CONFIGURED_TEMPLE_CHANCE, () => collect(1));
+    expect(await collect(2)).toEqual(serial);
+  }, 20000);
+
+  test("rejects duplicate cases and propagates worker errors with the guard name", async () => {
+    await expect(runRows(cases, options, 0, false, () => {})).rejects.toThrow("pool size");
+    await expect(runRows([cases[0]!, cases[0]!], options, 2, false, () => {})).rejects.toThrow("Duplicate");
+    const invalid = { ...cases[0]!, id: "missing-guard" };
+    await expect(runRows([invalid, cases[1]!], options, 2, false, () => {})).rejects.toThrow("missing-guard");
+  }, 20000);
+});
 
 describe("guard bench statistics", () => {
   test("tracing keeps seeded results and decisions repeatable", () => {
@@ -280,7 +311,8 @@ describe("curve pull request comment", () => {
     const text = curveComment({ label: "`head`", rows: [row("a", 0.9), row("b", 0.2)] }, null, ["b boss 15 wins 20%"]);
     expect(text).toContain("**Check: 1 failure**");
     expect(text).toContain("- b boss 15 wins 20%");
-    expect(text).toContain("nothing to compare against");
+    expect(text).toContain("The base curve is unavailable");
+    expect(curveComment({ label: "head", rows: [row("a", 0.9)] }, null, [], TEAMS, true)).toContain("nothing to compare against");
     expect(text.indexOf("| b boss 15 | 20%")).toBeLessThan(text.indexOf("| a boss 15 | 90%"));
   });
 
