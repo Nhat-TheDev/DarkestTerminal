@@ -14,6 +14,7 @@ import { rollCoinDrop } from "../data/currency";
 import { totalExpBoostPercent } from "./artifacts";
 import { loadProfile, saveProfile, unlockAbility } from "./profile";
 import { expireStatusEffect, isHelpfulStatusEffect } from "./resolver";
+import { getClass } from "../data/classes";
 import { getStatusEffect } from "../data/statusEffects";
 import { getEvent } from "../data/events";
 import { t } from "../data/strings";
@@ -30,11 +31,13 @@ export function grantVictoryRewards(combat: CombatState, state: GameState, ctx: 
   // Its own stream, so what a room drops does not depend on how its fight was played.
   const rewardRng = derivedRng(state.runSeed, "rewards", state.floor.depth, room.id);
   const rewardBlockStart = combat.log.length;
-  // Buffs don't carry past a cleared room — debuffs do, and keep ticking down into the next fight.
+  // Buffs don't carry past a cleared room, except a class's persistent tokens. Debuffs do, and keep ticking down into the next fight.
   for (const c of state.party) {
     if (!c.isAlive) continue;
     leaveForm(c, combat.log);
+    const tokens = getClass(c.classId).passiveSkill.rankTokens;
     for (const active of [...c.activeStatusEffects]) {
+      if (tokens?.persistsBetweenCombats && active.statusEffectId === tokens.statusEffectId) continue;
       if (isHelpfulStatusEffect(getStatusEffect(active.statusEffectId))) {
         expireStatusEffect(c, active, { log: combat.log });
       }
