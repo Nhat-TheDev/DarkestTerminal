@@ -19,10 +19,11 @@ import { answerLines, footnoteLines, footnoteMarker, formatEffectLine, optionDet
 import { PALETTE, boldColorChunk, colorChunk, joinLines } from "../theme";
 import { truncateText } from "../layout";
 import { paginate, PAGE_SIZE } from "../pagination";
+import type { PartyActionError } from "../../engine/party";
 import type { ScreenContext } from "./context";
 
 /** Reserves digit 9 on every page for the trailing "Leave" option. */
-const SACRIFICE_PAGE_SIZE = PAGE_SIZE - 1;
+export const SACRIFICE_PAGE_SIZE = PAGE_SIZE - 1;
 
 const GAMBLING_DEN_ROUNDS = BALANCE.events.gamblingDenRounds;
 const MERCHANT_REFRESH_COST_COINS = BALANCE.events.merchantRefreshCostCoins;
@@ -74,14 +75,20 @@ function currentEventDescription(state: GameState): string {
   return echo ? `${text}\n\n${echo.text}` : text;
 }
 
+/** One committed choice: asks for the confirming press, runs `action`, then reports its error or logs the game's message. */
+function runChoice(ctx: ScreenContext, key: KeyEvent, action: () => PartyActionError | null | void, { logResult = true } = {}): void {
+  if (!ctx.confirm(key.name)) return;
+  const error = action();
+  if (error) ctx.reportUnusable(error.reason);
+  else if (logResult) ctx.logInfo(ctx.game.state.message);
+  ctx.syncUiToGameState();
+}
+
 export function handleKey(ctx: ScreenContext, ui: EventUiState, key: KeyEvent, digit: number | null): void {
   switch (ui.kind) {
     case "eventInstantReward": {
       if (digit === 1) {
-        if (!ctx.confirm(key.name)) break;
-        const err = ctx.game.openChest();
-        if (err) ctx.reportUnusable(err.reason);
-        ctx.syncUiToGameState();
+        runChoice(ctx, key, () => ctx.game.openChest(), { logResult: false });
       }
       break;
     }
@@ -99,11 +106,7 @@ export function handleKey(ctx: ScreenContext, ui: EventUiState, key: KeyEvent, d
             ctx.reportUnusable(t("errors.notEnoughCoins"));
             break;
           }
-          if (!ctx.confirm(key.name)) break;
-          const err = ctx.game.merchantPurchase(offerIndex);
-          if (err) ctx.reportUnusable(err.reason);
-          else ctx.logInfo(ctx.game.state.message);
-          ctx.syncUiToGameState();
+          runChoice(ctx, key, () => ctx.game.merchantPurchase(offerIndex));
         } else if (digit === 2 || key.name === "escape") {
           ctx.setUi({ kind: "eventArtifactShop", viewingOfferIndex: null });
         }
@@ -118,46 +121,30 @@ export function handleKey(ctx: ScreenContext, ui: EventUiState, key: KeyEvent, d
           ctx.reportUnusable(t("errors.notEnoughCoins"));
           break;
         }
-        if (!ctx.confirm(key.name)) break;
-        const err = ctx.game.merchantRefresh();
-        if (err) ctx.reportUnusable(err.reason);
-        else ctx.logInfo(ctx.game.state.message);
-        ctx.syncUiToGameState();
+        runChoice(ctx, key, () => ctx.game.merchantRefresh());
         break;
       }
       if (key.name === "escape") {
-        if (!ctx.confirm(key.name)) break;
-        ctx.game.merchantLeave();
-        ctx.logInfo(ctx.game.state.message);
-        ctx.syncUiToGameState();
+        runChoice(ctx, key, () => ctx.game.merchantLeave());
         break;
       }
       if (digit === null) break;
       if (digit <= offers.length) {
         ctx.setUi({ kind: "eventArtifactShop", viewingOfferIndex: digit - 1 });
       } else if (digit === offers.length + 1) {
-        if (!ctx.confirm(key.name)) break;
-        ctx.game.merchantLeave();
-        ctx.logInfo(ctx.game.state.message);
-        ctx.syncUiToGameState();
+        runChoice(ctx, key, () => ctx.game.merchantLeave());
       }
       break;
     }
     case "eventCursedOffer": {
       if (digit === 1 || digit === 2) {
-        if (!ctx.confirm(key.name)) break;
-        ctx.game.cursedShrineDecide(digit === 1);
-        ctx.logInfo(ctx.game.state.message);
-        ctx.syncUiToGameState();
+        runChoice(ctx, key, () => void ctx.game.cursedShrineDecide(digit === 1));
       }
       break;
     }
     case "eventPairedOffer": {
       if (digit === 1 || digit === 2) {
-        if (!ctx.confirm(key.name)) break;
-        const err = ctx.game.twinAltarsChoose((digit - 1) as 0 | 1);
-        if (err) ctx.reportUnusable(err.reason);
-        ctx.syncUiToGameState();
+        runChoice(ctx, key, () => ctx.game.twinAltarsChoose((digit - 1) as 0 | 1), { logResult: false });
       }
       break;
     }
@@ -165,11 +152,7 @@ export function handleKey(ctx: ScreenContext, ui: EventUiState, key: KeyEvent, d
       if (digit === 1) {
         ctx.setUi({ kind: "eventHpGamblePickPayer", gamble: ui.gamble });
       } else if (digit === 2) {
-        if (!ctx.confirm(key.name)) break;
-        if (ui.gamble === "hpGamble") ctx.game.bloodAltarLeave();
-        else ctx.game.collapsedFloorLeave();
-        ctx.logInfo(ctx.game.state.message);
-        ctx.syncUiToGameState();
+        runChoice(ctx, key, () => (ui.gamble === "hpGamble" ? ctx.game.bloodAltarLeave() : ctx.game.collapsedFloorLeave()));
       }
       break;
     }
@@ -177,27 +160,16 @@ export function handleKey(ctx: ScreenContext, ui: EventUiState, key: KeyEvent, d
       if (digit === null) break;
       const character = eventParticipants(ctx.game.state)[digit - 1];
       if (!character) break;
-      if (!ctx.confirm(key.name)) break;
-      const err = ui.gamble === "hpGamble" ? ctx.game.bloodAltarPay(character.id) : ctx.game.collapsedFloorAttempt(character.id);
-      if (err) ctx.reportUnusable(err.reason);
-      else ctx.logInfo(ctx.game.state.message);
-      ctx.syncUiToGameState();
+      runChoice(ctx, key, () => ui.gamble === "hpGamble" ? ctx.game.bloodAltarPay(character.id) : ctx.game.collapsedFloorAttempt(character.id));
       break;
     }
     case "eventArtifactSacrifice": {
       if (digit === null) break;
       const { pageItems } = paginate(ownedArtifactEntries(eventParticipants(ctx.game.state)), ctx.getListPage(), SACRIFICE_PAGE_SIZE);
       if (digit <= pageItems.length) {
-        if (!ctx.confirm(key.name)) break;
-        const err = ctx.game.sacrifice(pageItems[digit - 1]!.artifactId);
-        if (err) ctx.reportUnusable(err.reason);
-        else ctx.logInfo(ctx.game.state.message);
-        ctx.syncUiToGameState();
+        runChoice(ctx, key, () => ctx.game.sacrifice(pageItems[digit - 1]!.artifactId));
       } else if (digit === pageItems.length + 1) {
-        if (!ctx.confirm(key.name)) break;
-        ctx.game.sacrificeLeave();
-        ctx.logInfo(ctx.game.state.message);
-        ctx.syncUiToGameState();
+        runChoice(ctx, key, () => ctx.game.sacrificeLeave());
       }
       break;
     }
@@ -209,31 +181,16 @@ export function handleKey(ctx: ScreenContext, ui: EventUiState, key: KeyEvent, d
             ctx.reportUnusable(t("errors.notEnoughCoins"));
             break;
           }
-          if (!ctx.confirm(key.name)) break;
-          const err = ctx.game.gamblingDenEnter();
-          if (err) ctx.reportUnusable(err.reason);
-          else ctx.logInfo(ctx.game.state.message);
-          ctx.syncUiToGameState();
+          runChoice(ctx, key, () => ctx.game.gamblingDenEnter());
         } else if (digit === 2) {
-          if (!ctx.confirm(key.name)) break;
-          ctx.game.gamblingDenLeave();
-          ctx.logInfo(ctx.game.state.message);
-          ctx.syncUiToGameState();
+          runChoice(ctx, key, () => ctx.game.gamblingDenLeave());
         }
         break;
       }
       if (digit === 1) {
-        if (!ctx.confirm(key.name)) break;
-        const err = ctx.game.gamblingDenStop();
-        if (err) ctx.reportUnusable(err.reason);
-        else ctx.logInfo(ctx.game.state.message);
-        ctx.syncUiToGameState();
+        runChoice(ctx, key, () => ctx.game.gamblingDenStop());
       } else if (digit === 2) {
-        if (!ctx.confirm(key.name)) break;
-        const err = ctx.game.gamblingDenContinue();
-        if (err) ctx.reportUnusable(err.reason);
-        else ctx.logInfo(ctx.game.state.message);
-        ctx.syncUiToGameState();
+        runChoice(ctx, key, () => ctx.game.gamblingDenContinue());
       }
       break;
     }
@@ -245,10 +202,7 @@ export function handleKey(ctx: ScreenContext, ui: EventUiState, key: KeyEvent, d
         }
         ctx.setUi({ kind: "eventFortuneExchangePickArtifact" });
       } else if (digit === 2) {
-        if (!ctx.confirm(key.name)) break;
-        ctx.game.hermitLeave();
-        ctx.logInfo(ctx.game.state.message);
-        ctx.syncUiToGameState();
+        runChoice(ctx, key, () => ctx.game.hermitLeave());
       }
       break;
     }
@@ -261,26 +215,14 @@ export function handleKey(ctx: ScreenContext, ui: EventUiState, key: KeyEvent, d
         ctx.reportUnusable(t("errors.notEnoughCoins"));
         break;
       }
-      if (!ctx.confirm(key.name)) break;
-      const err = ctx.game.hermitExchangeFortune(entry.artifactId);
-      if (err) ctx.reportUnusable(err.reason);
-      else ctx.logInfo(ctx.game.state.message);
-      ctx.syncUiToGameState();
+      runChoice(ctx, key, () => ctx.game.hermitExchangeFortune(entry.artifactId));
       break;
     }
     case "eventCombatReward": {
       if (digit === 1) {
-        if (!ctx.confirm(key.name)) break;
-        const err = ctx.game.enterGuardianFight();
-        if (err) ctx.reportUnusable(err.reason);
-        else ctx.logInfo(ctx.game.state.message);
-        ctx.syncUiToGameState();
+        runChoice(ctx, key, () => ctx.game.enterGuardianFight());
       } else if (digit === 2 || key.name === "escape") {
-        if (!ctx.confirm(key.name)) break;
-        const err = ctx.game.skipGuardianFight();
-        if (err) ctx.reportUnusable(err.reason);
-        else ctx.logInfo(ctx.game.state.message);
-        ctx.syncUiToGameState();
+        runChoice(ctx, key, () => ctx.game.skipGuardianFight());
       }
       break;
     }

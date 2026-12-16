@@ -2,7 +2,7 @@
 
 *(section 3 of `00-index.md`)*
 
-**Source of truth for every number below**: `data/balance-config.json` field `survival`, read into named constants in `src/engine/survival.ts` (fear-per-round handling, satiety drain, Exhausted/Dying) and `src/engine/resolver.ts`/`combat.ts` (fear's effect on combat, `04-fear-combat.md` §4). This document names the mechanic and the field that drives it — not the current value.
+**Source of truth for every number below**: `data/balance-config.json` field `survival`, read into named constants in `src/engine/survival.ts` (fear-per-round handling, satiety drain, Exhausted/Dying) and `src/engine/actors.ts`/`combatHits.ts` (fear's effect on combat, `04-fear-combat.md` §4). This document names the mechanic and the field that drives it — not the current value.
 
 There are 2 survival stats, tracked at different scopes. Faith, the party's slower third pressure, has its own document (`13-faith-and-religion.md`); this one covers where it meets the rest room and Camp Reflection.
 
@@ -32,7 +32,7 @@ Satiety drains once per room the party resolves, never per combat turn or per ac
 | Non-combat event (Open Chest, Merchant, Blood Altar, Cursed Shrine, Twin Altars, Sacrificial Circle, Gambling Den, Wandering Hermit, Collapsed Floor) | `survival.satietyDrainEvent` (5) |
 | Rest room | `0` — entering or using the Rest room never drains satiety |
 
-Implementation: `drainSatiety(state, amount, log)` (`src/engine/survival.ts`), called from `src/engine/dungeon.ts`'s `enterRoom()` (the shared room-arrival dispatch that `moveToRoom` calls into) for non-combat entries and from `src/engine/game.ts` (`Game.resolve()`, victory branch) for combat.
+Implementation: `drainSatiety(state, amount, log)` (`src/engine/survival.ts`), called from `src/engine/dungeon.ts`'s `enterRoom()` (the shared room-arrival dispatch that `moveToRoom` calls into) for non-combat entries and from `grantVictoryRewards` (`src/engine/victoryRewards.ts`, run by `Game.resolve()` on a victory) for combat.
 
 **A room never drains satiety twice.** Rooms only link forward: `moveToRoom` (`dungeon.ts`) refuses any room that isn't in the current room's `connectedRoomIds`, so the party never walks back into a room it has cleared. `enterRoom`'s dispatch ends in a catch-all branch that drains `SATIETY_DRAIN_COMBAT` for an arrival matching none of its cases (a cleared room, or a combat/boss room with no living monsters). Forward-only movement keeps a cleared room out of reach in play; the dev tools that call `enterRoom` directly (`tools/dev-save-dump`, `tools/curve`) can still land in that branch.
 
@@ -45,7 +45,7 @@ While satiety < `survival.exhaustedThreshold` (30), the **whole party** is Exhau
 - Every character's **own** `attack`, `defense`, `magicPower`, `aggro`, `speed` is multiplied by `survival.exhaustedStatMultiplier` (≈ 2/3) — `maxHp`/`maxMp` are never touched.
 - **Artifact `statBoost` bonuses are not reduced** — only the character's own base/leveled stat shrinks. Example: a character with 30 `attack` + 6 `attack` from an equipped artifact, while Exhausted: `round(30 × 2/3) = 20`, plus the untouched `+6` from the artifact → effective `attack = 26`.
 
-Modeled as a **live-computed condition, not a stored status effect** — mirrors how fear tiers work (`getFearTier(fear)` in `resolver.ts`, a function of the current value, not an `ActiveStatusEffect` with `turnsRemaining`). `isPartyExhausted(satiety)` (`src/engine/survival.ts`) is applied inside `recomputeCharacterStats` (`src/engine/party.ts`) — after the character's own base stat, before artifact bonuses are added on top. Whenever `GameState.satiety` itself changes (room-entry drain, Camp, Rest room Eat and drink), `recomputeAllPartyStats(state)` re-runs this for the whole party, so Exhausted turns on/off instantly and continuously as satiety crosses below 30 or back to it — no `StatusEffectDefinition` entry at all.
+Modeled as a **live-computed condition, not a stored status effect** — mirrors how fear tiers work (`getFearTier(fear)` in `actors.ts`, a function of the current value, not an `ActiveStatusEffect` with `turnsRemaining`). `isPartyExhausted(satiety)` (`src/engine/survival.ts`) is applied inside `recomputeCharacterStats` (`src/engine/party.ts`) — after the character's own base stat, before artifact bonuses are added on top. Whenever `GameState.satiety` itself changes (room-entry drain, Camp, Rest room Eat and drink), `recomputeAllPartyStats(state)` re-runs this for the whole party, so Exhausted turns on/off instantly and continuously as satiety crosses below 30 or back to it — no `StatusEffectDefinition` entry at all.
 
 ### Dying — satiety < 10
 
@@ -80,7 +80,7 @@ Fear is kept to one decimal place: every change goes through `adjustFear` (`src/
   - A base amount (`survival.fearPerRoundBase`), or a higher amount instead (`survival.fearPerRoundLowHp`, not additive with the base) if the character is below a low-HP threshold (`survival.fearLowHpThresholdFraction` of `maxHp`).
   - Both amounts scale up with floor depth (`survival.fearPerRoundDepthGrowth`), each with its own cap (`survival.fearPerRoundBaseCap`/`fearPerRoundLowHpCap`).
   - Reduced by the `fearResist` artifact — see `07-items-artifacts.md` §7.2.
-- **Per hit taken**: each time a monster's damage lands on a character (a basic attack or a skill's damage effect, with damage above 0), that character gains fear at once via `fearGainForHit`/`applyHitFear` (`src/engine/survival.ts`), called from `applySkillEffects` (`src/engine/combat.ts`) and from the monster basic attack in `src/engine/monsterAI.ts`:
+- **Per hit taken**: each time a monster's damage lands on a character (a basic attack or a skill's damage effect, with damage above 0), that character gains fear at once via `fearGainForHit`/`applyHitFear` (`src/engine/survival.ts`), called from `applySkillEffects` (`src/engine/combatCast.ts`) and from the monster basic attack in `src/engine/monsterAI.ts`:
   - A base amount (`survival.fearPerHitTaken`) per hit. A multi-hit skill counts once per target; an area attack counts once for each character it lands on. A miss, a dodge, and damage over time do not count.
   - Scales with floor depth by the same `survival.fearPerRoundDepthGrowth`, capped at `survival.fearPerHitTakenCap`, and is reduced by `fearResist` the same way.
   - Because it lands mid-round, its accuracy/damage penalty already applies to the character's own action later in that round.
@@ -100,7 +100,7 @@ Fear does not increase while moving between rooms — it only increases during c
 
 ### Fear tiers (shared with `04-fear-combat.md` section 4)
 
-4 tiers, computed by `getFearTier(fear)` (`src/engine/resolver.ts`) from the boundaries in `data/balance-config.json` field `combat.fearTierThresholds`:
+4 tiers, computed by `getFearTier(fear)` (`src/engine/actors.ts`) from the boundaries in `data/balance-config.json` field `combat.fearTierThresholds`:
 
 | Tier | Name |
 |---|---|
@@ -197,8 +197,8 @@ rather than repeat. It shares §8.6's answer shape, effect lines and rules (`08-
     event explicitly "Outside the Balance", 12-world-bible.md §12.12) and the scripted Gatekeeper.
     Never resets, never decreases. Written in closeEvent() (src/engine/events/shared.ts), alongside
     but independent of that function's eventOutcomes/firedOnceEventIds writes; a combatReward event
-    won in combat never reaches closeEvent(), so Game.resolve() (src/engine/game.ts) increments it
-    on that victory instead. */
+    won in combat never reaches closeEvent(), so grantVictoryRewards
+    (src/engine/victoryRewards.ts) increments it on that victory instead. */
 loreExposureCount: number;
 
 /** Set at rest-room entry (enterRoom's "rest" branch, src/engine/dungeon.ts) when a new tier —

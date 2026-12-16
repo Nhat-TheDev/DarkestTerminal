@@ -1,18 +1,15 @@
-import { randomUUID } from "node:crypto";
-import type { CombatantRef, CombatState, CommandOrder, DroppedJournal, GameState, PartyStateSnapshot, SkillTarget, Id, Monster, Summon, ArtifactRarity, SlotJournal, ReflectionOutcome } from "../types";
-import { CLASSES, getClass } from "../data/classes";
+import type { CombatantRef, CommandOrder, DroppedJournal, GameState, SkillTarget, Id, Monster, Summon, SlotJournal, ReflectionOutcome } from "../types";
+import { getClass } from "../data/classes";
 import { createFloor } from "../data/floor";
 import {
   ENDING_CHECKPOINT_FLOOR_DEPTH,
   endingCheckpointMode,
   hasLeaveEscapeArtifactEquipped,
   FOUNDER_FLOOR_DEPTH,
-  FOUNDER_VICTORY_REMOVED_EVENT_IDS,
 } from "../data/endings";
 import { FINAL_BOSS_ARCHETYPE, spawnMonster } from "../data/monsters";
-import { leaveForm } from "./forms";
-import { createCharacter, applyPartyExp, resolveArtifactEquip, discardPendingArtifact, grantArtifact, recomputeAllPartyStats, type PartyActionError } from "./party";
-import { restEatDrink, restEatDrinkSatiety, restChat, restPray, chatFaith, adjustFaith, campAction, drainSatiety, drainFaithOnFirstEntry, addItem, SATIETY_DRAIN_COMBAT } from "./survival";
+import { resolveArtifactEquip, discardPendingArtifact, recomputeAllPartyStats, type PartyActionError } from "./party";
+import { restEatDrink, restEatDrinkSatiety, restChat, restPray, chatFaith, adjustFaith, campAction, drainFaithOnFirstEntry } from "./survival";
 import { Rng, derivedRng } from "./rng";
 import {
   type EngineContext,
@@ -29,27 +26,17 @@ import {
   livingTargetableMonsterRefs,
   livingCharacterRefs,
   livingPlayerCastTargetRefs,
-  snapshotCombatants,
-  tagLogRange,
-  tagPartySnapshotRange,
   dismissSummonsAtCombatEnd,
   clearCombatResources,
 } from "./combat";
 import { templeGiveBlood, templeAskBoon, templeLeave } from "./temple";
 import { captureChoiceNarration, resolveChoiceNarration } from "./choiceNarration";
 import { getRoom, moveToRoom, connectedRooms } from "./dungeon";
-import { CAMP_KIT_ITEM_ID, rollItemDrop } from "../data/items";
-import { rollArtifact } from "../data/artifacts";
-import { ABILITIES, rollAbility, getAbility } from "../data/abilities";
-import { rollCoinDrop } from "../data/currency";
-import { totalExpBoostPercent } from "./artifacts";
-import { loadProfile, saveProfile, unlockAbility, lockAbility, addRetiredCharacter, markRetiredCharacterEventShown } from "./profile";
-import { expireStatusEffect, isHelpfulStatusEffect } from "./resolver";
-import { getStatusEffect } from "../data/statusEffects";
-import { getEvent, RETIRED_CHARACTER_EVENT_IDS } from "../data/events";
+import { ABILITIES } from "../data/abilities";
+import { loadProfile, saveProfile, addRetiredCharacter, markRetiredCharacterEventShown } from "./profile";
+import { getEvent } from "../data/events";
 import { t } from "../data/strings";
 import { FLOOR_MILESTONE_INTERVAL, pickFloorMilestoneOmen } from "../data/floorMilestones";
-import { BALANCE } from "../data/balanceConfig";
 import { openChest } from "./events/openChest";
 import { runnerBuy, runnerRefresh, runnerSell } from "./events/runner";
 import { runnerBarter } from "./events/barter";
@@ -67,6 +54,9 @@ import { armEventExit } from "./events/shared";
 import { applyReflectionEffects, resolveOutcome, shownOptions } from "./reflection";
 import { campReflectionContent } from "../data/loreExposure";
 import { applyMergeChoice, buildMergeSteps, drainAtFloorClear, driftDropped, endingEchoes, eventEcho, finishMerge, findOpensScene, grantFragments, type JournalTrigger, lookAtFind, mergedHands, passFind, recordEcho, resolveDeduction, showsBaseText, tearOut } from "./journal";
+import { createRun } from "./newRun";
+import { grantVictoryRewards, partySnapshot } from "./victoryRewards";
+import { resolveAbilityBuyback, runAbilityDeathFlow } from "./abilityLoss";
 
 export { MERCHANT_PRICE_COINS, BLOOD_ALTAR_HP_PERCENT, COLLAPSED_FLOOR_HP_PERCENT };
 
@@ -117,90 +107,9 @@ export class Game {
       this.noteSeenMonsters();
       return;
     }
-    const runSeed = seed >>> 0;
-    const { floor, monsters } = createFloor(derivedRng(runSeed, "floor", 1));
-    const classes = classIds ? classIds.map((id) => getClass(id)) : CLASSES;
-    // No two characters may share an Ability: the death flow relies on each one losing a distinct id.
-    // A later duplicate enters the run with nothing equipped.
-    const takenAbilityIds = new Set<Id>();
-    const party = classes.map((cls, i) => {
-      const character = createCharacter(`p${i + 1}`, cls.name, cls);
-      const requested = abilityIds?.[i] ?? null;
-      character.equippedAbilityId = requested !== null && !takenAbilityIds.has(requested) ? requested : null;
-      if (character.equippedAbilityId) takenAbilityIds.add(character.equippedAbilityId);
-      return character;
-    });
-    const inventory: Record<Id, number> = { [CAMP_KIT_ITEM_ID]: BALANCE.party.startingExplorationKits, ...BALANCE.party.startingItems };
-    this.ctx = { party, monsters, summons: [], rng, inventory };
-    // Whether a retiredCharacterEvent can roll this run is encoded only by whether its id starts in firedOnceEventIds.
-    const retiredCharacter = profile.retiredCharacters.at(-1);
-    const retiredCharacterEventEligible = retiredCharacter !== undefined && !profile.shownRetiredCharacterEvent;
-    this.state = {
-      runId: randomUUID(),
-      runSeed,
-      party,
-      floor,
-      currentRoomId: floor.entryRoomId,
-      roomPath: [floor.entryRoomId],
-      combat: null,
-      message: withGatekeeper ? "" : t("game.enteredRoom", { room: getRoom(floor, floor.entryRoomId).name }),
-      gameOver: null,
-      partyExp: 0,
-      inventory,
-      coins: BALANCE.party.startingCoins,
-      satiety: BALANCE.survival.initialSatiety,
-      faith: BALANCE.faith.initial,
-      boon: null,
-      pendingArtifactDecision: null,
-      secondJackpotArtifactId: null,
-      activeEvent: null,
-      lastRoomDrops: null,
-      metNarrativeNpcIds: [],
-      narrativeCounters: { guardianFightsSkipped: 0, artifactsSacrificed: 0, altarPaymentsCount: 0, guardianGrudgeFiredCount: 0, freeRewardsTakenCount: 0 },
-      pendingEventExit: null,
-      pendingChoiceNarration: null,
-      eventReflectionStances: {},
-      eventOutcomes: {},
-      firedOnceEventIds: retiredCharacterEventEligible ? [] : [...RETIRED_CHARACTER_EVENT_IDS],
-      loreExposureCount: 0,
-      pendingCampReflectionTier: null,
-      restRunner: null,
-      pendingBarterBuffs: [],
-      barterUsedDepth: null,
-      pendingFloorMilestoneOmenId: null,
-      shownFloorMilestoneIds: [],
-      campReflectionChoices: {},
-      pendingEndingCheckpoint: false,
-      continuedPastCheckpoint: false,
-      pendingFounderDialogue: false,
-      pendingGatekeeper: withGatekeeper,
-      gatekeeperAnswer: null,
-      blessingRoomsLeft: 0,
-      blessedRoomId: null,
-      retiredCharacterClassId: retiredCharacterEventEligible ? retiredCharacter.classId : null,
-      runStardust: 0,
-      pendingAbilityBuyback: null,
-      abilityDeathResults: null,
-      pendingJournal: null,
-      pendingJournalFind: null,
-      journalQueue: [],
-      journalOffered: {},
-      journalFragmentsSeen: [],
-      journalEventVisits: {},
-      journalLeftBlank: [],
-      journalHandledRoomId: null,
-      pendingJournalPickup: null,
-      journalPickupReached: false,
-      journalEchoesFired: [],
-      journalEndingEchoIds: [],
-    };
-    // Abilities were equipped after `createCharacter` filled hp/mp from base stats. Rebuild before the
-    // entry ambush reads `speed`, and refill because recompute only clamps hp down to maxHp.
-    recomputeAllPartyStats(this.state);
-    for (const character of this.state.party) {
-      character.hp = character.maxHp;
-      character.mp = character.maxMp;
-    }
+    const { ctx, state } = createRun(seed, rng, profile, { classIds, abilityIds, withGatekeeper });
+    this.ctx = ctx;
+    this.state = state;
     if (!withGatekeeper && !this.startJournalPickup()) this.checkEntryRoomAmbush();
   }
 
@@ -442,52 +351,12 @@ export class Game {
     if (this.state.gameOver !== null) return;
     this.endCombat();
     this.state.gameOver = "defeat";
-    this.runAbilityDeathFlow();
+    runAbilityDeathFlow(this.state, this.currentSaveSlot);
     this.tearOutJournal();
   }
 
-  /** With nothing lost, `abilityDeathResults` is `[]` rather than null so the results screen renders at once. */
-  private runAbilityDeathFlow(): void {
-    const profile = loadProfile(this.currentSaveSlot);
-    const lostSet: { characterId: Id; lostAbilityId: Id; rarity: Exclude<ArtifactRarity, "common"> }[] = [];
-    for (const character of this.state.party) {
-      const abilityId = character.equippedAbilityId;
-      if (!abilityId) continue;
-      const ability = getAbility(abilityId);
-      if (ability.rarity === "common") continue;
-      lockAbility(profile, abilityId);
-      lostSet.push({ characterId: character.id, lostAbilityId: abilityId, rarity: ability.rarity });
-    }
-    saveProfile(this.currentSaveSlot, profile);
-    this.state.pendingAbilityBuyback = lostSet.length > 0 ? { entries: lostSet, resolvedIndex: 0 } : null;
-    this.state.abilityDeathResults = lostSet.length > 0 ? null : [];
-  }
-
   resolveAbilityBuyback(action: "reclaim" | "skip"): PartyActionError | null {
-    const pending = this.state.pendingAbilityBuyback;
-    const entry = pending?.entries[pending.resolvedIndex];
-    if (!pending || !entry) return { reason: t("errors.noPendingAbilityBuyback") };
-
-    if (action === "reclaim") {
-      const cost = BALANCE.abilities.stardustCostByRarity[entry.rarity];
-      if (this.state.runStardust < cost) return { reason: t("errors.notEnoughStardust") };
-      this.state.runStardust -= cost;
-      const profile = loadProfile(this.currentSaveSlot);
-      unlockAbility(profile, entry.lostAbilityId);
-      saveProfile(this.currentSaveSlot, profile);
-      this.pushAbilityDeathResult(entry.characterId, entry.lostAbilityId, "reclaimed");
-    } else {
-      this.pushAbilityDeathResult(entry.characterId, entry.lostAbilityId, "lost");
-    }
-
-    pending.resolvedIndex += 1;
-    if (pending.resolvedIndex >= pending.entries.length) this.state.pendingAbilityBuyback = null;
-    return null;
-  }
-
-  private pushAbilityDeathResult(characterId: Id, lostAbilityId: Id, outcome: "reclaimed" | "lost"): void {
-    if (!this.state.abilityDeathResults) this.state.abilityDeathResults = [];
-    this.state.abilityDeathResults.push({ characterId, lostAbilityId, outcome });
+    return resolveAbilityBuyback(this.state, this.currentSaveSlot, action);
   }
 
   restAction(choice: "eat" | "chat" | "pray" | "leave"): void {
@@ -748,111 +617,23 @@ export class Game {
     return outcome;
   }
 
-  private partySnapshot(): PartyStateSnapshot {
-    const { coins, partyExp, satiety, combat } = this.state;
-    return { coins, partyExp, satiety, ...(combat?.partyResource ? { partyResource: combat.partyResource.value } : {}) };
-  }
-
   resolve(): void {
     if (!this.state.combat) return;
     // Coins/EXP/satiety only change in `grantVictoryRewards`, so this is the reveal's baseline for the whole round.
-    this.state.combat.roundStartPartySnapshot = this.partySnapshot();
+    this.state.combat.roundStartPartySnapshot = partySnapshot(this.state);
     resolveRound(this.state.combat, this.ctx, this.state.floor.depth, this.state.satiety, this.state.faith);
     // A round can summon monsters the fight did not start with.
     this.noteSeenMonsters();
     if (this.state.combat.phase === "over") {
       if (this.state.combat.outcome === "victory") {
-        this.grantVictoryRewards(this.state.combat);
+        grantVictoryRewards(this.state.combat, this.state, this.ctx, this.currentSaveSlot, () => this.unlockMemory());
+        // A combat event's win path never calls closeEvent(), so this is its only reflection trigger.
+        this.afterEventAction(getRoom(this.state.floor, this.state.currentRoomId).chainVariant === undefined);
       } else if (this.state.combat.outcome === "defeat") {
         this.triggerDefeat();
       }
     }
     this.postMoveCheck();
-  }
-
-  /** A won fight's aftermath: buffs end, satiety drains, then EXP, drops, coins and the event or journal follow-ups, all logged as one block. */
-  private grantVictoryRewards(combat: CombatState): void {
-    const room = getRoom(this.state.floor, combat.roomId);
-    room.cleared = true;
-    // Its own stream, so what a room drops does not depend on how its fight was played.
-    const rewardRng = derivedRng(this.state.runSeed, "rewards", this.state.floor.depth, room.id);
-    const rewardBlockStart = combat.log.length;
-    // Buffs don't carry past a cleared room — debuffs do, and keep ticking down into the next fight.
-    for (const c of this.state.party) {
-      if (!c.isAlive) continue;
-      leaveForm(c, combat.log);
-      for (const active of [...c.activeStatusEffects]) {
-        if (isHelpfulStatusEffect(getStatusEffect(active.statusEffectId))) {
-          expireStatusEffect(c, active, { log: combat.log });
-        }
-      }
-    }
-    drainSatiety(this.state, SATIETY_DRAIN_COMBAT, combat.log);
-    recomputeAllPartyStats(this.state);
-    const baseExpGained = room.monsterIds.reduce((sum, id) => sum + (this.ctx.monsters.find((m) => m.id === id)?.expReward ?? 0), 0);
-    const expGained = Math.round(baseExpGained * (1 + totalExpBoostPercent(this.state.party) / 100));
-    const levelBefore = this.state.party[0]?.level ?? 1;
-    applyPartyExp(this.state, expGained);
-    combat.log.push({ text: t("game.expGained", { amount: expGained }), kind: "info" });
-    const levelAfter = this.state.party[0]?.level ?? levelBefore;
-    if (levelAfter > levelBefore) combat.log.push({ text: t("game.leveledUp", { level: levelAfter }), kind: "info" });
-    const droppedItemIds: Id[] = [];
-    const droppedArtifactIds: Id[] = [];
-    const droppedAbilityIds: Id[] = [];
-    let coinsGained = 0;
-    for (const id of room.monsterIds) {
-      const monster = this.ctx.monsters.find((m) => m.id === id);
-      if (!monster) continue;
-      coinsGained += rollCoinDrop(monster, rewardRng);
-      const itemId = rollItemDrop(monster.archetypeId, rewardRng);
-      if (itemId && addItem(this.state, itemId, 1) > 0) droppedItemIds.push(itemId);
-      if (monster.tier === "elite" || monster.tier === "boss") {
-        // Only a real Boss kill may roll boss-restricted artifacts; Collapsed Floor rolls the same table without qualifying.
-        const artifactId = rollArtifact(monster.tier, rewardRng, this.state.floor.depth, monster.tier === "boss" ? "boss" : undefined);
-        grantArtifact(this.state, artifactId);
-        droppedArtifactIds.push(artifactId);
-
-        const profile = loadProfile(this.currentSaveSlot);
-        const abilityId = rollAbility(monster.tier, this.state.floor.depth, rewardRng, profile.unlockedAbilityIds);
-        if (abilityId) {
-          unlockAbility(profile, abilityId);
-          saveProfile(this.currentSaveSlot, profile);
-          droppedAbilityIds.push(abilityId);
-        }
-        if (monster.tier === "boss") {
-          this.state.runStardust += 1;
-          combat.log.push({ text: t("game.stardustGained"), kind: "info" });
-          this.unlockMemory();
-        }
-      }
-    }
-    if (coinsGained > 0) {
-      this.state.coins += coinsGained;
-      combat.log.push({ text: t("game.coinsEarned", { amount: coinsGained }), kind: "info" });
-    }
-    if (room.type === "event" && room.rolledEventId && getEvent(room.rolledEventId).kind === "combatReward") {
-      const artifactId = rollArtifact("treasureOrEvent", rewardRng, this.state.floor.depth);
-      grantArtifact(this.state, artifactId);
-      droppedArtifactIds.push(artifactId);
-      // This win path never reaches closeEvent(), so its outcome tag and lore count are written here.
-      this.state.eventOutcomes[room.rolledEventId] = "resolved";
-      this.state.loreExposureCount += 1;
-    }
-    // Deduped: some of these ids are onceLifetime and may have fired already.
-    if (room.monsterIds.some((id) => this.ctx.monsters.find((m) => m.id === id)?.archetypeId === FINAL_BOSS_ARCHETYPE.id)) {
-      for (const id of FOUNDER_VICTORY_REMOVED_EVENT_IDS) {
-        if (!this.state.firedOnceEventIds.includes(id)) this.state.firedOnceEventIds.push(id);
-      }
-    }
-    this.state.lastRoomDrops =
-      droppedItemIds.length > 0 || droppedArtifactIds.length > 0 || droppedAbilityIds.length > 0
-        ? { itemIds: droppedItemIds, artifactIds: droppedArtifactIds, abilityIds: droppedAbilityIds }
-        : null;
-    // Tag the reward block like resolveRound tags its actions, so the reveal shows these values when it reaches them.
-    tagLogRange(combat, rewardBlockStart, snapshotCombatants(combat, this.ctx));
-    tagPartySnapshotRange(combat, rewardBlockStart, this.partySnapshot());
-    // A combat event's win path never calls closeEvent(), so this is its only reflection trigger.
-    this.afterEventAction(getRoom(this.state.floor, this.state.currentRoomId).chainVariant === undefined);
   }
 
   advanceToNextFloor(): void {

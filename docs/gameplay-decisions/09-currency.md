@@ -4,7 +4,7 @@
 
 **Source of truth for every number below**: `data/balance-config.json` fields `currency`/`events`/`runner`/`party`/`gatekeeper`, read into `src/data/currency.ts`/`src/engine/events/*.ts`.
 
-A single resource, separate from `partyExp`/`inventory`, tracked as `GameState.coins: number` — **party-wide, shared** (like `partyExp`, not per-character). A run opens with `party.startingCoins` (50) (`Game` constructor, `src/engine/game.ts`). Earned from combat kills (and by selling items to the Runner, 9.3), spent on the Gatekeeper's toll before floor 1 (9.2), in 3 specific event rooms as an alternative to paying with HP, and at the Rest room's Runner (9.3).
+A single resource, separate from `partyExp`/`inventory`, tracked as `GameState.coins: number` — **party-wide, shared** (like `partyExp`, not per-character). A run opens with `party.startingCoins` (50) (`createRun`, `src/engine/newRun.ts`). Earned from combat kills (and by selling items to the Runner, 9.3), spent on the Gatekeeper's toll before floor 1 (9.2), in 3 specific event rooms as an alternative to paying with HP, and at the Rest room's Runner (9.3).
 
 ## 9.1 Drop rule
 
