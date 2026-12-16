@@ -158,8 +158,8 @@ describe("random-play report", () => {
 });
 
 describe("random-play bot", () => {
-  // A run drives the real headless UI, which takes several seconds on a slow CI runner.
-  const RUN_TIMEOUT_MS = 30000;
+  // A run redraws the real headless UI for every keypress: the longest takes 10 s on a fast machine and several times that on a slow CI runner.
+  const RUN_TIMEOUT_MS = 120000;
 
   test("plays a short run end to end and collects a gallery", async () => {
     const result = await playRun({ gameSeed: 1, botSeed: 7920, maxSteps: 40, team: TEAMS[0]! });
