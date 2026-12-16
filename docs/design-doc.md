@@ -80,7 +80,7 @@ with the description of existing gameplay.
 
 ## 4. Data model
 
-The main types live in `src/types.ts`.
+The main types live in `src/types/`, one file per topic, and are imported through `src/types.ts`.
 
 Main type groups:
 - `Character`, `CharacterClass`, `SkillDefinition`, `SkillEffect` (data-driven)
@@ -98,7 +98,7 @@ Main type groups:
 ### Gameplay / content — [`gameplay-decisions/`](./gameplay-decisions/00-index.md)
 - The class roster + stat table + skill list for each of the 15 classes, plus the 3-rank skill power-scaling system — `data/classes.json`
 - Monster: scaling formula by floor depth + `aggro`-based targeting + AI patterns + regular-monster skill kits — `data/monsters.json`
-- Fear/Satiety thresholds and fear tiers, and their effect back on combat — `data/balance-config.json`, `src/engine/resolver.ts`
+- Fear/Satiety thresholds and fear tiers, and their effect back on combat — `data/balance-config.json`, `src/engine/actors.ts`
 - Faith (the torch), the four religions, temples and reflection answers with visible effects — `data/religions.json`, `data/balance-config.json`
 - Level system (tiered, non-linear growth) for attack/defense/maxHp/maxMp; character level (shared across the party, gained via EXP) is separate from dungeon floor level (`Floor.depth`, uncapped) — `data/level-growth.json`
 - Elite (found on most floors) is separate from a true Boss (found at a fixed floor interval, `data/level-growth.json` field `bossFloorInterval`) — both have their own skill sets

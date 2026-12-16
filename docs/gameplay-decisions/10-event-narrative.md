@@ -165,7 +165,7 @@ read as a system announcing itself rather than a moment landing.
 **Data model**:
 
 ```ts
-// src/types.ts
+// src/types/events.ts
 interface EventOutcomeCondition { eventId: Id; outcome: string; }
 interface CrossEventVariant {
   when: EventOutcomeCondition[];
@@ -203,7 +203,7 @@ one-observable-change rule.
 | `collapsed-floor` | `"rescued"` / `"failed"` / `"declined"` | `collapsedFloorAttempt()` (whether the trapped person was reached in time) / the skip path |
 | `sacrificial-circle` | `"sacrificed"` | `sacrifice()`, on any successful call |
 | `wandering-hermit` | `"traded"` | `hermitExchangeFortune()`, on a completed trade (gates its reflection) |
-| `guardian-fight` / `desecrated-altar` | `"resolved"` / `"skipped"` | `Game.grantVictoryRewards` (the win path never reaches `closeEvent()`) / the skip path |
+| `guardian-fight` / `desecrated-altar` | `"resolved"` / `"skipped"` | `grantVictoryRewards` (the win path never reaches `closeEvent()`) / the skip path |
 
 The `collapsed-floor` split is what lets a later `collapsed-floor` visit (its own 2 variants,
 below) read whether the trapped person was actually reached, not just that a payment was made.
@@ -727,7 +727,7 @@ bug-like reading into uncanny doubling without a line explaining it. The
 closing line is one only this character could say, not a stock returning-ally quip.
 
 **Named by class, not by name**: this game has no personal-name system; `Character.name` is always
-the class's own display name (`createCharacter(id, cls.name, cls)`, `src/engine/game.ts`).
+the class's own display name (`createCharacter(id, cls.name, cls)`, `src/engine/newRun.ts`).
 `{{class}}` is filled at read time from `GameState.retiredCharacterClassId`. Naming the class only
 is the same "nobody down here exchanges names" principle (`12-world-bible.md`) the rest of this
 file holds to.
@@ -739,7 +739,7 @@ No combat, no cost — matches the established "just talk, no transaction" shape
 living beside that slot's run file, but never importing `save.ts`/`game.ts` (they import it).
 Holds `{ version, unlockedAbilityIds, retiredCharacters: { classId }[], shownRetiredCharacterEvent:
 boolean, runCount, memoryUnlocked, memoryIntroShown }` — `version` and `unlockedAbilityIds` come from `AbilityProfile`
-(`src/types.ts`), the ability unlocks that share the file. A retired character belongs to the slot
+(`src/types/items.ts`), the ability unlocks that share the file. A retired character belongs to the slot
 it retired in: only a later run in that same slot can meet them. `addRetiredCharacter()` is called the moment Ending 1 is
 chosen (`Game.pickEndingChoice`); a fresh `Game` reads the profile once at construction and, if a
 retired character exists and the payoff hasn't already been shown in any previous run, pre-fills
@@ -851,7 +851,7 @@ Not a bug to fix: a party that gave nothing back anywhere earns a harder shot at
 a party whose one long exchange simply broke.
 
 **Mechanism**: `ArtifactDefinition.restrictedDropSources?: ("boss" | "hpGamble")[]`
-(`src/types.ts`) — when present, an id is filtered out of every roll except the ones named.
+(`src/types/items.ts`) — when present, an id is filtered out of every roll except the ones named.
 `rollArtifact()`/`pickArtifactOfRarity()` (`src/data/artifacts.ts`) take an opt-in
 `allowRestrictedSource` param; `bloodAltarPay()` (the `hpGamble` kind) passes `"hpGamble"` once the threshold above is
 met, `Game.resolve()`'s Boss-kill branch passes `"boss"` only when `monster.tier === "boss"`. Every

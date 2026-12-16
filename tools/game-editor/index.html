@@ -2416,7 +2416,7 @@ function renderDefense() {
     const targetMaxHp = targetMaxHpRaw ? Number(targetMaxHpRaw) : null;
     const fearInfo = META.fearTiers.find((f) => f.tier === fearTier()) || { accuracyPenaltyPercent: 0, damagePenaltyPercent: 0 };
 
-    // Mirrors mitigatedOffense()/computeDamage() in src/engine/resolver.ts + calc.ts for the unvaried hit,
+    // Mirrors mitigatedOffense() in src/engine/damageMath.ts and computeDamage() in calc.ts for the unvaried hit,
     // parameterized on the live (possibly-unsaved) X/Y instead of the imported balance-config.json. The range
     // row adds the ±combat.damageVariancePercent a real swing rolls; crit (base chance and multiplier) is not modelled.
     const effectiveDefense = defense * (1 - ignorePercent / 100);

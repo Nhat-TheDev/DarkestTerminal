@@ -1,0 +1,238 @@
+import type { StyledText, TextChunk } from "@opentui/core";
+import type { ActiveStatusEffect, Character, PartyStateSnapshot } from "../types";
+import type { Game } from "../engine/game";
+import { getRoom } from "../engine/dungeon";
+import { GATEKEEPER_EVENT_ID } from "../engine/events/gatekeeper";
+import { partyResourceOwner } from "../engine/partyResource";
+import { getFearTier, isHelpfulStatusEffect } from "../engine/resolver";
+import { isPartyDying, isPartyExhausted } from "../engine/survival";
+import { getAbility } from "../data/abilities";
+import { getArtifact } from "../data/artifacts";
+import { BALANCE } from "../data/balanceConfig";
+import { getClass } from "../data/classes";
+import { getEvent } from "../data/events";
+import { getForm } from "../data/forms";
+import { expCostForLevel, MAX_LEVEL } from "../data/levelGrowth";
+import { getArchetype, getBossTelegraph } from "../data/monsters";
+import { getStatusEffect } from "../data/statusEffects";
+import { t } from "../data/strings";
+import { shownMonstersOf, type ShownFight } from "./combatReveal";
+import { monsterStyle } from "./layout";
+import { statusLabel, statusTurnsSuffix } from "./screens/combat";
+import { ABILITY_ICON, ARTIFACT_ICON, SUMMON_ICON } from "./state";
+import { boldColorChunk, chip, colorChunk, fearColorFor, hpColorFor, joinLines, PALETTE, plainChunk, progressBar } from "./theme";
+
+const FEAR_TIER_LABEL: Record<number, string> = {
+  1: t("ui.fearTier1"),
+  2: t("ui.fearTier2"),
+  3: t("ui.fearTier3"),
+  4: t("ui.fearTier4"),
+};
+
+const STAT_BAR_WIDTH = 14;
+const EXP_BAR_WIDTH = 24;
+
+type SidebarGroup = { core: TextChunk[][]; notes: TextChunk[][] };
+
+function sidebarLines(groups: SidebarGroup[], height: number, separateGroups = false): TextChunk[][] {
+  let spareRows = height - groups.reduce((rows, group) => rows + group.core.length, 0);
+  const shownNotes = groups.map((): TextChunk[][] => []);
+  const maxNotes = Math.max(0, ...groups.map(({ notes }) => notes.length));
+  for (let noteIndex = 0; noteIndex < maxNotes && spareRows > 0; noteIndex++) {
+    for (const [index, group] of groups.entries()) {
+      const note = group.notes[noteIndex];
+      if (!note) continue;
+      shownNotes[index]!.push(note);
+      if (--spareRows === 0) break;
+    }
+  }
+  const gap = separateGroups && spareRows >= groups.length - 1;
+  return groups.flatMap(({ core }, index) => [...(gap && index > 0 ? [[]] : []), ...core, ...shownNotes[index]!]);
+}
+
+function statusLine(eff: ActiveStatusEffect): TextChunk[] {
+  const def = getStatusEffect(eff.statusEffectId);
+  const color = isHelpfulStatusEffect(def) ? PALETTE.mp : PALETTE.fearPanic;
+  return [
+    plainChunk("  "),
+    colorChunk(statusLabel(def, eff), color),
+    colorChunk(statusTurnsSuffix(eff.turnsRemaining), color),
+    ...(eff.stacks && eff.stacks > 1 ? [colorChunk(t("ui.statusStacksSuffix", { stacks: eff.stacks }), color)] : []),
+  ];
+}
+
+/** `partySnapshot` holds the coins, EXP and satiety as last narrated; null outside a playback. */
+export function headerContent(game: Game, fight: ShownFight, partySnapshot: PartyStateSnapshot | null): StyledText {
+  const s = game.state;
+  const room = getRoom(s.floor, s.currentRoomId);
+  const coins = partySnapshot?.coins ?? s.coins;
+  const partyExp = partySnapshot?.partyExp ?? s.partyExp;
+  const satiety = partySnapshot?.satiety ?? s.satiety;
+  const resourceOwner = fight.combat?.partyResource ? partyResourceOwner(fight.combat, game.ctx) : undefined;
+  const resource = resourceOwner ? getClass(resourceOwner.classId).passiveSkill.partyResource : undefined;
+  const resourceValue = partySnapshot?.partyResource ?? fight.combat?.partyResource?.value ?? 0;
+  const p0 = s.party[0];
+  const level = (p0 && fight.snapshots?.get(p0.id)?.level) ?? p0?.level ?? 1;
+
+  const expLine: TextChunk[] =
+    level >= MAX_LEVEL
+      ? [...progressBar(1, 1, EXP_BAR_WIDTH, PALETTE.title), plainChunk(" "), colorChunk(t("ui.expMaxStat"), PALETTE.title)]
+      : [
+          ...progressBar(partyExp - expCostForLevel(level), expCostForLevel(level + 1) - expCostForLevel(level), EXP_BAR_WIDTH, PALETTE.title),
+          plainChunk(" "),
+          colorChunk(t("ui.expStat", { cur: partyExp - expCostForLevel(level), need: expCostForLevel(level + 1) - expCostForLevel(level) }), PALETTE.title),
+        ];
+  return joinLines([
+    [
+      boldColorChunk(s.pendingGatekeeper ? getEvent(GATEKEEPER_EVENT_ID).name : room.name, PALETTE.title),
+      plainChunk(t("ui.headerFloor", { depth: s.floor.depth })),
+      colorChunk(fight.combat ? t("ui.roundHeader", { round: fight.combat.roundNumber }) : t("ui.exploring"), PALETTE.dim),
+      plainChunk("  "),
+      colorChunk(t("ui.coinsStat", { coins }), PALETTE.title),
+      plainChunk("  "),
+      colorChunk(t("ui.satietyStat", { satiety }), PALETTE.title),
+      plainChunk("  "),
+      colorChunk(`${t("ui.faithLabel")} ${Math.floor(s.faith)}`, PALETTE.title),
+      ...(resource ? [plainChunk("  "), colorChunk(t("ui.partyResourceStat", { name: resource.name, value: Math.floor(resourceValue), max: resource.max }), PALETTE.title)] : []),
+      ...(s.runStardust > 0 ? [plainChunk("  "), colorChunk(t("ui.stardustStat", { stardust: s.runStardust }), PALETTE.title)] : []),
+    ],
+    expLine,
+  ]);
+}
+
+function characterLines(game: Game, c: Character, satiety: number): SidebarGroup {
+  const style = getClass(c.classId).style;
+  if (!c.isAlive) {
+    return { core: [[chip(style.abbr, PALETTE.dead), plainChunk(t("ui.fallenSuffix", { name: c.name }))]], notes: [] };
+  }
+
+  const line1: TextChunk[] = [chip(style.abbr, style.color), plainChunk(` ${c.name} `), colorChunk(t("ui.levelTag", { level: c.level }), PALETTE.title)];
+  if (isPartyDying(satiety)) line1.push(colorChunk(t("ui.dyingTag"), PALETTE.hpLow));
+  else if (isPartyExhausted(satiety)) line1.push(colorChunk(t("ui.exhaustedTag"), PALETTE.hpLow));
+  const tier = getFearTier(c.survival.fear);
+  const hpLine: TextChunk[] = [
+    plainChunk("  "),
+    colorChunk(t("ui.hpLabel"), hpColorFor(c.hp, c.maxHp)),
+    plainChunk(" "),
+    ...progressBar(c.hp, c.maxHp, STAT_BAR_WIDTH, hpColorFor(c.hp, c.maxHp)),
+    plainChunk(" "),
+    colorChunk(t("ui.statValueSuffix", { cur: c.hp, max: c.maxHp }), hpColorFor(c.hp, c.maxHp)),
+  ];
+  const mpLine: TextChunk[] = [
+    plainChunk("  "),
+    colorChunk(t("ui.mpLabel"), PALETTE.mp),
+    plainChunk(" "),
+    ...progressBar(c.mp, c.maxMp, STAT_BAR_WIDTH, PALETTE.mp),
+    plainChunk(" "),
+    colorChunk(t("ui.statValueSuffix", { cur: c.mp, max: c.maxMp }), PALETTE.mp),
+  ];
+  const fearLine: TextChunk[] = [plainChunk("  "), colorChunk(t("ui.fearStat", { fear: Math.floor(c.survival.fear) }), fearColorFor(tier))];
+  if (tier >= 2) {
+    fearLine.push(plainChunk(" "), colorChunk(`(${FEAR_TIER_LABEL[tier]})`, fearColorFor(tier)));
+  }
+  const hand = getClass(c.classId).dice;
+  if (hand && c.dice !== undefined) fearLine.push(plainChunk("  "), colorChunk(t("ui.diceStat", { count: c.dice, max: hand.maxCount }), PALETTE.title));
+
+  const abilityLines: TextChunk[][] = c.equippedAbilityId ? [[plainChunk("  "), colorChunk(`${ABILITY_ICON} ${getAbility(c.equippedAbilityId).name}`, PALETTE.title)]] : [];
+  const artifactLines: TextChunk[][] = c.equippedArtifactIds.map((artifactId) => [plainChunk("  "), colorChunk(`${ARTIFACT_ICON} ${getArtifact(artifactId).name}`, PALETTE.title)]);
+  const buffLines: TextChunk[][] = [];
+  const debuffLines: TextChunk[][] = [];
+  for (const eff of c.activeStatusEffects) {
+    if (eff.statusEffectId === BALANCE.gatekeeper.blessingStatusId) continue;
+    const lines = isHelpfulStatusEffect(getStatusEffect(eff.statusEffectId)) ? buffLines : debuffLines;
+    lines.push(statusLine(eff));
+  }
+  const { shape, overlay } = c.form ?? {};
+  const formLines: TextChunk[][] = shape
+    ? [[plainChunk("  "), colorChunk([getForm(shape.formId).name, ...(overlay ? [`${getForm(overlay.formId).name}${statusTurnsSuffix(overlay.turnsRemaining)}`] : [])].join(", "), PALETTE.mp)]]
+    : [];
+  const noteLines = [...abilityLines, ...artifactLines, ...formLines, ...buffLines, ...debuffLines];
+
+  const summonLines: TextChunk[][] = game.ctx.summons
+    .filter((s) => s.ownerId === c.id && s.hp > 0)
+    .map((s) => [
+      plainChunk("  "),
+      colorChunk(`${SUMMON_ICON} ${s.name}:`, PALETTE.title),
+      plainChunk(" "),
+      colorChunk(t("ui.statValueSuffix", { cur: s.hp, max: s.maxHp }), hpColorFor(s.hp, s.maxHp)),
+    ]);
+
+  return { core: [line1, hpLine, mpLine, fearLine], notes: [...noteLines, ...summonLines] };
+}
+
+export function partyPanelLines(game: Game, fight: ShownFight, satiety: number, height: number): TextChunk[][] {
+  const groups = game.state.party.map((c) => {
+    const view = fight.snapshots?.get(c.id);
+    return characterLines(
+      game,
+      view
+        ? { ...c, hp: view.hp, maxHp: view.maxHp ?? c.maxHp, isAlive: view.isAlive, level: view.level ?? c.level, mp: view.mp ?? c.mp, maxMp: view.maxMp ?? c.maxMp, survival: { ...c.survival, fear: view.fear ?? c.survival.fear }, activeStatusEffects: view.activeStatusEffects ?? c.activeStatusEffects, form: view.form }
+        : c,
+      satiety
+    );
+  });
+  return sidebarLines(groups, height, true);
+}
+
+/** Names the Gatekeeper's blessing while the party carries it. */
+export function partyPanelTitle(game: Game, fight: ShownFight): string {
+  const blessing = game.state.party.flatMap((c) => fight.snapshots?.get(c.id)?.activeStatusEffects ?? c.activeStatusEffects)
+    .find((status) => status.statusEffectId === BALANCE.gatekeeper.blessingStatusId);
+  return blessing
+    ? `${t("ui.panelParty")} · ${statusLabel(getStatusEffect(blessing.statusEffectId), blessing)}${statusTurnsSuffix(blessing.turnsRemaining)}`
+    : t("ui.panelParty");
+}
+
+export function monsterPanelLines(game: Game, fight: ShownFight, height: number): TextChunk[][] {
+  const s = game.state;
+  if (!fight.combat) {
+    const room = getRoom(s.floor, s.currentRoomId);
+    if (room.type !== "combat" && room.type !== "boss") {
+      return [[colorChunk(t("ui.noMonsters"), PALETTE.dim)]];
+    }
+    return [[colorChunk(room.cleared ? t("ui.roomSafe") : t("ui.notEncounteredDot"), PALETTE.dim)]];
+  }
+  const groups = shownMonstersOf(game, fight).map((m): SidebarGroup => {
+    const view = fight.snapshots?.get(m.id);
+    const hp = view?.hp ?? m.hp;
+    const style = monsterStyle(m);
+    if (hp <= 0) {
+      return { core: [[chip(style.abbr, PALETTE.dead), plainChunk(t("ui.monsterDefeatedSuffix", { name: m.name }))]], notes: [] };
+    }
+    const maxHp = view?.maxHp ?? m.maxHp;
+    const bars = m.tier === "boss" ? getArchetype(m.archetypeId).bars : undefined;
+    const barIndex = view?.barIndex ?? m.barIndex ?? 0;
+    const core: TextChunk[][] = [[chip(style.abbr, style.color), plainChunk(` ${m.name}`)]];
+    if (bars) core.push([plainChunk("  "), colorChunk(t("ui.monsterBarPhase", { n: barIndex + 1, total: bars.length }), PALETTE.dim)]);
+    core.push([
+      plainChunk("  "),
+      colorChunk(t("ui.hpLabel"), hpColorFor(hp, maxHp)),
+      plainChunk(" "),
+      ...progressBar(hp, maxHp, STAT_BAR_WIDTH, hpColorFor(hp, maxHp)),
+      plainChunk(" "),
+      colorChunk(t("ui.statValueSuffix", { cur: hp, max: maxHp }), hpColorFor(hp, maxHp)),
+    ]);
+    const activeStatusEffects = view?.activeStatusEffects ?? m.activeStatusEffects;
+    const shell = view?.shell ?? m.shell;
+    if (shell) {
+      core.push([
+        plainChunk("  "),
+        shell.state === "intact"
+          ? colorChunk(shell.hitsLeft === 1 ? t("ui.shellIntactOne") : t("ui.shellIntact", { hits: shell.hitsLeft }), PALETTE.mp)
+          : colorChunk(t("ui.shellBroken"), PALETTE.fearPanic),
+      ]);
+    }
+    const telegraph = m.tier === "boss" ? getBossTelegraph(getArchetype(m.archetypeId), barIndex) : undefined;
+    if (telegraph) {
+      const filled = Math.min(view?.telegraphMeter ?? m.telegraphMeter ?? 0, telegraph.meterLength);
+      core.push([
+        plainChunk("  "),
+        colorChunk(t("ui.telegraphMeterFilled").repeat(filled), PALETTE.fearPanic),
+        colorChunk(t("ui.telegraphMeterEmpty").repeat(telegraph.meterLength - filled), PALETTE.dim),
+      ]);
+    }
+    const notes = activeStatusEffects.map(statusLine);
+    return { core, notes };
+  });
+  return groups.length > 0 ? sidebarLines(groups, height) : [[colorChunk(t("ui.noMoreMonsters"), PALETTE.dim)]];
+}

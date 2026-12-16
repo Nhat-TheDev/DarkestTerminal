@@ -66,7 +66,7 @@ game percent-scales speed), clamped to a minimum of 1 so a heavily-`speedFlat`-s
 (e.g. Ancient Golem: Golem race `-5` + `massive` trait `-4`) never goes to 0 or negative.
 
 `resistPercent`/`weakPercent` apply per-hit, in `resolveSkillEffect`'s `"damage"` case
-(`src/engine/resolver.ts`): `finalMultiplier = (1 - resist/100) * (1 + weak/100)` for the
+(`raceMultiplierFor`, `src/engine/damageMath.ts`): `finalMultiplier = (1 - resist/100) * (1 + weak/100)` for the
 effect's `damageType` (defaults to `"physical"` when the effect doesn't declare one). A 100%
 resist yields **exactly 0 damage** — not the usual floor-of-1 every other damage instance gets —
 this is what makes an undead Skeletal archetype (full bleed resist) genuinely immune to bleeding
@@ -214,7 +214,7 @@ A pattern is a key of `targeting.profiles` in `data/balance-config.json`; adding
 
 ### Archetype roles — normal / guard / triple / final boss
 
-Every archetype in `data/monsters.json` declares `roles: MonsterTier[]` (`MonsterArchetype`, `src/types.ts`), the single source of truth for where it can spawn:
+Every archetype in `data/monsters.json` declares `roles: MonsterTier[]` (`MonsterArchetype`, `src/types/monsters.ts`), the single source of truth for where it can spawn:
 
 - **Trash** (`roles: ["normal"]` + `powerTier`): appear randomly in ordinary combat rooms — `COMBAT_ROOM_ARCHETYPES` in `src/data/monsters.ts`.
 - **Guard-only** (`roles: ["elite","boss"]`, no `powerTier`): guard the boss/elite room at the end of each floor — `GUARD_ROOM_ARCHETYPES`, 1 randomly chosen when building a `boss` room. Never appear as ordinary trash (e.g. Dragon never shows up as filler).

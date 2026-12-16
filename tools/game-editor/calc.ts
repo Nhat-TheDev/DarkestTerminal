@@ -344,7 +344,7 @@ export function previewSkillDamage(
 ): SkillDamagePreview {
   const offenseOf = (e: SkillEffect) => (e.scalesWithAttackAndMagic ? source.attack + (source.magicPower ?? 0) : skill.isMagic ? (source.magicPower ?? 0) : source.attack);
   const allDamageEffects = effectsOf(skill).filter((e) => e.kind === "damage");
-  // Mirrors combat.ts isOverrideEffect: a "self" effect on a non-self skill hits only the caster.
+  // Mirrors hasOwnPopulation (src/engine/combatCast.ts): a "self" effect on a non-self skill hits only the caster.
   const selfDamageEffects = allDamageEffects.filter((e) => e.target === "self" && e.target !== skill.target);
   const damageEffects = allDamageEffects.filter((e) => !(e.target === "self" && e.target !== skill.target));
   const perEffect = damageEffects.map((e) => {

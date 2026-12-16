@@ -319,6 +319,28 @@ describe("Gear income and persistence", () => {
     expect(held(s.clock)).toBe(3);
   });
 
+  test("winning a fight keeps every Gear, the final kill's too, and still ends the other buffs", () => {
+    const game = new Game(46, [CLASS_ID, "knight", "mage", "acolyte"]);
+    const clock = game.state.party[0]!;
+    clock.level = 5;
+    const room = game.state.floor.rooms.find((r) => r.type === "combat")!;
+    const target = spawnInto(game.ctx, "dungeon-rat");
+    applyStatusEffectToActor(target, "stunned", 99, { log: [] });
+    target.hp = 1;
+    room.monsterIds = [target.id];
+    game.state.currentRoomId = room.id;
+    game.state.combat = startCombat(room.id, room.monsterIds, game.ctx, false);
+    for (let i = 0; i < 2; i++) applyStatusEffectToActor(clock, GEAR, null, { log: [] });
+    applyStatusEffectToActor(clock, "quickened", 99, { log: [] });
+    expect(game.queue({ kind: "character", id: clock.id }, "flung-cog", [{ kind: "monster", id: target.id }])).toBeNull();
+    game.resolve();
+    expect(game.state.combat!.outcome).toBe("victory");
+    expect(held(clock)).toBe(4);
+    expect(clock.activeStatusEffects.map((a) => a.statusEffectId)).toEqual([GEAR]);
+    game.clearFinishedCombat();
+    expect(held(clock)).toBe(4);
+  });
+
   test("persistent Gear survives the real save serialization and load path", () => {
     const game = new Game(44, [CLASS_ID, "knight", "mage", "acolyte"]);
     const clock = game.state.party[0]!;
