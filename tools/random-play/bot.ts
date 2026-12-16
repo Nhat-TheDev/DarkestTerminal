@@ -256,7 +256,8 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
   const stats: RunStats = { team: team.name, startDepth: floorDepth, rooms: 0, guards: [], samples: [], itemsUsed: 0, starvedTurns: 0 };
   const watch = { room: "", guard: null as number | null };
 
-  let setup = await createTestRenderer(size);
+  // OpenTUI's own signal handlers free the renderer without ending the process, and reading a freed frame segfaults.
+  let setup = await createTestRenderer({ ...size, exitSignals: [] });
   let app = new App(setup.renderer, game, { autoReveal: false });
   let quitRequested = false;
   const stubQuit = () => {
@@ -368,7 +369,7 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
         saveRun(game);
         game = gameFromSave(loadSave(SAVE_SLOT), SAVE_SLOT, gameSeed);
         setup.renderer.destroy();
-        setup = await createTestRenderer(size);
+        setup = await createTestRenderer({ ...size, exitSignals: [] });
         app = new App(setup.renderer, game, { autoReveal: false });
         stubQuit();
         await settle();

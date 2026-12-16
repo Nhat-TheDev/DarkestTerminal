@@ -171,6 +171,16 @@ describe("random-play bot", () => {
     expect(result.failures).toEqual([expect.objectContaining({ type: "stepLimit" })]);
   }, RUN_TIMEOUT_MS);
 
+  test("leaves stop signals to the process, through a save and reload too", async () => {
+    const added = spyOn(process, "addListener");
+    try {
+      await playRun({ gameSeed: 1, botSeed: 7920, maxSteps: 150, team: TEAMS[0]! });
+      expect(added.mock.calls.map(([event]) => String(event)).filter((event) => event.startsWith("SIG") && event !== "SIGWINCH")).toEqual([]);
+    } finally {
+      added.mockRestore();
+    }
+  }, RUN_TIMEOUT_MS);
+
   test("the temple and event-exit scenarios reach their screens with no failure, and end when the room is left", async () => {
     const event = ROOM_EVENT_IDS.find((id) => getEvent(id).reflection)!;
     const scenarios = [
