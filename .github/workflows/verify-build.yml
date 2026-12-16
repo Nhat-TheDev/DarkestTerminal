@@ -102,9 +102,22 @@ jobs:
         shell: pwsh
         run: |
           $proc = Start-Process -FilePath "${{ matrix.outfile }}" -RedirectStandardOutput smoke.log -RedirectStandardError smoke-err.log -PassThru
-          Start-Sleep -Seconds 2
+          $log = (Resolve-Path smoke.log).Path
+          $deadline = (Get-Date).AddSeconds(30)
+          do {
+            Start-Sleep -Milliseconds 500
+            # Get-Item can report a stale size of 0 while the process still has the file open.
+            $stream = [System.IO.File]::Open($log, "Open", "Read", "ReadWrite")
+            $size = $stream.Length
+            $stream.Dispose()
+          } while ($size -eq 0 -and -not $proc.HasExited -and (Get-Date) -lt $deadline)
+          $exitedEarly = $proc.HasExited
           Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
-          if ((Get-Item smoke.log).Length -eq 0) { throw "binary produced no output" }
+          $proc.WaitForExit()
+          if ((Get-Item $log).Length -eq 0) {
+            Get-Content smoke-err.log
+            throw "binary produced no output (exited on its own: $exitedEarly)"
+          }
 
       - name: Upload binary artifact
         uses: actions/upload-artifact@v4
