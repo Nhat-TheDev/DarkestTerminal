@@ -1,7 +1,7 @@
 import { describe, test, expect, spyOn } from "bun:test";
 import { wearOverlay, wearShape } from "../src/engine/forms";
 import { Game } from "../src/engine/game";
-import { applyStatusEffectToActor } from "../src/engine/resolver";
+import { applyStatusEffectToActor, forecastDamage, resolveSkillEffect } from "../src/engine/resolver";
 import { App } from "../src/ui/app";
 import { createTestRenderer } from "@opentui/core/testing";
 import {
@@ -22,7 +22,7 @@ import { shownOptions } from "../src/engine/reflection";
 import { getRoom } from "../src/engine/dungeon";
 import { recomputeCharacterStats } from "../src/engine/party";
 import { BOSS_FLOOR_INTERVAL } from "../src/data/levelGrowth";
-import type { Character, Room, SkillEffect, SkillDefinition, StatusEffectDefinition } from "../src/types";
+import type { Character, Room, LogEntry, SkillEffect, SkillDefinition, StatusEffectDefinition } from "../src/types";
 import { startCombat } from "../src/engine/combat";
 import { spawnMonster, MONSTER_ARCHETYPES } from "../src/data/monsters";
 import { Rng } from "../src/engine/rng";
@@ -580,6 +580,39 @@ describe("random-play teams", () => {
     const definition = (id: string, values: Partial<StatusEffectDefinition>): StatusEffectDefinition => ({ id, name: id, description: "", perTurnEffects: [], ...values });
     const dot = () => definition("fx-output-dot", { perTurnEffects: [{ kind: "damage", amount: 10 }] });
     const stun = () => definition("fx-output-stun", { stuns: true, eliteBossMaxTurns: 1 });
+
+    test("numeric forecasts match unapplied hits without mutating the target", () => {
+      fixture([], (_game, actor, target) => {
+        const before = structuredClone(target);
+        const hit: SkillEffect = { kind: "damage", amount: 17, offenseMultiplierPercent: 125 };
+        for (const effect of [hit, { ...hit, requiresTargetStatusId: "missing" }]) {
+          for (const isCrit of [false, true]) for (const isMagic of [false, true]) for (const minimum of [false, true]) {
+            const log: LogEntry[] = [];
+            const options = { isCrit, isMagic, rollDamage: minimum ? () => 0 : undefined };
+            resolveSkillEffect(effect, actor, target, { ...options, log, unapplied: true });
+            const expected = log.find(entry => entry.hit)?.hit?.amount ?? 0;
+            expect(forecastDamage(effect, actor, target, options)).toBe(expected);
+          }
+        }
+        expect(target).toEqual(before);
+        const immune = spawnMonster("skeleton-guard", 1, { tier: "elite" });
+        expect(forecastDamage({ ...hit, damageType: "bleed" }, actor, immune, { isCrit: true })).toBe(0);
+      });
+    });
+
+    test("a scoring pass reuses only the same unchanged forecast inputs", () => {
+      fixture([stun()], (_game, actor, target, skill) => {
+        const counts = { forecasts: 0, repeats: 0 };
+        const context = { party: [actor], pass: { counts, baselines: [] } };
+        const attack = skill([{ kind: "applyStatusEffect", statusEffectId: "fx-output-stun", durationTurns: 1 }]);
+        const score = skillPower(attack, actor, 1, [target], context);
+        expect(skillPower(attack, actor, 1, [target], context)).toBe(score);
+        expect(counts).toEqual({ forecasts: 2, repeats: 1 });
+        const other = { ...target, attack: target.attack * 2 };
+        expect(skillPower(attack, actor, 1, [other], context)).toBe(skillPower(attack, actor, 1, [other]));
+        expect(counts).toEqual({ forecasts: 3, repeats: 1 });
+      });
+    });
 
     test("a wound on hit is worth one tear per hit the bearer takes over the status's duration", () => {
       const wound = () => definition("fx-output-wound", { woundOnHit: { amount: 10, minMaxHpPercent: 0, maxMaxHpPercent: 0, fullAtHpPercent: 20, damageType: "physical" } });

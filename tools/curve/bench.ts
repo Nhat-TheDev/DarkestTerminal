@@ -8,7 +8,7 @@ import { FINAL_BOSS_ARCHETYPE, GUARD_ROOM_ARCHETYPES, spawnMonster } from "../..
 import { BALANCE } from "../../src/data/balanceConfig";
 import { BOSS_FLOOR_INTERVAL } from "../../src/data/levelGrowth";
 import { FOUNDER_FLOOR_DEPTH } from "../../src/data/endings";
-import type { Character, Id, MonsterTier } from "../../src/types";
+import type { Character, CombatantRef, Id, MonsterTier } from "../../src/types";
 import { applyDump } from "../dev-save-dump/applyDump";
 import { newFightMemory, planTurn, shouldHoldChannel, type Team } from "../random-play/team";
 import { GUARD_FLOORS, upgradeOptions } from "../random-play/bot";
@@ -69,7 +69,7 @@ export interface FightResult {
 const sum = (party: Character[], value: (c: Character) => number) => party.reduce((total, c) => total + value(c), 0);
 const itemCount = (inventory: Record<Id, number>) => Object.values(inventory).reduce((a, b) => a + b, 0);
 
-export function guardFight(guard: GuardCase, team: Team, seed: number, level: number, faith = BALANCE.faith.typicalLevel): FightResult {
+export function guardFight(guard: GuardCase, team: Team, seed: number, level: number, faith = BALANCE.faith.typicalLevel, trace?: BenchOptions["trace"]): FightResult {
   const game = new Game(seed, team.members.map((m) => m.classId), undefined, team.members.map(() => null), false);
   applyDump(game, { level, floorDepth: guard.depth, roomArg: "entry", faith });
   game.state.combat = null;
@@ -89,6 +89,11 @@ export function guardFight(guard: GuardCase, team: Team, seed: number, level: nu
   const maxMp = sum(party, (c) => c.maxMp);
   const itemsBefore = itemCount(game.state.inventory);
   const memory = newFightMemory();
+  const slot = (ref: CombatantRef) => {
+    const actors = ref.kind === "monster" ? game.ctx.monsters : ref.kind === "summon" ? game.ctx.summons : party;
+    return [ref.kind, actors.findIndex(a => a.id === ref.id)];
+  };
+  const counts = trace && { decisions: 0, forecasts: 0, repeats: 0 };
   let rounds = 0;
   while (combat() && !combat()!.outcome && rounds < MAX_ROUNDS) {
     for (const ref of game.livingCharactersNeedingAction()) {
@@ -96,15 +101,18 @@ export function guardFight(guard: GuardCase, team: Team, seed: number, level: nu
       const roles = rolesOf.get(actor.classId) ?? ["striker"];
       if (channelStatus(actor)) {
         if (shouldHoldChannel(game, actor, roles)) {
+          trace?.action([slot(ref), "hold"]);
           game.holdChannel(ref);
           continue;
         }
         game.breakChannel(ref);
       }
-      const turn = planTurn(game, actor, roles, memory);
+      if (counts) counts.decisions++;
+      const turn = planTurn(game, actor, roles, memory, counts);
       const source = turn.kind === "skill" ? turn.skill : turn.item;
       const targets = turn.target ? [turn.target] : (game.autoTargets(source.target, ref) ?? []);
       const err = turn.kind === "skill" ? game.queue(ref, turn.skill.id, targets, { ...(targets.length === 0 ? { upgraded: false } : upgradeOptions(actor, turn.skill, game.ctx)), ...(turn.form !== undefined ? { formId: turn.form } : {}) }) : game.queueItem(ref, turn.item.id, targets);
+      trace?.action([rounds, slot(ref), turn.kind, source.id, targets.map(slot), turn.kind === "skill" && turn.form, err?.reason]);
       if (err && game.queue(ref, actor.unlockedSkillIds[0]!, game.livingEnemyRefs().slice(0, 1))) {
         throw new Error(`${rowKey(guard)} ${team.name} seed ${seed}: ${actor.classId} could queue neither its planned turn (${err.reason}) nor a basic attack`);
       }
@@ -113,6 +121,7 @@ export function guardFight(guard: GuardCase, team: Team, seed: number, level: nu
     game.resolve();
     rounds++;
   }
+  if (counts) trace!.fight(team.name, rounds, counts);
   const won = combat()?.outcome === "victory";
   // A wipe ends the fight by clearing `combat` (Game.triggerDefeat), so defeat is read from `gameOver`.
   const lost = game.state.gameOver === "defeat";
@@ -176,6 +185,10 @@ export interface BenchRow extends GuardCase {
 }
 
 export interface BenchOptions {
+  trace?: {
+    action(event: readonly unknown[]): void;
+    fight(team: string, rounds: number, counts: { decisions: number; forecasts: number; repeats: number }): void;
+  };
   teams: Team[];
   level: LevelPick;
   /** Stop once the win rate's 95% interval is this narrow on each side. */
@@ -193,7 +206,7 @@ export function benchRow(guard: GuardCase, options: BenchOptions): BenchRow {
   for (let batch = 0; ; batch++) {
     for (const team of options.teams) {
       for (let i = 0; i < BATCH_PER_TEAM; i++) {
-        const result = guardFight(guard, team, batch * BATCH_PER_TEAM + i + 1, level, options.faith);
+        const result = guardFight(guard, team, batch * BATCH_PER_TEAM + i + 1, level, options.faith, options.trace);
         results.get(team.name)!.push(result);
         fights++;
         if (result.won) wins++;

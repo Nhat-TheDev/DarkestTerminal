@@ -5,7 +5,7 @@ import { getForm } from "../../src/data/forms";
 import { tickOverlay, wearOverlay, wearShape } from "../../src/engine/forms";
 import { activeFormId, getClass, getEffectiveSkill, getSkill, skillInForm, ownPassiveRank, passiveFormBonus, effectiveCombatRole } from "../../src/data/classes";
 import { bloodGift, templeActionsAvailable } from "../../src/engine/temple";
-import { resolveSkillEffect, combatFearTier, getFearAccuracyPenalty, isCharacter, openWounds, placedOffense, tickDotEffects, tickStatModEffects, tickSpecialEffects, specialStatusSnapshot, expireStatusEffect, type Actor } from "../../src/engine/resolver";
+import { forecastDamage, resolveSkillEffect, combatFearTier, getFearAccuracyPenalty, isCharacter, openWounds, placedOffense, tickDotEffects, tickStatModEffects, tickSpecialEffects, specialStatusSnapshot, expireStatusEffect, type Actor } from "../../src/engine/resolver";
 import { getArchetype, getMonsterSkill } from "../../src/data/monsters";
 import { barsOf } from "../../src/engine/monsterBars";
 import type { Rng } from "../../src/engine/rng";
@@ -18,7 +18,7 @@ import { CAMP_KIT_ITEM_ID } from "../../src/data/items";
 import { getSummonArchetype, getSummonCast, getSummonSkill } from "../../src/data/summons";
 import { combatInventoryEntries, skillEntries } from "../../src/ui/state";
 import { ITEM_PAGE_SIZE } from "../../src/ui/pagination";
-import type { Character, CombatantRef, Id, ItemDefinition, Monster, Room, SkillDefinition, SkillEffect, StatusEffectDefinition, LogEntry, ActiveStatusEffect, Summon } from "../../src/types";
+import type { Character, CombatantRef, Id, ItemDefinition, Monster, Room, SkillDefinition, SkillEffect, StatusEffectDefinition, ActiveStatusEffect, Summon } from "../../src/types";
 import type { FooterInfo } from "./checks";
 import { SATIETY_TARGET } from "./curve";
 
@@ -144,7 +144,7 @@ function effectShare(effect: SkillEffect, skill: SkillDefinition, index: number,
   return target === "allEnemies" || target === "allAlliesAndEnemies" || effect.kind === "placeFieldStatus" ? 1 : index === 0 ? 1 : 0;
 }
 
-/** Uses the resolver's unapplied hit path: the hit is calculated but never changes either actor. */
+/** Scores direct hits without changing either actor. */
 function damagePower(skill: SkillDefinition, actor: Character, target: Actor, enemies: number, index: number, minimum = false): number {
   const ownEffects = (skill.effects ?? []).filter((e) => e.kind === "overlayForm" || (e.kind === "applyStatusEffect" && e.target === "self" && (e.chance ?? 1) === 1));
   if (ownEffects.length > 0) {
@@ -188,9 +188,7 @@ function damagePower(skill: SkillDefinition, actor: Character, target: Actor, en
         if (conditional) hit.ignoreDefensePercent = (hit.ignoreDefensePercent ?? 0) + skill.conditionalBonus!.ignoreDefensePercentBonus;
       }
       const probe = (critical: boolean, magic = skill.isMagic) => {
-        const log: LogEntry[] = [];
-        resolveSkillEffect(dice && effect.alternatesWithMagic && magic ? { ...hit, damageType: "magic" } : hit, actor, target, { log, unapplied: true, isCrit: critical, isMagic: magic, executeBonus: skill.executeBonus, bonusDamagePercent: !dice && skill.slot !== 0 ? breakBonus?.skillDamageBonusPercent : undefined, ...(minimum ? { rollDamage: () => 0 } : {}) });
-        return log.find((entry) => entry.hit)?.hit?.amount ?? 0;
+        return forecastDamage(dice && effect.alternatesWithMagic && magic ? { ...hit, damageType: "magic" } : hit, actor, target, { isCrit: critical, isMagic: magic, executeBonus: skill.executeBonus, bonusDamagePercent: !dice && skill.slot !== 0 ? breakBonus?.skillDamageBonusPercent : undefined, ...(minimum ? { rollDamage: () => 0 } : {}) });
       };
       const value = (magic = skill.isMagic) => minimum ? probe(critChance >= 1, magic) : probe(false, magic) * (1 - critChance) + probe(true, magic) * critChance;
       outcomes.push(dice && effect.alternatesWithMagic && diceCount > 0 ? (value(false) * Math.ceil(diceCount / 2) + value(true) * Math.floor(diceCount / 2)) / diceCount : value());
@@ -201,7 +199,21 @@ function damagePower(skill: SkillDefinition, actor: Character, target: Actor, en
   return total;
 }
 
+interface ForecastPass {
+  counts?: { forecasts: number; repeats: number };
+  baselines: {
+    target: Actor;
+    opponents: readonly Actor[];
+    friendly: boolean;
+    turns: number;
+    receivers: number;
+    actions: boolean;
+    value: number;
+  }[];
+}
+
 interface SkillContext {
+  pass?: ForecastPass;
   party?: readonly Character[];
   allyTarget?: Character;
   field?: readonly ActiveStatusEffect[];
@@ -210,9 +222,7 @@ interface SkillContext {
 
 function hitOutput(source: Actor, target: Actor, effect: SkillEffect, offense?: number, potency = 100): number {
   const probe = (isCrit: boolean) => {
-    const log: LogEntry[] = [];
-    resolveSkillEffect(effect, source, target, { log, unapplied: true, isCrit, offensiveStatOverride: offense, bonusDamagePercent: potency - 100 });
-    return log.find((entry) => entry.hit)?.hit?.amount ?? 0;
+    return forecastDamage(effect, source, target, { isCrit, offensiveStatOverride: offense, bonusDamagePercent: potency - 100 });
   };
   const chance = BALANCE.combat.baseCritChancePercent / 100;
   return probe(false) * (1 - chance) + probe(true) * chance;
@@ -278,7 +288,12 @@ function statusStream(target: Actor, friendly: boolean, opponents: readonly Acto
     const awake = sleeping ? { ...projected, activeStatusEffects: projected.activeStatusEffects.filter((s) => !getStatusEffect(s.statusEffectId).removeOnDirectHit) } : projected;
     const actsBeforeHit = !sleeping || opponents.every((other) => other.speed < projected.speed);
     const outgoing = opponents.length ? opponents.reduce((sum, other) => sum + actionOutput(actsBeforeHit ? projected : awake, other), 0) / opponents.length : 0;
-    const incoming = opponents.reduce((sum, other) => sum + actionOutput(other, projected), 0) / Math.max(1, receivers);
+    let positiveHits = 0;
+    const incoming = opponents.reduce((sum, other) => {
+      const damage = actionOutput(other, projected);
+      if (damage > 0) positiveHits++;
+      return sum + damage;
+    }, 0) / Math.max(1, receivers);
     value += (friendly ? 1 : -1) * (outgoing - incoming);
     const shield = projected.activeStatusEffects.find((s) => s.shieldRemaining !== undefined);
     const absorbed = Math.min(incoming, shield?.shieldRemaining ?? 0);
@@ -286,7 +301,7 @@ function statusStream(target: Actor, friendly: boolean, opponents: readonly Acto
     value += (friendly ? 1 : -1) * absorbed;
     value += (friendly ? 1 : -1) * incoming * defs.reduce((sum, def) => sum + (def.reflectDamagePercent ?? 0), 0) / 100;
     if (opponents.length > 0 && defs.some((def) => def.woundOnHit)) {
-      const hits = opponents.filter((other) => actionOutput(other, projected) > 0).length / Math.max(1, receivers);
+      const hits = positiveHits / Math.max(1, receivers);
       const probe = structuredClone(projected);
       openWounds(probe, opponents[0]!, { log: [] }, 0);
       const torn = (projected.hp - probe.hp) * hits;
@@ -346,7 +361,7 @@ interface StatusApplication {
   weight: number;
 }
 
-function statusSequence(applications: StatusApplication[], actor: Actor, target: Actor, skill: Pick<SkillDefinition, "isMagic" | "fromItem">, friendly: boolean, foes: readonly Actor[], party: readonly Character[], field?: readonly ActiveStatusEffect[]): number {
+function statusSequence(applications: StatusApplication[], actor: Actor, target: Actor, skill: Pick<SkillDefinition, "isMagic" | "fromItem">, friendly: boolean, foes: readonly Actor[], party: readonly Character[], field?: readonly ActiveStatusEffect[], pass?: ForecastPass): number {
   const opponents: readonly Actor[] = friendly ? foes : party;
   const turns = Math.max(...applications.map((a) => forecastTurns(target, a.effect)));
   const receivers = friendly ? party.length : foes.length;
@@ -357,7 +372,14 @@ function statusSequence(applications: StatusApplication[], actor: Actor, target:
       return def.perTurnEffects.some((e) => e.kind !== "damage") || !!(def.stuns || def.inert || def.silences || def.accuracyPenaltyPercent || def.dodgePercent || def.critChancePercent || def.damageTakenPercent || def.weakPercent || def.reflectDamagePercent || def.woundOnHit || def.onHitStatusEffectId || def.onMaxStacks || def.basicAttackOverride || def.shield || def.reviveHpPercent);
     });
   });
-  const before = statusStream(target, friendly, opponents, turns, receivers, actions);
+  const cached = pass?.baselines.find(b => b.target === target && b.opponents === opponents && b.friendly === friendly &&
+    b.turns === turns && b.receivers === receivers && b.actions === actions);
+  const before = cached?.value ?? statusStream(target, friendly, opponents, turns, receivers, actions);
+  if (pass && !cached) pass.baselines.push({ target, opponents, friendly, turns, receivers, actions, value: before });
+  if (pass?.counts) {
+    pass.counts.forecasts++;
+    if (cached) pass.counts.repeats++;
+  }
   const devices = field && isCharacter(actor) ? deviceOutput(actor, foes, field, party) : 0;
   let states = [{ target, probability: 1, populations: {} as Record<string, boolean> }];
   for (const application of applications) {
@@ -530,7 +552,7 @@ export function skillPower(skill: SkillDefinition, actor: Character, enemyCount:
     }
   }
   if (laidField.length !== field.length) power += deviceOutput(actor, victims, laidField, party) - existingDevices;
-  for (const [target, group] of statusGroups) power += statusSequence(group.applications, actor, target, skill, group.friendly, victims, party, field);
+  for (const [target, group] of statusGroups) power += statusSequence(group.applications, actor, target, skill, group.friendly, victims, party, field, context.pass);
   return skill.coinFlip ? power * coinFlipWinChance(skill, actor) : power;
 }
 
@@ -606,7 +628,7 @@ export function defenseCut(monster: Monster): number {
 }
 
 /** What `actor` does this round. Reads the game; the keypresses that carry it out are `TeamPolicy.chooseKey`'s. */
-export function planTurn(game: Game, actor: Character, roles: Role[], memory: FightMemory = newFightMemory()): TurnPlan {
+export function planTurn(game: Game, actor: Character, roles: Role[], memory: FightMemory = newFightMemory(), counts?: ForecastPass["counts"]): TurnPlan {
   const party = supportTargets(game);
   const enemyRefs = game.livingEnemyRefs();
   const enemies = enemyRefs.map((ref) => ({ ref, monster: getActorByRef(ref, game.ctx) as Monster }));
@@ -703,11 +725,12 @@ export function planTurn(game: Game, actor: Character, roles: Role[], memory: Fi
     .filter((s) => hitsEnemies(s) || s.slot === 0)
     .filter((s) => !conserving || s.mpCost === 0)
     .filter((s) => guardFight || inDanger || s.mpCost === 0 || (!s.isUltimate && s.mpCost < costliest));
+  const pass: ForecastPass = { counts, baselines: [] };
   const attackValues = new Map<SkillDefinition, number>();
   const attackValue = (s: SkillDefinition) => {
     let value = attackValues.get(s);
     if (value === undefined) {
-      value = skillValue(s, actor, enemyRefs.length, orderedEnemies, { party, field: game.state.combat?.field, summons: game.ctx.summons });
+      value = skillValue(s, actor, enemyRefs.length, orderedEnemies, { pass, party, field: game.state.combat?.field, summons: game.ctx.summons });
       attackValues.set(s, value);
     }
     return value;
@@ -732,7 +755,7 @@ export function planTurn(game: Game, actor: Character, roles: Role[], memory: Fi
       if (cached) return cached;
       const pool = weakestFirst.filter((c) => !(s.targetsOtherAlliesOnly && c.id === actor.id));
       if (!buffsOffense(s)) return pool[0] ?? actor;
-      const gain = (allyTarget: Character) => skillValue(s, actor, enemyRefs.length, orderedEnemies, { party, allyTarget, field: game.state.combat?.field, summons: game.ctx.summons });
+      const gain = (allyTarget: Character) => skillValue(s, actor, enemyRefs.length, orderedEnemies, { pass, party, allyTarget, field: game.state.combat?.field, summons: game.ctx.summons });
       let best = pool[0] ?? actor;
       let value = gain(best);
       for (const ally of pool.slice(1)) {
@@ -774,7 +797,7 @@ export function planTurn(game: Game, actor: Character, roles: Role[], memory: Fi
       const allyTarget = s.target === "singleAlly" ? singleTarget(s) : undefined;
       let value = supportValues.get(s);
       if (value === undefined) {
-        value = skillValue(s, actor, enemyRefs.length, orderedEnemies, { party, allyTarget, field: game.state.combat?.field, summons: game.ctx.summons });
+        value = skillValue(s, actor, enemyRefs.length, orderedEnemies, { pass, party, allyTarget, field: game.state.combat?.field, summons: game.ctx.summons });
         supportValues.set(s, value);
       }
       return value;

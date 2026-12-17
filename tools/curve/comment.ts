@@ -93,7 +93,7 @@ function teamsSection(head: CurveRun, base: CurveRun | null, teams: Team[]): str
   ];
 }
 
-export function curveComment(head: CurveRun, base: CurveRun | null, findings: string[], teams: Team[] = TEAMS): string {
+export function curveComment(head: CurveRun, base: CurveRun | null, findings: string[], teams: Team[] = TEAMS, unsupported = false): string {
   const fights = head.rows.reduce((total, r) => total + r.fights, 0);
   const out = [
     CURVE_MARKER,
@@ -105,7 +105,9 @@ export function curveComment(head: CurveRun, base: CurveRun | null, findings: st
   const warnings = findCurveWarnings(head.rows);
   if (warnings.length > 0) out.push("", `**Outside the expected win rate (${warnings.length}, not a failure)**`, "", ...warnings.map((w) => `- ${w}`));
 
-  if (!base) out.push("", "The base branch has no `bun run curve`, so there is nothing to compare against.");
+  if (!base) out.push("", unsupported
+    ? "The base commit has no `bun run curve`, so there is nothing to compare against."
+    : "The base curve is unavailable. Only the head results are shown.");
   out.push(...teamsSection(head, base, teams));
 
   if (base) {
@@ -144,5 +146,5 @@ if (import.meta.main) {
   const head: CurveRun = { label: args["head-label"] ?? "", rows: read(args.head) };
   const base: CurveRun | null = args.base && existsSync(resolve(args.base)) ? { label: args["base-label"] ?? "", rows: read(args.base) } : null;
   const findings = findCurveIssues(head.rows);
-  writeFileSync(resolve(args.out), curveComment(head, base, findings));
+  writeFileSync(resolve(args.out), curveComment(head, base, findings, TEAMS, args.unsupported === "true"));
 }

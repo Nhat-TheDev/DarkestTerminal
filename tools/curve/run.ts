@@ -6,7 +6,8 @@ import { parseArgs } from "../dev-save-dump/args";
 // SAVE_DIR is read when the engine is first imported, so it must be set before anything from src/ loads.
 process.env.DARKEST_TERMINAL_SAVE_DIR = mkdtempSync(join(tmpdir(), "darkest-terminal-curve-saves-"));
 const { BALANCE } = await import("../../src/data/balanceConfig");
-const { benchRow, compareToBaseline, findCurveIssues, findCurveWarnings, guardCases, pct } = await import("./bench");
+const { runRows, workerCount } = await import("./pool");
+const { compareToBaseline, findCurveIssues, findCurveWarnings, guardCases, pct } = await import("./bench");
 const { TEAMS } = await import("../random-play/team");
 const { table, escapeHtml, htmlPage } = await import("../random-play/report");
 type BenchRow = import("./bench").BenchRow;
@@ -42,8 +43,9 @@ if (cases.length === 0) throw new Error("no guard matches --only/--tier");
 
 const startedAt = performance.now();
 const rows: BenchRow[] = [];
-for (const guard of cases) {
-  const row = benchRow(guard, { teams, level, precision, maxFights, faith });
+const workers = workerCount(args.workers, cases.length);
+console.log(`Curve workers: ${workers}`);
+await runRows(cases, { teams, level, precision, maxFights, faith }, workers, false, ({ row }) => {
   rows.push(row);
   const byTeam = row.teams.map((t) => `${t.team.slice(0, 3)} ${pct(t.winRate)}`).join("  ");
   console.log(
@@ -51,7 +53,7 @@ for (const guard of cases) {
       `win ${pct(row.winRate).padStart(4)} [${pct(row.winLow)}-${pct(row.winHigh)}] n=${row.fights}  ` +
       `rounds ${row.roundsMedian} (${row.roundsP10}-${row.roundsP90})  hp lost ${pct(row.hpLost)}  deaths ${row.deaths.toFixed(2)}  | ${byTeam}`
   );
-}
+});
 const durationSec = (performance.now() - startedAt) / 1000;
 const fights = rows.reduce((total, r) => total + r.fights, 0);
 console.log(`\n${rows.length} guards, ${fights} fights in ${durationSec.toFixed(0)} s`);

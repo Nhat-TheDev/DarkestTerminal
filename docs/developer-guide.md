@@ -126,16 +126,15 @@ and the exit code are the whole result. `report.html` also tabulates how each te
 guards it met, for a look only: balance is measured by `bun run curve`, below. Eligible pull requests
 run fixed seeds per team this way (`.github/workflows/random-play.yml`).
 
-Random Play, Curve and Screen Evidence run on PRs only when the full PR diff changes files under
-`src/` or `data/`. A small job compares the PR head with its merge base, including additions,
-modifications, deletions and moves into or out of these directories. Changes only to docs, tools,
-tests, dependencies or workflows skip these jobs. A failed diff check fails the detection job rather
-than reporting no changes.
+On pull requests, Random Play and Curve check the full diff against the merge base for changes in
+`src/`, `data/`, `tools/curve/`, `tools/random-play/`, `tools/dev-save-dump/` or
+`.github/workflows/random-play.yml`. Screen Evidence checks only `src/` and `data/` on same-repository
+pull requests. Additions, edits, deletions and moves into or out of these paths count. A failed
+diff check fails the detection job. Changes confined to docs or tests skip all three checks.
 
-Maintainers can also add the `skip-random-play` PR label to skip these jobs even when `src/` or
-`data/` changes. Adding or removing the label triggers both workflows again: adding it cancels any
-previous in-progress run and skips the jobs; removing it checks the PR paths again. Further pushes
-keep skipping while the label remains. Unit tests, typechecking and build checks remain enabled.
+Adding the `skip-random-play` label cancels the previous run and skips the simulations and screen
+capture. An active Guard curve comment is marked as skipped. Removing the label checks the paths
+again. Further pushes keep skipping while the label remains. Unit tests, typechecking and build checks remain enabled.
 Curve captures on pushes to `main` and `release/**`, and evidence-branch cleanup when a PR closes,
 are unaffected.
 
@@ -173,7 +172,7 @@ it. The curve comment and this one each start with a marker that
 `.github/scripts/upsert-comment.sh` finds to edit them in place.
 
 `bun run curve` (`--only ID,ID --tier elite|boss --teams NAME,NAME --level min|avg|max --faith N --precision P
---max-fights N --baseline FILE --out DIR`) measures elite and boss fights on the engine itself, with
+--max-fights N --workers auto|N --baseline FILE --out DIR`) measures elite and boss fights on the engine itself, with
 no UI. Each guard archetype is fought on every random-play start floor it can appear on, on its first
 elite and boss floors, and the final boss on its own floor. The party starts at full HP with the
 starting items and no artifacts, at `faith.typicalLevel` Faith (`--faith N` overrides it), at that floor's average level from `simulateLevelByDepth`
@@ -189,6 +188,28 @@ points, which separates the effect of a data change from noise. The numbers desc
 not a skilled player: it never uses Command and always holds a channel, and floor attrition and
 artifacts are not modelled yet.
 
+`--workers auto` (the default) uses up to two workers for fewer than eight cases and four otherwise,
+capped by the available CPUs and case count. Use `--workers 1` for a serial reference or
+`--workers 4` to request four. This option also works with `--check`. In `tools/curve/`, `pool.ts`
+assigns whole cases to idle workers and restores the original order before global checks.
+Each `worker.ts` instance runs fights with its own save directory.
+
+Run the same benchmark twice with different worker counts to compare results and timings.
+
+```sh
+out=$(mktemp -d)
+bun tools/curve/benchmark.ts --workers 1 --out "$out/serial"
+bun tools/curve/benchmark.ts --workers auto --out "$out/auto"
+cmp "$out/serial/reference.json" "$out/auto/reference.json"
+```
+
+The default sample covers up to five cases including the final boss. It runs one warm-up and
+three timed repeats with one batch per team. Use `--rows 0,1` or `--teams Bulwark,Oath` to narrow
+the sample. Add `--full` to both commands for a single pass over every case with normal stopping
+rules. Compare the elapsed milliseconds and peak memory in `run-*.json` or `full.json` separately.
+The reference files contain ordered results and an action digest, plus global findings for a full
+run without filters.
+
 `bun run curve --check` runs every guard with the default options and exits non-zero when a rule in
 `findCurveIssues` (`tools/curve/bench.ts`) fails: a guard whose whole win-rate interval sits below
 `MIN_GUARD_WIN_RATE` (a boss on a floor that has a `BOSS_WIN_RATE_BANDS` band is judged by that band
@@ -199,10 +220,12 @@ just before it. A deep boss whose whole interval sits above or below its floor's
 failure. A move from the base branch is reported, not failed: whether it is
 intended is the reviewer's call. The `curve` job of `.github/workflows/random-play.yml` runs the check
 on eligible pull requests and on every push to `main` or a `release/**` branch, and keeps `curve.json`
-and `report.html` as the `guard-curve` artifact for 90 days. On a pull request it takes the base
-commit's own `guard-curve` artifact from that push run, or, when there is none (the run is missing,
-still going or expired), checks out the base and measures it with its own code. It then posts one
-comment on the pull request, edited on every push (`tools/curve/comment.ts`): the check result, a
+and `report.html` as the `guard-curve` artifact for 90 days. For same-repository PRs,
+`curve-base` looks up the exact base SHA's push artifact while `curve` measures the head.
+If a matching push is still running, the lookup retries up to three times at 20-second intervals.
+On a miss, CI checks out that base commit and measures it once if it supports Curve. The head
+check stands even when the comparison is unavailable. The report job renders the results without
+write access. A separate job updates the current PR comment with the check result, a
 Teams table (win rate, HP lost, deaths and median rounds over every guard, base against branch, and
 each team's hardest guard) with each team's members and roles below it, every guard whose win rate moved more than 5
 points with its HP lost and median rounds, the hardest guards, and every guard in a collapsed table.
