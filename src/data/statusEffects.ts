@@ -31,6 +31,7 @@ const COMBAT_STATS: CombatStat[] = ["attack", "defense", "aggro", "speed", "magi
 
 /** Checks the fields that name other data or carry a probability. */
 export function validateStatusEffect(def: StatusEffectDefinition): void {
+  if (def.durationGroup !== undefined && (typeof def.durationGroup !== "string" || !def.durationGroup.trim())) throw new Error(`${def.id} needs a non-empty durationGroup`);
   const where = `data/status-effects.json: status "${def.id}"`;
   if (def.inert !== undefined && typeof def.inert !== "boolean") throw new Error(`${where} inert must be a boolean`);
   const knownStat = (stat: string) => COMBAT_STATS.includes(stat as CombatStat);
@@ -39,10 +40,17 @@ export function validateStatusEffect(def: StatusEffectDefinition): void {
     if (!Number.isFinite(amount) || amount < 0 || !Number.isFinite(percent) || percent < 0) throw new Error(`${where} shield amount and percent must be numbers from 0 up (has ${amount}, ${percent})`);
     if (!knownStat(stat)) throw new Error(`${where} shield names an unknown stat "${stat}"`);
     if (def.stackable) throw new Error(`${where} cannot be both a shield and stackable`);
+    const blast = def.shield.onAbsorb;
+    if (blast && ![blast.amount, blast.offenseMultiplierPercent].every((n) => Number.isFinite(n) && n >= 0)) throw new Error(`${where} shield blast needs non-negative damage and scaling`);
   }
   if (def.critChancePercent !== undefined && !Number.isFinite(def.critChancePercent)) throw new Error(`${where} critChancePercent must be a finite number (has ${def.critChancePercent})`);
   if (def.stepTrigger && !(def.stepTrigger.chance >= 0 && def.stepTrigger.chance <= 1)) {
     throw new Error(`${where} needs a stepTrigger "chance" between 0 and 1 (has ${def.stepTrigger.chance})`);
+  }
+  if (def.stepTrigger?.singleOnAnyAction !== undefined && typeof def.stepTrigger.singleOnAnyAction !== "boolean") throw new Error(`${where} singleOnAnyAction must be boolean`);
+  if (def.stepTrigger?.statusEffectId) {
+    getStatusEffect(def.stepTrigger.statusEffectId);
+    if (!Number.isInteger(def.stepTrigger.statusDurationTurns) || def.stepTrigger.statusDurationTurns! < 1) throw new Error(`${where} stepTrigger needs a positive statusDurationTurns`);
   }
   const percent = (field: string, value: number | undefined) => {
     if (value !== undefined && !(value >= 0 && value <= 100)) throw new Error(`${where} needs a "${field}" between 0 and 100 (has ${value})`);
@@ -225,6 +233,8 @@ export function statusMechanicsParts(def: StatusEffectDefinition, magnitude?: St
     const { amount, percent, stat } = def.shield;
     const key = amount === 0 ? "item.effectShieldPercent" : percent === 0 ? "item.effectShieldFlat" : "item.effectShield";
     parts.push(t(key, { amount, percent, stat: COMBAT_STAT_LABEL[stat] }));
+    const blast = def.shield.onAbsorb;
+    if (blast) parts.push(t("item.effectDamage", { amount: `${blast.amount} + ${blast.offenseMultiplierPercent}% ${COMBAT_STAT_LABEL.attack}`, type: blast.damageType }));
   }
   if (def.stackable && (def.maxStacks ?? 1) > 1) parts.push(t("item.effectStacks", { max: def.maxStacks! }));
   if (def.stackable && def.perStackBonusPercent) parts.push(t("item.effectStackBonus", { percent: def.perStackBonusPercent }));

@@ -8,6 +8,7 @@ export interface Summon {
   id: Id;
   ownerId: Id;
   archetypeId: Id;
+  lockedTargetId?: Id;
   name: string;
   hp: number;
   maxHp: number;
@@ -52,6 +53,8 @@ export interface SummonArchetype {
   /** Same as `MonsterArchetype.actionWeights`, without the tier level. */
   actionWeights?: Record<string, number>;
   signatureSkillIds?: Id[];
+  targetLowestHp?: boolean;
+  targetPull?: number;
   /** Never acts and `actionsTaken` never increments, so it only leaves by dying. */
   passive?: boolean;
   /** `chance` is 0-1. */

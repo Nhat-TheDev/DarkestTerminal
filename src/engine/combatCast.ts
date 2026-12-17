@@ -1,7 +1,7 @@
 import type { Character, CombatantRef, CombatState, Id, LogEntry, Monster, SkillDefinition, SkillEffect, Summon } from "../types";
 import { effectiveCombatRole, getClass, getEffectiveSkill, getSkill, ownPassiveRank, passiveRankDef, type UpgradedSkill } from "../data/classes";
 import { formStrikeOf } from "../data/forms";
-import { wearOverlay, wearShape } from "./forms";
+import { resolveDuration, wearOverlay, wearShape } from "./forms";
 import { getStatusEffect, isInert, statusDisplayName } from "../data/statusEffects";
 import { getSummonCast } from "../data/summons";
 import { rollDodge } from "./artifacts";
@@ -123,6 +123,13 @@ function passiveSecondCloneProc(source: Character, combat: CombatState, ctx: Eng
     fromPassive: true,
     logKey: "combat.passiveCloneSpawned",
   });
+}
+
+function rollCastStatus(effect: SkillEffect, source: Actor, ctx: EngineContext): SkillEffect {
+  const rolled = rollStatusLevel(effect, ctx);
+  if (rolled.kind !== "applyStatusEffect" || !rolled.statusEffectId) return rolled;
+  const group = getStatusEffect(rolled.statusEffectId).durationGroup;
+  return group ? { ...rolled, durationTurns: resolveDuration(source, group, rolled.durationTurns ?? 1, ctx) } : rolled;
 }
 
 /**
@@ -366,7 +373,7 @@ function castOwnPopulationEffects(cast: Cast): void {
       const resistRoll = rollDebuffResist(effect, resolved, overrideEnemyFacing, ctx, log);
       if (resistRoll === null ? effect.chance !== undefined && !ctx.rng.chance(effect.chance) : resistRoll !== "landed") continue;
       resolveOneDamageEffect(
-        scaleDamageAndHeal(rollStatusLevel(effect, ctx), 1 + cast.powerPercent / 100),
+        scaleDamageAndHeal(rollCastStatus(effect, source, ctx), 1 + cast.powerPercent / 100),
         skill,
         source,
         resolved,
@@ -487,7 +494,7 @@ function castOnTarget(cast: Cast, target: Actor, randomOther = false): void {
         if (!isCharacter(target)) continue;
         statusEffect = { ...effect, statusEffectId: effect.statusByTargetRole[effectiveCombatRole(target)] };
       }
-      rolledEffect = rollStatusLevel(statusEffect, ctx);
+      rolledEffect = rollCastStatus(statusEffect, source, ctx);
     }
     const finalEffect = scaleDamageAndHeal(applyConditionalBonus(skill, skill.isUltimate ? scaleEffectForUltimate(rolledEffect, source) : rolledEffect, hasBonus), 1 + cast.powerPercent / 100);
 
@@ -553,12 +560,14 @@ function finishCast(cast: Cast, breakStatus: ReturnType<typeof findBreakBonusSta
   }
   if (cast.landedDamageHit && isCharacter(source) && !casterFell(cast)) passiveSecondCloneProc(source, combat, ctx, log);
   if (cast.landedDamageHit && isCharacter(source) && !casterFell(cast)) applyLandedHitFollowUps(source, ctx, log);
-  if (cast.landedDamageHit && isCharacter(source) && skill.slot === 0 && !skill.fromItem && !cast.upgrade && !casterFell(cast)
-    && formStrikeOf(source)?.grantsRankTokens !== false
-    && getClass(source.classId).skills.some((s) => s.id === skill.id)) {
-    const tokens = getClass(source.classId).passiveSkill.rankTokens;
-    const chance = ownPassiveRank(source)?.bonusRankTokenChancePercent ?? 0;
-    if (tokens) gainRankTokens(source, tokens.gainOnBasicAttackHit + (chance > 0 && ctx.rng.chance(chance / 100) ? 1 : 0), log);
+  if (isCharacter(source) && !skill.fromItem && !casterFell(cast) && (skill.slot !== 0 || cast.landedDamageHit)) {
+    const cls = getClass(source.classId);
+    const tokens = cls.passiveSkill.rankTokens;
+    if (tokens && cls.skills.some((s) => s.id === skill.id)) {
+      const base = skill.slot === 0 && !cast.upgrade && formStrikeOf(source)?.grantsRankTokens !== false ? tokens.gainOnBasicAttackHit : 0;
+      const chance = ownPassiveRank(source)?.bonusRankTokenChancePercent ?? 0;
+      gainRankTokens(source, base + (chance > 0 && ctx.rng.chance(chance / 100) ? 1 : 0), log);
+    }
   }
   if (coinWon === false && !casterFell(cast)) {
     log.push({ text: t("combat.coinFlipLost", { actor: sourceName(source), skill: skill.name }), kind: "info" });

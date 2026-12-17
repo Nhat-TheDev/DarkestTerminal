@@ -4,6 +4,7 @@ import { activeStatusCombatStatSum } from "./party";
 import { getSummonArchetype, getSummonCast, SUMMON_CASTS } from "../data/summons";
 import { spawnMonster } from "../data/monsters";
 import { t } from "../data/strings";
+import { resolveDuration } from "./forms";
 import { BALANCE } from "../data/balanceConfig";
 import { noteAffected, noteBasicAttack, runInSession } from "./logSession";
 import { expireStatusEffect, isActorAlive, resolveSkillEffect } from "./resolver";
@@ -139,6 +140,7 @@ function addSummon(effect: SkillEffect, owner: Character, combat: CombatState, c
     id: nextSummonId(owner.id, archetype.id, ctx),
     ownerId: owner.id,
     archetypeId: archetype.id,
+    ...(archetype.targetLowestHp ? { lockedTargetId: livingTargetableMonsterRefs(combat, ctx).map((ref) => getActorByRef(ref, ctx)).sort((a, b) => a.hp - b.hp)[0]?.id } : {}),
     name: opts.name ?? archetype.name,
     hp: maxHp,
     maxHp,
@@ -153,7 +155,7 @@ function addSummon(effect: SkillEffect, owner: Character, combat: CombatState, c
     ...(cast.coreCost !== undefined ? { coreCost: cast.coreCost } : {}),
     deathBurst,
     ...(healTriage && rank >= healTriage.fromRank ? { healTriage } : {}),
-    ...(cast.lifeTurns !== undefined ? { lifeTurnsLeft: cast.lifeTurns } : {}),
+    ...(cast.lifeTurns !== undefined ? { lifeTurnsLeft: resolveDuration(owner, cast.durationGroup, cast.lifeTurns, ctx) } : {}),
     ...(cast.burstsWhenEvicted ? { burstsWhenEvicted: true } : {}),
     ...(opts.fromPassive ? { fromPassive: true } : {}),
   };

@@ -1,3 +1,6 @@
+import { skillEffectLine } from "../src/ui/screens/combat";
+import { tickSummonLife } from "../src/engine/combatSummons";
+import { tickField } from "../src/engine/combatDevices";
 import { removeOverlay, wearOverlay } from "../src/engine/forms";
 import { describe, expect, test } from "bun:test";
 import { getClass, getEffectiveSkill, getSkill, upgradedSkill, validateClass, rankTokenCost } from "../src/data/classes";
@@ -14,7 +17,8 @@ import { MONSTER_ARCHETYPES, spawnMonster } from "../src/data/monsters";
 import { applyArtifactReflectDamage, applyArtifactLifesteal, applyArtifactHealOnKill } from "../src/engine/combatHooks";
 import { applyDyingDamage, restEatDrink, restChat } from "../src/engine/survival";
 import { ENDING_CHECKPOINT_FLOOR_DEPTH } from "../src/data/endings";
-import { getSummonCast, validateSummonCast } from "../src/data/summons";
+import { getSummonArchetype, getSummonCast, validateSummonCast } from "../src/data/summons";
+import { runSummonTurn } from "../src/engine/combatTurns";
 import { EVENTS } from "../src/data/events";
 import { eventParticipants, findArtifactOwner, findPartyMemberOrError } from "../src/engine/events/shared";
 import { shownOptions, applyReflectionEffects } from "../src/engine/reflection";
@@ -25,6 +29,7 @@ import { ARTIFACTS, getArtifact } from "../src/data/artifacts";
 import type { Character, CombatantRef, Monster } from "../src/types";
 import { makeCtx, spawnInto, withoutDamageRolls } from "./helpers";
 
+import { nextUiState } from "../src/ui/uiSync";
 import { canUpgradeSkill, skillEntries } from "../src/ui/state";
 
 const CLASS_ID = "clockmaker";
@@ -72,14 +77,14 @@ const mineTurns = device("underfoot-mines").durationTurns!;
 const falloff = (statusId: string) => 1 - (getStatusEffect(statusId).volleyFalloffPercent ?? 0) / 100;
 
 describe("the Clockmaker's data", () => {
-  test("the class loads with seven skills and passive ranks 1 to 3", () => {
+  test("the class loads with seven slots and passive ranks 1 to 3", () => {
     const cls = getClass(CLASS_ID);
     expect(cls.name).toBe("Clockmaker");
     expect(cls.combatRole).toBe("attack");
     expect(cls.attackRange).toBe("ranged");
-    expect(cls.skills.map((s) => s.id)).toEqual(["flung-cog", "limpet-charge", "underfoot-mines", "key-wound-automaton", "riveted-line", "walking-engine", "midnight-salvo"]);
-    expect(cls.skills.map((s) => s.slot)).toEqual([0, 1, 2, 3, 4, 5, 6]);
-    expect(cls.skills[6]!.isUltimate).toBe(true);
+    expect(cls.skills.map((s) => s.id)).toEqual(["flung-cog", "limpet-charge", "underfoot-mines", "key-wound-automaton", "riveted-line", "reactive-plating", "walking-engine", "midnight-salvo"]);
+    expect(cls.skills.map((s) => s.slot)).toEqual([0, 1, 2, 3, 4, 4, 5, 6]);
+    expect(cls.skills[7]!.isUltimate).toBe(true);
     expect(cls.passiveSkill.ranks.map((r) => r.rank)).toEqual([1, 2, 3]);
     for (const skill of cls.skills.slice(1)) expect(skill.ranks!.map((r) => r.rank)).toEqual([1, 2, 3]);
   });
@@ -133,14 +138,49 @@ describe("Gear income and persistence", () => {
     expect(bonusRolled).toBe(false);
   });
 
-  test.each(["brass-shell", "brass-shell-ii", "brass-shell-iii", "brass-shell-iiii"])("%s suppresses base and bonus Gear", (id) => {
+  test.each(["brass-shell", "brass-shell-ii", "brass-shell-iii", "brass-shell-iiii"])("%s grants only the bonus on a landed Piston Strike", (id) => {
     const s = scene(35, 1);
     wearOverlay(s.clock, id, 10, []);
     let bonusRolled = false;
     s.ctx.rng.chance = () => { bonusRolled = true; return true; };
     s.cast("flung-cog", s.monsterRefs);
-    expect(held(s.clock)).toBe(0);
-    expect(bonusRolled).toBe(false);
+    expect(held(s.clock)).toBe(1);
+    expect(bonusRolled).toBe(true);
+  });
+
+  test.each(["limpet-charge", "underfoot-mines", "key-wound-automaton", "riveted-line", "reactive-plating", "walking-engine", "midnight-salvo"])("%s rolls once per cast, including upgrades", (id) => {
+    for (const upgraded of [false, true]) {
+      const s = scene(100);
+      if (id === "reactive-plating") wearOverlay(s.clock, "brass-shell-iii", 4, []);
+      const skill = getSkill(id);
+      const cost = upgraded ? rankTokenCost(s.clock, skill) : 0;
+      for (let i = 0; i < cost; i++) applyStatusEffectToActor(s.clock, GEAR, null, { log: [] });
+      let rolls = 0;
+      s.ctx.rng.chance = (chance) => {
+        if (chance !== 0.4) return false;
+        rolls++;
+        return true;
+      };
+      const targets = autoResolveTargets(skill.target, s.ref, s.combat, s.ctx) ?? [s.monsterRefs[0]!];
+      s.cast(id, targets, { upgraded, summonCastId: upgraded && id === "key-wound-automaton" ? "anvil" : undefined });
+      expect(rolls).toBe(1);
+      expect(held(s.clock)).toBe(1);
+    }
+  });
+
+  test.each([false, true])("Piston Strike needs a hit to roll the bonus, upgraded = %s", (upgraded) => {
+    for (const miss of [true, false]) {
+      const s = scene(75, 1);
+      wearOverlay(s.clock, "brass-shell-iii", 4, []);
+      if (upgraded) applyStatusEffectToActor(s.clock, GEAR, null, { log: [] });
+      if (miss) applyStatusEffectToActor(s.clock, "blinded", 3, { log: [] });
+      s.ctx.rng.next = () => miss ? 0 : 0.5;
+      let rolls = 0;
+      s.ctx.rng.chance = () => { rolls++; return true; };
+      s.cast("flung-cog", s.monsterRefs, { upgraded });
+      expect(rolls).toBe(miss ? 0 : 1);
+      expect(held(s.clock)).toBe(miss ? 0 : 1);
+    }
   });
 
   test("Gear never exceeds ten, including a bonus and kill on the same basic", () => {
@@ -223,12 +263,13 @@ describe("Gear income and persistence", () => {
     expect(held(other)).toBe(1);
   });
 
-  test("an area attack grants one Gear per enemy, not one per cast", () => {
+  test("an area attack can earn one bonus alongside three kill rewards", () => {
     const s = scene(35, 3);
+    s.ctx.rng.chance = () => true;
     s.monsters.forEach((m) => { m.hp = 1; });
     s.cast("midnight-salvo", s.monsterRefs);
     expect(s.combat.outcome).toBe("victory");
-    expect(held(s.clock)).toBe(3);
+    expect(held(s.clock)).toBe(4);
   });
 
   test("a dead caster does not collect Gear from a delayed kill", () => {
@@ -412,12 +453,13 @@ describe("Overclock upgrade costs, Cores and death prevention", () => {
 
   test.each([[5, [1, 3, 3, 4, 4, 5, 7]], [20, [1, 2, 2, 3, 3, 4, 6]], [35, [1, 1, 1, 2, 2, 3, 5]]] as const)("level %s uses the passive rank for every slot", (level, costs) => {
     const s = scene(level);
-    expect(getClass(CLASS_ID).skills.map((skill) => rankTokenCost(s.clock, skill))).toEqual([...costs]);
+    for (const skill of getClass(CLASS_ID).skills) expect(rankTokenCost(s.clock, skill)).toBe(costs[skill.slot]);
     expect(getClass(CLASS_ID).passiveSkill.ranks.every((r) => r.minionAttackPercent === undefined && r.minionMaxHpPercent === undefined)).toBe(true);
   });
 
   test.each([[5, 3], [20, 2], [35, 1]] as const)("level %s pays exactly %s Gear at execution", (level, cost) => {
     const s = scene(level, 1);
+    s.ctx.rng.chance = () => false;
     give(s.clock, 10);
     s.cast("limpet-charge", s.monsterRefs, { upgraded: true });
     expect(held(s.clock)).toBe(10 - cost);
@@ -492,6 +534,7 @@ describe("Overclock upgrade costs, Cores and death prevention", () => {
 
   test("an upgraded summon requires a valid pick and spawns the chosen bot", () => {
     const s = scene(35);
+    s.ctx.rng.chance = () => false;
     give(s.clock, 10);
     s.combat.rolledSummonCasts = { [s.clock.id]: "cog-brawler" };
     expect(queueAction(s.combat, s.ref, "key-wound-automaton", [s.ref], s.ctx, { upgraded: true })).not.toBeNull();
@@ -675,6 +718,7 @@ describe("Reassembly", () => {
 
   test.each(["direct", "dot", "reflect", "dying"] as const)("the last living character cannot enter recovery from %s damage, even with a living bot", (cause) => {
     const s = scene(35);
+    s.ctx.rng.chance = () => false;
     s.cast("key-wound-automaton", [s.ref]);
     expect(s.ctx.summons.some((bot) => bot.ownerId === s.clock.id && bot.hp > 0)).toBe(true);
     for (const ally of s.ctx.party) {
@@ -1245,6 +1289,89 @@ describe("Stacked Underfoot Mines", () => {
   });
 });
 
+describe("Brass Shell device timers", () => {
+  test.each([1, 2])("new devices keep their %i-turn timer after leaving the shell", (turns) => {
+    const s = scene(75, 1);
+    s.fire("underfoot-mines");
+    wearOverlay(s.clock, "brass-shell-iii", 4, []);
+    s.ctx.rng.int = () => turns;
+    s.fire("limpet-charge");
+    s.fire("underfoot-mines");
+    const bot = s.fire("key-wound-automaton")!;
+    removeOverlay(s.clock, []);
+    const bomb = s.monsters[0]!.activeStatusEffects.find((a) => getStatusEffect(a.statusEffectId).detonation);
+    expect(bomb?.turnsRemaining).toBe(turns);
+    expect(s.combat.field!.map((m) => m.turnsRemaining)).toEqual([mineTurns, turns]);
+    expect(bot.lifeTurnsLeft).toBe(turns);
+    expect(bot.maxActions).toBe(3);
+    expect(summonCoreUsage(s.clock, s.ctx).used).toBeGreaterThan(0);
+    for (let i = 0; i < turns; i++) {
+      tickField(s.combat);
+      tickSummonLife(s.combat, s.ctx, s.combat.log);
+    }
+    expect(s.combat.field).toHaveLength(1);
+    expect(summonCoreUsage(s.clock, s.ctx).used).toBe(0);
+    expect(s.lost(s.monsters[0]!)).toBeGreaterThan(0);
+  });
+
+  test("an upgraded one-turn charge explodes on the next turn of its bearer", () => {
+    const s = scene(50, 1);
+    wearOverlay(s.clock, "brass-shell-ii", 3, []);
+    const cost = rankTokenCost(s.clock, getSkill("limpet-charge"));
+    for (let i = 0; i < cost; i++) applyStatusEffectToActor(s.clock, GEAR, null, { log: [] });
+    const int = s.ctx.rng.int.bind(s.ctx.rng);
+    s.ctx.rng.int = (min, max) => min === 1 && max === 2 ? 1 : int(min, max);
+    s.cast("limpet-charge", s.monsterRefs, { upgraded: true });
+    const bomb = () => s.monsters[0]!.activeStatusEffects.find((a) => getStatusEffect(a.statusEffectId).detonation);
+    expect(bomb()?.turnsRemaining).toBe(1);
+    resolveRound(s.combat, s.ctx);
+    expect(bomb()).toBeUndefined();
+    expect(s.lost(s.monsters[0]!)).toBeGreaterThan(0);
+  });
+
+  test("each rocket mine uses the owner's form at placement", () => {
+    const s = scene(50, 1);
+    const skill = getEffectiveSkill(getSkill("key-wound-automaton"), s.clock.level);
+    const bot = applySkillEffects(skill, s.clock, [s.clock], s.combat, s.ctx, [], { summonCastId: "skitterer" })!;
+    wearOverlay(s.clock, "brass-shell", 3, []);
+    const archetype = getSummonArchetype("skitterer");
+    const weights = archetype.actionWeights;
+    try {
+      archetype.actionWeights = { "ember-rocket": 1 };
+      let rolls = 0;
+      const int = s.ctx.rng.int.bind(s.ctx.rng);
+      s.ctx.rng.int = (min, max) => min === 1 && max === 2 ? 1 + rolls++ % 2 : int(min, max);
+      runSummonTurn({ kind: "summon", id: bot.id }, s.combat, s.ctx);
+      expect(s.combat.field!.map((m) => m.turnsRemaining)).toEqual([1, 2, 1, 2]);
+      expect(bot.lifeTurnsLeft).toBe(3);
+    } finally {
+      archetype.actionWeights = weights;
+    }
+  });
+
+  test.each(["brass-shell", "brass-shell-ii", "brass-shell-iii", "brass-shell-iiii"])("%s previews the range without rolling", (id) => {
+    const s = scene(75);
+    wearOverlay(s.clock, id, 3, []);
+    const state = s.ctx.rng.getState();
+    for (const name of ["limpet-charge", "underfoot-mines", "key-wound-automaton"]) {
+      const skill = getEffectiveSkill(getSkill(name), 75);
+      expect(skillEffectLine(skill.effects![0]!, skill, undefined, { caster: s.clock })).toContain("1–2t");
+    }
+    expect(s.ctx.rng.getState()).toBe(state);
+  });
+
+  test("a form rejects duplicate groups and invalid bounds", () => {
+    const form = structuredClone(getForm("brass-shell"));
+    const rule = form.durationOverrides![0]!;
+    rule.turns = { min: 2, max: 1 };
+    expect(() => validateForm(form)).toThrow("duration range");
+    rule.turns.max = 2;
+    validateForm(form);
+    form.durationOverrides!.push(rule);
+    expect(() => validateForm(form)).toThrow("duplicate duration group");
+  });
+});
+
 describe("Key-Wound Automaton", () => {
   test("it spawns the variant rolled for the round", () => {
     for (const variant of ["cog-brawler", "anvil", "skitterer"]) {
@@ -1294,11 +1421,12 @@ describe("Walking Engine basic upgrades", () => {
     expect(upgrade.overchargePercent).toBe(0);
   });
 
-  test("the upgrade spends a Gear without refunding it on hit; its cooldown leaves normal attacks and S1/S2 usable", () => {
+  test("without a bonus the upgrade costs one Gear and leaves normal attacks and S1/S2 usable", () => {
     const s = scene(75, 1);
     wearOverlay(s.clock, "brass-shell-iii", 10, []);
     for (let i = 0; i < 2; i++) applyStatusEffectToActor(s.clock, "gear", null, { log: [] });
     const held = () => s.clock.activeStatusEffects.find((a) => a.statusEffectId === "gear")?.stacks ?? 0;
+    s.ctx.rng.chance = () => false;
     const before = held();
     expect(canUpgradeSkill(s.clock, skillEntries(s.clock)[0]!)).toBe(true);
     const hpBefore = s.monsters[0]!.hp;
@@ -1316,7 +1444,6 @@ describe("Walking Engine basic upgrades", () => {
     expect(canUpgradeSkill(s.clock, skillEntries(s.clock)[0]!)).toBe(true);
     expect(held()).toBe(before - 1);
     removeOverlay(s.clock, []);
-    s.ctx.rng.chance = () => false;
     s.cast("flung-cog", [s.monsterRefs[0]!]);
     expect(held()).toBe(before);
   });
@@ -1344,12 +1471,142 @@ describe("Walking Engine basic upgrades", () => {
   });
 });
 
+describe("Reactive Plating", () => {
+  withoutDamageRolls();
+
+  test.each(["brass-shell", "brass-shell-ii", "brass-shell-iii", "brass-shell-iiii"])("%s keeps bombs, mines and bots and swaps only slot 4", (form) => {
+    const s = scene(100);
+    const ids = () => skillEntries(s.clock).map((skill) => skill.id);
+    const original = ids();
+    wearOverlay(s.clock, form, 4, []);
+    expect(ids()).toEqual(original.map((id) => id === "riveted-line" ? "reactive-plating" : id));
+    for (const id of ["limpet-charge", "underfoot-mines", "key-wound-automaton"]) {
+      expect(checkSkillUsable(s.clock, getEffectiveSkill(getSkill(id), 100))).toBeNull();
+    }
+    expect(checkSkillUsable(s.clock, getSkill("riveted-line"))).not.toBeNull();
+    s.cast("reactive-plating", [s.ref]);
+    expect(s.clock.activeStatusEffects.find((a) => a.shieldRemaining)?.turnsRemaining).toBe(3);
+    removeOverlay(s.clock, []);
+    expect(s.clock.activeStatusEffects.some((a) => a.shieldRemaining)).toBe(false);
+    expect(ids()).toEqual(original);
+    expect(checkSkillUsable(s.clock, getSkill("riveted-line"))).not.toBeNull();
+  });
+
+  test.each([[25, 100, 40], [40, 130, 55], [65, 160, 70], [100, 190, 85]] as const)("level %s blasts only the attacker through the breaking hit", (level, size, blast) => {
+    const s = scene(level);
+    wearOverlay(s.clock, "brass-shell", 4, []);
+    s.clock.attack = s.clock.defense = 100;
+    const upgraded = level === 100;
+    if (upgraded) for (let i = 0; i < rankTokenCost(s.clock, getSkill("reactive-plating")); i++) applyStatusEffectToActor(s.clock, GEAR, null, { log: [] });
+    s.cast("reactive-plating", [s.ref], { upgraded });
+    const shield = s.clock.activeStatusEffects.find((a) => a.shieldRemaining)!;
+    expect(shield.shieldRemaining).toBe(size);
+    const hit = (source: Character | Monster, amount: number) => resolveSkillEffect({ kind: "damage", amount, offenseMultiplierPercent: 0, ignoreDefensePercent: 100 }, source, s.clock, { log: s.combat.log });
+    hit(s.clock, 1);
+    expect(shield.shieldRemaining).toBe(size);
+    const hp = s.clock.hp;
+    hit(s.monsters[0]!, 10);
+    hit(s.monsters[0]!, 10);
+    hit(s.monsters[1]!, size - 15);
+    expect(s.clock.hp).toBe(hp - 5);
+    expect(s.clock.activeStatusEffects).not.toContain(shield);
+    hit(s.monsters[2]!, 10);
+    expect(s.monsters.map(s.lost)).toEqual([2 * blast, blast, 0]);
+  });
+
+  test("a monster hitting the party takes one blast from the plated member", () => {
+    const s = scene();
+    wearOverlay(s.clock, "brass-shell", 3, []);
+    s.cast("reactive-plating", [s.ref]);
+    const attacker = s.monsters[0]!;
+    applySkillEffects({ ...getSkill("walking-engine"), target: "allEnemies", effects: [{ kind: "damage", amount: 5, ignoreDefensePercent: 100 }] }, attacker, s.ctx.party, s.combat, s.ctx, s.combat.log);
+    expect(s.monsters.map(s.lost)).toEqual([15 + Math.round(s.clock.attack * 0.4), 0, 0]);
+  });
+
+  test("plating expires with the shell even with durability left", () => {
+    const s = scene();
+    wearOverlay(s.clock, "brass-shell", 2, []);
+    s.cast("reactive-plating", [s.ref]);
+    expect(s.clock.activeStatusEffects.some((a) => a.shieldRemaining)).toBe(true);
+    resolveRound(s.combat, s.ctx);
+    expect(s.clock.form?.overlay).toBeUndefined();
+    expect(s.clock.activeStatusEffects.some((a) => a.shieldRemaining)).toBe(false);
+  });
+
+  test("an old save unlocks plating and respects an existing Riveted Line cooldown", () => {
+    const game = new Game(46, [CLASS_ID, "knight", "mage", "acolyte"]);
+    const clock = game.state.party[0]!;
+    clock.level = 40;
+    clock.unlockedSkillIds = clock.unlockedSkillIds.filter((id) => id !== "reactive-plating");
+    clock.cooldownsRemaining["riveted-line"] = 2;
+    const save: SaveFile = { ...JSON.parse(saveBody(game)), meta: { id: "slot5", timestamp: 0, floorDepth: 1, partyLevel: 40, partyClassIds: game.state.party.map((c) => c.classId), playTime: 0, saveVersion: APP_VERSION } };
+    const loaded = gameFromSave(save, "slot5", 46).state.party[0]!;
+    loaded.mp = loaded.maxMp;
+    wearOverlay(loaded, "brass-shell", 3, []);
+    const plating = skillEntries(loaded).find((skill) => skill.id === "reactive-plating")!;
+    expect(checkSkillUsable(loaded, plating)).not.toBeNull();
+    loaded.cooldownsRemaining["riveted-line"] = 0;
+    expect(checkSkillUsable(loaded, plating)).toBeNull();
+  });
+});
+
 describe("Walking Engine", () => {
+  test.each([true, false])("loading a queued cast preserves only valid enemy targets (legacy self = %s)", (legacy) => {
+    const game = new Game(46, [CLASS_ID, "knight", "mage", "acolyte"]);
+    const clock = game.state.party[0]!;
+    clock.level = 50;
+    const rat = spawnInto(game.ctx, "dungeon-rat");
+    const room = game.state.floor.rooms.find((r) => r.type === "combat")!;
+    room.monsterIds = [rat.id];
+    game.state.currentRoomId = room.id;
+    const combat = game.state.combat = startCombat(room.id, room.monsterIds, game.ctx, false);
+    const actor = { kind: "character" as const, id: clock.id };
+    const enemy = { kind: "monster" as const, id: rat.id };
+    const ally = game.state.party[1]!;
+    const other = { actor: { kind: "character" as const, id: ally.id }, source: { kind: "skill" as const, skillId: ally.unlockedSkillIds[0]! }, targets: [enemy] };
+    const cast = { actor, source: { kind: "skill" as const, skillId: "walking-engine" }, targets: [legacy ? actor : enemy], upgraded: true };
+    combat.queuedActions.push(other, cast);
+    for (let i = 0; i < 3; i++) applyStatusEffectToActor(clock, GEAR, null, { log: [] });
+    const save: SaveFile = { ...JSON.parse(saveBody(game)), meta: { id: "slot5", timestamp: 0, floorDepth: 1, partyLevel: 50, partyClassIds: game.state.party.map((c) => c.classId), playTime: 0, saveVersion: APP_VERSION } };
+    const loaded = gameFromSave(save, "slot5", 46);
+    expect(loaded.state.combat!.queuedActions).toEqual(legacy ? [other] : [other, cast]);
+    const next = nextUiState(loaded, { kind: "room" });
+    expect(next).toEqual({ kind: "pickAction", actorRef: legacy ? actor : { kind: "character", id: loaded.state.party[2]!.id } });
+    const restored = loaded.state.party[0]!;
+    expect(restored.mp).toBe(clock.mp);
+    expect(restored.cooldownsRemaining).toEqual(clock.cooldownsRemaining);
+    expect(restored.activeStatusEffects.find((a) => a.statusEffectId === GEAR)?.stacks).toBe(3);
+  });
+
+  withoutDamageRolls();
+
+  test.each([[25, 1, 15, 50], [50, 3, 20, 60], [75, 3, 25, 70]] as const)("level %s hits each foe with the shell's attack", (level, count, base, percent) => {
+    const s = scene(level, count);
+    let rolls = 0;
+    s.ctx.rng.chance = (chance) => chance === 0.5 ? rolls++ % 2 === 0 : chance > 0.5;
+    s.fire("walking-engine");
+    expect(rolls).toBe(count);
+    for (const [i, m] of s.monsters.entries()) {
+      expect(s.lost(m)).toBe(base + Math.round(s.clock.attack * percent / 100));
+      expect(s.has(m, "burning")).toBe(i % 2 === 0);
+    }
+  });
+
+  test("upgrading rank 3 fires the rank 4 blast once per foe", () => {
+    const s = scene(100);
+    const cost = rankTokenCost(s.clock, getSkill("walking-engine"));
+    for (let i = 0; i < cost; i++) applyStatusEffectToActor(s.clock, GEAR, null, { log: [] });
+    s.ctx.rng.chance = (chance) => chance > 0.5;
+    s.cast("walking-engine", s.monsterRefs, { upgraded: true });
+    expect(s.clock.form!.overlay!.formId).toBe("brass-shell-iiii");
+    expect(s.monsters.map(s.lost)).toEqual([128, 128, 128]);
+  });
+
   test("the shell swaps the sprite and the attack range while it lasts", () => {
     const s = scene();
     expect(activeSpriteId(s.clock)).toBeUndefined();
     expect(effectiveAttackRange(s.clock)).toBe("ranged");
-    s.cast("walking-engine", [s.ref]);
+    s.cast("walking-engine");
     expect(activeSpriteId(s.clock)).toBe("brass-shell");
     expect(effectiveAttackRange(s.clock)).toBe("melee");
     expect(() => spriteForForm("brass-shell")).not.toThrow();
@@ -1357,7 +1614,7 @@ describe("Walking Engine", () => {
 
   test("the shell turns the basic attack into a piston strike", () => {
     const s = scene();
-    s.cast("walking-engine", [s.ref]);
+    s.cast("walking-engine");
     expect(withBasicAttackOverride(getSkill("flung-cog"), s.clock).name).toBe("Piston Strike");
   });
 
@@ -1365,7 +1622,7 @@ describe("Walking Engine", () => {
     const s = scene(25);
     const own = [s.clock.attack, s.clock.defense, s.clock.aggro];
     expect(s.clock.form).toEqual({ shape: { formId: "on-foot", statAmounts: {} } });
-    s.cast("walking-engine", [s.ref]);
+    s.cast("walking-engine");
     const { attack, defense, aggro } = getForm("brass-shell").statPercent;
     expect([s.clock.attack, s.clock.defense, s.clock.aggro]).toEqual([attack, defense, aggro].map((percent, i) => Math.round((own[i]! * percent) / 100)));
     const turns = getEffectiveSkill(getSkill("walking-engine"), 25).effects![0]!.durationTurns!;
@@ -1423,4 +1680,96 @@ describe("Midnight Salvo", () => {
     s.fire("midnight-salvo");
     for (const m of s.monsters) expect(s.lost(m)).toBeGreaterThan(0);
   });
+});
+
+describe("updated Clockmaker automata", () => {
+  test("the requested Cog and Anvil stats and traits are declared", () => {
+    const cog = getSummonCast("cog-brawler");
+    const anvil = getSummonCast("anvil");
+    expect(cog.stat.attack).toMatchObject({ base: 15, percent: [75, 100, 120, 135] });
+    expect(anvil.stat.maxHp).toMatchObject({ base: 30, percent: [90, 105, 120, 130] });
+    expect(anvil.aggro).toBe(20);
+  });
+
+  test("a mine volley transfers its primary hit after the first target dies", () => {
+    const s = scene(5, 3);
+    s.fire("underfoot-mines");
+    s.fire("underfoot-mines");
+    s.monsters[0]!.hp = 1;
+    detonateMine(s.clock.id, s.monsters[0], s.combat, s.ctx, s.combat.log);
+    const remaining = [s.lost(s.monsters[1]!), s.lost(s.monsters[2]!)];
+    expect(s.monsters[0]!.hp).toBe(0);
+    expect(Math.max(...remaining)).toBeGreaterThan(Math.min(...remaining));
+  });
+
+  test.each([[0, 0, false], [0.5, 0.5, false], [0.5, 0.49, true], [1, 0.99, true]] as const)("Ember Mine chance %s with roll %s", (chance, roll, explodes) => {
+    const s = scene(50, 1);
+    const trigger = getStatusEffect("ember-mine").stepTrigger!;
+    const original = trigger.chance;
+    const mine = { statusEffectId: "ember-mine", sourceId: s.clock.id, sourceOffense: 100, turnsRemaining: 3 };
+    s.combat.field = [mine, { ...mine }];
+    const monster = s.monsters[0]!;
+    let rolls = 0;
+    s.ctx.rng.chance = (p) => { rolls++; return roll < p; };
+    try {
+      trigger.chance = chance;
+      rollMineStep(monster, s.combat, s.ctx, s.combat.log, false);
+      expect(rolls).toBe(chance === 0.5 ? 1 : 0);
+      expect(s.combat.field).toHaveLength(explodes ? 1 : 2);
+      expect(s.lost(monster) > 0).toBe(explodes);
+      expect(s.has(monster, "burning")).toBe(explodes);
+    } finally {
+      trigger.chance = original;
+    }
+  });
+
+  test("Skitterer rockets lay four mines that trigger one per action even after it expires", () => {
+    const s = scene(50, 1);
+    const skill = getEffectiveSkill(getSkill("key-wound-automaton"), s.clock.level);
+    const bot = applySkillEffects(skill, s.clock, [s.clock], s.combat, s.ctx, s.combat.log, { summonCastId: "skitterer" })!;
+    const archetype = getSummonArchetype("skitterer");
+    const weights = archetype.actionWeights;
+    try {
+      archetype.actionWeights = { "ember-rocket": 1 };
+      runSummonTurn({ kind: "summon", id: bot.id }, s.combat, s.ctx);
+      const mines = () => (s.combat.field ?? []).filter((m) => m.statusEffectId === "ember-mine");
+      expect(mines()).toHaveLength(4);
+      expect(mines().every((m) => m.sourceOffense === bot.attack)).toBe(true);
+      bot.hp = 0;
+      rollMineStep(s.monsters[0]!, s.combat, s.ctx, s.combat.log, false);
+      expect(mines()).toHaveLength(3);
+      expect(s.monsters[0]!.activeStatusEffects.some((status) => status.statusEffectId === "burning")).toBe(true);
+    } finally {
+      archetype.actionWeights = weights;
+    }
+  });
+
+  test("Cog locks the lowest HP enemy, then switches when it dies", () => {
+    const s = scene(50, 3);
+    s.monsters[1]!.hp = 90000;
+    s.monsters[2]!.hp = 95000;
+    const skill = getEffectiveSkill(getSkill("key-wound-automaton"), s.clock.level);
+    const bot = applySkillEffects(skill, s.clock, [s.clock], s.combat, s.ctx, s.combat.log, { summonCastId: "cog-brawler" })!;
+    expect(bot.lockedTargetId).toBe(s.monsters[1]!.id);
+    s.monsters[1]!.hp = 0;
+    runSummonTurn({ kind: "summon", id: bot.id }, s.combat, s.ctx);
+    expect(bot.lockedTargetId).toBe(s.monsters[2]!.id);
+  });
+});
+
+test("Anvil pulls its share of monster targeting on top of its aggro", () => {
+  const s = scene(50, 1);
+  const skill = getEffectiveSkill(getSkill("key-wound-automaton"), s.clock.level);
+  const bot = applySkillEffects(skill, s.clock, [s.clock], s.combat, s.ctx, s.combat.log, { summonCastId: "anvil" })!;
+  const archetype = getSummonArchetype("anvil");
+  const pull = archetype.targetPull;
+  try {
+    archetype.targetPull = 0;
+    const before = targetingWeight(s.monsters[0]!, [s.clock, bot])(bot);
+    archetype.targetPull = pull;
+    const after = targetingWeight(s.monsters[0]!, [s.clock, bot])(bot);
+    expect(after).toBeCloseTo(0.15 + before * 0.85);
+  } finally {
+    archetype.targetPull = pull;
+  }
 });

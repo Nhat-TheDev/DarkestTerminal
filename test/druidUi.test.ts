@@ -128,7 +128,7 @@ describe("the skill detail", () => {
     const { game, druidRef, druid, renderer } = await druidFight();
     const skill = skillEntries(druid).find((s) => s.id === "change-of-skin")!;
     const text = renderMain(game, { kind: "skillDetail", actorRef: druidRef, skill }) as string;
-    expect(text).toContain("Effects:\n  • Takes a shape of your choice: Bear, Lynx or Own shape");
+    expect(text).toContain("Effects:\n  • Choose a shape and gain its brief bonus: Bear, Lynx or Own shape");
     renderer.destroy();
   });
 

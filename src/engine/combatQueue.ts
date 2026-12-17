@@ -74,6 +74,8 @@ export function withBasicAttackOverride(basic: SkillDefinition, actor: Character
   return {
     ...basic,
     name: override.name,
+    description: override.description ?? basic.description,
+    shortDescription: override.shortDescription ?? basic.shortDescription,
     isMagic: override.isMagic ?? basic.isMagic,
     effects: [{ kind: "damage", animation: getDamageAttackVisual(override.damageType ?? (override.isMagic ? "magic" : "physical")), amount: override.amount, offenseMultiplierPercent: override.offenseMultiplierPercent, damageType: override.damageType }],
   };
@@ -114,7 +116,10 @@ export function checkSkillUsable(actor: Actor, skill: SkillDefinition): QueueAct
     const used = actor.usesRemainingThisCombat[skill.id] ?? skill.usesPerCombat;
     if (used <= 0) return { reason: t("errors.skillUsesExhausted") };
   }
-  const cooldownLeft = skill.slot === 0 && skill.cooldownTurns === undefined ? 0 : actor.cooldownsRemaining[skill.id] ?? 0;
+  const cooldownLeft = skill.slot === 0 && skill.cooldownTurns === undefined ? 0 : Math.max(
+    actor.cooldownsRemaining[skill.id] ?? 0,
+    skill.sharedCooldownWith ? actor.cooldownsRemaining[skill.sharedCooldownWith] ?? 0 : 0,
+  );
   if (cooldownLeft > 0) return { reason: t("errors.skillOnCooldown", { turns: cooldownLeft }) };
   return null;
 }

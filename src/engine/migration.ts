@@ -213,9 +213,12 @@ const SESSION_ID_LISTS = [
  * and an item's stock left the inventory with its id. The character is asked for a new action.
  */
 function migrateCombat(combat: CombatState): void {
-  combat.queuedActions = combat.queuedActions.filter((a) =>
-    a.source.kind === "skill" ? isKnown(getSkill, a.source.skillId) : isKnown(getItem, a.source.itemId)
-  );
+  combat.queuedActions = combat.queuedActions.filter(({ source, targets }) => {
+    if (source.kind === "item") return isKnown(getItem, source.itemId);
+    if (!isKnown(getSkill, source.skillId)) return false;
+    // Older saves queued Walking Engine on its caster before it gained an enemy blast.
+    return source.skillId !== "walking-engine" || targets.every((target) => target.kind === "monster");
+  });
   stripUnknownStatuses(combat.roundStartSnapshot);
   if (combat.field) combat.field = combat.field.filter((s) => isKnown(getStatusEffect, s.statusEffectId));
   for (const entry of combat.log) {

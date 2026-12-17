@@ -193,6 +193,7 @@ function isFormValid(form: CharacterForm): boolean {
 function areSaveSummonsValid(summons: Summon[]): boolean {
   return Array.isArray(summons) && summons.every((summon) => {
     if (!isRecord(summon) || !areStatusNumbersValid(summon.activeStatusEffects)) return false;
+    if (summon.lockedTargetId !== undefined && typeof summon.lockedTargetId !== "string") return false;
     if (summon.lifeTurnsLeft !== undefined && !isCount(summon.lifeTurnsLeft)) return false;
     if (summon.coreCost !== undefined && (!isCount(summon.coreCost) || summon.coreCost < 1)) return false;
     const burst = summon.deathBurst;

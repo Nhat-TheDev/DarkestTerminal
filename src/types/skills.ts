@@ -159,6 +159,7 @@ export interface SummonHealTriage {
 
 /** Shared by a skill's ranks; the effective rank picks from any per-rank tuple. */
 export interface SummonCast {
+  durationGroup?: Id;
   id: Id;
   skillId: Id;
   archetypeId: Id;
@@ -220,7 +221,9 @@ export interface SkillDefinition {
   fromItem?: true;
   usesPerCombat?: number;
   cooldownTurns?: number;
+  sharedCooldownWith?: Id;
   isUltimate?: boolean;
+  fieldAfterCast?: { statusEffectId: Id; durationTurns: number; count: number };
   isBuff?: boolean;
   isMagic?: boolean;
   ranks?: SkillRankDefinition[];
@@ -263,6 +266,7 @@ export interface SkillDefinition {
 }
 
 export interface StatusEffectDefinition {
+  durationGroup?: Id;
   id: Id;
   removeOnDirectHit?: boolean;
   outlastsChannelBreak?: boolean;
@@ -278,7 +282,7 @@ export interface StatusEffectDefinition {
    * on a hit the monster that acted takes all the caster's mines as one volley, each `primary`, every other enemy
    * `splashPercent` of each, and those mines leave the field.
    */
-  stepTrigger?: { chance: number; primary: { amount: number; offenseMultiplierPercent: number }; splashPercent: number; damageType?: DamageType; isMagic?: boolean };
+  stepTrigger?: { chance: number; primary: { amount: number; offenseMultiplierPercent: number }; splashPercent: number; damageType?: DamageType; isMagic?: boolean; singleOnAnyAction?: boolean; statusEffectId?: Id; statusDurationTurns?: number };
   /** A cleanse (a `removeStatusEffect` that names no status) passes over this one. */
   uncleansable?: boolean;
   /** Every application adds its own entry, with its own turns, instead of refreshing or replacing the one already on the bearer. */
@@ -286,7 +290,13 @@ export interface StatusEffectDefinition {
   /** When several entries of a `detonation` or `stepTrigger` status go off together, each one after the first deals this percent less than the one before it. */
   volleyFalloffPercent?: number;
   /** Makes the status a shield: it absorbs direct damage up to `amount` plus `percent` of the source's current `stat`, fixed when it lands, then ends. Never stackable. */
-  shield?: { amount: number; percent: number; stat: CombatStat };
+  shield?: {
+    amount: number;
+    percent: number;
+    stat: CombatStat;
+    endsWithOverlay?: boolean;
+    onAbsorb?: { amount: number; offenseMultiplierPercent: number; damageType: DamageType; animation: string };
+  };
   name: string;
   description: string;
   perTurnEffects: SkillEffect[];
@@ -333,6 +343,8 @@ export interface StatusEffectDefinition {
   /** While the bearer carries this status, its basic attack (slot 0) becomes this strike instead. */
   basicAttackOverride?: {
     name: string;
+    description?: string;
+    shortDescription?: string;
     amount: number;
     offenseMultiplierPercent: number;
     damageType?: DamageType;

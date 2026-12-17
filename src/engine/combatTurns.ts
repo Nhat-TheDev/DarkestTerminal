@@ -33,6 +33,7 @@ import {
 import { expireSummonIfDone, pruneDeadSummons, rolledSummonCast, summonCastUnavailable } from "./combatSummons";
 import { addDice } from "./combatHits";
 import { applySkillEffects } from "./combatCast";
+import { placeFieldStatus } from "./combatDevices";
 import { actionDefinition, channelStatus, heldRankTokens, orderableSummons } from "./combatQueue";
 
 /**
@@ -166,7 +167,9 @@ export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: En
       actor.usesRemainingThisCombat[queued.source.skillId] = used - 1;
     }
     if (skill.cooldownTurns !== undefined) {
-      actor.cooldownsRemaining[queued.source.skillId] = Math.max(0, skill.cooldownTurns - totalCooldownReduction(actor));
+      const turns = Math.max(0, skill.cooldownTurns - totalCooldownReduction(actor));
+      actor.cooldownsRemaining[queued.source.skillId] = turns;
+      if (skill.sharedCooldownWith) actor.cooldownsRemaining[skill.sharedCooldownWith] = turns;
     }
   }
 
@@ -365,10 +368,16 @@ export function runSummonTurn(ref: CombatantRef, combat: CombatState, ctx: Engin
     if (targets.length === 0) return;
     combat.log.push({ text: t("combat.monsterSkillOnTarget", { actor: summon.name, skill: skill.name, target: targets[0]!.name }), kind: "attack" });
     applySkillEffects(skill, summon, targets, combat, ctx, combat.log);
+    if (skill.fieldAfterCast) {
+      const field = skill.fieldAfterCast;
+      for (let i = 0; i < field.count; i++) placeFieldStatus({ kind: "placeFieldStatus", statusEffectId: field.statusEffectId, durationTurns: field.durationTurns }, summon, combat, ctx, combat.log, 100);
+    }
   } else {
     const enemies = livingTargetableMonsterRefs(combat, ctx);
     if (enemies.length === 0) return;
-    const target = getActorByRef(ctx.rng.pick(enemies), ctx) as Monster;
+    const locked = archetype.targetLowestHp ? enemies.map((r) => getActorByRef(r, ctx) as Monster) : [];
+    const target = locked.find((m) => m.id === summon.lockedTargetId) ?? (locked.length ? locked.sort((a, b) => a.hp - b.hp)[0]! : getActorByRef(ctx.rng.pick(enemies), ctx) as Monster);
+    if (archetype.targetLowestHp) summon.lockedTargetId = target.id;
     noteBasicAttack(combat, summon, target);
     if (!rollHits(summon, () => ctx.rng.next())) {
       noteMiss(combat, target);

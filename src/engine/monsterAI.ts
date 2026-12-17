@@ -168,7 +168,7 @@ export function targetingWeight(actor: Monster, living: Targetable[], attackRang
     const total = living.reduce((sum, c) => sum + score(c), 0);
     for (const c of living) chance.set(c, chance.get(c)! + (weight * score(c)) / total);
   }
-  const pullOf = (c: Targetable) => [...c.activeStatusEffects.map((s) => getStatusEffect(s.statusEffectId)), ...(isCharacter(c) ? wornForms(c) : [])].reduce((sum, { targetPull }) => sum + (targetPull ?? 0), 0);
+  const pullOf = (c: Targetable) => [...c.activeStatusEffects.map((s) => getStatusEffect(s.statusEffectId)), ...(isCharacter(c) ? wornForms(c) : [getSummonArchetype(c.archetypeId)])].reduce((sum, { targetPull }) => sum + (targetPull ?? 0), 0);
   const pull = new Map(living.map((c) => [c, pullOf(c)]));
   const totalPull = living.reduce((sum, c) => sum + pull.get(c)!, 0);
   if (totalPull > 0) {
@@ -325,7 +325,8 @@ function releaseTelegraph(skill: SkillDefinition, archetype: MonsterArchetype, a
 export function runMonsterTurn(ref: CombatantRef, combat: CombatState, ctx: EngineContext): void {
   const actor = getActorByRef(ref, ctx) as Monster;
   try {
-    if (takeMonsterTurn(actor, combat, ctx)) rollMineStep(actor, combat, ctx, combat.log);
+    const action = takeMonsterTurn(actor, combat, ctx);
+    if (action !== null) rollMineStep(actor, combat, ctx, combat.log, action);
   } finally {
     finishMonsterTurn(actor, combat, ctx);
   }
@@ -338,20 +339,20 @@ export function finishMonsterTurn(actor: Monster, combat: CombatState, ctx: Engi
 }
 
 /** Whether the monster made a damaging action, the kind that can step on a mine. */
-function takeMonsterTurn(actor: Monster, combat: CombatState, ctx: EngineContext): boolean {
+function takeMonsterTurn(actor: Monster, combat: CombatState, ctx: EngineContext): boolean | null {
   if (hasStunningStatus(actor)) {
     combat.log.push({ text: t("combat.stunnedSkipTurn", { actor: actor.name }), kind: "info" });
     noteLostTurn(combat, actor);
-    return false;
+    return null;
   }
 
   const living = livingPlayerSideEnemyFacingRefs(combat, ctx).map((r) => getActorByRef(r, ctx) as Targetable);
-  if (living.length === 0) return false;
+  if (living.length === 0) return null;
 
-  if (rollSelfHarmOnAct(actor, combat, ctx)) return false;
+  if (rollSelfHarmOnAct(actor, combat, ctx)) return null;
 
   applyOnActStatuses(actor, combat, ctx);
-  if (actor.hp <= 0) return false;
+  if (actor.hp <= 0) return null;
 
   const archetype = getArchetype(actor.archetypeId);
   const view = monsterAiView(actor, combat, ctx);
