@@ -47,11 +47,13 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           cd "$RUNNER_TEMP"
           printf '<!-- guard-curve -->\n## Guard curve\n\nRunning for `%s`. This comment is replaced with the result when the run finishes.\n' "${HEAD_SHA::7}" > curve-status.md
+          echo "<!-- curve-run:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT -->" >> curve-status.md
           git -C "$GITHUB_WORKSPACE" show "$BASE_SHA:.github/scripts/upsert-comment.sh" | bash -s -- guard-curve ${{ github.event.pull_request.number }} curve-status.md
         shell: bash
 
@@ -190,7 +192,11 @@ jobs:
 
   curve-comment:
     needs: [changes, curve, curve-report]
-    if: always() && !cancelled() && needs.changes.outputs.gameplay == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      always() && github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (needs.changes.outputs.gameplay == 'true' || cancelled() ||
+       (github.event.action == 'labeled' && github.event.label.name == 'skip-random-play'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -198,6 +204,7 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v4
+        if: always()
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
@@ -208,21 +215,44 @@ jobs:
           name: curve-comment
           path: report
       - name: Publish only for the current head
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           PR: ${{ github.event.pull_request.number }}
           RESULT: ${{ needs.curve.result }}
+          CANCELLED: ${{ contains(needs.*.result, 'cancelled') }}
+          SKIP: ${{ github.event.action == 'labeled' && github.event.label.name == 'skip-random-play' }}
         run: |
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
-          if [ "$latest" != "$HEAD_SHA" ]; then exit 0; fi
-          if [ -s report/curve-comment.md ]; then
-            bash .github/scripts/upsert-comment.sh guard-curve "$PR" report/curve-comment.md
-          else
-            printf '<!-- guard-curve -->\n## Guard curve\n\nReport unavailable for `%s` (check %s). See [the run](%s).\n' "${HEAD_SHA::7}" "$RESULT" "$RUN_URL" > curve-status.md
-            bash .github/scripts/upsert-comment.sh guard-curve "$PR" curve-status.md
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")
+          [[ $(jq -r .head.sha <<< "$pr") == "$HEAD_SHA" ]] || exit 0
+          current=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --jq '.[] | select(.body | startswith("<!-- guard-curve -->")) | .body')
+          marker='<!-- curve-run:([0-9]+):([0-9]+) -->'
+          if [[ "$current" =~ $marker ]]; then
+            owner=${BASH_REMATCH[1]}
+            attempt=${BASH_REMATCH[2]}
+            if (( owner > GITHUB_RUN_ID || (owner == GITHUB_RUN_ID && attempt > GITHUB_RUN_ATTEMPT) )); then exit 0; fi
           fi
+          if [ "$SKIP" = true ]; then
+            jq -e 'any(.labels[]; .name == "skip-random-play")' <<< "$pr" >/dev/null || exit 0
+            [[ "$current" == *"Running for "* || "$current" == *"Cancelled for "* ]] || exit 0
+            status=Skipped
+          elif [ "$CANCELLED" = true ]; then
+            [[ "$current" == *"Running for "* && "$current" == *"<!-- curve-run:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT -->"* ]] || exit 0
+            status=Cancelled
+          elif [ -s report/curve-comment.md ]; then
+            cp report/curve-comment.md curve-status.md
+          elif [ "$RESULT" = success ]; then
+            status="Check passed, report unavailable"
+          else
+            status="Did not finish"
+          fi
+          if [ -n "${status:-}" ]; then
+            printf '<!-- guard-curve -->\n## Guard curve\n\n%s for `%s`. See [the run](%s).\n' "$status" "${HEAD_SHA::7}" "$RUN_URL" > curve-status.md
+          fi
+          printf '\n<!-- curve-run:%s:%s -->\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> curve-status.md
+          bash .github/scripts/upsert-comment.sh guard-curve "$PR" curve-status.md
 
   random-play:
     needs: changes

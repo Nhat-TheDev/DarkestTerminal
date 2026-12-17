@@ -2,6 +2,7 @@ import { describe, test, expect, spyOn } from "bun:test";
 import { CONFIGURED_TEMPLE_CHANCE, withTempleChance } from "./setup";
 import { Game } from "../src/engine/game";
 import { benchRow, bossBandAt, compareToBaseline, findCurveIssues, findCurveWarnings, guardCases, guardFight, quantile, wilson, MAX_ROUNDS, BATCH_PER_TEAM, MIN_GUARD_WIN_RATE, BOSS_HP_LOST_TOLERANCE, FOUNDER_WIN_RATE_SLACK, type BenchRow, type TeamStats } from "../tools/curve/bench";
+import { sampleIndices } from "../tools/curve/benchmark";
 import { runRows, workerCount } from "../tools/curve/pool";
 import { curveComment } from "../tools/curve/comment";
 import { TEAMS, type Team } from "../tools/random-play/team";
@@ -11,6 +12,17 @@ import { FINAL_BOSS_ARCHETYPE, MONSTER_ARCHETYPES } from "../src/data/monsters";
 import { BOSS_FLOOR_INTERVAL } from "../src/data/levelGrowth";
 import { FOUNDER_FLOOR_DEPTH } from "../src/data/endings";
 import { applyStatusEffectToActor } from "../src/engine/resolver";
+
+test("the benchmark samples the final boss even when its position changes", async () => {
+  const boss = { id: FINAL_BOSS_ARCHETYPE.id, tier: "boss" as const, depth: FOUNDER_FLOOR_DEPTH };
+  const other = { ...boss, depth: boss.depth - 1 };
+  const guards = Array.from({ length: 108 }, () => other);
+  expect(await sampleIndices([...guards, boss, other])).toEqual([0, 25, 50, 75, 108]);
+  expect(await sampleIndices([other, boss])).toEqual([0, 1]);
+  expect(await sampleIndices([...guards.slice(0, 25), boss])).toEqual([0, 25]);
+  expect(await sampleIndices([boss])).toEqual([0]);
+  expect(await sampleIndices([])).toEqual([]);
+});
 
 describe("curve workers", () => {
   const options = { teams: TEAMS.slice(0, 1), level: "avg" as const, precision: 0.05, maxFights: BATCH_PER_TEAM };
