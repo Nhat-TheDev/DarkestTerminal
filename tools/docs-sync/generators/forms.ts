@@ -6,7 +6,7 @@ const basicAttack = ({ basicAttack: basic }: FormDefinition): string => {
   if (!basic) return "—";
   const stat = basic.isMagic ? "MAG" : "ATK";
   const upgrade = basic.upgrade ? `; upgrade ${basic.upgrade.amount} + ${basic.upgrade.offenseMultiplierPercent}% ${stat}, cooldown ${basic.upgrade.cooldownTurns}` : "";
-  return `${basic.name}: ${basic.amount} + ${basic.offenseMultiplierPercent}% ${stat}, ${basic.damageType}${upgrade}${basic.grantsRankTokens ? "" : "; no rank tokens"}`;
+  return `${basic.name}: ${basic.amount} + ${basic.offenseMultiplierPercent}% ${stat}, ${basic.damageType}${upgrade}${basic.grantsRankTokens ? "" : "; no guaranteed rank tokens"}`;
 };
 
 export const forms: GeneratorSpec = {

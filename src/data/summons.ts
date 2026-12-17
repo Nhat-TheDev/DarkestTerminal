@@ -28,6 +28,7 @@ export function getSummonCast(id: string): SummonCast {
 }
 
 export function validateSummonCast(cast: SummonCast): void {
+  if (cast.durationGroup !== undefined && (typeof cast.durationGroup !== "string" || !cast.durationGroup.trim())) throw new Error(`${cast.id} needs a non-empty durationGroup`);
   const where = `data/summons.json: cast "${cast.id}"`;
   for (const [field, value] of Object.entries({ coreCost: cast.coreCost, maxActivePerType: cast.maxActivePerType })) {
     if (value !== undefined && (!Number.isInteger(value) || value < 1)) throw new Error(`${where} needs a positive integer "${field}"`);
@@ -71,6 +72,8 @@ export function assertSummonDataConsistent(archetypes: SummonArchetype[], casts:
     }
     const declared = new Set(archetype.signatureSkillIds ?? []);
     for (const id of archetype.signatureSkillIds ?? []) getSummonSkill(id);
+    if (archetype.targetLowestHp !== undefined && typeof archetype.targetLowestHp !== "boolean") throw new Error(`data/summons.json: "${archetype.id}" targetLowestHp must be boolean`);
+    if (archetype.targetPull !== undefined && !(archetype.targetPull >= 0 && archetype.targetPull <= 1)) throw new Error(`data/summons.json: "${archetype.id}" targetPull must be between 0 and 1`);
     if (archetype.basicAttackOnHit) getStatusEffect(archetype.basicAttackOnHit.statusEffectId);
     for (const key of Object.keys(archetype.actionWeights ?? {})) {
       if (key !== "basicAttack" && !declared.has(key)) {
@@ -83,6 +86,8 @@ export function assertSummonDataConsistent(archetypes: SummonArchetype[], casts:
     validateSummonCast(cast);
   }
   for (const skill of SUMMON_SKILLS) {
+    const field = skill.fieldAfterCast;
+    if (field && (!Number.isInteger(field.count) || field.count < 1 || !Number.isInteger(field.durationTurns) || field.durationTurns < 1 || !getStatusEffect(field.statusEffectId).stepTrigger)) throw new Error(`data/summons.json: skill "${skill.id}" needs a valid fieldAfterCast`);
     for (const effect of [...(skill.effects ?? []), ...(skill.ranks ?? []).flatMap((r) => r.effects ?? [])]) {
       assertRankWeights(`data/summons.json: skill "${skill.id}"`, effect);
     }

@@ -86,12 +86,14 @@
       "abbr": "COG",
       "speed": 8,
       "attackRange": "melee",
+      "targetLowestHp": true,
       "actionWeights": {
         "basicAttack": 1
       }
     },
     {
       "id": "anvil",
+      "targetPull": 0.15,
       "name": "Anvil",
       "abbr": "ANV",
       "speed": 5,
@@ -107,11 +109,24 @@
       "speed": 18,
       "attackRange": "melee",
       "actionWeights": {
-        "basicAttack": 1
-      }
+        "basicAttack": 1,
+        "ember-rocket": 1
+      },
+      "signatureSkillIds": ["ember-rocket"]
     }
   ],
   "skills": [
+    {
+      "id": "ember-rocket",
+      "name": "Ember Rocket",
+      "description": "The rocket bursts above the enemy line. Four live mines drop among the embers.",
+      "mpCost": 0,
+      "target": "allEnemies",
+      "effects": [{ "kind": "damage", "amount": 0, "offenseMultiplierPercent": 60, "damageType": "fire", "animation": "explosion" }],
+      "fieldAfterCast": { "statusEffectId": "ember-mine", "durationTurns": 3, "count": 4 },
+      "slot": 0,
+      "unlockLevel": 1
+    },
     {
       "id": "rock-throw",
       "name": "Rock Throw",
@@ -430,6 +445,7 @@
     {
       "id": "cog-brawler",
       "archetypeId": "cog-brawler",
+      "durationGroup": "automaton",
       "coreCost": 2,
       "maxActivePerType": 2,
       "skillId": "key-wound-automaton",
@@ -445,12 +461,12 @@
           "sourceStat": "maxHp"
         },
         "attack": {
-          "base": 5,
+          "base": 15,
           "percent": [
-            60,
             75,
-            90,
-            105
+            100,
+            120,
+            135
           ],
           "sourceStat": "attack"
         },
@@ -486,6 +502,7 @@
     {
       "id": "anvil",
       "archetypeId": "anvil",
+      "durationGroup": "automaton",
       "coreCost": 3,
       "maxActivePerType": 2,
       "skillId": "key-wound-automaton",
@@ -493,11 +510,11 @@
       "lifeTurns": 3,
       "stacksWithSameType": true,
       "burstsWhenEvicted": true,
-      "aggro": 16,
+      "aggro": 20,
       "stat": {
         "maxHp": {
           "base": 30,
-          "percent": [45, 50, 55, 60],
+          "percent": [90, 105, 120, 130],
           "sourceStat": "maxHp"
         },
         "attack": {
@@ -549,6 +566,7 @@
     {
       "id": "skitterer",
       "archetypeId": "skitterer",
+      "durationGroup": "automaton",
       "coreCost": 2,
       "maxActivePerType": 2,
       "skillId": "key-wound-automaton",

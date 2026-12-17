@@ -1,8 +1,9 @@
 import { StyledText, type TextChunk, type KeyEvent } from "@opentui/core";
 import type { Character, CombatantRef, CombatStat, Id, SkillDefinition, SkillEffect, SkillTarget, ItemDefinition, StatusEffectDefinition } from "../../types";
 import type { Game } from "../../engine/game";
+import { wearOverlay } from "../../engine/forms";
 import { getActorByRef, checkSkillUsable, checkItemUsable, channelStatus, commandableSummons, commandedSkill, isCommandSkill, rolledSummonCast, skillExcludesSummons, deployedDeviceCounts, previewTempoCrossings, summonCoreUsage, summonCastUnavailable } from "../../engine/combat";
-import { formatFormMechanics, getForm } from "../../data/forms";
+import { durationRange, formatFormMechanics, getForm } from "../../data/forms";
 import { getSkill, getClass, activeFormId, effectiveSkillRank, upgradedSkill, basicAttackUpgrade, rankTokenCost } from "../../data/classes";
 import { PALETTE, plainChunk, colorChunk, joinLines } from "../theme";
 import { t } from "../../data/strings";
@@ -92,10 +93,12 @@ function formChoices(game: Game, actorRef: CombatantRef, skill: SkillDefinition)
 }
 
 export interface SkillEffectLineOptions {
+  caster?: Character;
   /** A Gear-upgraded top-rank cast: a status's blast, mine and stat numbers carry this percent more. */
   overchargePercent?: number;
   /** The cast of a `summonCastIds` pool that this round rolled; without one the line lists the pool. */
   rolledCastId?: Id;
+  overlayTurns?: number;
   rank?: number;
 }
 
@@ -137,6 +140,12 @@ export function skillMenuHead(option: number, sk: SkillDefinition, usesSuffix = 
   return `  [${option}] ${sk.name} (MP ${sk.mpCost}${usesSuffix})`;
 }
 
+function durationSuffix(caster: Character | undefined, group: Id | undefined, turns?: number): string {
+  const range = caster && durationRange(caster, group);
+  if (!range) return statusTurnsSuffix(turns);
+  return t("ui.statusTurnsSuffix", { turns: range.min === range.max ? range.min : `${range.min}–${range.max}` });
+}
+
 /** Damage reads as its formula (offenseMultiplierPercent of Attack, absent meaning 100, plus flat `amount`), not a trigger chance; other kinds lead with their trigger chance. */
 export function skillEffectLine(e: SkillEffect, sk: SkillDefinition, suffixes: Partial<Record<SkillTarget | "randomOtherEnemy", string>> = TARGET_SUFFIX, options: SkillEffectLineOptions = {}): string | null {
   const targetSuffix = targetSuffixFor(e, sk, suffixes);
@@ -163,13 +172,17 @@ export function skillEffectLine(e: SkillEffect, sk: SkillDefinition, suffixes: P
     return e.highFearHealBonus ? `${head}\n${t("ui.skillHighFearHealLine", { percent: e.highFearHealBonus.maxBonusPercent, threshold: e.highFearHealBonus.fullBonusAtFear })}` : head;
   }
   if (e.kind === "summon" && e.summonCastIds?.length) {
-    const names = options.rolledCastId ? [summonCastName(options.rolledCastId)] : e.summonCastIds.map(summonCastName);
+    const ids = options.rolledCastId ? [options.rolledCastId] : e.summonCastIds;
+    const names = ids.map((id) => {
+      const cast = getSummonCast(id);
+      return getSummonArchetype(cast.archetypeId).name + durationSuffix(options.caster, cast.durationGroup);
+    });
     return t("ui.skillEffectSummonVariant", { names: orList(names) });
   }
   if (e.kind === "summon") return e.summonCastId ? summonEffectLine(e.summonCastId, options.rank) : null;
   if (e.kind === "placeFieldStatus" && e.statusEffectId) {
     const def = overchargedStatus(getStatusEffect(e.statusEffectId), options.overchargePercent ?? 0);
-    const laid = t("ui.skillEffectPlaceField", { status: statusDisplayName(def), turns: statusTurnsSuffix(e.durationTurns ?? 1) });
+    const laid = t("ui.skillEffectPlaceField", { status: statusDisplayName(def), turns: durationSuffix(options.caster, def.durationGroup, e.durationTurns ?? 1) });
     return [t("ui.skillEffectBullet", { chance: "100%", body: laid, targetSuffix: "" }), ...statusMechanicsParts(def).map((mechanics) => t("ui.skillEffectStatusDetail", { mechanics }))].join("\n");
   }
   if (e.kind === "shiftForm") return t("ui.skillEffectShiftForm", { shapes: orList((e.formChoices ?? []).map((c) => getForm(c.formId).name)) });
@@ -204,12 +217,13 @@ export function skillEffectLine(e: SkillEffect, sk: SkillDefinition, suffixes: P
       const overcharge = options.overchargePercent ?? 0;
       const def = overchargedStatus(getStatusEffect(e.statusEffectId), overcharge);
       const stacks = e.stackCount ? ` ${t("ui.skillStackCount", { range: e.stackCount.min === e.stackCount.max ? String(e.stackCount.min) : `${e.stackCount.min}-${e.stackCount.max}` })}` : "";
-      const applied = `${t("ui.skillEffectApplyStatus", { status: statusDisplayName(def) })}${stacks}${statusTurnsSuffix(e.durationTurns ?? 1)}`;
+      const applied = `${t("ui.skillEffectApplyStatus", { status: statusDisplayName(def) })}${stacks}${def.shield?.endsWithOverlay ? statusTurnsSuffix(options.overlayTurns) : durationSuffix(options.caster, def.durationGroup, e.durationTurns ?? 1)}`;
       const bullet = t("ui.skillEffectBullet", { chance, body: applied, targetSuffix });
       const parts = statusMechanicsParts(def, {
         amount: e.amount === undefined ? undefined : scaledBy(overcharge, e.amount),
         minPercent: e.minPercent === undefined ? undefined : scaledBy(overcharge, e.minPercent),
       });
+      if (def.shield?.endsWithOverlay && options.overlayTurns === undefined) parts.push(def.description);
       if (e.healOnApply) parts.unshift(t("ui.skillEffectHealOnApply"));
       const overflow = e.overflowDamage
         ? [t("ui.skillOverflowLine", { amount: e.overflowDamage.amount, percent: e.overflowDamage.offenseMultiplierPercent, statLabel: sk.isMagic ? "Magic Power" : "Attack", max: e.overflowDamage.maxHitsPerTarget })]
@@ -235,10 +249,6 @@ export function skillEffectLine(e: SkillEffect, sk: SkillDefinition, suffixes: P
       body = null;
   }
   return body === null ? null : t("ui.skillEffectBullet", { chance, body, targetSuffix });
-}
-
-function summonCastName(castId: Id): string {
-  return getSummonArchetype(getSummonCast(castId).archetypeId).name;
 }
 
 function summonEffectLine(castId: string, rank = 1): string {
@@ -328,7 +338,10 @@ export type CombatUiState = Extract<
 
 function skillMeta(actor: Character, sk: SkillDefinition): { dmgAmount: number | null; usesLeft: number | null } {
   const dmgEffect = sk.effects?.find((e) => e.kind === "damage");
-  const offensiveStat = dmgEffect?.scalesWithAttackAndMagic ? actor.attack + actor.magicPower : sk.isMagic ? actor.magicPower : actor.attack;
+  const overlay = dmgEffect && sk.effects?.find((e) => e.kind === "overlayForm");
+  const caster = overlay ? structuredClone(actor) : actor;
+  if (overlay) wearOverlay(caster, overlay.formId!, overlay.durationTurns!, []);
+  const offensiveStat = dmgEffect?.scalesWithAttackAndMagic ? caster.attack + caster.magicPower : sk.isMagic ? caster.magicPower : caster.attack;
   const dmgAmount = dmgEffect ? Math.max(1, Math.round((dmgEffect.amount ?? 0) + offensiveStat * ((dmgEffect.offenseMultiplierPercent ?? 100) / 100))) : null;
   const usesLeft = sk.usesPerCombat !== undefined ? actor.usesRemainingThisCombat[sk.id] ?? sk.usesPerCombat : null;
   return { dmgAmount, usesLeft };
@@ -611,7 +624,7 @@ export function renderMain(game: Game, ui: CombatUiState, page = 0): string | St
       const combat = s.combat;
       const effectLines = [
         ...(shown.effects ?? [])
-          .map((e) => skillEffectLine(e, shown, TARGET_SUFFIX, { overchargePercent, rank: upgrade?.rank ?? effectiveSkillRank(shown, actor.level), rolledCastId: upgrade && e.summonCastIds ? ui.summonCastId : combat?.rolledSummonCasts?.[actor.id] !== undefined ? rolledSummonCast(e, actor, combat) : undefined }))
+          .map((e) => skillEffectLine(e, shown, TARGET_SUFFIX, { caster: actor, overchargePercent, overlayTurns: actor.form?.overlay?.turnsRemaining, rank: upgrade?.rank ?? effectiveSkillRank(shown, actor.level), rolledCastId: upgrade && e.summonCastIds ? ui.summonCastId : combat?.rolledSummonCasts?.[actor.id] !== undefined ? rolledSummonCast(e, actor, combat) : undefined }))
           .filter((l): l is string => l !== null),
         ...skillMechanicLines(shown),
       ];

@@ -12,7 +12,8 @@ import { loadProfile, saveProfile } from "../src/engine/profile";
 import type { Character, SkillDefinition, SkillEffect } from "../src/types";
 import { getActorByRef, startCombat } from "../src/engine/combat";
 import { spawnMonster, getArchetype, MONSTER_ARCHETYPES } from "../src/data/monsters";
-import { resolveSkillEffect } from "../src/engine/resolver";
+import { applyStatusEffectToActor, resolveSkillEffect } from "../src/engine/resolver";
+import { wearOverlay, wearShape } from "../src/engine/forms";
 import { getRoom, enterRoom } from "../src/engine/dungeon";
 import { getEvent } from "../src/data/events";
 import { GATEKEEPER_EVENT_ID } from "../src/engine/events/gatekeeper";
@@ -1135,6 +1136,38 @@ describe("skill detail screen", () => {
     setUp?.(actor);
     return renderCombat(game, { kind: "skillDetail", actorRef: { kind: "character", id: actor.id }, skill }) as string;
   }
+
+  test.each([[25, false, 73], [50, false, 92], [75, false, 113], [100, true, 128]] as const)("Walking Engine previews the equipped shell at level %s", (level, upgraded, damage) => {
+    const game = new Game(1, ["clockmaker", "knight", "mage", "acolyte"]);
+    const actor = game.state.party[0]!;
+    actor.level = level;
+    actor.attack = 100;
+    wearShape(actor, "on-foot", []);
+    if (upgraded) for (let i = 0; i < 3; i++) applyStatusEffectToActor(actor, "gear", null, { log: [] });
+    const before = structuredClone(actor);
+    const skill = getEffectiveSkill(getSkill("walking-engine"), level);
+    const text = renderCombat(game, { kind: "skillDetail", actorRef: { kind: "character", id: actor.id }, skill, upgraded }) as string;
+    expect(text).toContain(`Estimated damage: ~${damage}`);
+    expect(text).toMatch(/Applies Brass Shell .*to yourself/);
+    expect(text).toContain("Applies Burning (2t) to all enemies");
+    expect(actor).toEqual(before);
+  });
+
+  test.each([1, 2, 3, 4])("Reactive Plating follows the shell's %s remaining rounds", (turns) => {
+    const skill = getEffectiveSkill(getSkill("reactive-plating"), 40);
+    const text = detail(skill, (actor) => {
+      wearShape(actor, "on-foot", []);
+      wearOverlay(actor, "brass-shell-iii", turns, []);
+    });
+    expect(text).toContain(`Reactive Plating (${turns}t) to yourself`);
+  });
+
+  test("plating without a live overlay explains its expiry instead of guessing one turn", () => {
+    const skill = getEffectiveSkill(getSkill("reactive-plating"), 40);
+    const line = skillEffectLine(skill.effects![0]!, skill);
+    expect(line).toContain("Ends with Brass Shell");
+    expect(line).not.toContain("(1t)");
+  });
 
   test("every class skill shows at least one Effects line", () => {
     for (const cls of CLASSES) {

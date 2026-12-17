@@ -1,11 +1,21 @@
 import type { Character, CombatStat, FormDefinition, Id, LogEntry, WornForm } from "../types";
 import { ownPassiveRank } from "../data/classes";
 import { getStatusVisual } from "../data/combatFx";
-import { getForm } from "../data/forms";
-import { isInert } from "../data/statusEffects";
+import { isCharacter, isSummon, type Actor } from "./actors";
+import type { EngineContext } from "./combatRefs";
+import { durationRange, getForm } from "../data/forms";
+import { getStatusEffect, isInert } from "../data/statusEffects";
 import { t } from "../data/strings";
 import { activeStatusCombatStatSum } from "./party";
-import { applyCombatStatDelta, getCombatStatValue } from "./resolver";
+import { applyCombatStatDelta, expireStatusEffect, getCombatStatValue } from "./resolver";
+
+export function resolveDuration(source: Actor, group: Id | undefined, turns: number, ctx: EngineContext): number {
+  if (!group) return turns;
+  const owner = isSummon(source) ? ctx.party.find((c) => c.id === source.ownerId) : source;
+  const range = owner && isCharacter(owner) && durationRange(owner, group);
+  if (!range) return turns;
+  return range.min === range.max ? range.min : ctx.rng.int(range.min, range.max);
+}
 
 /** Measured on the stats beneath the new form, with every temporary status left out, so a buff is never copied into the form. */
 function formStatAmounts(character: Character, formId: Id): WornForm["statAmounts"] {
@@ -62,6 +72,9 @@ export function removeOverlay(character: Character, log: LogEntry[]): void {
   applyFormStats(character, form.overlay, -1);
   logLoss(character, form.overlay.formId, log);
   delete form.overlay;
+  for (const active of character.activeStatusEffects) {
+    if (getStatusEffect(active.statusEffectId).shield?.endsWithOverlay) expireStatusEffect(character, active, { log });
+  }
 }
 
 /** Back to the character's own stats, with no form at all. */

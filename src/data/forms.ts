@@ -20,7 +20,20 @@ export function getForm(id: Id): FormDefinition {
 export function validateForm(form: FormDefinition, formSprites: Record<string, unknown> = spritesJson.forms): void {
   const where = `data/forms.json: form "${form.id}"`;
   for (const field of FIELDS) if (form[field] === undefined) throw new Error(`${where} needs a "${field}"`);
-  for (const field of Object.keys(form)) if (!FIELDS.includes(field as keyof FormDefinition)) throw new Error(`${where} has an unknown field "${field}"`);
+  for (const field of Object.keys(form)) if (field !== "durationOverrides" && !FIELDS.includes(field as keyof FormDefinition)) throw new Error(`${where} has an unknown field "${field}"`);
+  if (form.durationOverrides !== undefined) {
+    if (!Array.isArray(form.durationOverrides)) throw new Error(`${where} needs an array of durationOverrides`);
+    const seen = new Set<Id>();
+    for (const rule of form.durationOverrides) {
+      if (!Array.isArray(rule?.groups) || !rule.groups.length) throw new Error(`${where} needs duration groups`);
+      for (const group of rule.groups) {
+        if (typeof group !== "string" || !group.trim() || seen.has(group)) throw new Error(`${where} has an invalid or duplicate duration group`);
+        seen.add(group);
+      }
+      const turns = rule.turns;
+      if (!Number.isSafeInteger(turns?.min) || !Number.isSafeInteger(turns?.max) || turns.min < 1 || turns.max < turns.min) throw new Error(`${where} needs a positive duration range`);
+    }
+  }
   if (form.kind !== "shape" && form.kind !== "overlay") throw new Error(`${where} needs a "kind" of shape or overlay (has ${form.kind})`);
   for (const stat of FORM_STATS) {
     const percent = form.statPercent[stat];
@@ -52,6 +65,13 @@ type Wearer = { form?: CharacterForm };
 export function wornForms(actor: Wearer): FormDefinition[] {
   const { overlay, shape } = actor.form ?? {};
   return [overlay, shape].flatMap((worn) => (worn ? [getForm(worn.formId)] : []));
+}
+
+export function durationRange(actor: Wearer, group: Id | undefined) {
+  if (group) for (const form of wornForms(actor)) {
+    const rule = form.durationOverrides?.find((r) => r.groups.includes(group));
+    if (rule) return rule.turns;
+  }
 }
 
 /** The active form's value for `field`, or the one beneath it; undefined when no worn form sets it. */

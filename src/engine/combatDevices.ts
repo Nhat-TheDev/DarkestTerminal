@@ -1,6 +1,7 @@
 import type { ActiveStatusEffect, CombatState, Id, LogEntry, Monster, SkillEffect } from "../types";
 import { getStatusEffect, statusDisplayName } from "../data/statusEffects";
 import { t } from "../data/strings";
+import { resolveDuration } from "./forms";
 import { noteBasicAttack, runInSession, unitId } from "./logSession";
 import { getDamageAttackVisual } from "../data/combatFx";
 import { expireStatusEffect, isActorAlive, isPlayerSide, placedOffense, resolveSkillEffect, type Actor } from "./resolver";
@@ -91,7 +92,7 @@ export function detonateStatus(bearer: Actor, active: ActiveStatusEffect, combat
 export function placeFieldStatus(effect: SkillEffect, source: Actor, combat: CombatState, ctx: EngineContext, log: LogEntry[], potencyPercent: number): void {
   if (!effect.statusEffectId) return;
   const def = getStatusEffect(effect.statusEffectId);
-  const turns = effect.durationTurns ?? 1;
+  const turns = resolveDuration(source, def.durationGroup, effect.durationTurns ?? 1, ctx);
   const entry: ActiveStatusEffect = {
     statusEffectId: def.id,
     turnsRemaining: turns,
@@ -118,9 +119,21 @@ export function tickField(combat: CombatState): void {
  * After a monster's damaging action, every `stepTrigger` status on the field rolls its chance, in the order they were placed,
  * so the more mines are out the likelier it is that one goes off; the first hit sets them off with that monster standing on them.
  */
-export function rollMineStep(monster: Monster, combat: CombatState, ctx: EngineContext, log: LogEntry[]): void {
+export function rollMineStep(monster: Monster, combat: CombatState, ctx: EngineContext, log: LogEntry[], damaging = true): void {
   if (!isActorAlive(monster)) return;
-  for (const entry of (combat.field ?? []).filter((s) => getStatusEffect(s.statusEffectId).stepTrigger)) {
+  const single = (combat.field ?? []).find((s) => getStatusEffect(s.statusEffectId).stepTrigger?.singleOnAnyAction);
+  const trigger = single && getStatusEffect(single.statusEffectId).stepTrigger;
+  if (single && trigger && (trigger.chance === 1 || (trigger.chance > 0 && ctx.rng.chance(trigger.chance)))) {
+    combat.field = combat.field!.filter((s) => s !== single);
+    const source = findActor(single.sourceId, ctx) ?? monster;
+    runInSession(combat, unitId(source), () => {
+      log.push({ text: t("combat.mineDetonation", { actor: monster.name }), kind: "attack" });
+      blastTarget(source, monster, trigger.primary, { ...trigger, statusDisplayName: getStatusEffect(single.statusEffectId).name, offense: single.sourceOffense ?? 0, potencyPercent: single.potencyPercent }, combat, ctx, log);
+      if (trigger.statusEffectId && isActorAlive(monster)) resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: trigger.statusEffectId, durationTurns: trigger.statusDurationTurns }, source, monster, { log });
+    }, { snapshot: sessionSnapshot(combat, ctx) });
+  }
+  if (!damaging || !isActorAlive(monster)) return;
+  for (const entry of (combat.field ?? []).filter((s) => { const trigger = getStatusEffect(s.statusEffectId).stepTrigger; return trigger && !trigger.singleOnAnyAction; })) {
     if (!ctx.rng.chance(getStatusEffect(entry.statusEffectId).stepTrigger!.chance)) continue;
     detonateMine(entry.sourceId, monster, combat, ctx, log);
     return;
@@ -128,7 +141,7 @@ export function rollMineStep(monster: Monster, combat: CombatState, ctx: EngineC
 }
 
 function laidMines(sourceId: Id | undefined, combat: CombatState): ActiveStatusEffect[] {
-  return (combat.field ?? []).filter((s) => getStatusEffect(s.statusEffectId).stepTrigger && s.sourceId === sourceId);
+  return (combat.field ?? []).filter((s) => getStatusEffect(s.statusEffectId).stepTrigger && !getStatusEffect(s.statusEffectId).stepTrigger?.singleOnAnyAction && s.sourceId === sourceId);
 }
 
 /**
@@ -154,14 +167,20 @@ export function detonateMine(sourceId: Id | undefined, steppedOn: Actor | undefi
     () => {
       log.push({ text: t("combat.mineDetonation", { actor: stepper.name }), kind: "attack" });
       let share = 1;
+      let primary = stepper;
       volley.forEach((mine, index) => {
+        if (!isActorAlive(primary)) {
+          const available = targets.filter(isActorAlive);
+          if (!available.length) return;
+          primary = ctx.rng.pick(available);
+        }
         const def = getStatusEffect(mine.statusEffectId);
         if (index > 0) share *= 1 - (def.volleyFalloffPercent ?? 0) / 100;
         const trigger = def.stepTrigger!;
         const blast: PlacedBlast = { ...trigger, statusDisplayName: statusDisplayName(def), offense: mine.sourceOffense ?? 0, potencyPercent: mine.potencyPercent };
         for (const target of targets) {
           if (!isActorAlive(target)) continue;
-          const reach = target === stepper ? 1 : trigger.splashPercent / 100;
+          const reach = target === primary ? 1 : trigger.splashPercent / 100;
           blastTarget(source, target, trigger.primary, blast, combat, ctx, log, share * reach);
         }
       });

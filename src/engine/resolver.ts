@@ -104,6 +104,13 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
         for (const active of [...target.activeStatusEffects]) if (getStatusEffect(active.statusEffectId).removeOnDirectHit) expireStatusEffect(target, active, ctx);
       }
       if (!isSelfTick && !ctx.noReflect && dealt > 0) reflectDamage(target, source, dealt, ctx);
+      if (shield && absorbed > 0 && !ctx.noReflect && isCharacter(target) && isMonster(source) && isActorAlive(source)) {
+        const def = getStatusEffect(shield.statusEffectId);
+        const blast = def.shield?.onAbsorb;
+        if (blast) resolveSkillEffect({ kind: "damage", ...blast }, target, source, {
+          log: ctx.log, party: ctx.party, skillName: statusDisplayName(def), noReflect: true,
+        });
+      }
       if (!isSelfTick && effect.lifestealPercent && isActorAlive(source) && !isInert(source)) {
         const healed = Math.min(source.maxHp - source.hp, Math.round(dealt * (effect.lifestealPercent / 100)));
         if (healed > 0) {
@@ -158,7 +165,8 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
           }
         }
         // The opening pulse and the status landing are one beat, not two animations.
-        applyStatusEffectToActor(target, id, effect.durationTurns, { ...ctx, animation: pulsed ? null : effect.animation, shieldBoostPercent: ctx.castByOwnClassSkill && isCharacter(source) ? passiveFormBonus(source)?.healBoostPercent : undefined }, magnitudeOverride, linkedSummonId, casterMagicPower, effect.onHitDurationTurns, landedOf, source.id, placedOffense(id, source, effect, ctx), def.shield ? getCombatStatValue(source, def.shield.stat) : undefined);
+        const duration = def.shield?.endsWithOverlay && isCharacter(target) ? target.form?.overlay?.turnsRemaining : effect.durationTurns;
+        applyStatusEffectToActor(target, id, duration, { ...ctx, animation: pulsed ? null : effect.animation, shieldBoostPercent: ctx.castByOwnClassSkill && isCharacter(source) ? passiveFormBonus(source)?.healBoostPercent : undefined }, magnitudeOverride, linkedSummonId, casterMagicPower, effect.onHitDurationTurns, landedOf, source.id, placedOffense(id, source, effect, ctx), def.shield ? getCombatStatValue(source, def.shield.stat) : undefined);
       }
       return 0;
     }

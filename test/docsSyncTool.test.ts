@@ -13,6 +13,7 @@ import { coinDropByTier } from "../tools/docs-sync/generators/coinDropByTier";
 import { abilities } from "../tools/docs-sync/generators/abilities";
 import { artifacts } from "../tools/docs-sync/generators/artifacts";
 import { balancePoints, classStats } from "../tools/docs-sync/generators/classStats";
+import { describeEffect } from "../tools/docs-sync/effects";
 import { classSkills } from "../tools/docs-sync/generators/classSkills";
 import { eventTiers } from "../tools/docs-sync/generators/eventTiers";
 import { gamblingRounds } from "../tools/docs-sync/generators/gamblingRounds";
@@ -609,6 +610,12 @@ const TESTER = {
 const CLASS_DATA = { classes: [TESTER] } as unknown as DocsData;
 
 describe("classSkills", () => {
+  test("an overlay shield lasts until the form ends while ordinary statuses default to one turn", () => {
+    const text = (statusEffectId: string) => describeEffect([{ kind: "applyStatusEffect", statusEffectId }], "ATK");
+    expect(text("reactive-plating")).toContain("until Brass Shell ends");
+    expect(text("burning")).toContain("1 turn");
+  });
+
   test("lists every ranked skill with its costs, levels, effects and flags", () => {
     expect(classSkills.generate(CLASS_DATA, { class: "tester" })).toEqual({
       columns: ["Slot", "Skill id", "Name", "Target", "Cooldown", "MP cost (R1/R2/R3)", "Unlock level (R1/R2/R3)", "Effects (R1/R2/R3)", "Flags"],

@@ -2053,7 +2053,7 @@
   {
     "id": "odes-edge",
     "name": "Ode's Edge",
-    "description": "Mildly raises attack for the duration.",
+    "description": "The beat steadies the next swing. Attack rises.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2066,7 +2066,7 @@
   {
     "id": "odes-edge-ii",
     "name": "Ode's Edge",
-    "description": "Moderately raises attack for the duration.",
+    "description": "The beat steadies the next swing. Attack rises.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2081,7 +2081,7 @@
   {
     "id": "odes-edge-iii",
     "name": "Ode's Edge",
-    "description": "Sharply raises attack for the duration.",
+    "description": "The beat steadies the next swing. Attack rises.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2096,7 +2096,7 @@
   {
     "id": "odes-fire",
     "name": "Ode's Fire",
-    "description": "Mildly raises magic power for the duration.",
+    "description": "The melody carries through the spell, raising magic power.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2109,7 +2109,7 @@
   {
     "id": "odes-fire-ii",
     "name": "Ode's Fire",
-    "description": "Moderately raises magic power for the duration.",
+    "description": "The melody carries through the spell, raising magic power.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2124,7 +2124,7 @@
   {
     "id": "odes-fire-iii",
     "name": "Ode's Fire",
-    "description": "Sharply raises magic power for the duration.",
+    "description": "The melody carries through the spell, raising magic power.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2139,7 +2139,7 @@
   {
     "id": "odes-ward",
     "name": "Ode's Ward",
-    "description": "Mildly raises defense for the duration.",
+    "description": "The rhythm helps the guard brace for blows. Defense rises.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2152,7 +2152,7 @@
   {
     "id": "odes-ward-ii",
     "name": "Ode's Ward",
-    "description": "Moderately raises defense for the duration.",
+    "description": "The rhythm helps the guard brace for blows. Defense rises.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2167,7 +2167,7 @@
   {
     "id": "odes-ward-iii",
     "name": "Ode's Ward",
-    "description": "Sharply raises defense for the duration.",
+    "description": "The rhythm helps the guard brace for blows. Defense rises.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2182,14 +2182,14 @@
   {
     "id": "unbroken",
     "name": "Unbroken",
-    "description": "The bearer gains no fear while active.",
+    "description": "Fear cannot rise while the ode holds.",
     "perTurnEffects": [],
     "fearResistPercent": 100
   },
   {
     "id": "hearth-warmed",
     "name": "Hearth-Warmed",
-    "description": "Mildly heals the bearer at the start of each round.",
+    "description": "The refrain restores HP at the start of each round.",
     "perTurnEffects": [
       {
         "kind": "heal",
@@ -2201,7 +2201,7 @@
   {
     "id": "hearth-warmed-ii",
     "name": "Hearth-Warmed",
-    "description": "Moderately heals the bearer at the start of each round.",
+    "description": "The refrain restores HP at the start of each round.",
     "perTurnEffects": [
       {
         "kind": "heal",
@@ -2215,7 +2215,7 @@
   {
     "id": "hearth-warmed-iii",
     "name": "Hearth-Warmed",
-    "description": "Sharply heals the bearer at the start of each round.",
+    "description": "The refrain restores HP at the start of each round.",
     "perTurnEffects": [
       {
         "kind": "heal",
@@ -2229,7 +2229,7 @@
   {
     "id": "quickstep",
     "name": "Quickstep",
-    "description": "Raises speed for the duration.",
+    "description": "A quicker beat raises speed.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2241,7 +2241,7 @@
   {
     "id": "asleep",
     "name": "Asleep",
-    "description": "Skips the turn while active. The first direct hit wakes the bearer.",
+    "description": "The sleeper misses turns until the first direct hit wakes them or the lullaby ends.",
     "perTurnEffects": [],
     "harmful": true,
     "stuns": true,
@@ -2251,7 +2251,7 @@
   {
     "id": "lowered-guard",
     "name": "Lowered Guard",
-    "description": "Lowers defense for a short while.",
+    "description": "A drooping guard leaves the bearer with less defense.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2265,7 +2265,7 @@
   {
     "id": "lowered-guard-ii",
     "name": "Lowered Guard",
-    "description": "Lowers defense for a short while.",
+    "description": "A drooping guard leaves the bearer with less defense.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2281,7 +2281,7 @@
   {
     "id": "lowered-guard-iii",
     "name": "Lowered Guard",
-    "description": "Lowers defense for a short while.",
+    "description": "A drooping guard leaves the bearer with less defense.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2297,7 +2297,7 @@
   {
     "id": "long-march",
     "name": "Long March",
-    "description": "Holding the song: each turn spent playing keeps it going.",
+    "description": "Keep playing to repeat the ballad. Break off to act again.",
     "perTurnEffects": [],
     "channelSkillId": "ballad-of-the-long-march",
     "endsWithCombat": true
@@ -2305,7 +2305,7 @@
   {
     "id": "keeping-time",
     "name": "Keeping Time",
-    "description": "Raises attack and magic power, deeper with each stack. Lasts a short while after the song stops.",
+    "description": "Each stack raises attack and magic power. The rhythm lingers after the song stops.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2327,7 +2327,7 @@
   {
     "id": "keeping-time-ii",
     "name": "Keeping Time",
-    "description": "Raises attack and magic power, deeper with each stack. Lasts a short while after the song stops.",
+    "description": "Each stack raises attack and magic power. The rhythm lingers after the song stops.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2351,7 +2351,7 @@
   {
     "id": "keeping-time-iii",
     "name": "Keeping Time",
-    "description": "Raises attack and magic power, deeper with each stack. Lasts a short while after the song stops.",
+    "description": "Each stack raises attack and magic power. The rhythm lingers after the song stops.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2375,7 +2375,7 @@
   {
     "id": "frenzied",
     "name": "Frenzied",
-    "description": "Skill use may cost the action and injure the bearer. Wears off with the bearer's own turns.",
+    "description": "The bearer may hurt themselves instead of acting, even on a basic attack.",
     "perTurnEffects": [],
     "harmful": true,
     "outlastsChannelBreak": true,
@@ -2387,8 +2387,9 @@
   },
   {
     "id": "limpet",
+    "durationGroup": "bomb",
     "name": "Limpet Charge",
-    "description": "Explodes across the enemy side when it expires, the bearer dies, or it is set off.",
+    "description": "When the fuse runs out or the host dies, the charge hits every foe. Midnight Salvo can set it off early.",
     "perTurnEffects": [],
     "harmful": true,
     "detonation": {
@@ -2406,8 +2407,9 @@
   },
   {
     "id": "limpet-ii",
+    "durationGroup": "bomb",
     "name": "Limpet Charge",
-    "description": "Explodes across the enemy side when it expires, the bearer dies, or it is set off.",
+    "description": "When the fuse runs out or the host dies, the charge hits every foe. Midnight Salvo can set it off early.",
     "perTurnEffects": [],
     "harmful": true,
     "detonation": {
@@ -2427,8 +2429,9 @@
   },
   {
     "id": "limpet-iii",
+    "durationGroup": "bomb",
     "name": "Limpet Charge",
-    "description": "Explodes across the enemy side when it expires, the bearer dies, or it is set off.",
+    "description": "When the fuse runs out or the host dies, the charge hits every foe. Midnight Salvo can set it off early.",
     "perTurnEffects": [],
     "harmful": true,
     "detonation": {
@@ -2448,8 +2451,9 @@
   },
   {
     "id": "limpet-iiii",
+    "durationGroup": "bomb",
     "name": "Limpet Charge",
-    "description": "Explodes across the enemy side when it expires, the bearer dies, or it is set off.",
+    "description": "When the fuse runs out or the host dies, the charge hits every foe. Midnight Salvo can set it off early.",
     "perTurnEffects": [],
     "harmful": true,
     "detonation": {
@@ -2468,9 +2472,27 @@
     "uncleansable": true
   },
   {
+    "id": "ember-mine",
+    "durationGroup": "mine",
+    "name": "Ember Mine",
+    "description": "Each enemy action can trigger one mine. It burns only the enemy that acted.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "stepTrigger": {
+      "chance": 1,
+      "primary": { "amount": 0, "offenseMultiplierPercent": 30 },
+      "damageType": "fire",
+      "splashPercent": 0,
+      "singleOnAnyAction": true,
+      "statusEffectId": "burning",
+      "statusDurationTurns": 2
+    }
+  },
+  {
     "id": "underfoot-mine",
+    "durationGroup": "mine",
     "name": "Underfoot Mine",
-    "description": "A damaging enemy action can trigger it before expiry. The acting enemy takes the largest blast.",
+    "description": "An enemy attack can set off the whole spread. The attacker takes the brunt of it.",
     "perTurnEffects": [],
     "harmful": true,
     "stepTrigger": {
@@ -2486,8 +2508,9 @@
   },
   {
     "id": "underfoot-mine-ii",
+    "durationGroup": "mine",
     "name": "Underfoot Mine",
-    "description": "A damaging enemy action can trigger it before expiry. The acting enemy takes the largest blast.",
+    "description": "An enemy attack can set off the whole spread. The attacker takes the brunt of it.",
     "perTurnEffects": [],
     "harmful": true,
     "stepTrigger": {
@@ -2505,8 +2528,9 @@
   },
   {
     "id": "underfoot-mine-iii",
+    "durationGroup": "mine",
     "name": "Underfoot Mine",
-    "description": "A damaging enemy action can trigger it before expiry. The acting enemy takes the largest blast.",
+    "description": "An enemy attack can set off the whole spread. The attacker takes the brunt of it.",
     "perTurnEffects": [],
     "harmful": true,
     "stepTrigger": {
@@ -2524,8 +2548,9 @@
   },
   {
     "id": "underfoot-mine-iiii",
+    "durationGroup": "mine",
     "name": "Underfoot Mine",
-    "description": "A damaging enemy action can trigger it before expiry. The acting enemy takes the largest blast.",
+    "description": "An enemy attack can set off the whole spread. The attacker takes the brunt of it.",
     "perTurnEffects": [],
     "harmful": true,
     "stepTrigger": {
@@ -2542,9 +2567,89 @@
     "volleyFalloffPercent": 20
   },
   {
+    "id": "reactive-plating",
+    "name": "Reactive Plating",
+    "description": "Each hit the shield absorbs sends fire back at the attacker, even if the hit breaks the shield. Ends with Brass Shell.",
+    "perTurnEffects": [],
+    "shield": {
+      "amount": 20,
+      "percent": 80,
+      "stat": "defense",
+      "endsWithOverlay": true,
+      "onAbsorb": {
+        "amount": 10,
+        "offenseMultiplierPercent": 30,
+        "damageType": "fire",
+        "animation": "explosion"
+      }
+    },
+    "tickCategory": "statMod",
+    "endsWithCombat": true
+  },
+  {
+    "id": "reactive-plating-ii",
+    "name": "Reactive Plating",
+    "description": "Each hit the shield absorbs sends fire back at the attacker, even if the hit breaks the shield. Ends with Brass Shell.",
+    "perTurnEffects": [],
+    "shield": {
+      "amount": 30,
+      "percent": 100,
+      "stat": "defense",
+      "endsWithOverlay": true,
+      "onAbsorb": {
+        "amount": 15,
+        "offenseMultiplierPercent": 40,
+        "damageType": "fire",
+        "animation": "explosion"
+      }
+    },
+    "tickCategory": "statMod",
+    "endsWithCombat": true
+  },
+  {
+    "id": "reactive-plating-iii",
+    "name": "Reactive Plating",
+    "description": "Each hit the shield absorbs sends fire back at the attacker, even if the hit breaks the shield. Ends with Brass Shell.",
+    "perTurnEffects": [],
+    "shield": {
+      "amount": 40,
+      "percent": 120,
+      "stat": "defense",
+      "endsWithOverlay": true,
+      "onAbsorb": {
+        "amount": 20,
+        "offenseMultiplierPercent": 50,
+        "damageType": "fire",
+        "animation": "explosion"
+      }
+    },
+    "tickCategory": "statMod",
+    "endsWithCombat": true
+  },
+  {
+    "id": "reactive-plating-iiii",
+    "name": "Reactive Plating",
+    "description": "Each hit the shield absorbs sends fire back at the attacker, even if the hit breaks the shield. Ends with Brass Shell.",
+    "perTurnEffects": [],
+    "shield": {
+      "amount": 50,
+      "percent": 140,
+      "stat": "defense",
+      "endsWithOverlay": true,
+      "onAbsorb": {
+        "amount": 25,
+        "offenseMultiplierPercent": 60,
+        "damageType": "fire",
+        "animation": "explosion"
+      }
+    },
+    "tickCategory": "statMod",
+    "endsWithCombat": true
+  },
+  {
     "id": "riveted",
     "name": "Riveted",
-    "description": "Mildly raises defense for the duration.",
+    "description": "Fresh plates reinforce the armor and raise defense.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2557,7 +2662,7 @@
   {
     "id": "riveted-ii",
     "name": "Riveted",
-    "description": "Moderately raises defense for the duration.",
+    "description": "Fresh plates reinforce the armor and raise defense.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2572,7 +2677,7 @@
   {
     "id": "riveted-iii",
     "name": "Riveted",
-    "description": "Sharply raises defense for the duration.",
+    "description": "Fresh plates reinforce the armor and raise defense.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2587,7 +2692,7 @@
   {
     "id": "riveted-iiii",
     "name": "Riveted",
-    "description": "Sharply raises defense for the duration.",
+    "description": "Fresh plates reinforce the armor and raise defense.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2602,7 +2707,7 @@
   {
     "id": "reassembly",
     "name": "Reassembly",
-    "description": "The mechanism has stopped to rebuild. Cannot act, gain statuses or recover HP. Allied casts cannot reach it; damage still can. All Gears are lost.",
+    "description": "All Gears are lost. The Clockmaker cannot act, heal or gain new effects. Allies cannot target the Clockmaker, but enemies still can.",
     "perTurnEffects": [],
     "stuns": true,
     "inert": true,
@@ -2612,7 +2717,7 @@
   {
     "id": "gear",
     "name": "Gear",
-    "description": "A spare gear kept between battles. Spend Gears to raise a skill one rank higher.",
+    "description": "Save Gears between fights or spend them to upgrade a single cast.",
     "perTurnEffects": [],
     "stackable": true,
     "maxStacks": 10
@@ -2620,7 +2725,7 @@
   {
     "id": "clear-mind",
     "name": "Clear Mind",
-    "description": "Mildly raises magic power. Wears off with the bearer's own actions.",
+    "description": "Returning to the Druid's own shape briefly raises magic power.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2634,7 +2739,7 @@
   {
     "id": "clear-mind-ii",
     "name": "Clear Mind",
-    "description": "Moderately raises magic power. Wears off with the bearer's own actions.",
+    "description": "Returning to the Druid's own shape briefly raises magic power.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2650,7 +2755,7 @@
   {
     "id": "clear-mind-iii",
     "name": "Clear Mind",
-    "description": "Sharply raises magic power. Wears off with the bearer's own actions.",
+    "description": "Returning to the Druid's own shape briefly raises magic power.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2666,7 +2771,7 @@
   {
     "id": "thick-hide",
     "name": "Thick Hide",
-    "description": "Mildly raises defense. Wears off with the bearer's own actions.",
+    "description": "The bear's hide thickens, briefly raising defense.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2680,7 +2785,7 @@
   {
     "id": "thick-hide-ii",
     "name": "Thick Hide",
-    "description": "Moderately raises defense. Wears off with the bearer's own actions.",
+    "description": "The bear's hide thickens, briefly raising defense.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2696,7 +2801,7 @@
   {
     "id": "thick-hide-iii",
     "name": "Thick Hide",
-    "description": "Sharply raises defense. Wears off with the bearer's own actions.",
+    "description": "The bear's hide thickens, briefly raising defense.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2712,7 +2817,7 @@
   {
     "id": "light-feet",
     "name": "Light Feet",
-    "description": "Mildly raises speed. Wears off with the bearer's own actions.",
+    "description": "The lynx gains speed for its first few moves.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2726,7 +2831,7 @@
   {
     "id": "light-feet-ii",
     "name": "Light Feet",
-    "description": "Moderately raises speed. Wears off with the bearer's own actions.",
+    "description": "The lynx gains speed for its first few moves.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2742,7 +2847,7 @@
   {
     "id": "light-feet-iii",
     "name": "Light Feet",
-    "description": "Sharply raises speed. Wears off with the bearer's own actions.",
+    "description": "The lynx gains speed for its first few moves.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2758,7 +2863,7 @@
   {
     "id": "stalkers-poise",
     "name": "Stalker's Poise",
-    "description": "Mildly raises speed, dodge chance and critical chance. Wears off with the bearer's own actions.",
+    "description": "The lynx moves faster, dodges more often and lands more critical hits.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2774,7 +2879,7 @@
   {
     "id": "stalkers-poise-ii",
     "name": "Stalker's Poise",
-    "description": "Moderately raises speed, dodge chance and critical chance. Wears off with the bearer's own actions.",
+    "description": "The lynx moves faster, dodges more often and lands more critical hits.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2792,7 +2897,7 @@
   {
     "id": "stalkers-poise-iii",
     "name": "Stalker's Poise",
-    "description": "Sharply raises speed, dodge chance and critical chance. Wears off with the bearer's own actions.",
+    "description": "The lynx moves faster, dodges more often and lands more critical hits.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2810,7 +2915,7 @@
   {
     "id": "terrified",
     "name": "Terrified",
-    "description": "Lowers accuracy. A second layer turns into Panic-Stricken.",
+    "description": "Fear spoils the bearer's aim. A second stack causes Panic-Stricken.",
     "perTurnEffects": [],
     "harmful": true,
     "accuracyPenaltyPercent": 30,
@@ -2824,7 +2929,7 @@
   {
     "id": "panic-stricken",
     "name": "Panic-Stricken",
-    "description": "Skips the turn while active.",
+    "description": "Panic costs the bearer a turn.",
     "perTurnEffects": [],
     "harmful": true,
     "stuns": true,
@@ -2833,7 +2938,7 @@
   {
     "id": "bark-ward",
     "name": "Bark Ward",
-    "description": "Absorbs direct damage until spent or until it runs out. Damage over time goes through.",
+    "description": "Bark absorbs direct hits until it splits or wears off. Damage over time gets through.",
     "perTurnEffects": [],
     "shield": {
       "amount": 10,
@@ -2845,7 +2950,7 @@
   {
     "id": "bark-ward-ii",
     "name": "Bark Ward",
-    "description": "Absorbs direct damage until spent or until it runs out. Damage over time goes through.",
+    "description": "Bark absorbs direct hits until it splits or wears off. Damage over time gets through.",
     "perTurnEffects": [],
     "shield": {
       "amount": 14,
@@ -2859,7 +2964,7 @@
   {
     "id": "bark-ward-iii",
     "name": "Bark Ward",
-    "description": "Absorbs direct damage until spent or until it runs out. Damage over time goes through.",
+    "description": "Bark absorbs direct hits until it splits or wears off. Damage over time gets through.",
     "perTurnEffects": [],
     "shield": {
       "amount": 18,
@@ -2873,7 +2978,7 @@
   {
     "id": "thorn-mantle",
     "name": "Thorn Mantle",
-    "description": "Absorbs direct damage until spent or until it runs out. Damage over time goes through.",
+    "description": "Woven briars raise defense and absorb direct hits. Damage over time gets through.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2892,7 +2997,7 @@
   {
     "id": "thorn-mantle-ii",
     "name": "Thorn Mantle",
-    "description": "Absorbs direct damage until spent or until it runs out. Damage over time goes through.",
+    "description": "Woven briars raise defense and absorb direct hits. Damage over time gets through.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2913,7 +3018,7 @@
   {
     "id": "thorn-mantle-iii",
     "name": "Thorn Mantle",
-    "description": "Absorbs direct damage until spent or until it runs out. Damage over time goes through.",
+    "description": "Woven briars raise defense and absorb direct hits. Damage over time gets through.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",

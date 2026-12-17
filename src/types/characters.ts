@@ -157,7 +157,13 @@ export interface Character {
 }
 
 /** Every form declares every field. A `null` falls back: a shape to its class, an overlay to the shape beneath it. */
+export interface DurationOverride {
+  groups: Id[];
+  turns: { min: number; max: number };
+}
+
 export interface FormDefinition {
+  durationOverrides?: DurationOverride[];
   id: Id;
   name: string;
   description: string;
@@ -170,11 +176,13 @@ export interface FormDefinition {
   /** Replaces the class's basic attack (slot 0). */
   basicAttack: {
     name: string;
+    description?: string;
+    shortDescription?: string;
     amount: number;
     offenseMultiplierPercent: number;
     damageType: DamageType;
     isMagic: boolean;
-    /** False: a landed basic attack gives the wearer none of its class's rank tokens. */
+    /** Controls the guaranteed gain on hit. The passive bonus rolls separately. */
     grantsRankTokens: boolean;
     /** The stronger strike a rank token buys, on a cooldown of its own. */
     upgrade: { amount: number; offenseMultiplierPercent: number; cooldownTurns: number } | null;

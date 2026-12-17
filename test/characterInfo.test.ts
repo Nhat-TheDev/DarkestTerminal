@@ -27,8 +27,11 @@ describe("formatPassiveEffect", () => {
     const rank3 = clockmaker.passiveSkill.ranks.find((r) => r.rank === 3)!;
     const text = formatPassiveEffect(clockmaker.passiveSkill, rank3);
     const gear = getStatusEffect(tokens.statusEffectId);
-    expect(text).toContain(`${gear.name}: +${tokens.gainOnBasicAttackHit} per landed basic attack, +${tokens.gainPerRound} per round, up to ${gear.maxStacks}.`);
-    expect(text).toContain(`+${tokens.overchargePercent}% stronger`);
+    expect(text).toContain(`${gear.name}: +${tokens.gainOnBasicAttackHit} on a Flung Cog hit, up to ${gear.maxStacks}.`);
+    expect(text).toContain("S0 applies only to Piston Strike.");
+    expect(text).toContain(`${tokens.overchargePercent}% stronger`);
+    expect(text).toContain(`Each skill has a ${rank3.bonusRankTokenChancePercent}% chance`);
+    expect(text).toContain("Basic attacks must hit. Only one chance per cast.");
     expect(text).toContain(`${rank3.maxSummonCores} Cores`);
     expect(text).toContain(`${rank3.deathSave!.hpPercent}% max HP`);
     expect(text).toContain("Once per floor");

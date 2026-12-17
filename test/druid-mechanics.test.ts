@@ -284,8 +284,15 @@ describe("class validation for forms", () => {
     expect(() => validateClass(cls)).toThrow(/share slot 1 and must share their unlockLevel/);
   });
 
-  test("the live classes are untouched", () => {
-    expect(CLASSES.filter((c) => c.id !== "druid").every((c) => c.skills.length === 7)).toBe(true);
+  test("each non-Druid class offers slots 0–6 exactly once in every form", () => {
+    for (const cls of CLASSES) {
+      if (cls.id === "druid") continue;
+      const forms = new Set([cls.defaultFormId, ...cls.skills.flatMap((skill) => skill.forms ?? [])]);
+      for (const form of forms) {
+        const slots = cls.skills.filter((skill) => skillInForm(skill, form)).map((skill) => skill.slot).sort();
+        expect(slots).toEqual([0, 1, 2, 3, 4, 5, 6]);
+      }
+    }
   });
 });
 
@@ -580,8 +587,8 @@ describe("shifting into a chosen form", () => {
   test("a pick that is not one of the choices is refused", () => {
     const s = setup();
     try {
-      expect(s.cast("fx-bear")).toEqual({ reason: "That shape is not on offer." });
-      expect(s.cast("no-such-form")).toEqual({ reason: "That shape is not on offer." });
+      expect(s.cast("fx-bear")).toEqual({ reason: "Choose one of the listed shapes." });
+      expect(s.cast("no-such-form")).toEqual({ reason: "Choose one of the listed shapes." });
       expect(s.combat.queuedActions).toHaveLength(0);
     } finally {
       s.restore();
@@ -595,7 +602,7 @@ describe("shifting into a chosen form", () => {
       getClass(s.hero.classId).skills.push(plain);
       s.hero.unlockedSkillIds.push(plain.id);
       const target = [{ kind: "monster" as const, id: s.rat.id }];
-      expect(queueAction(s.combat, s.me, plain.id, target, s.ctx, { formId: "fx-own" })).toEqual({ reason: "That shape is not on offer." });
+      expect(queueAction(s.combat, s.me, plain.id, target, s.ctx, { formId: "fx-own" })).toEqual({ reason: "Choose one of the listed shapes." });
       expect(queueAction(s.combat, s.me, plain.id, target, s.ctx)).toBeNull();
       getClass(s.hero.classId).skills.splice(getClass(s.hero.classId).skills.indexOf(plain), 1);
     } finally {
@@ -606,10 +613,10 @@ describe("shifting into a chosen form", () => {
   test("the form the caster already has is refused, for an animal and for the own shape", () => {
     const s = setup();
     try {
-      expect(s.cast("fx-own")).toEqual({ reason: "Already in that shape." });
+      expect(s.cast("fx-own")).toEqual({ reason: "You already wear that shape." });
       expect(s.combat.queuedActions).toHaveLength(0);
       wearShape(s.hero, "fx-sh-bear", []);
-      expect(s.cast("fx-sh-bear")).toEqual({ reason: "Already in that shape." });
+      expect(s.cast("fx-sh-bear")).toEqual({ reason: "You already wear that shape." });
       expect(s.combat.queuedActions).toHaveLength(0);
       expect(s.cast("fx-sh-lynx")).toBeNull();
       expect(s.combat.queuedActions).toHaveLength(1);

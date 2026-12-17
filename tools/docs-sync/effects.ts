@@ -1,6 +1,6 @@
 import type { SkillEffect } from "../../src/types";
 import { formatNumber, showValue } from "./format";
-import { rankNumeral } from "../../src/data/statusEffects";
+import { rankNumeral, STATUS_EFFECTS } from "../../src/data/statusEffects";
 
 export function joinRanks(values: readonly string[]): string {
   return values.every((value) => value === values[0]) ? values[0]! : values.join(" / ");
@@ -115,8 +115,9 @@ export function describeEffect(ranks: readonly SkillEffect[], offenseStat: Offen
   }
 
   const duration = first.kind === "applyStatusEffect" || first.kind === "placeFieldStatus" || first.kind === "overlayForm" ? (field("durationTurns", formatNumber) ?? "1") : undefined;
+  const endsWithOverlay = first.kind === "applyStatusEffect" && STATUS_EFFECTS.find((s) => s.id === first.statusEffectId)?.shield?.endsWithOverlay;
   const qualifiers: (string | undefined)[] = [
-    duration === undefined ? undefined : duration === "1" ? "1 turn" : `${duration} turns`,
+    endsWithOverlay ? "until Brass Shell ends" : duration === undefined ? undefined : duration === "1" ? "1 turn" : `${duration} turns`,
     field("appliesToRelation", (relation) => (relation === "ally" ? "on allies" : "on enemies")),
     field("target", (target) => (target === "randomOtherEnemy" ? "on a random other enemy" : `target ${target}`)),
     field("damageType", String),

@@ -2,14 +2,14 @@
   {
     "id": "own-shape",
     "name": "Own shape",
-    "description": "Raises magic power and lowers attack until the next shift or battle end.",
+    "description": "Magic and speed rise in this shape. The Druid trades physical attack for healing and wards.",
     "kind": "shape",
     "statPercent": {
       "maxHp": 100,
-      "attack": 40,
+      "attack": 0,
       "defense": 100,
-      "magicPower": 130,
-      "speed": 100,
+      "magicPower": 180,
+      "speed": 120,
       "aggro": 100
     },
     "combatRole": "magic",
@@ -22,20 +22,22 @@
   {
     "id": "bear",
     "name": "Bear",
-    "description": "Raises max HP, defense and aggro, lowers speed and grants melee Heavy Paw until the next shift or battle end.",
+    "description": "The bear draws attacks and trades speed and magic for more health, strength and defense.",
     "kind": "shape",
     "statPercent": {
-      "maxHp": 120,
-      "attack": 140,
-      "defense": 100,
-      "magicPower": 10,
-      "speed": 50,
+      "maxHp": 130,
+      "attack": 130,
+      "defense": 120,
+      "magicPower": 0,
+      "speed": 40,
       "aggro": 180
     },
     "combatRole": "guard",
     "attackRange": "melee",
     "basicAttack": {
       "name": "Heavy Paw",
+      "description": "The bear puts its weight behind a single blow.",
+      "shortDescription": "Strikes one foe with a heavy paw.",
       "amount": 0,
       "offenseMultiplierPercent": 100,
       "damageType": "physical",
@@ -50,7 +52,7 @@
   {
     "id": "lynx",
     "name": "Lynx",
-    "description": "Raises speed, lowers defense and grants melee Raking Claws until the next shift or battle end.",
+    "description": "The lynx strikes hard and fast but has less health, little magic and a thin hide.",
     "kind": "shape",
     "statPercent": {
       "maxHp": 90,
@@ -64,6 +66,8 @@
     "attackRange": "melee",
     "basicAttack": {
       "name": "Raking Claws",
+      "description": "The lynx hooks its claws behind a knee and pulls.",
+      "shortDescription": "Rakes one foe at close range.",
       "amount": 0,
       "offenseMultiplierPercent": 105,
       "damageType": "physical",
@@ -78,7 +82,7 @@
   {
     "id": "feral",
     "name": "Feral",
-    "description": "Sharply raises attack, defense and speed on top of the current form. Wears off with the bearer's own actions.",
+    "description": "The bear or lynx gains attack, defense and speed. Each action brings the beast closer to its usual shape.",
     "kind": "overlay",
     "statPercent": {
       "maxHp": 100,
@@ -98,7 +102,7 @@
   {
     "id": "on-foot",
     "name": "On Foot",
-    "description": "The class's own stats, unchanged, until a shell goes over them.",
+    "description": "On foot, the Clockmaker throws cogs and can reinforce the whole party with Riveted Line.",
     "kind": "shape",
     "statPercent": {
       "maxHp": 100,
@@ -118,7 +122,7 @@
   {
     "id": "brass-shell",
     "name": "Brass Shell",
-    "description": "Raises attack, defense and aggro; grants an upgradeable melee basic attack. Basic attacks generate no Gears.",
+    "description": "The shell draws attacks and raises attack and defense. Bombs, mines and automatons built in the shell last 1–2 turns. Piston Strike can earn bonus Gear.",
     "kind": "overlay",
     "statPercent": {
       "maxHp": 100,
@@ -132,6 +136,8 @@
     "attackRange": "melee",
     "basicAttack": {
       "name": "Piston Strike",
+      "description": "A piston drives the brass fist forward. A spare Gear lets it travel farther.",
+      "shortDescription": "Melee hit. May earn bonus Gear.",
       "amount": 2,
       "offenseMultiplierPercent": 90,
       "damageType": "physical",
@@ -145,12 +151,15 @@
     },
     "spriteId": "brass-shell",
     "targetPull": 0.15,
+    "durationOverrides": [
+      { "groups": ["bomb", "mine", "automaton"], "turns": { "min": 1, "max": 2 } }
+    ],
     "countdown": "roundEnd"
   },
   {
     "id": "brass-shell-ii",
     "name": "Brass Shell",
-    "description": "Raises attack, defense and aggro; grants an upgradeable melee basic attack. Basic attacks generate no Gears.",
+    "description": "The shell draws attacks and raises attack and defense. Bombs, mines and automatons built in the shell last 1–2 turns. Piston Strike can earn bonus Gear.",
     "kind": "overlay",
     "statPercent": {
       "maxHp": 100,
@@ -164,6 +173,8 @@
     "attackRange": "melee",
     "basicAttack": {
       "name": "Piston Strike",
+      "description": "A piston drives the brass fist forward. A spare Gear lets it travel farther.",
+      "shortDescription": "Melee hit. May earn bonus Gear.",
       "amount": 3,
       "offenseMultiplierPercent": 90,
       "damageType": "physical",
@@ -177,12 +188,15 @@
     },
     "spriteId": "brass-shell",
     "targetPull": 0.15,
+    "durationOverrides": [
+      { "groups": ["bomb", "mine", "automaton"], "turns": { "min": 1, "max": 2 } }
+    ],
     "countdown": "roundEnd"
   },
   {
     "id": "brass-shell-iii",
     "name": "Brass Shell",
-    "description": "Raises attack, defense and aggro; grants an upgradeable melee basic attack. Basic attacks generate no Gears.",
+    "description": "The shell draws attacks and raises attack and defense. Bombs, mines and automatons built in the shell last 1–2 turns. Piston Strike can earn bonus Gear.",
     "kind": "overlay",
     "statPercent": {
       "maxHp": 100,
@@ -196,6 +210,8 @@
     "attackRange": "melee",
     "basicAttack": {
       "name": "Piston Strike",
+      "description": "A piston drives the brass fist forward. A spare Gear lets it travel farther.",
+      "shortDescription": "Melee hit. May earn bonus Gear.",
       "amount": 4,
       "offenseMultiplierPercent": 90,
       "damageType": "physical",
@@ -209,12 +225,15 @@
     },
     "spriteId": "brass-shell",
     "targetPull": 0.15,
+    "durationOverrides": [
+      { "groups": ["bomb", "mine", "automaton"], "turns": { "min": 1, "max": 2 } }
+    ],
     "countdown": "roundEnd"
   },
   {
     "id": "brass-shell-iiii",
     "name": "Brass Shell",
-    "description": "Raises attack, defense and aggro; grants an upgradeable melee basic attack. Basic attacks generate no Gears.",
+    "description": "The shell draws attacks and raises attack and defense. Bombs, mines and automatons built in the shell last 1–2 turns. Piston Strike can earn bonus Gear.",
     "kind": "overlay",
     "statPercent": {
       "maxHp": 100,
@@ -228,6 +247,8 @@
     "attackRange": "melee",
     "basicAttack": {
       "name": "Piston Strike",
+      "description": "A piston drives the brass fist forward. A spare Gear lets it travel farther.",
+      "shortDescription": "Melee hit. May earn bonus Gear.",
       "amount": 5,
       "offenseMultiplierPercent": 90,
       "damageType": "physical",
@@ -241,6 +262,9 @@
     },
     "spriteId": "brass-shell",
     "targetPull": 0.15,
+    "durationOverrides": [
+      { "groups": ["bomb", "mine", "automaton"], "turns": { "min": 1, "max": 2 } }
+    ],
     "countdown": "roundEnd"
   }
 ]

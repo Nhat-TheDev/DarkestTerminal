@@ -6533,7 +6533,7 @@
       "abbr": "BD",
       "color": "#3fa6a0"
     },
-    "description": "Plays for the others and hits for almost nothing itself. The songs mend the party slowly, lift each ally where it is strongest, and hold the nerve of everyone in earshot.",
+    "description": "The Bard listens for the first voice that drops out of the chorus. A quieter tune can ease a wound or put a guard to sleep.",
     "roleTags": [
       "Buffer",
       "Support",
@@ -6559,7 +6559,7 @@
     "passiveSkill": {
       "id": "kindled-hearts",
       "name": "Kindled Hearts",
-      "description": "Every song leaves something lit in the party. Each blow taken puts some of it out; while it burns, fear lands softer.",
+      "description": "Each song builds Fervor. The party spends it to weather fear, and every blow costs a little more. The more Fervor remains, the stronger the Bard's songs.",
       "partyResource": {
         "name": "Fervor",
         "start": 10,
@@ -6591,8 +6591,8 @@
       {
         "id": "snapped-string",
         "name": "Snapped String",
-        "description": "A string wound a turn too tight, and the crack it makes when it goes.",
-        "shortDescription": "A snapped string — basic damage.",
+        "description": "The Bard pulls a string clear of the bridge and lets it snap.",
+        "shortDescription": "Deals magic damage to one foe.",
         "mpCost": 0,
         "target": "singleEnemy",
         "effects": [
@@ -6611,8 +6611,8 @@
       {
         "id": "ode-to-the-unbroken",
         "name": "Ode to the Unbroken",
-        "description": "A slow tune sung at one companion's back, until the hands stop shaking and the shoulders square.",
-        "shortDescription": "Role buff on 1 ally; no fear for 1 turn.",
+        "description": "The Bard slips a companion's name into the verse and sings it back to them.",
+        "shortDescription": "Boosts an ally's role stat and blocks fear.",
         "target": "singleAlly",
         "slot": 1,
         "cooldownTurns": 2,
@@ -6699,8 +6699,8 @@
       {
         "id": "hearthside-refrain",
         "name": "Hearthside Refrain",
-        "description": "A low tune about a fire banked for the night, and everyone who hears it stops shivering.",
-        "shortDescription": "Heals all allies now, then for 3 rounds.",
+        "description": "One of the wounded remembers the second verse. By the third, the others have joined in.",
+        "shortDescription": "Heals allies now and over 3 rounds.",
         "target": "allAllies",
         "slot": 2,
         "cooldownTurns": 4,
@@ -6753,8 +6753,8 @@
       {
         "id": "reel-of-stamping-boots",
         "name": "Reel of Stamping Boots",
-        "description": "A dance tune with the tempo dragged up off the floor. The party's feet find it at once; the enemy's never do.",
-        "shortDescription": "Allies faster, foes slower and hurt.",
+        "description": "The party knows where the reel skips a beat. Their pursuers stumble.",
+        "shortDescription": "Speeds allies up. Hurts and slows foes.",
         "target": "allAlliesAndEnemies",
         "slot": 3,
         "cooldownTurns": 3,
@@ -6864,8 +6864,8 @@
       {
         "id": "lullaby-for-the-restless",
         "name": "Lullaby for the Restless",
-        "description": "A cradle tune, hummed at something that has not slept in a very long time.",
-        "shortDescription": "May sleep 1 foe; lowers its defense.",
+        "description": "The tune is older than the words. A sword point dips towards the floor.",
+        "shortDescription": "Lowers defense. May cause Sleep.",
         "target": "singleEnemy",
         "slot": 4,
         "cooldownTurns": 3,
@@ -6935,8 +6935,8 @@
       {
         "id": "ballad-of-the-long-march",
         "name": "Ballad of the Long March",
-        "description": "A march with no last verse. The party falls into step and holds it, and now and then someone keeps step with something else.",
-        "shortDescription": "Long song: stacking buff; may Frenzy.",
+        "description": "The Bard keeps the pace with a heel. Across the room, other feet begin to follow.",
+        "shortDescription": "Builds power. Both sides risk Frenzy.",
         "target": "allAlliesAndEnemies",
         "slot": 5,
         "cooldownTurns": 5,
@@ -7082,8 +7082,8 @@
       {
         "id": "last-encore",
         "name": "Last Encore",
-        "description": "Every string struck at once and held until something gives. What was dragged in from elsewhere comes apart first.",
-        "shortDescription": "Hits all foes, double vs summons; may stun.",
+        "description": "The Bard strikes a chord that sets teeth rattling. The summoned come apart at the seams.",
+        "shortDescription": "May stun all. Double damage to summons.",
         "target": "allEnemies",
         "slot": 6,
         "isUltimate": true,
@@ -7179,7 +7179,7 @@
       "abbr": "CM",
       "color": "#c8693a"
     },
-    "description": "Fixes a charge to one monster and scatters mines at the feet of the rest. Winds small machines that run down in a blast, and climbs into brass when the front line is empty.",
+    "description": "The Clockmaker lays mines and winds a brass soldier to draw the enemy onto them. When the line gives way, the Clockmaker steps into the shell.",
     "roleTags": [
       "Trapper",
       "Delayed Burst",
@@ -7206,7 +7206,7 @@
     "passiveSkill": {
       "id": "overclock",
       "name": "Overclock",
-      "description": "A pocket that fills with spare gears, and a hand that knows where to spend them. Whatever it builds can be wound one notch tighter.",
+      "description": "The Clockmaker saves spare Gears between fights. Spend them on a stronger cast. At higher ranks, any skill can yield a bonus Gear.",
       "rankTokens": {
         "statusEffectId": "gear",
         "gainOnBasicAttackHit": 1,
@@ -7247,8 +7247,8 @@
       {
         "id": "flung-cog",
         "name": "Flung Cog",
-        "description": "A toothed wheel pulled off a clock and thrown edge-first, still ticking when it lands.",
-        "shortDescription": "A flung cog — basic damage.",
+        "description": "The Clockmaker slips a cog off its spindle and throws it edge first.",
+        "shortDescription": "Grants 1 Gear on hit.",
         "mpCost": 0,
         "target": "singleEnemy",
         "effects": [
@@ -7265,8 +7265,8 @@
       {
         "id": "limpet-charge",
         "name": "Limpet Charge",
-        "description": "A charge stuck to the hide with pitch, its small clock already running.",
-        "shortDescription": "Bomb on 1 foe; blows on all in 3 turns.",
+        "description": "Pitch holds the charge to the hide. The fuse singes the hair.",
+        "shortDescription": "Sticks to one foe. The blast hits all foes.",
         "target": "singleEnemy",
         "slot": 1,
         "alwaysHits": true,
@@ -7323,8 +7323,8 @@
       {
         "id": "underfoot-mines",
         "name": "Underfoot Mines",
-        "description": "A handful of flat tins scattered over the floor. They look like nothing until a boot comes down on one.",
-        "shortDescription": "Foes' attacks may set off a mine; 3 turns.",
+        "description": "A thin coat of grit hides the mine. Only the firing pin sticks up.",
+        "shortDescription": "Enemy attacks may set off the mines.",
         "target": "self",
         "slot": 2,
         "upgradeEffects": [
@@ -7380,8 +7380,8 @@
       {
         "id": "key-wound-automaton",
         "name": "Key-Wound Automaton",
-        "description": "A brass thing no taller than a boot, wound with a key until the spring sings. It walks until it stops.",
-        "shortDescription": "Winds an automaton that bursts on expiry.",
+        "description": "Cog Brawler hunts the weakest foe. Anvil draws fire. Skitterer scatters mines with rockets. Each bot explodes when its spring runs down.",
+        "shortDescription": "Summons a bot that explodes on expiry.",
         "target": "self",
         "slot": 3,
         "isBuff": true,
@@ -7451,8 +7451,8 @@
       {
         "id": "riveted-line",
         "name": "Riveted Line",
-        "description": "Rivets hammered into the line one by one, until it stands as if it had been welded there.",
-        "shortDescription": "Party defense up for 3 turns.",
+        "description": "The Clockmaker works down the line, riveting scraps of plate over the gaps in each coat.",
+        "shortDescription": "Raises party defense for 3 turns.",
         "target": "allAllies",
         "slot": 4,
         "isBuff": true,
@@ -7505,23 +7505,103 @@
               }
             ]
           }
-        ]
+        ],
+        "forms": [
+          "on-foot"
+        ],
+        "sharedCooldownWith": "reactive-plating"
+      },
+      {
+        "id": "reactive-plating",
+        "name": "Reactive Plating",
+        "description": "A dent in the brass trips the charge beneath it. Fire spits back at the attacker.",
+        "shortDescription": "Shields you and blasts foes on each hit.",
+        "target": "self",
+        "slot": 4,
+        "isBuff": true,
+        "cooldownTurns": 4,
+        "upgradeEffects": [
+          {
+            "kind": "applyStatusEffect",
+            "statusEffectId": "reactive-plating-iiii",
+            "animation": "ward"
+          }
+        ],
+        "ranks": [
+          {
+            "rank": 1,
+            "unlockLevel": 15,
+            "mpCost": 30,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "reactive-plating",
+                "animation": "ward"
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "unlockLevel": 40,
+            "mpCost": 48,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "reactive-plating-ii",
+                "animation": "ward"
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "unlockLevel": 65,
+            "mpCost": 55,
+            "effects": [
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "reactive-plating-iii",
+                "animation": "ward"
+              }
+            ]
+          }
+        ],
+        "forms": [
+          "brass-shell",
+          "brass-shell-ii",
+          "brass-shell-iii",
+          "brass-shell-iiii"
+        ],
+        "sharedCooldownWith": "riveted-line"
       },
       {
         "id": "walking-engine",
         "name": "Walking Engine",
-        "description": "A shell of riveted brass, too heavy to wear, shouldered on mid-fight and walked to the front.",
-        "shortDescription": "Draws attacks and raises defense and attack.",
-        "target": "self",
+        "description": "Flame jets from the seams as the brass shell takes its first step.",
+        "shortDescription": "Dons Brass Shell. Hits all foes with fire.",
+        "target": "allEnemies",
         "slot": 5,
-        "isBuff": true,
         "cooldownTurns": 6,
         "upgradeEffects": [
           {
             "kind": "overlayForm",
+            "target": "self",
             "formId": "brass-shell-iiii",
             "durationTurns": 4,
             "animation": "buff"
+          },
+          {
+            "kind": "damage",
+            "amount": 30,
+            "offenseMultiplierPercent": 75,
+            "damageType": "fire",
+            "animation": "fireball"
+          },
+          {
+            "kind": "applyStatusEffect",
+            "statusEffectId": "burning",
+            "chance": 0.5,
+            "durationTurns": 2,
+            "animation": "burn"
           }
         ],
         "ranks": [
@@ -7532,9 +7612,24 @@
             "effects": [
               {
                 "kind": "overlayForm",
+                "target": "self",
                 "formId": "brass-shell",
                 "durationTurns": 3,
                 "animation": "buff"
+              },
+              {
+                "kind": "damage",
+                "amount": 15,
+                "offenseMultiplierPercent": 50,
+                "damageType": "fire",
+                "animation": "fireball"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "burning",
+                "chance": 0.5,
+                "durationTurns": 2,
+                "animation": "burn"
               }
             ]
           },
@@ -7545,9 +7640,24 @@
             "effects": [
               {
                 "kind": "overlayForm",
+                "target": "self",
                 "formId": "brass-shell-ii",
                 "durationTurns": 3,
                 "animation": "buff"
+              },
+              {
+                "kind": "damage",
+                "amount": 20,
+                "offenseMultiplierPercent": 60,
+                "damageType": "fire",
+                "animation": "fireball"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "burning",
+                "chance": 0.5,
+                "durationTurns": 2,
+                "animation": "burn"
               }
             ]
           },
@@ -7558,9 +7668,24 @@
             "effects": [
               {
                 "kind": "overlayForm",
+                "target": "self",
                 "formId": "brass-shell-iii",
                 "durationTurns": 4,
                 "animation": "buff"
+              },
+              {
+                "kind": "damage",
+                "amount": 25,
+                "offenseMultiplierPercent": 70,
+                "damageType": "fire",
+                "animation": "fireball"
+              },
+              {
+                "kind": "applyStatusEffect",
+                "statusEffectId": "burning",
+                "chance": 0.5,
+                "durationTurns": 2,
+                "animation": "burn"
               }
             ]
           }
@@ -7569,8 +7694,8 @@
       {
         "id": "midnight-salvo",
         "name": "Midnight Salvo",
-        "description": "A rocket sent into the line, and every wire laid before it pulled at once.",
-        "shortDescription": "Hits all foes; sets off every device out.",
+        "description": "At the rocket's whistle, every timer the Clockmaker set strikes midnight.",
+        "shortDescription": "Hits all and detonates your devices.",
         "target": "allEnemies",
         "slot": 6,
         "isUltimate": true,
@@ -7644,7 +7769,7 @@
       "abbr": "DR",
       "color": "#5f9a3c"
     },
-    "description": "Sheds its own shape for a bear's or a lynx's, and fights as whatever the room is short of: a healer's hands, a wall of fur, or a quick set of claws.",
+    "description": "The Druid seals wounds with sap. When the fighting draws close, those hands become the paws of a bear or the claws of a lynx.",
     "roleTags": [
       "Shapeshifter",
       "Versatile",
@@ -7672,8 +7797,8 @@
       {
         "id": "thorn-lash",
         "name": "Thorn Lash",
-        "description": "A switch of thorns snapped across the foe, and the barbs come away red.",
-        "shortDescription": "A thorn lash — basic damage.",
+        "description": "A flick of the wrist draws the briar back. The thorns stay in the skin.",
+        "shortDescription": "Deals magic damage to one foe.",
         "mpCost": 0,
         "target": "singleEnemy",
         "effects": [
@@ -7692,8 +7817,8 @@
       {
         "id": "change-of-skin",
         "name": "Change of Skin",
-        "description": "The old shape comes off at the shoulders like a wet coat, and another is already underneath.",
-        "shortDescription": "Takes a new shape and gains a brief buff.",
+        "description": "The change starts in the hands. Fingers shorten into paws or uncurl from them.",
+        "shortDescription": "Change shape and gain a brief bonus.",
         "target": "self",
         "slot": 1,
         "cooldownTurns": 2,
@@ -7793,8 +7918,8 @@
       {
         "id": "sap-of-the-old-root",
         "name": "Sap of the Old Root",
-        "description": "Sap cut from a root older than the floor, dark and sweet, smeared into the wound.",
-        "shortDescription": "Restores 1 ally's HP.",
+        "description": "A thumbnail scores the root. The Druid presses the cut against the wound.",
+        "shortDescription": "Restores HP to one ally.",
         "target": "singleAlly",
         "slot": 2,
         "cooldownTurns": 2,
@@ -7847,8 +7972,8 @@
       {
         "id": "skull-cuff",
         "name": "Skull Cuff",
-        "description": "A paw swung flat at the side of the head, hard enough that the ears keep ringing.",
-        "shortDescription": "A heavy blow; may Stun.",
+        "description": "A flat paw catches the side of the head. The jaw shuts hard.",
+        "shortDescription": "Hits one foe and may stun it.",
         "target": "singleEnemy",
         "slot": 2,
         "cooldownTurns": 2,
@@ -7921,8 +8046,8 @@
       {
         "id": "hamstring-bite",
         "name": "Hamstring Bite",
-        "description": "Teeth in the back of the leg, and a quick twist before letting go.",
-        "shortDescription": "A bite that makes the foe Bleed.",
+        "description": "The lynx waits for a heel to lift before sinking its teeth into the tendon.",
+        "shortDescription": "Bites one foe and may cause Bleeding.",
         "target": "singleEnemy",
         "slot": 2,
         "cooldownTurns": 1,
@@ -7995,8 +8120,8 @@
       {
         "id": "bramble-bolt",
         "name": "Bramble Bolt",
-        "description": "A bolt of bramble thrown from the palm. It lands, and the roots go on growing in the foe's feet.",
-        "shortDescription": "Magic damage; roots the foe (Slowed).",
+        "description": "A thorn takes root where it strikes. Runners twist around the ankles.",
+        "shortDescription": "Deals magic damage and slows one foe.",
         "target": "singleEnemy",
         "slot": 3,
         "cooldownTurns": 2,
@@ -8070,8 +8195,8 @@
       {
         "id": "cave-roar",
         "name": "Cave Roar",
-        "description": "A roar from low in the chest, and the stone throws it back. Every enemy in the room hears it twice.",
-        "shortDescription": "Terrifies every foe.",
+        "description": "The bear roars into the low vault. The echo comes back from behind the enemy.",
+        "shortDescription": "Hits all foes and may Terrify them.",
         "target": "allEnemies",
         "slot": 3,
         "cooldownTurns": 2,
@@ -8144,8 +8269,8 @@
       {
         "id": "rending-frenzy",
         "name": "Rending Frenzy",
-        "description": "Claws in and out twice at the first throat, then once at whatever stands nearest.",
-        "shortDescription": "Hits 1 foe twice and another once; may Bleed.",
+        "description": "Two strokes open the wound wider. The lynx lashes out once more as it lands.",
+        "shortDescription": "Two hits, then a third. May cause Bleeding.",
         "target": "singleEnemy",
         "slot": 3,
         "cooldownTurns": 2,
@@ -8284,8 +8409,8 @@
       {
         "id": "bark-ward",
         "name": "Bark Ward",
-        "description": "Bark spreads over the party's forearms and shoulders, grey and rough, and the next blow lands on it.",
-        "shortDescription": "Shields all allies for 3 turns.",
+        "description": "Bark knits over the party's arms. A blade shears off a strip of wood where it would have cut flesh.",
+        "shortDescription": "Shields the party for 3 turns.",
         "target": "allAllies",
         "slot": 4,
         "cooldownTurns": 3,
@@ -8339,8 +8464,8 @@
       {
         "id": "trampling-charge",
         "name": "Trampling Charge",
-        "description": "The full weight of a bear put through the middle of the room. Whatever was already shaking goes down first.",
-        "shortDescription": "Hits all foes; Terrified foes take more.",
+        "description": "The bear bowls through the line, trampling those who turn to run.",
+        "shortDescription": "Hits all. Terrified foes take more damage.",
         "target": "allEnemies",
         "slot": 4,
         "cooldownTurns": 3,
@@ -8404,8 +8529,8 @@
       {
         "id": "stalkers-poise",
         "name": "Stalker's Poise",
-        "description": "Low to the floor, weight on the front paws, every sound in the room accounted for.",
-        "shortDescription": "Raises own speed, dodge and crit chance.",
+        "description": "The lynx crouches low, watching for a shift of weight.",
+        "shortDescription": "Raises speed, dodge and critical chance.",
         "target": "self",
         "slot": 4,
         "cooldownTurns": 3,
@@ -8458,8 +8583,8 @@
       {
         "id": "feral-surge",
         "name": "Feral Surge",
-        "description": "The jaw opens wider than a bear's or a lynx's ever did, and the torch on the far wall goes out.",
-        "shortDescription": "Goes Feral. Hits and Terrifies or Panics all foes.",
+        "description": "The growl deepens until the Druid can feel it in the roots of every tooth.",
+        "shortDescription": "Go Feral and hit all foes. May Terrify.",
         "target": "allEnemies",
         "slot": 5,
         "cooldownTurns": 7,
@@ -8488,6 +8613,7 @@
               },
               {
                 "kind": "overlayForm",
+                "target": "self",
                 "formId": "feral",
                 "durationTurns": 2,
                 "animation": "buff"
@@ -8514,6 +8640,7 @@
               },
               {
                 "kind": "overlayForm",
+                "target": "self",
                 "formId": "feral",
                 "durationTurns": 2,
                 "animation": "buff"
@@ -8540,6 +8667,7 @@
               },
               {
                 "kind": "overlayForm",
+                "target": "self",
                 "formId": "feral",
                 "durationTurns": 2,
                 "animation": "buff"
@@ -8551,8 +8679,8 @@
       {
         "id": "thorn-tempest",
         "name": "Thorn Tempest",
-        "description": "Thorns stand out all over the body and the room is raked wall to wall. The party shelters in the briars that fall.",
-        "shortDescription": "Hits, Bleeds, weakens all foes; shields allies.",
+        "description": "Briars tear through the enemy ranks. Around the party the stems weave a hedge, thorns facing out.",
+        "shortDescription": "Shields allies. Foes may Bleed or weaken.",
         "target": "allAlliesAndEnemies",
         "slot": 6,
         "cooldownTurns": 3,
@@ -8705,7 +8833,7 @@
     "passiveSkill": {
       "id": "many-skins",
       "name": "Many Skins",
-      "description": "In each shape something stays: steadier hands, a thicker hide, an eye that goes to the throat first.",
+      "description": "In the Druid's own shape, healing and wards grow stronger. The bear can take more wounds. The lynx finds the gap between ribs.",
       "ranks": [
         {
           "rank": 1,
