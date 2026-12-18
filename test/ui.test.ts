@@ -153,10 +153,10 @@ describe("headless UI smoke test", () => {
     clearSlot("slot1");
   }, 20000);
 
-  test("the monster panel shows a shell bearer's shell: hits left while intact, broken after the break", async () => {
+  test("the monster panel shows a shell bearer's shell: HP while intact, broken after the break", async () => {
     // A real archetype (the panel needs its sprite) given a shell for the length of the test.
     const spider = MONSTER_ARCHETYPES.find((a) => a.id === "giant-spider")!;
-    spider.shell = { hitsToBreak: { min: 3, max: 3 }, hitDamageCapMaxHpPercent: 5, breakStatusId: "stunned", breakDurationTurns: 1, reformAfterOwnTurns: 2 };
+    spider.shell = { shieldStatusId: "stone-shell", brokenStatusId: "exposed-stone", breakStatusId: "stunned", breakDurationTurns: 1, reformAfterOwnTurns: 2 };
     try {
       const frameWith = async (hits: number) => {
         const { renderer, renderOnce, captureCharFrame } = await createTestRenderer({ width: 130, height: 47 });
@@ -164,21 +164,22 @@ describe("headless UI smoke test", () => {
         const room = getRoom(game.state.floor, game.state.currentRoomId);
         room.type = "boss";
         const boss = spawnMonster("giant-spider", 1, { tier: "boss" });
+        boss.defense = 10;
         game.ctx.monsters.push(boss);
         room.monsterIds = [boss.id];
         room.cleared = false;
         game.state.combat = startCombat(room.id, [boss.id], game.ctx, true);
-        for (let i = 0; i < hits; i++) resolveSkillEffect({ kind: "damage", amount: 1 }, game.state.party[0]!, boss, { log: [] });
+        for (let i = 0; i < hits; i++) resolveSkillEffect({ kind: "damage", amount: 10, offenseMultiplierPercent: 0, ignoreDefensePercent: 100 }, game.state.party[0]!, boss, { log: [] });
         new App(renderer, game);
         await renderOnce();
         return captureCharFrame();
       };
-      expect(await frameWith(0)).toContain("Shell (3 hits)");
-      expect(await frameWith(1)).toContain("Shell (2 hits)");
-      expect(await frameWith(2)).toContain("Shell (1 hit)");
+      expect(await frameWith(0)).toContain("Shell 25/25 HP");
+      expect(await frameWith(1)).toContain("Shell 15/25 HP");
+      expect(await frameWith(2)).toContain("Shell 5/25 HP");
       const broken = await frameWith(3);
       expect(broken).toContain("Shell broken");
-      expect(broken).not.toContain("Shell (");
+      expect(broken).not.toContain("/25 HP");
     } finally {
       delete spider.shell;
     }

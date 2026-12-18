@@ -46,10 +46,9 @@ export interface BossTelegraph {
   meterLength: number;
 }
 
-/** A breakable shell: while intact each direct hit is capped at a share of max HP and counts toward breaking it; breaking stuns the bearer, and it reforms later (`monsterShell.ts`). */
 export interface MonsterShellDefinition {
-  hitsToBreak: { min: number; max: number };
-  hitDamageCapMaxHpPercent: number;
+  shieldStatusId: Id;
+  brokenStatusId: Id;
   breakStatusId: Id;
   breakDurationTurns: number;
   reformAfterOwnTurns: number;
@@ -58,7 +57,6 @@ export interface MonsterShellDefinition {
 /** The runtime state of a monster's shell. */
 export interface MonsterShellState {
   state: "intact" | "broken";
-  hitsLeft: number;
   ownTurnsSinceBreak: number;
 }
 

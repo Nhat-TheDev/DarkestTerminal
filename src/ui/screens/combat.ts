@@ -157,6 +157,8 @@ export function skillEffectLine(e: SkillEffect, sk: SkillDefinition, suffixes: P
     const damage = base === 0
       ? t("ui.skillEffectDamageScalingOnly", { percent, statLabel, targetSuffix })
       : t("ui.skillEffectDamageScaling", { percent, statLabel, statAmount: base, targetSuffix });
+    if (e.requiresTargetControl) return t("ui.skillControlledHit", { damage });
+    if (e.requiresTargetStatusId) return t("ui.skillTaggedHit", { damage, status: statusDisplayName(getStatusEffect(e.requiresTargetStatusId)) });
     if (!e.hitCount && !e.onHitStatus) return damage;
     const status = e.onHitStatus && skillEffectLine({ kind: "applyStatusEffect", ...e.onHitStatus, target: e.target }, sk, suffixes, options);
     return [e.hitCount ? t("ui.skillEffectRepeatedHit", { count: e.hitCount, damage: damage.trim() }) : damage, ...(status ? [status.replace(/^[^\n]+/, (line) => t("ui.skillEffectPerHit", { effect: line }))] : [])].join("\n");
@@ -190,7 +192,9 @@ export function skillEffectLine(e: SkillEffect, sk: SkillDefinition, suffixes: P
   let body: string | null;
   switch (e.kind) {
     case "heal":
-      body = t("ui.skillEffectHeal", { amount: e.amount ?? 0 });
+      body = e.maxHpPercent && !e.amount
+        ? t("ui.skillHealMaxHp", { percent: e.maxHpPercent })
+        : t("ui.skillEffectHeal", { amount: e.amount ?? 0 });
       break;
     case "restoreMp":
       body = t("ui.skillEffectRestoreMp", { amount: e.amount ?? 0 });

@@ -5,7 +5,7 @@ import { t } from "../data/strings";
 import { BALANCE } from "../data/balanceConfig";
 import { ownPassiveRank, passiveFormBonus } from "../data/classes";
 import { adjustFear, formatFear, resistedFearGain } from "./survival";
-import { noteShellHit, shellAdjustedDamage } from "./monsterShell";
+import { breakShell, shellAdjustedDamage } from "./monsterShell";
 import { advanceBar } from "./monsterBars";
 import { type Actor, isCharacter, isSummon, isMonster, isPlayerSide, isActorAlive, type ResolveContext, clamp, nameOf, noteDamageTaken } from "./actors";
 import { damageMultiplierFor, damageTakenMultiplier, withPercentOfCurrent, getCombatStatValue, computeCombatStatDelta, offensiveStatFor, critRolled, critMultiplierOf, mitigatedOffense, statusDamageAfterDefense, raceMultiplierFor, outcome, damageReaction, placedOffense, harmfulStatusCount, lowHpHealBonusPercent, highFearHealBonusPercent, vulnerabilityMultiplier } from "./damageMath";
@@ -62,6 +62,13 @@ export function forecastDamage(effect: SkillEffect, source: Actor, target: Actor
   return damageAmount(effect, source, target, ctx, ctx.isCrit);
 }
 
+function drainShield(target: Actor, shield: ActiveStatusEffect, absorbed: number, ctx: ResolveContext): void {
+  shield.shieldRemaining! -= absorbed;
+  if (shield.shieldRemaining! > 0) return;
+  expireStatusEffect(target, shield, ctx);
+  breakShell(target, { log: ctx.log });
+}
+
 export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: Actor, ctx: ResolveContext): number {
   if (isInert(target) && (effect.kind === "heal" || effect.kind === "applyStatusEffect" || effect.kind === "modifyCombatStat" || effect.kind === "removeStatusEffect")) return 0;
   if (effect.requiresTargetStatusId && !target.activeStatusEffects.some((s) => s.statusEffectId === effect.requiresTargetStatusId)) return 0;
@@ -82,20 +89,18 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
         ctx.log.push({ text, kind: "attack", hit: { targetId: target.id, amount: finalDamage, overkill: finalDamage, ...critMark, ...hitSource } });
         return 0;
       }
+      const shellLog: LogEntry[] = [];
       const shield = isSelfTick ? undefined : target.activeStatusEffects.find((s) => s.shieldRemaining !== undefined);
       const absorbed = shield ? Math.min(shield.shieldRemaining!, finalDamage) : 0;
       const dealt = finalDamage - absorbed;
       if (shield && absorbed > 0) {
-        shield.shieldRemaining! -= absorbed;
         if (ctx.shieldAbsorbed) ctx.shieldAbsorbed.total += absorbed;
         const wholeHit = dealt === 0 ? { hit: { targetId: target.id, amount: absorbed, overkill: absorbed, ...critMark, ...hitSource } } : {};
         ctx.log.push({ text: t("resolver.shieldAbsorbs", { target: nameOf(target), shield: statusDisplayName(getStatusEffect(shield.statusEffectId)), amount: absorbed, source: nameOf(source) }), kind: "attack", ...wholeHit });
-        if (shield.shieldRemaining! <= 0) expireStatusEffect(target, shield, ctx);
+        drainShield(target, shield, absorbed, isMonster(target) && target.shell ? { log: shellLog } : ctx);
       }
       const hpBefore = target.hp;
       target.hp = Math.max(0, target.hp - dealt);
-      const shellLog: LogEntry[] = [];
-      if (!isSelfTick) noteShellHit(target, { ...ctx, log: shellLog });
       const sourceLabel = isSelfTick && ctx.statusEffectName ? ctx.statusEffectName : nameOf(source);
       const damageText =
         !isSelfTick && ctx.skillName
@@ -254,13 +259,28 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
 /** Statuses that turn part of a direct hit back on whoever landed it. Applied straight to HP, never through resolveSkillEffect, so a reflect can never be reflected again. */
 function reflectDamage(bearer: Actor, attacker: Actor, damage: number, ctx: ResolveContext): void {
   const percent = bearer.activeStatusEffects.reduce((sum, s) => sum + (getStatusEffect(s.statusEffectId).reflectDamagePercent ?? 0), 0) + passiveReflectPercent(bearer);
-  if (percent <= 0 || attacker === bearer) return;
-  const amount = Math.round(((damage * percent) / 100) * damageTakenMultiplier(attacker));
+  applyReflectedDamage(bearer, attacker, damage, percent, ctx, "combat.statusReflectDamage");
+}
+
+export function applyReflectedDamage(
+  bearer: Actor, attacker: Actor, damage: number, percent: number, ctx: ResolveContext,
+  message: "combat.statusReflectDamage" | "combat.reflectDamage",
+): void {
+  if (percent <= 0 || attacker === bearer || attacker.hp <= 0) return;
+  let amount = Math.round(((damage * percent) / 100) * damageTakenMultiplier(attacker));
   if (amount <= 0) return;
+  if (isMonster(attacker) && attacker.shell?.state === "intact") {
+    const shield = attacker.activeStatusEffects.find(s => s.shieldRemaining !== undefined)!;
+    const absorbed = Math.min(amount, shield.shieldRemaining!);
+    ctx.log.push({ text: t("resolver.shieldAbsorbs", { target: nameOf(attacker), shield: statusDisplayName(getStatusEffect(shield.statusEffectId)), amount: absorbed, source: nameOf(bearer) }), kind: "attack" });
+    drainShield(attacker, shield, absorbed, { log: ctx.log });
+    amount -= absorbed;
+    if (amount === 0) return;
+  }
   const hpBefore = attacker.hp;
   attacker.hp = Math.max(0, attacker.hp - amount);
   noteDamageTaken(attacker, bearer.id, hpBefore - attacker.hp);
-  ctx.log.push({ text: t("combat.statusReflectDamage", { attacker: nameOf(attacker), amount, bearer: nameOf(bearer) }), kind: "attack", ...damageReaction(attacker, hpBefore - attacker.hp, getReactionVisual("reflectDamage"), bearer.id) });
+  ctx.log.push({ text: t(message, { attacker: nameOf(attacker), amount, bearer: nameOf(bearer) }), kind: "attack", ...damageReaction(attacker, hpBefore - attacker.hp, getReactionVisual("reflectDamage"), bearer.id) });
   if (attacker.hp <= 0) reviveIfGuarded(attacker, ctx);
   if (attacker.hp <= 0 && isCharacter(attacker)) attacker.isAlive = false;
   if (attacker.hp <= 0) ctx.log.push({ text: t("resolver.defeated", { target: nameOf(attacker) }), kind: "death" });

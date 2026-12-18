@@ -385,11 +385,11 @@ function takeMonsterTurn(actor: Monster, combat: CombatState, ctx: EngineContext
   if (!silenced && actor.tier === "normal" && archetype.aiPattern === "defensive" && actor.hp < actor.maxHp * BALANCE.combat.defensiveLowHpThresholdFraction) {
     const tierWeights = currentWeights(archetype, actor) ?? {};
     const selfSkillId = archetype.skillIds.find((id) => id in tierWeights && getMonsterSkill(id).target === "self");
-    if (selfSkillId !== undefined && ctx.rng.chance(BALANCE.combat.defensiveLowHpSkillChance)) {
+    if (selfSkillId !== undefined) {
       const skill = getMonsterSkill(selfSkillId);
-      combat.log.push({ text: t("combat.useSkillPlain", { actor: actor.name, skill: skill.name }), kind: "info" });
-      applySkillEffects(skill, actor, [actor], combat, ctx, combat.log);
-      return dealsDamage(skill);
+      if (skillReady(skill, actor, view) && ctx.rng.chance(BALANCE.combat.defensiveLowHpSkillChance)) {
+        return useMonsterSkill(skill, archetype, actor, living, view, combat, ctx);
+      }
     }
   }
 

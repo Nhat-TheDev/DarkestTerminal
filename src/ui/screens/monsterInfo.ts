@@ -198,9 +198,10 @@ export function renderMain(game: Game, ui: MonsterInfoUiState, width: number): S
     const barIndex = monster.barIndex ?? 0;
     if (bars) lines.push([colorChunk(t("ui.monsterBarPhase", { n: barIndex + 1, total: bars.length }), PALETTE.dim)]);
     if (monster.shell) {
+      const shield = monster.activeStatusEffects.find(s => s.shieldRemaining !== undefined);
       lines.push([
-        monster.shell.state === "intact"
-          ? colorChunk(monster.shell.hitsLeft === 1 ? t("ui.shellIntactOne") : t("ui.shellIntact", { hits: monster.shell.hitsLeft }), PALETTE.mp)
+        shield
+          ? colorChunk(t("ui.shellIntact", { hp: shield.shieldRemaining!, max: shield.shieldMax! }), PALETTE.mp)
           : colorChunk(t("ui.shellBroken"), PALETTE.fearPanic),
       ]);
     }

@@ -204,7 +204,7 @@ A pattern is a key of `targeting.profiles` in `data/balance-config.json`; adding
 
   `runMonsterTurn` (`src/engine/monsterAI.ts`) also intercepts before the normal `actionWeights` roll: for a **normal-tier** monster whose archetype has `aiPattern: "defensive"`, once its HP drops below `combat.defensiveLowHpThresholdFraction` (40%) of its max HP, it has `combat.defensiveLowHpSkillChance` (70%) to use a self-targeted skill instead of rolling a normal action. No other pattern has this branch.
 
-  The branch looks for a skill whose `target` is `self` **and whose id is a key of the tier's own `actionWeights`** (a weight of 0 still counts: Zombie and Skeleton Warrior keep their skill at weight 0, so it fires only from this branch). It does not take the first entry of `skillIds`: that list holds every skill an archetype can roll at any tier, so a positional pick would reach into the guard-room kit. Skeleton Guard is the case that matters — its `skillIds` hold self-targeted guard-room skills (a guard stance, a riposte stance), but its normal weights name only the basic attack, so a normal-tier Skeleton Guard never reaches them. In practice the branch is live for Zombie and Skeleton Warrior (see "Regular monster skill kits" below). The guard-room `defensive` archetypes (Skeleton Guard, Zombie Knight, Dark Knight, Ancient Golem) use their self-targeted skills through their elite/boss weights and AI rules instead (`06-level-system.md` §6.12).
+  The branch looks for a skill whose `target` is `self` **and whose id is a key of the tier's own `actionWeights`** (a weight of 0 still counts: Zombie and Skeleton Warrior keep their skill at weight 0, so it fires only from this branch). It does not take the first entry of `skillIds`: that list holds every skill an archetype can roll at any tier, so a positional pick would reach into the guard-room kit. Skeleton Guard is the case that matters — its `skillIds` hold self-targeted guard-room skills (a guard stance, a riposte stance), but its normal weights name only the basic attack, so a normal-tier Skeleton Guard never reaches them. Zombie, Skeleton Warrior and Water Elemental use this branch. Both selection paths check skill availability and start the same cooldown. The guard-room `defensive` archetypes (Skeleton Guard, Zombie Knight, Dark Knight, Ancient Golem) use their self-targeted skills through their elite/boss weights and AI rules instead (`06-level-system.md` §6.12).
 - **`opportunistic`** — has both a reason and a means to get past the front line: it flies, it is small and low enough to slip through, or it is clever enough to choose. It ignores `aggro` entirely, so only a taunt's `targetPull` reaches it, and it goes for the wounded and the frightened.
 - **`dread`** — feeds on fear. It finds whoever is shaking and stays on them; calming the party is the counter.
 - **`tactical`** — chooses its target by how it fights. `range` carries most of its weight: a melee one closes on the front line, a ranged one keeps to the archers and casters at the back, and the rest of the pick still answers `aggro`.
@@ -252,7 +252,8 @@ Every monster skill in `data/monster-skills.json`, with the archetypes that carr
 | `whispered-name` | Whispered Name | singleEnemy | damage 15 + 100% ATK | Cultist Initiate (aggressive) |
 | `poison-bite` | Poison Bite | singleEnemy | damage 12 + 100% ATK; status poisoned (3 turns, 50% chance) | Toxic Toad (defensive), Snake (opportunistic) |
 | `bone-throw` | Bone Throw | singleEnemy | damage 12 + 100% ATK | Skeleton (aggressive), Skeleton Mage (tactical) |
-| `regeneration` | Regeneration | self | heal 15 (20% max HP) | Zombie (defensive), Water Elemental (defensive) |
+| `regeneration` | Regeneration | self | heal 15 (20% max HP) | Zombie (defensive) |
+| `water-regeneration` | Regeneration | self | heal 15 (20% max HP) | Water Elemental (defensive) |
 | `quick-bite` | Quick Bite | singleEnemy | damage 13 + 100% ATK | Lizard (aggressive), Dire Wolf (bloodthirsty) |
 | `web-spit` | Web Spit | singleEnemy | damage 13 + 100% ATK; status webbed (2 turns, 50% chance) | Spider (aggressive) |
 | `grave-chill` | Grave Chill | singleEnemy | damage 13 + 100% ATK; status weakened (2 turns, 50% chance) | Ghost (dread) |
@@ -266,19 +267,19 @@ Every monster skill in `data/monster-skills.json`, with the archetypes that carr
 | `shield-bash` | Shield Bash | singleEnemy | damage 18 + 170% ATK; status enfeebled (2 turns, 50% chance) | Skeleton Guard (defensive) |
 | `riposte-stance` | Riposte Stance | self | status riposte (1 turn) | Skeleton Guard (defensive) |
 | `overhead-cut` | Overhead Cut | singleEnemy | damage 60 + 190% ATK (ignores 40% defense); status weakened (2 turns) | Skeleton Guard (defensive) |
-| `web-barrage` | Web Barrage | singleEnemy | damage 10 + 40% ATK; status webbed (2 turns, 60% chance) | Giant Spider (aggressive) |
-| `venom-bite` | Venom Bite | singleEnemy | damage 22 + 60% ATK; status poisoned-ii (3 turns) | Giant Spider (aggressive) |
-| `cocoon` | Cocoon | singleEnemy | damage 40 + 190% ATK; status cocooned (1 turn, requiresTargetStatusId webbed); status poisoned-iii (3 turns) | Giant Spider (aggressive) |
-| `feed` | Feed | singleEnemy | damage 24 + 110% ATK | Giant Spider (aggressive) |
+| `web-barrage` | Web Barrage | singleEnemy | damage 42 + 150% ATK; damage 29 + 105% ATK (requiresTargetControl true); status webbed (3 turns, 90% chance) | Giant Spider (aggressive) |
+| `venom-bite` | Venom Bite | singleEnemy | damage 22 + 145% ATK; damage 15 + 102% ATK (requiresTargetControl true); status poisoned-iii (4 turns) | Giant Spider (aggressive) |
+| `cocoon` | Cocoon | singleEnemy | damage 40 + 265% ATK; status cocooned (2 turns, requiresTargetStatusId webbed); status poisoned-iii (3 turns) | Giant Spider (aggressive) |
+| `feed` | Feed | singleEnemy | damage 24 + 145% ATK; damage 17 + 102% ATK (requiresTargetControl true) | Giant Spider (aggressive) |
 | `into-the-rafters` | Into the Rafters | self | status airborne (1 turn) | Giant Spider (aggressive) |
 | `claw-rake` | Claw Rake | singleEnemy | damage 14 + 65% ATK (1–2 hits) | Dragon (aggressive) |
 | `dragon-fire-breath` | Fire Breath | allEnemies | damage 10 + 55% ATK; status burning (2 turns, 50% chance) | Dragon (aggressive) |
-| `brand` | Brand | singleEnemy | damage 12 + 90% ATK; status burning-vulnerable (3 turns) | Dragon (aggressive) |
-| `inferno` | Inferno | allEnemies | damage 10 + 190% ATK; status burning (2 turns) | Dragon (aggressive) |
+| `brand` | Brand | singleEnemy | damage 12 + 110% ATK; status burning-vulnerable (3 turns) | Dragon (aggressive) |
+| `inferno` | Inferno | allEnemies | damage 10 + 250% ATK; status burning (2 turns) | Dragon (aggressive) |
 | `old-fire-wakes` | Old Fire Wakes | self | status empower (99 turns) | Dragon (aggressive) |
 | `diseased-blade` | Diseased Blade | singleEnemy | damage 50 + 170% ATK; status enfeebled (2 turns) | Zombie Knight (defensive) |
 | `guard-position` | Guard Position | self | status guard-ii (2 turns) | Zombie Knight (defensive) |
-| `undying` | Undying | self | heal 0 (35% max HP) | Zombie Knight (defensive) |
+| `undying` | Undying | self | status knitting-iii (3 turns) | Zombie Knight (defensive) |
 | `rotting-embrace` | Rotting Embrace | singleEnemy | damage 60 + 200% ATK; status agony (3 turns) | Zombie Knight (defensive) |
 | `salute` | Salute | singleEnemy | status challenged (3 turns); fear 8 | Dark Knight (defensive) |
 | `measured-cut` | Measured Cut | singleEnemy | damage 50 + 170% ATK (crit 25%) | Dark Knight (defensive) |
@@ -300,10 +301,10 @@ Every monster skill in `data/monster-skills.json`, with the archetypes that carr
 | `old-work` | Old Work | self | status regeneration (3 turns) | Void Amalgamation (aggressive) |
 | `subsume` | Subsume | singleEnemy | damage 40 + 145% ATK (50% lifesteal) | Void Amalgamation (aggressive) |
 | `stoneshear` | Stoneshear | singleEnemy | damage 70 + 170% ATK | Ancient Golem (defensive) |
-| `tremor` | Tremor | allEnemies | damage 20 + 110% ATK; status slowed (2 turns) | Ancient Golem (defensive) |
-| `sealing-blow` | Sealing Blow | singleEnemy | damage 90 + 210% ATK; status stunned (1 turn, target allEnemies, 60% chance) | Ancient Golem (defensive) |
+| `tremor` | Tremor | allEnemies | damage 20 + 110% ATK; status slowed (1 turn) | Ancient Golem (defensive) |
+| `sealing-blow` | Sealing Blow | singleEnemy | damage 90 + 210% ATK; status stunned (1 turn, target allEnemies, 30% chance) | Ancient Golem (defensive) |
 | `crumbling-shell` | Crumbling Shell | self | status empower (99 turns) | Ancient Golem (defensive) |
-| `withering-touch` | Withering Touch | singleEnemy | damage 22 + 135% ATK; status withered (3 turns) | Lich (dread) |
+| `withering-touch` | Withering Touch | singleEnemy | damage 60 + 170% ATK; status withered (3 turns) | Lich (dread) |
 | `raise-the-dead` | Raise the Dead | self | summonMonster (monsterArchetypeId skeleton-mage, count 1); summonMonster (monsterArchetypeId skeleton, count 1) | Lich (dread) |
 | `ledger-mark` | Ledger Mark | singleEnemy | status marked (4 turns) | Lich (dread) |
 | `name-struck-out` | Name Struck Out | singleEnemy | damage 65 + 280% ATK; remove marked | Lich (dread) |
@@ -317,12 +318,15 @@ Every monster skill in `data/monster-skills.json`, with the archetypes that carr
 | `hung-lower` | Hung Lower | self | status knitting-ii (6 turns) | What's Left of Him (dread) |
 | `the-last-of-it` | The Last of It | allEnemies | fear 12 | What's Left of Him (dread) |
 | `self-destruct` | Self-Destruct | allEnemies | damage 30 + 200% ATK (ignores 30% defense); damage 99999 + 100% ATK (target self) | Lava Slime (defensive) |
+| `grave-communion` | Grave Communion | allAllies | heal 0 (45% max HP) | Lich (dread) |
+| `grave-cleaver` | Grave Cleaver | singleEnemy | damage 80 + 170% ATK; damage 30 + 35% ATK (requiresTargetStatusId enfeebled) | Zombie Knight (defensive) |
 <!-- docs:end -->
 
 Notes on some of them:
 
 - `blood-drain` (Black Bat) — `damage` + `lifestealPercent` (see below).
 - `acid-spit` (Slime) — `damage` + chance to `applyStatusEffect "corroded"`.
+- `water-regeneration` (Water Elemental) — Below 60% HP, Regeneration heals 20% of max HP with a minimum of 15 HP. The two-turn cooldown allows a cast on turn 1 and another on turn 3, even when the defensive bias applies.
 - `regeneration` (Zombie) — `heal`. Trigger: **only** via the `defensive` low-HP logic above.
 - `poison-bite` (Snake) — `damage` + chance to `applyStatusEffect "poisoned"` (`01-class-skill.md` §1.6).
 - `web-spit` (Spider) — `damage` + chance to `applyStatusEffect "webbed"`.

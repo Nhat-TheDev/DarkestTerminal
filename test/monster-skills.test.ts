@@ -258,6 +258,30 @@ describe("aiPattern: \"defensive\" HP<40% self-skill bias", () => {
     expect(notCastCount).toBeGreaterThan(0);
   });
 
+  test("Water Elemental shares the two-turn heal cooldown across both selection paths", () => {
+    const { ctx } = makeCtx();
+    const water = spawnInto(ctx, "water-elemental");
+    water.maxHp = 1000;
+    water.hp = 600;
+    const combat = startCombat("r1", [water.id], ctx, false);
+    const turn = () => runMonsterTurn({ kind: "monster", id: water.id }, combat, ctx);
+    ctx.rng.next = () => 0.9;
+    turn();
+    expect(water.hp).toBe(600);
+    water.hp = 599;
+    turn();
+    expect(water.hp).toBe(799);
+    water.hp = 100;
+    ctx.rng.next = () => 0.5;
+    turn();
+    expect(water.hp).toBe(100);
+    turn();
+    expect(water.hp).toBe(300);
+    ctx.rng.next = () => 0.9;
+    turn();
+    expect(water.hp).toBe(300);
+  });
+
   test("a Zombie at/above 40% HP never self-casts", () => {
     const { ctx } = makeCtx();
     const zombie = spawnInto(ctx, "zombie");
@@ -424,22 +448,6 @@ function rangeShares(attackRange: AttackRange, pool: (Character | Summon)[], ran
 describe("aiPattern targeting: each pattern mixes its factors by its profile weights", () => {
   const { lowHpRankScores, fearRankScores, profiles } = BALANCE.targeting;
 
-  /** Counts which party member a monster's basic attack lands on, across many seeds. */
-  function countTargets(archetypeId: string, setup: (ctx: EngineContext) => void = () => {}, seeds = 300): Map<string, number> {
-    const hits = new Map<string, number>();
-    for (let seed = 0; seed < seeds; seed++) {
-      const { ctx } = makeCtx(seed);
-      const monster = spawnInto(ctx, archetypeId);
-      setup(ctx);
-      const combat = startCombat("r1", [monster.id], ctx, false);
-      resolveRound(combat, ctx);
-      for (const c of ctx.party) {
-        if (combat.log.some((l) => l.text.includes(`attacks ${c.name}`))) hits.set(c.classId, (hits.get(c.classId) ?? 0) + 1);
-      }
-    }
-    return hits;
-  }
-
   function chances(archetypeId: string, setup: (party: Character[]) => void = () => {}) {
     const { ctx } = makeCtx();
     const monster = spawnInto(ctx, archetypeId);
@@ -509,26 +517,30 @@ describe("aiPattern targeting: each pattern mixes its factors by its profile wei
     }
   });
 
-  test("an aggressive archetype hits the highest-aggro character more than the lowest", () => {
+  function targetWeights(archetypeId: string, setup?: (party: Character[]) => void) {
+    const { party, chance } = chances(archetypeId, setup);
+    return new Map(party.map(c => [c.classId, chance(c)]));
+  }
+
+  test("an aggressive archetype favors the highest-aggro character over the lowest", () => {
     expect(getArchetype("skeleton").aiPattern).toBe("aggressive");
-    const hits = countTargets("skeleton");
-    expect(hits.get("knight") ?? 0).toBeGreaterThan(hits.get("mage") ?? 0);
+    const weights = targetWeights("skeleton");
+    expect(weights.get("knight")!).toBeGreaterThan(weights.get("mage")!);
   });
 
   test("an opportunistic archetype ignores aggro: raising it changes nothing it does", () => {
     expect(getArchetype("dungeon-rat").aiPattern).toBe("opportunistic");
-    const taunt = (ctx: EngineContext) => (ctx.party.find((c) => c.classId === "knight")!.aggro += 40);
-    expect(countTargets("dungeon-rat", taunt)).toEqual(countTargets("dungeon-rat"));
-    expect(countTargets("skeleton", taunt).get("knight")).toBeGreaterThan(countTargets("skeleton").get("knight")!);
+    const taunt = (party: Character[]) => (party.find(c => c.classId === "knight")!.aggro += 40);
+    expect(targetWeights("dungeon-rat", taunt)).toEqual(targetWeights("dungeon-rat"));
+    expect(targetWeights("skeleton", taunt).get("knight")!).toBeGreaterThan(targetWeights("skeleton").get("knight")!);
   });
 
   test("an opportunistic archetype goes for the wounded, a dread archetype for the frightened", () => {
-    const wounded = countTargets("dungeon-rat", (ctx) => (ctx.party.find((c) => c.classId === "knight")!.hp = 1));
-    const baseline = countTargets("dungeon-rat");
-    expect(wounded.get("knight")!).toBeGreaterThan(baseline.get("knight") ?? 0);
+    const wounded = targetWeights("dungeon-rat", party => (party.find(c => c.classId === "knight")!.hp = 1));
+    expect(wounded.get("knight")!).toBeGreaterThan(targetWeights("dungeon-rat").get("knight")!);
 
-    const frightened = countTargets("ghost", (ctx) => (ctx.party.find((c) => c.classId === "mage")!.survival.fear = 50));
-    expect(frightened.get("mage")!).toBeGreaterThan(countTargets("ghost").get("mage") ?? 0);
+    const frightened = targetWeights("ghost", party => (party.find(c => c.classId === "mage")!.survival.fear = 50));
+    expect(frightened.get("mage")!).toBeGreaterThan(targetWeights("ghost").get("mage")!);
   });
 
   test("a single surviving character is still a valid target for every pattern", () => {

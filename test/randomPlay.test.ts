@@ -16,7 +16,7 @@ import {
   findLayoutIssues,
 } from "../tools/random-play/checks";
 import { spansToHtml, summarizeRuns } from "../tools/random-play/report";
-import { playRun, loopBreakKey, hasLeftFloor, stateSignature, GUARD_FLOORS, type RunStats } from "../tools/random-play/bot";
+import { playRun, loopBreakKey, hasLeftFloor, shouldConcede, stateSignature, GUARD_FLOORS, type RunStats } from "../tools/random-play/bot";
 import { TeamPolicy, TEAMS, FEAR_ACT_AT, BUFF_GAP_ROUNDS, chooseExit, chooseRest, chooseRoom, chooseTemple, chooseTempleDonors, defenseCut, newFightMemory, planTurn, skillPower, skillValue, type Role, type TurnPlan } from "../tools/random-play/team";
 import { shownOptions } from "../src/engine/reflection";
 import { getRoom } from "../src/engine/dungeon";
@@ -237,6 +237,41 @@ describe("random-play bot", () => {
       expect(result.outcome).toBe("soft-lock");
       expect(result.failures.some((f) => f.type === "softLock")).toBe(true);
       expect(result.steps).toBeLessThan(800);
+    } finally {
+      queue.mockRestore();
+    }
+  }, RUN_TIMEOUT_MS);
+
+  test("only a live fight past round 100 with every survivor at full fear is conceded", () => {
+    const game = new Game(7);
+    const combat = game.state.combat!;
+    const party = game.state.party;
+    for (const c of party) c.survival.fear = 100;
+    combat.roundNumber = 100;
+    expect(shouldConcede(game)).toBe(false);
+    combat.roundNumber = 101;
+    expect(shouldConcede(game)).toBe(true);
+    party[0]!.survival.fear = 99;
+    expect(shouldConcede(game)).toBe(false);
+    party[0]!.isAlive = false;
+    expect(shouldConcede(game)).toBe(true);
+    combat.outcome = "victory";
+    expect(shouldConcede(game)).toBe(false);
+  });
+
+  test("a full-fear guard stalemate counts as a loss without a bot failure", async () => {
+    const original = Game.prototype.queue;
+    const queue = spyOn(Game.prototype, "queue").mockImplementation(function (this: Game, ...args) {
+      const result = original.apply(this, args);
+      this.state.combat!.roundNumber = 101;
+      for (const c of this.state.party) c.survival.fear = 100;
+      return result;
+    });
+    try {
+      const result = await playRun({ gameSeed: 3, botSeed: 11, maxSteps: 50, team: TEAMS[0]!, scenario: { name: "stalemate", depth: 25, level: 35, roomArg: "boss" } });
+      expect(result.outcome).toBe("defeat");
+      expect(result.failures).toEqual([]);
+      expect(result.stats.guards).toEqual([{ depth: 25, tier: "boss", won: false }]);
     } finally {
       queue.mockRestore();
     }

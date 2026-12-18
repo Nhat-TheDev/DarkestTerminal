@@ -1038,14 +1038,15 @@ describe("shields", () => {
       expect(hero.activeStatusEffects.map((s) => s.statusEffectId)).toEqual(["fx-ward"]);
     });
 
-    test("a monster's intact shell counts the hit", () => {
+    test("a monster's shield absorbs the hit", () => {
       const { ctx, hero, caster } = setup();
       const boss = spawnMonster("ancient-golem", 1, { tier: "elite" });
       ctx.monsters.push(boss);
       place("fx-ward-big", caster, boss);
-      boss.shell = { state: "intact", hitsLeft: 3, ownTurnsSinceBreak: 0 };
+      const hp = boss.hp;
       strike(10, hero, boss);
-      expect(boss.shell.hitsLeft).toBe(2);
+      expect(boss.hp).toBe(hp);
+      expect(remaining(boss, "fx-ward-big")).toBeLessThan(100);
     });
 
     test("a wound-on-hit status still tears the bearer", () => {
@@ -1183,21 +1184,19 @@ describe("shields", () => {
     });
 
     test("a monster's basic attack on a shielded bearer reflects only the damage that got through", () => {
-      const { ctx, caster, rat } = setup(4);
+      const { ctx, hero, caster, rat } = setup(4);
       rat.attack = 200;
-      const target = ctx.party[0]!;
-      target.maxHp = target.hp = 1000;
-      target.defense = 0;
-      for (const c of ctx.party) {
-        c.equippedArtifactIds = ["spiked-cloak"];
-        place("fx-ward", caster, c);
-      }
+      ctx.party = [hero];
+      hero.defense = 0;
+      hero.equippedArtifactIds = ["spiked-cloak"];
+      place("fx-ward", caster, hero);
       const combat = startCombat("r1", [rat.id], ctx, false);
       const hpBefore = rat.hp;
+      const heroHpBefore = hero.hp;
       resolveRound(combat, ctx);
-      const hit = ctx.party.filter((c) => remaining(c, "fx-ward") === undefined || remaining(c, "fx-ward")! < 30);
-      expect(hit.length).toBeGreaterThan(0);
-      const through = hit.reduce((sum, c) => sum + (c.maxHp - c.hp), 0);
+      expect(remaining(hero, "fx-ward")).toBeUndefined();
+      const through = heroHpBefore - hero.hp;
+      expect(through).toBeGreaterThan(0);
       expect(hpBefore - rat.hp).toBe(Math.round(through * 0.1));
     });
   });

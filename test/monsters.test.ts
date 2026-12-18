@@ -84,8 +84,8 @@ describe("minFloor values match the design spec", () => {
     expect(minFloorOf("vampire-lord")).toBe(50);
     expect(minFloorOf("dark-knight")).toBe(60);
     expect(minFloorOf("void-amalgamation")).toBe(70);
+    expect(minFloorOf("ancient-golem")).toBe(70);
     expect(minFloorOf("lich")).toBe(80);
-    expect(minFloorOf("ancient-golem")).toBe(90);
     expect(minFloorOf("dragon")).toBe(100);
   });
 
@@ -178,15 +178,15 @@ describe("assertMonsterKitConsistent", () => {
     const c = { ...structuredClone(MONSTER_ARCHETYPES.find((x) => x.id === "dungeon-rat")!), phases: [{ tier: "boss", hpBelowPercent: 50, weights: { basicAttack: 1 } }] };
     expect(() => assertMonsterKitConsistent(withReplaced(c), MONSTER_SKILLS)).toThrow(/phase/);
   });
-  test("rejects a shell with min > max hits or an unknown break status", () => {
-    const a = { ...base(), shell: { hitsToBreak: { min: 8, max: 6 }, hitDamageCapMaxHpPercent: 4, breakStatusId: "stunned", breakDurationTurns: 1, reformAfterOwnTurns: 2 } };
+  test("rejects a shell with an invalid shield or an unknown break status", () => {
+    const a = { ...base(), shell: { shieldStatusId: "stunned", brokenStatusId: "exposed-stone", breakStatusId: "stunned", breakDurationTurns: 1, reformAfterOwnTurns: 2 } };
     expect(() => assertMonsterKitConsistent(withReplaced(a), MONSTER_SKILLS)).toThrow(/shell/);
-    const b = { ...base(), shell: { hitsToBreak: { min: 6, max: 8 }, hitDamageCapMaxHpPercent: 4, breakStatusId: "nope", breakDurationTurns: 1, reformAfterOwnTurns: 2 } };
+    const b = { ...base(), shell: { shieldStatusId: "stone-shell", brokenStatusId: "exposed-stone", breakStatusId: "nope", breakDurationTurns: 1, reformAfterOwnTurns: 2 } };
     expect(() => assertMonsterKitConsistent(withReplaced(b), MONSTER_SKILLS)).toThrow(/nope/);
   });
-  test("rejects shell turn counts below 1 and a cap of 0", () => {
-    const shell = { hitsToBreak: { min: 6, max: 8 }, hitDamageCapMaxHpPercent: 4, breakStatusId: "stunned", breakDurationTurns: 1, reformAfterOwnTurns: 2 };
-    for (const over of [{ reformAfterOwnTurns: 0 }, { breakDurationTurns: 1.5 }, { hitDamageCapMaxHpPercent: 0 }]) {
+  test("rejects shell turn counts below 1 and an unknown broken status", () => {
+    const shell = { shieldStatusId: "stone-shell", brokenStatusId: "exposed-stone", breakStatusId: "stunned", breakDurationTurns: 1, reformAfterOwnTurns: 2 };
+    for (const over of [{ reformAfterOwnTurns: 0 }, { breakDurationTurns: 1.5 }, { brokenStatusId: "missing" }]) {
       const a = { ...base(), shell: { ...shell, ...over } };
       expect(() => assertMonsterKitConsistent(withReplaced(a), MONSTER_SKILLS)).toThrow(/shell/);
     }

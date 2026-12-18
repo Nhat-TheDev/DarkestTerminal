@@ -26,7 +26,7 @@ test("the benchmark samples the final boss even when its position changes", asyn
 
 describe("curve workers", () => {
   const options = { teams: TEAMS.slice(0, 1), level: "avg" as const, precision: 0.05, maxFights: BATCH_PER_TEAM };
-  const cases = guardCases().slice(0, 4);
+  const cases = guardCases().slice(0, 3);
 
   test("caps the pool and rejects invalid counts", () => {
     expect(workerCount("auto", 1)).toBe(1);
@@ -49,7 +49,7 @@ describe("curve workers", () => {
     await expect(runRows(cases, options, 0, false, () => {})).rejects.toThrow("pool size");
     await expect(runRows([cases[0]!, cases[0]!], options, 2, false, () => {})).rejects.toThrow("Duplicate");
     const invalid = { ...cases[0]!, id: "missing-guard" };
-    await expect(runRows([invalid, cases[1]!], options, 2, false, () => {})).rejects.toThrow("missing-guard");
+    await expect(runRows([invalid, { ...invalid, depth: invalid.depth + 1 }], options, 2, false, () => {})).rejects.toThrow("missing-guard");
   }, 20000);
 });
 

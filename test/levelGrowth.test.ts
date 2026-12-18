@@ -33,6 +33,6 @@ describe("monsterDepthBuffPercent", () => {
   });
 
   test("per-stat coefficients match the design spec exactly", () => {
-    expect(MONSTER_DEPTH_BUFF_STAT_COEFFICIENTS).toEqual({ maxHp: 1.5, attack: 1, defense: 0.75 });
+    expect(MONSTER_DEPTH_BUFF_STAT_COEFFICIENTS).toEqual({ maxHp: 1.5, attack: 1.2, defense: 0.3 });
   });
 });
