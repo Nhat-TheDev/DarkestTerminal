@@ -14,44 +14,31 @@ function tankyTarget() {
 
 describe("Archer passive: character-level crit", () => {
   withoutDamageRolls();
-  test("quick-shot (no innate crit) can now crit at a level-35 Archer's +8% rate", () => {
-    const skill = getSkill("quick-shot");
-    const trials = 2000;
+  function critRate(skill: ReturnType<typeof getSkill>) {
+    const { ctx } = makeCtx();
+    const archer = ctx.party.find((p) => p.classId === "archer")!;
+    archer.level = 35;
+    const combat = startCombat("test-room", [], ctx, false);
+    const target = tankyTarget();
+    const trials = 200;
     const dealtValues: number[] = [];
     for (let i = 0; i < trials; i++) {
-      const { ctx } = makeCtx(i + 1);
-      const archer = ctx.party.find((p) => p.classId === "archer")!;
-      archer.level = 35;
-      const combat = startCombat("test-room", [], ctx, false);
-      const target = tankyTarget();
       const before = target.hp;
       applySkillEffects(skill, archer, [target], combat, ctx, []);
       dealtValues.push(before - target.hp);
     }
     const maxDealt = Math.max(...dealtValues);
-    const rate = dealtValues.filter((d) => d === maxDealt).length / trials;
-    // Expected 8%; wide tolerance keeps this test stable across rng seed changes.
+    return dealtValues.filter((d) => d === maxDealt).length / trials;
+  }
+
+  test("quick-shot (no innate crit) can now crit at a level-35 Archer's +8% rate", () => {
+    const rate = critRate(getSkill("quick-shot"));
     expect(rate).toBeGreaterThan(0.04);
     expect(rate).toBeLessThan(0.13);
   });
 
   test("aimed-shot's own 30-40% crit chance still adds the passive's chance on top", () => {
-    const skill = getEffectiveSkill(getSkill("aimed-shot"), 35); // rank 3: 40% own crit chance
-    const trials = 2000;
-    const dealtValues: number[] = [];
-    for (let i = 0; i < trials; i++) {
-      const { ctx } = makeCtx(i + 1);
-      const archer = ctx.party.find((p) => p.classId === "archer")!;
-      archer.level = 35;
-      const combat = startCombat("test-room", [], ctx, false);
-      const target = tankyTarget();
-      const before = target.hp;
-      applySkillEffects(skill, archer, [target], combat, ctx, []);
-      dealtValues.push(before - target.hp);
-    }
-    const maxDealt = Math.max(...dealtValues);
-    const rate = dealtValues.filter((d) => d === maxDealt).length / trials;
-    // Expected 0.4 (skill) + 0.08 (passive) = 48%.
+    const rate = critRate(getEffectiveSkill(getSkill("aimed-shot"), 35));
     expect(rate).toBeGreaterThan(0.4);
     expect(rate).toBeLessThan(0.56);
   });

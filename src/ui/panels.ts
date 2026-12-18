@@ -215,10 +215,11 @@ export function monsterPanelLines(game: Game, fight: ShownFight, height: number)
     const activeStatusEffects = view?.activeStatusEffects ?? m.activeStatusEffects;
     const shell = view?.shell ?? m.shell;
     if (shell) {
+      const shield = activeStatusEffects.find(s => s.shieldRemaining !== undefined);
       core.push([
         plainChunk("  "),
-        shell.state === "intact"
-          ? colorChunk(shell.hitsLeft === 1 ? t("ui.shellIntactOne") : t("ui.shellIntact", { hits: shell.hitsLeft }), PALETTE.mp)
+        shield
+          ? colorChunk(t("ui.shellIntact", { hp: shield.shieldRemaining!, max: shield.shieldMax! }), PALETTE.mp)
           : colorChunk(t("ui.shellBroken"), PALETTE.fearPanic),
       ]);
     }

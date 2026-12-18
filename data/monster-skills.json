@@ -134,6 +134,25 @@
     "unlockLevel": 1
   },
   {
+    "id": "water-regeneration",
+    "name": "Regeneration",
+    "description": "The flesh knits itself shut, slowly, and not quite in the shape it had before.",
+    "mpCost": 0,
+    "target": "self",
+    "effects": [
+      {
+        "kind": "heal",
+        "amount": 15,
+        "maxHpPercent": 20,
+        "animation": "heal"
+      }
+    ],
+    "slot": 0,
+    "unlockLevel": 1,
+    "cooldownTurns": 2,
+    "aiCondition": { "selfHpBelowPercent": 60 }
+  },
+  {
     "id": "quick-bite",
     "name": "Quick Bite",
     "description": "Two teeth, one snap, and the jaw is already open for the next.",
@@ -423,25 +442,32 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 10,
-        "offenseMultiplierPercent": 40,
+        "amount": 42,
+        "offenseMultiplierPercent": 150,
         "animation": "web"
+      },
+      {
+        "kind": "damage",
+        "amount": 29,
+        "offenseMultiplierPercent": 105,
+        "animation": "web",
+        "requiresTargetControl": true
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "webbed",
-        "durationTurns": 2,
-        "chance": 0.6,
+        "durationTurns": 3,
+        "chance": 0.9,
         "animation": "web-status"
       }
     ],
     "slot": 0,
     "unlockLevel": 1,
     "targetCount": {
-      "min": 2,
-      "max": 3
+      "min": 6,
+      "max": 6
     },
-    "cooldownTurns": 2,
+    "cooldownTurns": 1,
     "targetRules": [
       {
         "if": {
@@ -461,13 +487,20 @@
       {
         "kind": "damage",
         "amount": 22,
-        "offenseMultiplierPercent": 60,
+        "offenseMultiplierPercent": 145,
         "animation": "bite"
       },
       {
+        "kind": "damage",
+        "amount": 15,
+        "offenseMultiplierPercent": 102,
+        "animation": "bite",
+        "requiresTargetControl": true
+      },
+      {
         "kind": "applyStatusEffect",
-        "statusEffectId": "poisoned-ii",
-        "durationTurns": 3,
+        "statusEffectId": "poisoned-iii",
+        "durationTurns": 4,
         "animation": "poison"
       }
     ],
@@ -492,13 +525,13 @@
       {
         "kind": "damage",
         "amount": 40,
-        "offenseMultiplierPercent": 190,
+        "offenseMultiplierPercent": 265,
         "animation": "web"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "cocooned",
-        "durationTurns": 1,
+        "durationTurns": 2,
         "requiresTargetStatusId": "webbed",
         "animation": "web-status"
       },
@@ -531,15 +564,22 @@
       {
         "kind": "damage",
         "amount": 24,
-        "offenseMultiplierPercent": 110,
+        "offenseMultiplierPercent": 145,
         "animation": "bite"
+      },
+      {
+        "kind": "damage",
+        "amount": 17,
+        "offenseMultiplierPercent": 102,
+        "animation": "bite",
+        "requiresTargetControl": true
       }
     ],
     "slot": 0,
     "unlockLevel": 1,
     "executeBonus": {
-      "hpPercentThreshold": 40,
-      "bonusDamagePercent": 60
+      "hpPercentThreshold": 45,
+      "bonusDamagePercent": 80
     },
     "targetRules": [
       {
@@ -638,7 +678,7 @@
       {
         "kind": "damage",
         "amount": 12,
-        "offenseMultiplierPercent": 90,
+        "offenseMultiplierPercent": 110,
         "animation": "fire-pillar"
       },
       {
@@ -669,7 +709,7 @@
       {
         "kind": "damage",
         "amount": 10,
-        "offenseMultiplierPercent": 190,
+        "offenseMultiplierPercent": 250,
         "animation": "fire-pillar"
       },
       {
@@ -752,23 +792,23 @@
   {
     "id": "undying",
     "name": "Undying",
-    "description": "Down, and then getting up again, as if the first time did not count.",
+    "description": "Under the mail, the torn flesh stitches itself shut.",
     "mpCost": 0,
     "target": "self",
     "effects": [
       {
-        "kind": "heal",
-        "amount": 0,
-        "maxHpPercent": 35,
+        "kind": "applyStatusEffect",
+        "statusEffectId": "knitting-iii",
+        "durationTurns": 3,
         "animation": "heal"
       }
     ],
     "slot": 0,
     "unlockLevel": 1,
-    "usesPerCombat": 1,
     "aiCondition": {
-      "selfHpBelowPercent": 30
-    }
+      "selfHpBelowPercent": 40
+    },
+    "cooldownTurns": 8
   },
   {
     "id": "rotting-embrace",
@@ -1326,7 +1366,7 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "slowed",
-        "durationTurns": 2,
+        "durationTurns": 1,
         "animation": "debuff"
       }
     ],
@@ -1351,7 +1391,7 @@
         "statusEffectId": "stunned",
         "durationTurns": 1,
         "target": "allEnemies",
-        "chance": 0.6,
+        "chance": 0.3,
         "animation": "stun"
       }
     ],
@@ -1386,8 +1426,8 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 22,
-        "offenseMultiplierPercent": 135,
+        "amount": 60,
+        "offenseMultiplierPercent": 170,
         "animation": "shadow-beam"
       },
       {
@@ -1704,5 +1744,60 @@
     ],
     "slot": 0,
     "unlockLevel": 1
+  },
+  {
+    "id": "grave-communion",
+    "name": "Grave Communion",
+    "description": "The bones draw together. The cracks in its own skull close first.",
+    "mpCost": 0,
+    "target": "allAllies",
+    "effects": [
+      {
+        "kind": "heal",
+        "amount": 0,
+        "maxHpPercent": 45,
+        "animation": "heal"
+      }
+    ],
+    "slot": 0,
+    "unlockLevel": 1,
+    "cooldownTurns": 3,
+    "aiCondition": {
+      "selfHpBelowPercent": 70
+    }
+  },
+  {
+    "id": "grave-cleaver",
+    "name": "Grave Cleaver",
+    "description": "When your sword arm drops, it brings the blade down again.",
+    "mpCost": 0,
+    "target": "singleEnemy",
+    "effects": [
+      {
+        "kind": "damage",
+        "amount": 80,
+        "offenseMultiplierPercent": 170,
+        "animation": "slash"
+      },
+      {
+        "kind": "damage",
+        "amount": 30,
+        "offenseMultiplierPercent": 35,
+        "requiresTargetStatusId": "enfeebled",
+        "animation": "slash"
+      }
+    ],
+    "slot": 0,
+    "unlockLevel": 1,
+    "cooldownTurns": 4,
+    "initialCooldownTurns": 2,
+    "targetRules": [
+      {
+        "if": {
+          "targetHasStatusId": "enfeebled"
+        },
+        "weightMultiplier": 3
+      }
+    ]
   }
 ]

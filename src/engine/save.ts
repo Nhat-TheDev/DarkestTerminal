@@ -162,14 +162,14 @@ const isCount = (n: unknown): boolean => Number.isInteger(n) && (n as number) >=
 const isRecord = (v: unknown): boolean => typeof v === "object" && v !== null;
 const areCounts = (record: Record<Id, number> | undefined): boolean => record === undefined || (isRecord(record) && Object.values(record).every(isCount));
 
-function areStatusNumbersValid(statuses: ActiveStatusEffect[], cls?: CharacterClass): boolean {
+function areStatusNumbersValid(statuses: ActiveStatusEffect[], cls?: CharacterClass, shellStatusId?: Id): boolean {
   return Array.isArray(statuses) && statuses.every((status) => {
     if (!isRecord(status) || typeof status.statusEffectId !== "string") return false;
     const { durationTurns, turnsRemaining, stacks, onHitDurationTurns, countersStruck, potencyPercent, shieldRemaining, shieldMax } = status;
     if (turnsRemaining === undefined) {
       const tokens = cls?.passiveSkill.rankTokens;
       const persistentToken = tokens?.persistsBetweenCombats === true && tokens.statusEffectId === status.statusEffectId;
-      if (durationTurns !== undefined || !cls || !persistentToken) return false;
+      if (durationTurns !== undefined || (!persistentToken && status.statusEffectId !== shellStatusId)) return false;
     } else if (!isCount(turnsRemaining)) return false;
     if ([durationTurns, stacks, onHitDurationTurns, countersStruck].some((value) => value !== undefined && !isCount(value))) return false;
     if ([status.sourceOffense, status.sourceMagicPower].some((value) => value !== undefined && !Number.isFinite(value))) return false;
@@ -208,7 +208,9 @@ function areSaveSummonsValid(summons: Summon[]): boolean {
 export function isSaveMonstersValid(monsters: Monster[]): boolean {
   const ids = new Set(monsters.map((m) => m.id));
   return monsters.every((m) => {
-    if (!areStatusNumbersValid(m.activeStatusEffects)) return false;
+    const shell = m.shell && MONSTER_ARCHETYPES.find((a) => a.id === m.archetypeId)?.shell;
+    const shellId = m.shell?.state === "intact" ? shell?.shieldStatusId : shell?.brokenStatusId;
+    if (!areStatusNumbersValid(m.activeStatusEffects, undefined, shellId)) return false;
     if (m.pendingKillSourceId !== undefined && typeof m.pendingKillSourceId !== "string") return false;
     if (!areCounts(m.skillCooldowns) || !areCounts(m.skillUses)) return false;
     if (m.enteredPhaseIndexes !== undefined && !(Array.isArray(m.enteredPhaseIndexes) && m.enteredPhaseIndexes.every(isCount))) return false;
@@ -221,9 +223,16 @@ export function isSaveMonstersValid(monsters: Monster[]): boolean {
     }
     if (m.shell !== undefined) {
       // A shell only means anything on a guard-room monster whose archetype declares one.
-      if (!isRecord(m.shell) || m.tier === "normal" || !MONSTER_ARCHETYPES.find((a) => a.id === m.archetypeId)?.shell) return false;
+      if (!isRecord(m.shell) || m.tier === "normal" || !shell) return false;
       if (m.shell.state !== "intact" && m.shell.state !== "broken") return false;
-      if (!isCount(m.shell.hitsLeft) || !isCount(m.shell.ownTurnsSinceBreak)) return false;
+      if (!isCount(m.shell.ownTurnsSinceBreak)) return false;
+      if ("hitsLeft" in m.shell) {
+        if (!isCount(m.shell.hitsLeft)) return false;
+      } else {
+        const active = m.activeStatusEffects.find(s => s.statusEffectId === shellId);
+        if (!active || active.turnsRemaining !== undefined) return false;
+        if (m.shell.state === "intact" && (!active.shieldRemaining || !active.shieldMax)) return false;
+      }
     }
     return m.summonerId === undefined || ids.has(m.summonerId);
   });

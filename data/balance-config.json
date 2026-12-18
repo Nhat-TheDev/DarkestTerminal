@@ -1,7 +1,9 @@
 {
   "combat": {
+    "basicAttackMpPercent": 1,
+    "magicBasicAttackMpPercent": 2,
     "statusLastsFightFromTurns": 99,
-    "defenseMitigationX": 40,
+    "defenseMitigationX": 60,
     "defenseMitigationY": 10,
     "defensiveLowHpSkillChance": 0.7,
     "maxSummonedMonsters": 2,
@@ -118,15 +120,40 @@
     "decayPercentPerRoom": 0.03,
     "fearGainMultiplierAtZero": 1.2,
     "fearGainMultiplierAtFull": 0.5,
-    "torchFrameThresholds": [75, 50, 25, 0]
+    "torchFrameThresholds": [
+      75,
+      50,
+      25,
+      0
+    ]
   },
   "reflection": {
     "effectSizes": {
-      "faith": { "small": 3, "medium": 6, "large": 10 },
-      "fear": { "small": 5, "medium": 10, "large": 20 },
-      "satiety": { "small": 5, "medium": 10, "large": 20 },
-      "hp": { "small": 0.05, "medium": 0.1, "large": 0.2 },
-      "mp": { "small": 0.05, "medium": 0.1, "large": 0.2 }
+      "faith": {
+        "small": 3,
+        "medium": 6,
+        "large": 10
+      },
+      "fear": {
+        "small": 5,
+        "medium": 10,
+        "large": 20
+      },
+      "satiety": {
+        "small": 5,
+        "medium": 10,
+        "large": 20
+      },
+      "hp": {
+        "small": 0.05,
+        "medium": 0.1,
+        "large": 0.2
+      },
+      "mp": {
+        "small": 0.05,
+        "medium": 0.1,
+        "large": 0.2
+      }
     }
   },
   "rest": {
@@ -442,8 +469,14 @@
     }
   },
   "abilities": {
-    "dropChance": { "elite": 0.35, "boss": 1 },
-    "dropMinDepth": { "elite": 5, "boss": 1 },
+    "dropChance": {
+      "elite": 0.35,
+      "boss": 1
+    },
+    "dropMinDepth": {
+      "elite": 5,
+      "boss": 1
+    },
     "depthCap": 30,
     "rarityWeightsByDepth": {
       "elite": {

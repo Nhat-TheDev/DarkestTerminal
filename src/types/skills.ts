@@ -66,6 +66,7 @@ export interface SkillEffect {
   chance?: number;
   /** Skips this effect unless the target carries this status when it resolves. */
   requiresTargetStatusId?: Id;
+  requiresTargetControl?: boolean;
   ignoreDefensePercent?: number;
   lifestealPercent?: number;
   /** For a `damage` effect with `lifestealPercent`: every other living party member also heals this percent of the lifesteal the hit drew (before the caster's own missing-HP cap). */

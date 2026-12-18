@@ -1,14 +1,12 @@
 import type { Character, LogEntry } from "../types";
-import { type Actor, damageReaction, damageTakenMultiplier, isCharacter, isMonster, noteDamageTaken, resolveSkillEffect, reviveIfGuarded } from "./resolver";
+import { type Actor, applyReflectedDamage, isCharacter, resolveSkillEffect } from "./resolver";
 import { getReactionVisual } from "../data/combatFx";
 import { rollPoisonOnHit, totalReflectDamagePercent, totalLifestealPercent, totalHealOnKill } from "./artifacts";
 import { getStatusEffect, statusSatisfiesRequirement, isInert } from "../data/statusEffects";
 import { t } from "../data/strings";
 import type { EngineContext } from "./combat";
 import { characterBaseStats } from "./party";
-import { shellAdjustedDamage } from "./monsterShell";
-import { advanceBar } from "./monsterBars";
-import { getClass, passiveRankDef, ownPassiveRank } from "../data/classes";
+import { getClass, passiveRankDef } from "../data/classes";
 
 export interface SkillEffectHooks {
   /** Fires per hit against a living target, even when it deals nothing. */
@@ -28,18 +26,7 @@ export function applyOnHitRider(source: Character, target: Actor, log: LogEntry[
 }
 
 export function applyArtifactReflectDamage(bearer: Character, attacker: Actor, damageDealt: number, log: LogEntry[], party?: readonly Character[]): void {
-  const percent = totalReflectDamagePercent(bearer);
-  // An intact shell caps what a reflect does to it, but a reflect is not a hit that wears it down.
-  const reflected = shellAdjustedDamage(attacker, Math.round(damageDealt * (percent / 100) * damageTakenMultiplier(attacker)), false);
-  if (reflected <= 0) return;
-  const hpBefore = attacker.hp;
-  attacker.hp = Math.max(0, attacker.hp - reflected);
-  const hpLost = hpBefore - attacker.hp;
-  noteDamageTaken(attacker, bearer.id, hpBefore - attacker.hp);
-  if (attacker.hp <= 0 && isMonster(attacker)) advanceBar(attacker);
-  if (attacker.hp <= 0 && isCharacter(attacker) && ownPassiveRank(attacker)?.deathSave) reviveIfGuarded(attacker, { log, party });
-  if (attacker.hp <= 0 && isCharacter(attacker)) attacker.isAlive = false;
-  log.push({ text: t("combat.reflectDamage", { attacker: attacker.name, amount: reflected, bearer: bearer.name }), kind: "attack", ...damageReaction(attacker, hpLost, getReactionVisual("reflectDamage"), bearer.id) });
+  applyReflectedDamage(bearer, attacker, damageDealt, totalReflectDamagePercent(bearer), { log, party }, "combat.reflectDamage");
 }
 
 export function applyArtifactLifesteal(bearer: Character, damageDealt: number, log: LogEntry[]): void {

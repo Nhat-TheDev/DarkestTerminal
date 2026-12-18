@@ -1186,13 +1186,26 @@ describe("a save taken mid-fight keeps a guard-room monster's state", () => {
     room.monsterIds = [boss.id, golem.id];
     room.cleared = false;
     game.state.combat = startCombat(room.id, [boss.id, add.id, golem.id], game.ctx, true);
-    golem.shell = { state: "broken", hitsLeft: 0, ownTurnsSinceBreak: 1 };
+    resolveSkillEffect({ kind: "damage", amount: 100, damageType: "fire" }, game.state.party[0]!, golem, { log: [] });
+    expect(golem.shell!.state).toBe("broken");
+    golem.shell!.ownTurnsSinceBreak = 1;
     return { boss, add, golem };
   }
   const roundTrip = (game: Game) => {
     saveRun(game);
     return gameFromSave(loadSave("slot1"), "slot1");
   };
+
+  test("a legacy hit-count shell loads with the new shield and defense bonus", () => {
+    withGame(14, (game) => {
+      const { golem } = midFight(game);
+      const original = spawnMonster("ancient-golem", 1, { tier: "boss" });
+      Object.assign(golem, { defense: original.defense, activeStatusEffects: [], shell: { state: "intact", hitsLeft: 1, ownTurnsSinceBreak: 0 } });
+      const loaded = roundTrip(game).ctx.monsters.find(m => m.id === golem.id)!;
+      expect(loaded.activeStatusEffects[0]!.shieldRemaining).toBe(Math.round(original.defense * 2.5));
+      expect(loaded.defense).toBe(Math.round(original.defense * 1.2));
+    });
+  });
 
   test("meter, phase, cooldowns, uses, shell and summoner all come back", () => {
     withGame(14, (game) => {
@@ -1284,7 +1297,7 @@ describe("a save taken mid-fight keeps a guard-room monster's state", () => {
   const shell = { state: "intact" as const, hitsLeft: 3, ownTurnsSinceBreak: 0 };
   const corruptions: [string, (boss: Saved, add: Saved, golem: Saved) => void][] = [
     ["a shell in an unknown state", (_b, _a, g) => { (g.shell as any).state = "cracked"; }],
-    ["a shell with a fractional hit count", (_b, _a, g) => { g.shell!.hitsLeft = 1.5; }],
+    ["a shell with a fractional turn count", (_b, _a, g) => { g.shell!.ownTurnsSinceBreak = 1.5; }],
     ["a shell on a monster whose archetype has none", (m) => { m.shell = { ...shell }; }],
     ["a shell on a normal-tier monster", (_boss, add) => { add.shell = { ...shell }; }],
     ["a null shell", (_b, _a, g) => { (g as any).shell = null; }],

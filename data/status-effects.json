@@ -2936,6 +2936,24 @@
     "eliteBossMaxTurns": 1
   },
   {
+    "id": "stone-shell",
+    "name": "Stone Shell",
+    "description": "Absorbs hits, blocks damage over time and raises defense. The last blow cracks the stone and stuns the bearer.",
+    "perTurnEffects": [
+      { "kind": "modifyCombatStat", "combatStat": "defense", "amount": 0, "minPercent": 20 }
+    ],
+    "shield": { "amount": 0, "percent": 250, "stat": "defense" }
+  },
+  {
+    "id": "exposed-stone",
+    "name": "Exposed Stone",
+    "description": "Defense is halved until the shell closes.",
+    "uncleansable": true,
+    "perTurnEffects": [
+      { "kind": "modifyCombatStat", "combatStat": "defense", "amount": 0, "minPercent": -50 }
+    ]
+  },
+  {
     "id": "bark-ward",
     "name": "Bark Ward",
     "description": "Bark absorbs direct hits until it splits or wears off. Damage over time gets through.",

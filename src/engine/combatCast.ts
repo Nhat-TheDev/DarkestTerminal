@@ -3,6 +3,7 @@ import { effectiveCombatRole, getClass, getEffectiveSkill, getSkill, ownPassiveR
 import { formStrikeOf } from "../data/forms";
 import { resolveDuration, wearOverlay, wearShape } from "./forms";
 import { getStatusEffect, isInert, statusDisplayName } from "../data/statusEffects";
+import { BALANCE } from "../data/balanceConfig";
 import { getSummonCast } from "../data/summons";
 import { rollDodge } from "./artifacts";
 import { t } from "../data/strings";
@@ -392,6 +393,11 @@ function castOnTarget(cast: Cast, target: Actor, randomOther = false): void {
   const { skill, source, combat, ctx, log, hasBonus, stealthBreak, coinWon, casterLowHp, skillDealsDamage } = cast;
   const isEnemyFacing = isPlayerSide(source) !== isPlayerSide(target);
   const activeEffects = (skill.effects ?? []).filter((e) => (randomOther ? e.target === "randomOtherEnemy" : !hasOwnPopulation(e, skill))).flatMap<{ effect: SkillEffect; linkedStatus: boolean; extraChance?: number; rangeFollowup?: boolean }>((effect) => {
+    if (effect.requiresTargetControl && !target.activeStatusEffects.some(({ statusEffectId }) => {
+      const status = getStatusEffect(statusEffectId);
+      return status.stuns || status.silences || status.forcesTargetOnSource || status.redirectToAlliesChance ||
+        status.perTurnEffects.some((tick) => tick.kind === "modifyCombatStat" && tick.combatStat === "speed" && (tick.amount ?? 0) < 0);
+    })) return [];
     if (effect.kind === "damage" && effect.onHitStatus && effect.hitCountRange) return [{ effect, linkedStatus: false }];
     if (effect.kind !== "damage" || (effect.hitCount === undefined && !effect.onHitStatus)) return [{ effect, linkedStatus: false }];
     const { hitCount = 1, onHitStatus, ...hit } = effect;
@@ -562,8 +568,14 @@ function finishCast(cast: Cast, breakStatus: ReturnType<typeof findBreakBonusSta
   if (cast.landedDamageHit && isCharacter(source) && !casterFell(cast)) applyLandedHitFollowUps(source, ctx, log);
   if (isCharacter(source) && !skill.fromItem && !casterFell(cast) && (skill.slot !== 0 || cast.landedDamageHit)) {
     const cls = getClass(source.classId);
+    const classSkill = cls.skills.find((s) => s.id === skill.id);
+    if (skill.slot === 0 && classSkill && source.mp < source.maxMp) {
+      const percent = classSkill.isMagic ? BALANCE.combat.magicBasicAttackMpPercent : BALANCE.combat.basicAttackMpPercent;
+      const amount = Math.max(1, Math.round(source.maxMp * percent / 100));
+      resolveSkillEffect({ kind: "restoreMp", amount }, source, source, { log });
+    }
     const tokens = cls.passiveSkill.rankTokens;
-    if (tokens && cls.skills.some((s) => s.id === skill.id)) {
+    if (tokens && classSkill) {
       const base = skill.slot === 0 && !cast.upgrade && formStrikeOf(source)?.grantsRankTokens !== false ? tokens.gainOnBasicAttackHit : 0;
       const chance = ownPassiveRank(source)?.bonusRankTokenChancePercent ?? 0;
       gainRankTokens(source, base + (chance > 0 && ctx.rng.chance(chance / 100) ? 1 : 0), log);

@@ -557,7 +557,9 @@ describe("onHitAoeDamage, conditionalBonus, lifestealPercent, accuracyPenaltyPer
     queueAction(combat, { kind: "character", id: knight.id }, "slash", [{ kind: "monster", id: rat.id }], ctx);
     resolveRound(combat, ctx);
 
-    const basicAttackDmg = Math.max(1, Math.round(mitigatedOffense(knight.attack, rat.defense)));
+    const slash = getSkill("slash").effects!.find(e => e.kind === "damage")!;
+    const offense = knight.attack * ((slash.offenseMultiplierPercent ?? 100) / 100);
+    const basicAttackDmg = Math.max(1, Math.round(mitigatedOffense(offense, rat.defense)));
     const dmgTaken = 500 - getActorByRef({ kind: "monster", id: rat.id }, ctx).hp;
     expect(dmgTaken).toBe(basicAttackDmg + splashDmg);
   });

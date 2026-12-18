@@ -63,6 +63,8 @@ interface BalanceConfig {
   };
   combat: {
     /** A status lasting at least this many turns is shown as (∞). */
+    basicAttackMpPercent: number;
+    magicBasicAttackMpPercent: number;
     statusLastsFightFromTurns: number;
     defenseMitigationX: number;
     defenseMitigationY: number;

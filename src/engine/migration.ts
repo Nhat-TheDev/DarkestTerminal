@@ -13,6 +13,7 @@ import { BALANCE } from "../data/balanceConfig";
 import { getArchetype, getBossTelegraph } from "../data/monsters";
 import { getFloorMilestoneOmen, pickFloorMilestoneOmen } from "../data/floorMilestones";
 import { getJournalEcho, getJournalFragment, getJournalLine } from "../data/journal";
+import { applyShellState } from "./monsterShell";
 import { MAX_LEVEL } from "../data/levelGrowth";
 
 export function isVersion(version: string): boolean {
@@ -367,6 +368,12 @@ export function migrateGameState(raw: unknown, saveVersion?: string): GameState 
 export function migrateMonsters(monsters: Monster[]): Monster[] {
   for (const monster of monsters) {
     dropUnknownStatuses(monster);
+    const shell = monster.shell;
+    if (shell && typeof shell === "object" && "hitsLeft" in shell && Number.isInteger(shell.hitsLeft) &&
+        (shell.state === "intact" || shell.state === "broken") && monster.tier !== "normal" && getArchetype(monster.archetypeId).shell) {
+      delete shell.hitsLeft;
+      applyShellState(monster, { log: [] });
+    }
     const saved = monster as Monster & { charging?: unknown };
     if (saved.charging !== undefined) {
       monster.telegraphMeter = getBossTelegraph(getArchetype(monster.archetypeId))?.meterLength ?? 0;

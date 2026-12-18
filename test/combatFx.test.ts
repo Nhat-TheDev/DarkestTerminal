@@ -1279,10 +1279,11 @@ test("breaking a shell on a later hit schedules its debuff at that hit", () => {
   const target = spawnMonster("ancient-golem", 1, { tier: "boss" });
   ctx.monsters.push(target);
   target.hp = target.maxHp = 10000;
-  target.shell = { state: "intact", hitsLeft: 2, ownTurnsSinceBreak: 0 };
+  startCombat("shell", [target.id], ctx, true);
+  target.activeStatusEffects.find(s => s.shieldRemaining)!.shieldRemaining = 10;
   runInSession(combat, source.id, () => {
-    resolveSkillEffect({ kind: "damage", amount: 10 }, source, target, { log: combat.log, isCrit: false });
-    resolveSkillEffect({ kind: "damage", amount: 10 }, source, target, { log: combat.log, isCrit: false });
+    resolveSkillEffect({ kind: "damage", amount: 5, offenseMultiplierPercent: 0, ignoreDefensePercent: 100, damageType: "fire" }, source, target, { log: combat.log, isCrit: false });
+    resolveSkillEffect({ kind: "damage", amount: 10, offenseMultiplierPercent: 0, ignoreDefensePercent: 100, damageType: "fire" }, source, target, { log: combat.log, isCrit: false });
   });
   const queue = new RevealQueue(); queue.enqueue(combat.log);
   for (let i = 0; i <= IMPACT_TICKS; i++) queue.tick();

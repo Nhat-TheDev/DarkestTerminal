@@ -179,8 +179,15 @@ function layoutRequirement(uiKind: string, atMinSize: boolean): LayoutRequiremen
 
 export const hasLeftFloor = (game: Game, startDepth: number) => game.state.floor.depth !== startDepth;
 
+export function shouldConcede(game: Game): boolean {
+  const { combat, party, gameOver } = game.state;
+  if (gameOver || !combat || combat.outcome || combat.roundNumber <= 100) return false;
+  const living = party.filter(c => c.isAlive);
+  return living.length > 0 && living.every(c => c.survival.fear >= 100);
+}
+
 /** Called once per step: notes each new room and the end of each guard fight. */
-function watchRun(game: Game, stats: RunStats, watch: { room: string; guard: number | null }): void {
+function watchRun(game: Game, stats: RunStats, watch: { room: string; guard: number | null }, conceded: boolean): void {
   const s = game.state;
   const depth = s.floor.depth;
   const room = getRoom(s.floor, s.currentRoomId);
@@ -192,7 +199,7 @@ function watchRun(game: Game, stats: RunStats, watch: { room: string; guard: num
   }
   if (watch.guard === null && s.combat && !s.combat.outcome && room.type === "boss") watch.guard = depth;
   if (watch.guard === null) return;
-  const lost = s.combat?.outcome === "defeat" || s.gameOver === "defeat";
+  const lost = conceded || s.combat?.outcome === "defeat" || s.gameOver === "defeat";
   const won = s.combat?.outcome === "victory" || depth !== watch.guard;
   if (!lost && !won) return;
   stats.guards.push({ depth: watch.guard, tier: watch.guard % BOSS_FLOOR_INTERVAL === 0 ? "boss" : "elite", won: !lost });
@@ -312,15 +319,21 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
   let outcome = "max steps";
   let lastProgressStep = 0;
   let step = 0;
-  for (; step < maxSteps; step++) {
+  for (; step <= maxSteps; step++) {
     try {
-      watchRun(game, stats, watch);
+      const conceded = shouldConcede(game);
+      if (step === maxSteps && !conceded) break;
+      watchRun(game, stats, watch, conceded);
       if (hasLeftFloor(game, floorDepth)) {
         outcome = FLOOR_CLEARED;
         break;
       }
       if (scenario?.stopOnLeavingRoom && game.state.currentRoomId !== startRoomId) {
         outcome = ROOM_LEFT;
+        break;
+      }
+      if (conceded) {
+        outcome = "defeat";
         break;
       }
       const kind = app.debugUiState.kind;
