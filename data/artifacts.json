@@ -1828,7 +1828,7 @@
       },
       "rules": {
         "emergency-interception": {
-          "basePercent": 2.8
+          "basePercent": 2.75
         }
       }
     }
@@ -1917,7 +1917,7 @@
       },
       "rules": {
         "high-mana-discount": {
-          "percent": 41.5
+          "percent": 43
         }
       }
     }
@@ -2263,9 +2263,12 @@
       "speed": 2
     },
     "upgradeProfile": {
+      "statPackage": {
+        "speed": 3
+      },
       "rules": {
         "speed-kill-momentum": {
-          "percent": 29
+          "percent": 22.5
         }
       }
     }
@@ -2418,12 +2421,13 @@
       "limits": {
         "inspire-attacker": {
           "kind": "ownerTurn",
-          "turns": 2
+          "turns": 4
         }
       },
       "rules": {
         "inspire-attacker": {
-          "percent": 28
+          "percent": 37.9,
+          "turns": 1
         }
       }
     }

@@ -130,7 +130,7 @@ test("Guardian's tempered recovery retains its activation rule and Fear relief",
   const tempered = getArtifactAtGrade("guardians-unburnt-ember", 1).rules![0]!;
   expect(tempered.limit).toEqual(base.limit);
   expect(tempered.event).toBe(base.event);
-  expect(tempered.operations[0]).toMatchObject({ ...base.operations[0], basePercent: 2.8 });
+  expect(tempered.operations[0]).toMatchObject({ ...base.operations[0], basePercent: 2.75 });
 });
 
 test.each([
@@ -156,12 +156,13 @@ test("grade-specific cadence overrides preserve the base limiter and appear in t
   const base = structuredClone(original);
   const upgraded = getArtifactAtGrade(original.id, 1);
   expect(original).toEqual(base);
-  expect(upgraded.rules![0]!.limit).toEqual({ kind: "ownerTurn", turns: 2 });
+  expect(upgraded.rules![0]!.limit).toEqual({ kind: "ownerTurn", turns: 4 });
   expect(original.rules![0]!.limit).toEqual({ kind: "ownerTurn", turns: 3 });
+  expect(upgraded.rules![0]!.operations[0]).toMatchObject({ kind: "inspireQueuedAttacker", percent: 37.9, turns: 1 });
   expect(formatArtifactEffect(upgraded)).not.toEqual(formatArtifactEffect(original));
   Object.assign(upgraded.rules![0]!.limit, { turns: 1 });
-  expect(original.upgradeProfile!.limits!["inspire-attacker"]).toEqual({ kind: "ownerTurn", turns: 2 });
-  expect(getArtifactAtGrade(original.id, 1).rules![0]!.limit).toEqual({ kind: "ownerTurn", turns: 2 });
+  expect(original.upgradeProfile!.limits!["inspire-attacker"]).toEqual({ kind: "ownerTurn", turns: 4 });
+  expect(getArtifactAtGrade(original.id, 1).rules![0]!.limit).toEqual({ kind: "ownerTurn", turns: 4 });
   const operationOnly = getArtifactAtGrade("sharp-claw", 1);
   Object.assign(operationOnly.rules![0]!.limit, { uses: 1 });
   expect(getArtifact("sharp-claw").rules![0]!.limit).toEqual({ kind: "continuous" });

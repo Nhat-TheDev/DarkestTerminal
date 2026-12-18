@@ -1526,6 +1526,9 @@ const ROLE_LOADOUTS: Record<string, Id[]> = {
   Conjurers: ["guardians-scale", "half-a-chalice", "choirmasters-baton", "crown-of-the-unburied"],
   Blight: ["ashbound-brooch", "loom-of-last-breaths", "vampiric-fang", "censer-of-ash"],
   Tempo: ["fused-twin-coins", "worn-wedding-band", "stormglass-orb", "mourners-bell"],
+  Chorus: ["armor-of-wholeness", "signal-whistle", "runners-ankle-cord", "stormglass-orb"],
+  Workshop: ["guardians-scale", "surgeons-ledger", "ancient-sword", "serpent-ring"],
+  Grove: ["loom-of-last-breaths", "guardians-unburnt-ember", "hourkeepers-eye", "censer-of-ash"],
 };
 
 export function compareArtifactEncounters(seeds: readonly number[] = [17, 41, 73]) {
@@ -1540,7 +1543,7 @@ export function compareArtifactEncounters(seeds: readonly number[] = [17, 41, 73
       { loadoutName: "defense", loadout: defense.map((entry) => ({ ...entry, grade: 0 as const })) },
       { loadoutName: "defense+1", loadout: defense.map((entry) => ({ ...entry, grade: 1 as const })) },
       { loadoutName: "role", loadout: role.map((entry) => ({ ...entry, grade: 0 as const })) },
-      { loadoutName: "role+1", loadout: role.map((entry) => ({ ...entry, grade: 1 as const })) },
+      { loadoutName: "role+1", loadout: role.map((entry) => ({ ...entry, grade: getArtifact(entry.artifactId).upgradeProfile ? 1 as const : 0 as const })) },
     ];
     return configurations.map(({ loadoutName, loadout }) => {
       const results = seeds.map((seed) => guardFight(guard, team, seed, levelFor(guard.depth, "avg"), BALANCE.faith.typicalLevel, {
