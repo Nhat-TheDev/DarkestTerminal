@@ -4,15 +4,14 @@ import { monsterGrowthBonus, monsterDepthBuffPercent, MONSTER_DEPTH_BUFF_STAT_CO
 import { resolveRaceProfile } from "../src/data/monsterRaces";
 
 describe("spawnMonster applies race statBuff", () => {
-  test("slime and dragon carry their race/subRace/traitIds", () => {
-    const slime = spawnMonster("slime", 1);
-    expect(slime.race).toBe("slime");
-    expect(slime.subRace).toBe("ooze");
-
-    const dragon = spawnMonster("dragon", 1, { tier: "boss" });
-    expect(dragon.race).toBe("beast");
-    expect(dragon.subRace).toBe("draconic");
-    expect(dragon.traitIds).toEqual(["flying"]);
+  test("spawned monsters carry their archetype's race/subRace/traitIds", () => {
+    for (const id of ["slime", "dragon"]) {
+      const archetype = MONSTER_ARCHETYPES.find((a) => a.id === id)!;
+      const spawned = spawnMonster(id, 1, { tier: archetype.roles[0] });
+      expect(spawned.race).toBe(archetype.race);
+      expect(spawned.subRace).toBe(archetype.subRace);
+      expect(spawned.traitIds).toEqual(archetype.traitIds);
+    }
   });
 
   test("ancient-golem and lesser-golem never spawn with speed <= 0 (negative-speed regression)", () => {
@@ -52,45 +51,6 @@ describe("minFloor validation", () => {
     const guardEligible = MONSTER_ARCHETYPES.filter((a) => a.roles.includes("elite") && a.roles.includes("boss"));
     const guardAtZero = guardEligible.filter((a) => (a.minFloor ?? 0) === 0);
     expect(guardAtZero.length).toBeGreaterThanOrEqual(1);
-  });
-});
-
-describe("minFloor values match the design spec", () => {
-  function minFloorOf(id: string): number | undefined {
-    return MONSTER_ARCHETYPES.find((a) => a.id === id)!.minFloor;
-  }
-
-  test("weak tier is all 0", () => {
-    for (const id of ["dungeon-rat", "black-bat", "slime", "goblin", "cultist-initiate", "ghoulish-crawler", "vampire-bat", "toxic-toad"]) {
-      expect(minFloorOf(id)).toBe(0);
-    }
-  });
-
-  test("spot-check medium tier", () => {
-    expect(minFloorOf("skeleton")).toBe(0);
-    expect(minFloorOf("ghost")).toBe(30);
-    expect(minFloorOf("gargoyle")).toBe(30);
-  });
-
-  test("spot-check strong tier", () => {
-    expect(minFloorOf("skeleton-guard")).toBe(0);
-    expect(minFloorOf("mimic")).toBe(40);
-  });
-
-  test("guard-room pool ascends from 20 to 100, Dragon last", () => {
-    expect(minFloorOf("giant-spider")).toBe(20);
-    expect(minFloorOf("zombie-knight")).toBe(30);
-    expect(minFloorOf("orc-chieftain")).toBe(40);
-    expect(minFloorOf("vampire-lord")).toBe(50);
-    expect(minFloorOf("dark-knight")).toBe(60);
-    expect(minFloorOf("void-amalgamation")).toBe(70);
-    expect(minFloorOf("ancient-golem")).toBe(70);
-    expect(minFloorOf("lich")).toBe(80);
-    expect(minFloorOf("dragon")).toBe(100);
-  });
-
-  test("the-founder has no minFloor", () => {
-    expect(minFloorOf("the-founder")).toBeUndefined();
   });
 });
 

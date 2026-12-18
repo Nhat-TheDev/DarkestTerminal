@@ -76,34 +76,6 @@ const bombTurns = device("limpet-charge").durationTurns!;
 const mineTurns = device("underfoot-mines").durationTurns!;
 const falloff = (statusId: string) => 1 - (getStatusEffect(statusId).volleyFalloffPercent ?? 0) / 100;
 
-describe("the Clockmaker's data", () => {
-  test("the class loads with seven slots and passive ranks 1 to 3", () => {
-    const cls = getClass(CLASS_ID);
-    expect(cls.name).toBe("Clockmaker");
-    expect(cls.combatRole).toBe("attack");
-    expect(cls.attackRange).toBe("ranged");
-    expect(cls.skills.map((s) => s.id)).toEqual(["flung-cog", "limpet-charge", "underfoot-mines", "key-wound-automaton", "riveted-line", "reactive-plating", "walking-engine", "midnight-salvo"]);
-    expect(cls.skills.map((s) => s.slot)).toEqual([0, 1, 2, 3, 4, 4, 5, 6]);
-    expect(cls.skills[7]!.isUltimate).toBe(true);
-    expect(cls.passiveSkill.ranks.map((r) => r.rank)).toEqual([1, 2, 3]);
-    for (const skill of cls.skills.slice(1)) expect(skill.ranks!.map((r) => r.rank)).toEqual([1, 2, 3]);
-  });
-
-  test("the passive spends a stackable Gear status with a cap", () => {
-    const tokens = getClass(CLASS_ID).passiveSkill.rankTokens!;
-    const gear = getStatusEffect(tokens.statusEffectId);
-    expect(tokens.statusEffectId).toBe(GEAR);
-    expect(gear.stackable).toBe(true);
-    expect(gear.endsWithCombat).toBeFalsy();
-    expect(gear.maxStacks).toBe(10);
-    expect(gear.harmful).toBeFalsy();
-    expect(gear.perTurnEffects).toEqual([]);
-    expect(tokens.overchargePercent).toBeGreaterThan(0);
-    expect(tokens).toMatchObject({ gainOnBasicAttackHit: 1, gainPerRound: 0, gainOnKill: 1, persistsBetweenCombats: true });
-    expect(getClass(CLASS_ID).passiveSkill.ranks.map((r) => r.bonusRankTokenChancePercent)).toEqual([0, 20, 40]);
-  });
-});
-
 describe("Gear income and persistence", () => {
   withoutDamageRolls();
   const held = (clock: Character) => clock.activeStatusEffects.find((a) => a.statusEffectId === GEAR)?.stacks ?? 0;

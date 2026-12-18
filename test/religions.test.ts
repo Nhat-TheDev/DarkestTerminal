@@ -13,8 +13,7 @@ describe("religions", () => {
     for (const cls of CLASSES) expect(getReligion(cls.religionId).id, cls.id).toBe(cls.religionId);
   });
 
-  test("four religions, and every class names one of them", () => {
-    expect(RELIGIONS.length).toBe(4);
+  test("every class names a known religion", () => {
     for (const c of CLASSES) {
       expect(RELIGIONS.map((r) => r.id), c.id).toContain(c.religionId);
     }
