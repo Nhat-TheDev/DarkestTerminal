@@ -407,16 +407,16 @@ describe("breakable shell", () => {
     });
   }
 
-  test("Riposte and Spiked Cloak each drain the shell once on the same hit", () => {
+  test("Riposte and Thornhide each drain the shell once on the same hit", () => {
     withShell([], {}, () => {
       const { boss, hitter, combat, status } = shellFight();
       hitter.activeStatusEffects.push(status("riposte"));
-      hitter.equippedArtifactIds = ["spiked-cloak"];
+      hitter.equippedAbilityId = "thornhide";
       const dealt = resolveSkillEffect({ kind: "damage", amount: 20, offenseMultiplierPercent: 0, ignoreDefensePercent: 100 }, boss, hitter, { log: combat.log });
       const shield = boss.activeStatusEffects.find(s => s.shieldRemaining)!;
       expect(shield.shieldRemaining).toBe(17);
       applyArtifactReflectDamage(hitter, boss, dealt, combat.log);
-      expect(shield.shieldRemaining).toBe(15);
+      expect(shield.shieldRemaining).toBe(14);
       expect(boss.hp).toBe(1000);
     });
   });

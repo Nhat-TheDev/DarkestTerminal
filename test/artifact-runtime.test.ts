@@ -14,6 +14,7 @@ import { migrateGameState } from "../src/engine/migration";
 import { queueAction, startCombat } from "../src/engine/combat";
 import { grantArtifactShield } from "../src/engine/artifactEffects";
 import { recomputeCharacterStats } from "../src/engine/party";
+import { BALANCE } from "../src/data/balanceConfig";
 import { getSkill } from "../src/data/classes";
 import { ARTIFACTS, formatArtifactEffect, getArtifactAtGrade } from "../src/data/artifacts";
 import { isSaveMonstersValid } from "../src/engine/save";
@@ -225,13 +226,75 @@ test.each([false, true])("Ring of Focus ignores shield-only damage (shielded: %s
   const before = enemy.hp;
   queueAction(combat, { kind: "character", id: owner.id }, "slash", [{ kind: "monster", id: enemy.id }], game.ctx);
   game.resolve();
+  const basicMp = Math.max(1, Math.round(owner.maxMp * BALANCE.combat.basicAttackMpPercent / 100));
   if (shielded) {
     expect(enemy.hp).toBe(before);
-    expect(owner.mp).toBe(0);
+    expect(owner.mp).toBe(basicMp);
   } else {
     expect(enemy.hp).toBeLessThan(before);
-    expect(owner.mp).toBeGreaterThan(0);
+    expect(owner.mp).toBeGreaterThan(basicMp);
   }
+});
+
+test("artifact healing excludes inert recipients including Half a Chalice and direct HP recovery", () => {
+  const game = new Game(1, PARTY);
+  const [owner, healed, inertAlly, otherAlly] = game.state.party;
+  owner!.equippedArtifacts = artifactFixtures("half-a-chalice", "charm-of-life");
+  healed!.hp = Math.floor(healed!.maxHp * 0.6);
+  inertAlly!.hp = 1;
+  inertAlly!.activeStatusEffects.push({ statusEffectId: "reassembly", turnsRemaining: 2, durationTurns: 2 });
+  otherAlly!.hp = Math.floor(otherAlly!.maxHp * 0.8);
+  const inertBefore = inertAlly!.hp;
+  const otherBefore = otherAlly!.hp;
+  dispatchArtifactEvent(game.state, {
+    kind: "skillHealed",
+    token: beginArtifactEvent(game.state),
+    ownerId: owner!.id,
+    ordinary: true,
+    recipients: [{ targetId: healed!.id, effectiveHp: 20, effectiveNoncriticalHp: 20, preHealHpShare: 0.6 }],
+  });
+  expect(inertAlly!.hp).toBe(inertBefore);
+  expect(otherAlly!.hp).toBeGreaterThan(otherBefore);
+
+  owner!.hp = 1;
+  owner!.activeStatusEffects.push({ statusEffectId: "reassembly", turnsRemaining: 2, durationTurns: 2 });
+  dispatchArtifactEvent(game.state, {
+    kind: "roomStarted",
+    token: beginArtifactEvent(game.state),
+    ownerId: owner!.id,
+  });
+  expect(owner!.hp).toBe(1);
+});
+
+test("Surgeon's Hook extends tracked Bleeding stackRemainingTurns so the extension survives ticking", () => {
+  const game = new Game(1, PARTY);
+  const owner = game.state.party[0]!;
+  owner.equippedArtifacts = artifactFixtures("surgeons-hook");
+  const enemy = spawnInto(game.ctx, "dungeon-rat");
+  enemy.hp = enemy.maxHp = 1000;
+  enemy.activeStatusEffects.push({
+    statusEffectId: "bleeding",
+    stacks: 1,
+    turnsRemaining: 2,
+    durationTurns: 2,
+    stackRemainingTurns: [2],
+  });
+  dispatchArtifactEvent(game.state, {
+    kind: "directActionResolved",
+    token: beginArtifactEvent(game.state),
+    ownerId: owner.id,
+    enemies: [enemy],
+    affected: [enemy.id],
+    basic: true,
+    ultimate: false,
+    magic: false,
+    hpLost: 10,
+    mpPaid: 0,
+    killed: false,
+  });
+  const bleed = enemy.activeStatusEffects.find((s) => s.statusEffectId === "bleeding")!;
+  expect(bleed.turnsRemaining).toBe(3);
+  expect(bleed.stackRemainingTurns).toEqual([3]);
 });
 
 test("cleanse artifacts refund the caster and shield the party from the bearer's max HP", () => {

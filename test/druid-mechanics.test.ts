@@ -1186,10 +1186,9 @@ describe("shields", () => {
     test("a monster's basic attack on a shielded bearer reflects only the damage that got through", () => {
       const { ctx, hero, caster, rat } = setup(4);
       rat.attack = 200;
-      const target = ctx.party[0]!;
-      target.maxHp = target.hp = 1000;
-      target.defense = 0;
       for (const c of ctx.party) {
+        c.maxHp = c.hp = 1000;
+        c.defense = 0;
         c.equippedAbilityId = "thornhide";
         place("fx-ward", caster, c);
       }

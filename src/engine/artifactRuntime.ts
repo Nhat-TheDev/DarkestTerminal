@@ -3,7 +3,7 @@ import { getArtifact, getArtifactAtGrade } from "../data/artifacts";
 import { BALANCE } from "../data/balanceConfig";
 import { COMBAT_FX, getDamageAttackVisual } from "../data/combatFx";
 import { getSkill } from "../data/classes";
-import { getStatusEffect, statusFamilyOf } from "../data/statusEffects";
+import { getStatusEffect, isInert, statusFamilyOf } from "../data/statusEffects";
 import { t } from "../data/strings";
 import { artifactShieldCapacity, grantArtifactShield, totalArtifactShield } from "./artifactEffects";
 import { activeStatusCombatStatSum, characterBaseStats, removeArtifactFromCharacter } from "./party";
@@ -674,10 +674,10 @@ function prepareCleanse(
 }
 
 function healArtifactRecipient(target: Character, amount: number, log?: LogEntry[], sourceId = target.id): (() => Character[]) | null {
-  if (!target.isAlive || target.hp <= 0 || target.hp >= target.maxHp || amount <= 0) return null;
+  if (!target.isAlive || isInert(target) || target.hp <= 0 || target.hp >= target.maxHp || amount <= 0) return null;
   return () => {
     const recovered = Math.min(target.maxHp - target.hp, amount);
-    if (!target.isAlive || recovered <= 0) return [];
+    if (!target.isAlive || isInert(target) || recovered <= 0) return [];
     target.hp += recovered;
     log?.push({ text: t("resolver.heal", { target: target.name, amount: recovered }), kind: "heal",
       effect: { targetId: target.id, sourceId, visual: COMBAT_FX.outcomes.heal } });
@@ -1003,7 +1003,7 @@ function prepareSkillResult(
   if (operation.kind !== "spreadSkillHeal" || !event.ordinary) return null;
   const recipients = event.recipients.filter((entry) => living.some((member) => member.id === entry.targetId));
   const target = living.reduce<Character | undefined>((lowest, ally) => {
-    if (ally === owner || ally.hp >= ally.maxHp || (recipients.length === 1 && ally.id === first.targetId)) return lowest;
+    if (ally === owner || isInert(ally) || ally.hp >= ally.maxHp || (recipients.length === 1 && ally.id === first.targetId)) return lowest;
     return !lowest || ally.hp * lowest.maxHp < lowest.hp * ally.maxHp ? ally : lowest;
   }, undefined);
   if (!target) return null;
@@ -1157,7 +1157,12 @@ function prepareDirectActionResult(
           if (addsStack) {
             resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: status.statusEffectId, durationTurns: Math.max(status.turnsRemaining ?? 0, extended, 2) },
               owner, target, { log: log ?? [], effectSource: { kind: "artifact", actorId: owner.id, artifactInstanceId: instance.instanceId } });
-          } else status.turnsRemaining = extended;
+          } else if (status.stackRemainingTurns) {
+            status.stackRemainingTurns = status.stackRemainingTurns.map((turns) => Math.min(operation.maxTurns, turns + 1));
+            status.turnsRemaining = Math.max(...status.stackRemainingTurns);
+          } else {
+            status.turnsRemaining = extended;
+          }
           return [];
         };
       }
@@ -1964,7 +1969,7 @@ export function dispatchArtifactEvent(state: GameState, event: ArtifactEvent, lo
   }
   const affected = new Set<Character>();
   for (const { owner, resource, amount } of reserved) {
-    if (!owner.isAlive) continue;
+    if (!owner.isAlive || (resource === "hp" && isInert(owner))) continue;
     if (resource === "fear") {
       if (adjustFear(owner, -amount) !== 0) affected.add(owner);
       continue;
