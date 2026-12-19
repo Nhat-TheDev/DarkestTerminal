@@ -1,6 +1,6 @@
 import { describe, test, expect } from "bun:test";
 import { CONFIGURED_TEMPLE_CHANCE, withTempleChance } from "./setup";
-import { findCurveIssues, findCurveWarnings, guardCases, bossBandAt, MIN_GUARD_WIN_RATE, type BenchRow } from "../tools/curve/bench";
+import { benchRow, rowKey, FOUNDER_WIN_RATE_SLACK, BOSS_HP_LOST_TOLERANCE, findCurveIssues, findCurveWarnings, guardCases, bossBandAt, MIN_GUARD_WIN_RATE, type BenchRow } from "../tools/curve/bench";
 import { sampleIndices } from "../tools/curve/benchmark";
 import { runRows, workerCount } from "../tools/curve/pool";
 import { TEAMS } from "../tools/random-play/team";
@@ -16,19 +16,35 @@ describe("curve benchmark & workers", () => {
     expect(await sampleIndices([])).toEqual([]);
   });
 
-  test("workerCount and runRows preserve order and reject invalid inputs", async () => {
+  const cases = guardCases().slice(0, 3);
+  const options = { teams: TEAMS.slice(0, 1), level: "avg" as const, precision: 0.05, batchPerTeam: 2, maxFights: 2 };
+
+  test("benchRow rejects invalid batch sizes", () => {
+    for (const batchPerTeam of [0, -1, 1.5, NaN, Infinity]) {
+      expect(() => benchRow(cases[0]!, { ...options, batchPerTeam })).toThrow("batchPerTeam");
+    }
+  });
+
+  test("workerCount caps the pool and rejects zero workers", () => {
     expect(workerCount("auto", 1)).toBe(1);
     expect(() => workerCount("0", 4)).toThrow("--workers");
-    const cases = guardCases().slice(0, 2);
-    const options = { teams: TEAMS.slice(0, 1), level: "avg" as const, precision: 0.05, maxFights: 4 };
+  });
+
+  test("runRows rejects duplicate guards", async () => {
+    await expect(runRows([cases[0]!, cases[0]!], options, 2, false, () => {})).rejects.toThrow("Duplicate");
+  });
+
+  test("runRows returns the same ordered rows with one or two workers", async () => {
     const collect = async (workers: number) => {
       const rows: BenchRow[] = [];
-      await runRows(cases, options, workers, true, ({ row }) => rows.push(row));
+      await runRows(cases, options, workers, false, ({ row }) => rows.push(row));
       return rows;
     };
     const serial = await withTempleChance(CONFIGURED_TEMPLE_CHANCE, () => collect(1));
+    expect(serial).toHaveLength(3);
+    expect(serial.map(rowKey)).toEqual(cases.map(rowKey));
+    for (const row of serial) expect(row.fights).toBe(2);
     expect(await collect(2)).toEqual(serial);
-    await expect(runRows([cases[0]!, cases[0]!], options, 2, false, () => {})).rejects.toThrow("Duplicate");
   }, 20000);
 });
 
@@ -50,5 +66,19 @@ describe("curve check rules", () => {
     const outOfBand = [row("a", "boss", 95, { winRate: band.max + 0.2, winLow: band.max + 0.1, winHigh: band.max + 0.3 }), { ...founder, winRate: 0.02, winLow: 0, winHigh: 0.04 }];
     expect(findCurveIssues(outOfBand)).toEqual([]);
     expect(findCurveWarnings(outOfBand)).toEqual([expect.stringContaining("a boss 95 wins")]);
+  });
+
+  test("final boss win rate may exceed the hardest guard only within the allowance", () => {
+    const guards = [row("easy", "elite", 11), row("hard", "elite", 12, { winRate: 0.4 })];
+    const limit = 0.4 + FOUNDER_WIN_RATE_SLACK;
+    expect(findCurveIssues([...guards, { ...founder, winRate: limit }])).toEqual([]);
+    expect(findCurveIssues([...guards, { ...founder, winRate: limit + 0.01 }])).toEqual([expect.stringContaining("hardest guard")]);
+  });
+
+  test("boss HP loss may fall below the preceding elite only within tolerance", () => {
+    const elite = row("a", "elite", 14);
+    const limit = elite.hpLost - BOSS_HP_LOST_TOLERANCE;
+    expect(findCurveIssues([elite, row("a", "boss", 15, { hpLost: limit })])).toEqual([]);
+    expect(findCurveIssues([elite, row("a", "boss", 15, { hpLost: limit - 0.01 })])).toEqual([expect.stringContaining("less than its elite")]);
   });
 });

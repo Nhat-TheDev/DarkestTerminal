@@ -1,22 +1,20 @@
 import { describe, expect, test } from "bun:test";
 import racesJson from "../data/monster-races.json";
-import traitsJson from "../data/monster-traits.json";
 import { getRace, getTrait, resolveRaceProfile } from "../src/data/monsterRaces";
 import { MONSTER_ARCHETYPES, spawnMonster } from "../src/data/monsters";
 import { resolveSkillEffect, type Actor } from "../src/engine/resolver";
-import type { RaceDefinition, TraitDefinition } from "../src/types";
+import type { RaceDefinition } from "../src/types";
 import { makeCtx } from "./helpers";
 
 describe("monster-races.json / monster-traits.json", () => {
   const races = racesJson as unknown as RaceDefinition[];
-  const traits = traitsJson as unknown as TraitDefinition[];
 
   test("every race has at least 1 subRace and plated trait does not collide with MonsterType", () => {
     expect(races.length).toBeGreaterThan(0);
     for (const race of races) {
       expect(race.subRaces.length).toBeGreaterThanOrEqual(1);
     }
-    expect(traits.find((t) => t.id === "armored")).toBeUndefined();
+    expect(() => getTrait("armored")).toThrow();
   });
 
   test("every archetype's race resolves without throwing", () => {
@@ -28,12 +26,11 @@ describe("monster-races.json / monster-traits.json", () => {
 
 describe("resolveRaceProfile", () => {
   const races = racesJson as unknown as RaceDefinition[];
-  const traits = traitsJson as unknown as TraitDefinition[];
 
-  test("subRace overrides race keys while inheriting others, and traits add on top (clamped to 100)", () => {
+  test("subRace overrides race keys while inheriting others", () => {
     const raceWithSub = races.find((r) => r.subRaces.length > 0 && Object.keys(r.profile.resistPercent ?? {}).length > 0) ?? races[0]!;
     const sub = raceWithSub.subRaces[0]!;
-    const trait = traits[0]!;
+    const trait = getTrait("venomous");
     const profile = resolveRaceProfile(raceWithSub.id, sub.id, [trait.id]);
 
     for (const key of ["physical", "magic", "fire", "ice", "lightning", "poison", "bleed", "holy"] as const) {
@@ -41,9 +38,21 @@ describe("resolveRaceProfile", () => {
       const expected = Math.min(100, base + (trait.profile.resistPercent?.[key] ?? 0));
       expect(profile.resistPercent[key]).toBe(expected);
     }
-    expect(profile.statBuff.attackPercent).toBe(
-      (raceWithSub.profile.statBuff?.attackPercent ?? 0) + (sub.profile.statBuff?.attackPercent ?? 0) + (trait.profile.statBuff?.attackPercent ?? 0),
-    );
+  });
+
+  test("two nonzero trait bonuses add to the base speed", () => {
+    const ids = ["flying", "swift"];
+    const bonuses = ids.map((id) => getTrait(id).profile.statBuff!.speedFlat!);
+    for (const bonus of bonuses) expect(bonus).toBeGreaterThan(0);
+    const base = resolveRaceProfile("beast", "predator", []).statBuff.speedFlat;
+    expect(resolveRaceProfile("beast", "predator", ids).statBuff.speedFlat).toBe(base + bonuses[0]! + bonuses[1]!);
+  });
+
+  test("poison resistance above 100 is capped after applying a trait", () => {
+    const base = resolveRaceProfile("shadow-creature", "wraithkin", []).resistPercent.poison;
+    const bonus = getTrait("venomous").profile.resistPercent!.poison!;
+    expect(base + bonus).toBeGreaterThan(100);
+    expect(resolveRaceProfile("shadow-creature", "wraithkin", ["venomous"]).resistPercent.poison).toBe(100);
   });
 
   test("getRace and getTrait throw on unknown ids", () => {

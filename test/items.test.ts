@@ -319,6 +319,7 @@ describe("consumable catalog data", () => {
     resolveRound(combat, ctx);
     const buffStatus = getStatusEffect(getItem("spark-salt").effects[0]!.statusEffectId!);
     const expectedBonus = buffStatus.perTurnEffects?.find((e) => e.kind === "modifyCombatStat" && e.combatStat === "magicPower")?.amount ?? 0;
+    expect(expectedBonus).toBeGreaterThan(0);
     expect(mage.magicPower).toBe(before + expectedBonus);
   });
 });

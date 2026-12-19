@@ -238,17 +238,20 @@ describe("footers resolve against a live game", () => {
   test("no screen ever renders an unresolved template or an empty bracket", async () => {
     const { renderer, mockInput, renderOnce, captureCharFrame } = await createTestRenderer({ width: 130, height: 47 });
     const app = new App(renderer, new Game(7));
-    await renderOnce();
-
-    let guard = 0;
-    while (app.debugUiState.kind !== "gameover" && guard < 600) {
-      guard++;
-      const frame = captureCharFrame();
-      expect(frame).not.toContain("{{");
-      expect(frame).not.toContain("[] ");
-      const kind = app.debugUiState.kind;
-      mockInput.pressKey(kind === "roomReward" || kind === "skillDetail" ? "RETURN" : "1");
-      await renderOnce();
+    try {
+      let previous = "";
+      for (let step = 0; step < 600 && app.debugUiState.kind !== "gameover"; step++) {
+        await renderOnce();
+        const frame = captureCharFrame();
+        const kind = app.debugUiState.kind;
+        if (kind === "rest" && frame === previous && !app.debugRevealActive) break;
+        expect(frame).not.toContain("{{");
+        expect(frame).not.toContain("[] ");
+        previous = frame;
+        mockInput.pressKey(kind === "roomReward" || kind === "skillDetail" ? "RETURN" : "1");
+      }
+    } finally {
+      renderer.destroy();
     }
   }, 30000);
 });

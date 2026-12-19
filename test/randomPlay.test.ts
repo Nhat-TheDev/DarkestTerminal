@@ -95,7 +95,9 @@ describe("random-play bot and summary", () => {
   test("plays a short run end to end and collects a gallery", async () => {
     const result = await playRun({ gameSeed: 1, botSeed: 7920, maxSteps: 40, team: TEAMS[0]! });
     expect(result.steps).toBe(40);
-    expect(result.gallery.length).toBeGreaterThan(3);
+    expect(result.gallery.map((shot) => shot.uiKind)).toEqual(
+      expect.arrayContaining(["pickAction", "pickSkill", "skillDetail", "pickTarget", "floorMap", "saveMenu"]),
+    );
     expect(result.outcome).toBe("max steps");
     expect(result.failures).toEqual([expect.objectContaining({ type: "stepLimit" })]);
   }, 120000);
