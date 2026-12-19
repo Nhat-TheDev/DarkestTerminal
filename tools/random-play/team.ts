@@ -11,13 +11,15 @@ import { barsOf } from "../../src/engine/monsterBars";
 import type { Rng } from "../../src/engine/rng";
 import { pendingReflectionOptions } from "../../src/ui/screens/events";
 import { getRoom } from "../../src/engine/dungeon";
+import { forgeTargetError } from "../../src/engine/forge";
+import { forgePaymentOptions } from "../../src/ui/screens/forge";
 import { getArtifact } from "../../src/data/artifacts";
 import { getStatusEffect, isInert, statusSatisfiesRequirement } from "../../src/data/statusEffects";
 import { BALANCE } from "../../src/data/balanceConfig";
 import { CAMP_KIT_ITEM_ID } from "../../src/data/items";
 import { getSummonArchetype, getSummonCast, getSummonSkill } from "../../src/data/summons";
-import { combatInventoryEntries, skillEntries } from "../../src/ui/state";
-import { ITEM_PAGE_SIZE } from "../../src/ui/pagination";
+import { combatInventoryEntries, ownedArtifactEntries, skillEntries } from "../../src/ui/state";
+import { ITEM_PAGE_SIZE, PAGE_SIZE } from "../../src/ui/pagination";
 import type { Character, CombatantRef, Id, ItemDefinition, Monster, Room, SkillDefinition, SkillEffect, StatusEffectDefinition, ActiveStatusEffect, Summon } from "../../src/types";
 import type { FooterInfo } from "./checks";
 import { SATIETY_TARGET } from "./curve";
@@ -636,7 +638,7 @@ export function planTurn(game: Game, actor: Character, roles: Role[], memory: Fi
   const guardFight = getRoom(game.state.floor, game.state.currentRoomId).type === "boss";
 
   const known = skillEntries(actor);
-  const usable = known.filter((s) => checkSkillUsable(actor, s) === null && !isCommandSkill(s));
+  const usable = known.filter((s) => checkSkillUsable(actor, s, game.ctx) === null && !isCommandSkill(s));
   const healer = roles.includes("healer");
   // A healer counts calling up a healing minion as a heal, while that minion is not already on the field.
   const minionHeals = (skills: SkillDefinition[]) =>
@@ -902,7 +904,7 @@ export class TeamPolicy {
   private memoryCombat: unknown = null;
   private itemPage = 0;
 
-  constructor(private readonly team: Team, private readonly rng: Rng) {}
+  constructor(private readonly team: Team, private readonly rng: Rng, private readonly forgePayment?: "artifact" | "coins") {}
 
   private rolesOf(actor: Character): Role[] {
     return this.team.members.find((m) => m.classId === actor.classId)?.roles ?? ["striker"];
@@ -1007,12 +1009,28 @@ export class TeamPolicy {
       }
       case "roomReward":
         return ui.viewing ? "1" : "RETURN";
+      case "forgeTarget": {
+        const index = ownedArtifactEntries(s.party).findIndex(({ instance }) => !forgeTargetError(s, instance.instanceId)
+          && forgePaymentOptions(game, instance.instanceId).some((option) => !option.reason));
+        return index < 0 ? "RETURN" : this.forgeListKey(index, app.getListPage());
+      }
+      case "forgePayment": {
+        const options = forgePaymentOptions(game, ui.targetInstanceId);
+        const preferred = this.forgePayment ?? (this.rng.next() < 0.5 ? "artifact" : "coins");
+        const preferredIndex = options.findIndex((option) => !option.reason && option.payment.kind === preferred);
+        const index = preferredIndex < 0 ? options.findIndex((option) => !option.reason) : preferredIndex;
+        return index < 0 ? "RETURN" : this.forgeListKey(index, app.getListPage());
+      }
+      case "forgePreview":
+        return "1";
+      case "forgeResult":
+        return "RETURN";
       case "artifactDecision": {
         const pending = s.pendingArtifactDecision;
-        return pending && !pending.forceEquip && getArtifact(pending.artifactId).isCursed ? "2" : "1";
+        return pending && !pending.forceEquip && getArtifact(pending.artifact.artifactId).isCursed ? "2" : "1";
       }
       case "artifactDecisionPickCharacter": {
-        const counts = s.party.filter((c) => c.isAlive).map((c) => c.equippedArtifactIds.length);
+        const counts = s.party.filter((c) => c.isAlive).map((c) => c.equippedArtifacts.length);
         if (counts.length === 0) return "ESCAPE";
         return String(counts.indexOf(Math.min(...counts)) + 1);
       }
@@ -1031,5 +1049,11 @@ export class TeamPolicy {
       default:
         return null;
     }
+  }
+
+  private forgeListKey(index: number, currentPage: number): string {
+    const page = Math.floor(index / PAGE_SIZE);
+    if (page === currentPage) return String(index % PAGE_SIZE + 1);
+    return page > currentPage ? "ARROW_RIGHT" : "ARROW_LEFT";
   }
 }

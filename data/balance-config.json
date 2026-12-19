@@ -443,6 +443,17 @@
     }
   },
   "artifacts": {
+    "permanentSpeedBonusCap": 6,
+    "mpRefundCapPercent": 80,
+    "mpDiscountCapPercent": 45,
+    "mitigationCapPercent": 40,
+    "damageBonusCapPercent": 100,
+    "forgeMilestoneInterval": 5,
+    "forgeCoinFees": { "common": 25, "rare": 35, "unique": 50, "epic": 75 },
+    "forgeSuccessPercent": 50,
+    "forgeDestructionPercent": 5,
+    "shieldCeilingBaseHpPercent": 30,
+    "shieldCeilingCurrentMaxHpPercent": 50,
     "floorsPerStep": 10,
     "anchorFirstFloor": 31,
     "tilt": 2.5,

@@ -3667,6 +3667,22 @@ boot();
     const isCursed = checkboxField("Cursed", entry.isCursed);
     const escapesLeaveAmbush = checkboxField("Escapes the Leave ending's ambush while equipped", entry.escapesLeaveAmbush);
     const restrictedDropSources = checkboxGroup(["boss", "hpGamble"], entry.restrictedDropSources || []);
+
+    // Scalar Rule and Forge fields.
+    const forgeExclusion = selectInput([["", "— (eligible)"], "cursed", "narrative", "specialist", "design"], entry.forgeExclusion || "");
+    const blocksConsumableMp = checkboxField("Blocks consumable MP", entry.blocksConsumableMp);
+    const dotDamageReductionPercent = numberInput(entry.dotDamageReductionPercent, "1");
+    const skillHealingPenaltyPercent = numberInput(entry.skillHealingPenaltyPercent, "1");
+    const partyFaithLossReductionPercent = numberInput(entry.partyFaithLossReductionPercent, "1");
+    const summonActionBonus = numberInput(entry.summonActionBonus, "1");
+    const skillCostIncreasePercent = numberInput(entry.skillCostIncreasePercent, "1");
+
+    // Structured Rule and Forge fields remain JSON-editable.
+    const structuredKeys = ["statPackage", "rules", "upgradeProfile", "statusStackBonus", "satietyDrain"];
+    const structuredEditor = el("textarea", { rows: "10", style: "width:100%;font-family:monospace" }, [
+      document.createTextNode(JSON.stringify(Object.fromEntries(structuredKeys.filter((key) => key in entry).map((key) => [key, entry[key]])), null, 2)),
+    ]);
+
     const effectsEditor = effectListEditor("Effects", entry.effects, artifactEffectRow);
 
     formEl.replaceChildren(
@@ -3674,15 +3690,60 @@ boot();
       field("Description", description),
       el("fieldset", {}, [el("legend", { text: "Flags" }), isCursed, escapesLeaveAmbush]),
       el("fieldset", {}, [el("legend", { text: "Restricted drop sources (optional — leave unchecked for a normal roll-table drop)" }), restrictedDropSources]),
+      el("fieldset", {}, [
+        el("legend", { text: "Rule and Forge data" }),
+        el("div", { class: "row" }, [field("Forge exclusion", forgeExclusion), blocksConsumableMp]),
+        el("div", { class: "row" }, [
+          field("DoT damage reduction (%)", dotDamageReductionPercent),
+          field("Skill healing penalty (%)", skillHealingPenaltyPercent),
+          field("Party faith loss reduction (%)", partyFaithLossReductionPercent),
+        ]),
+        el("div", { class: "row" }, [
+          field("Summon action bonus", summonActionBonus),
+          field("Skill MP cost increase (%)", skillCostIncreasePercent),
+        ]),
+        field("Structured fields: statPackage, rules, upgradeProfile, statusStackBonus, satietyDrain (JSON)", structuredEditor),
+      ]),
       effectsEditor
     );
 
+    const optionalNumber = (out, key, input, min, max) => {
+      const raw = String(input.value ?? "").trim();
+      if (raw === "") return;
+      const num = Number(raw);
+      if (!Number.isFinite(num) || num < min || (max !== undefined && num > max)) {
+        throw new Error(`${key} must be a number${max !== undefined ? ` between ${min} and ${max}` : ` >= ${min}`}.`);
+      }
+      out[key] = num;
+    };
+
     return {
       collect() {
-        const out = { id: id.value.trim(), name: name.value.trim(), description: description.value.trim(), rarity: rarity.value, effects: effectsEditor._collect() };
+        const out = {
+          id: id.value.trim(),
+          name: name.value.trim(),
+          description: description.value.trim(),
+          rarity: rarity.value,
+          effects: effectsEditor._collect(),
+        };
         if (isCursed._checkbox.checked) out.isCursed = true;
         if (escapesLeaveAmbush._checkbox.checked) out.escapesLeaveAmbush = true;
         if (restrictedDropSources._values().length) out.restrictedDropSources = restrictedDropSources._values();
+        if (forgeExclusion.value) out.forgeExclusion = forgeExclusion.value;
+        if (blocksConsumableMp._checkbox.checked) out.blocksConsumableMp = true;
+        optionalNumber(out, "dotDamageReductionPercent", dotDamageReductionPercent, 1, 100);
+        optionalNumber(out, "skillHealingPenaltyPercent", skillHealingPenaltyPercent, 1, 100);
+        optionalNumber(out, "partyFaithLossReductionPercent", partyFaithLossReductionPercent, 1, 100);
+        optionalNumber(out, "summonActionBonus", summonActionBonus, 0);
+        optionalNumber(out, "skillCostIncreasePercent", skillCostIncreasePercent, 1, 100);
+        const structured = JSON.parse(structuredEditor.value || "{}");
+        if (!structured || typeof structured !== "object" || Array.isArray(structured)) {
+          throw new Error("Artifact structured rule data must be a JSON object.");
+        }
+        for (const [key, value] of Object.entries(structured)) {
+          if (!structuredKeys.includes(key)) throw new Error(`Unknown Artifact rule field: ${key}`);
+          out[key] = value;
+        }
         return out;
       },
     };

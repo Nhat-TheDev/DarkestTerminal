@@ -1,3 +1,4 @@
+import type { ArtifactInstance, ArtifactShieldContribution } from "./items";
 import type { Id, SurvivalStats } from "./base";
 import type { AttackRange, MonsterType } from "./monsters";
 import type { DamageType, CombatStat, CombatRole, PartyResourceDefinition, SkillDefinition, ActiveStatusEffect } from "./skills";
@@ -151,7 +152,8 @@ export interface Character {
   /** Dice in hand during a fight, for a class with `CharacterClass.dice`; absent outside combat. */
   dice?: number;
   deathSaveUsed?: boolean;
-  equippedArtifactIds: Id[];
+  equippedArtifacts: ArtifactInstance[];
+  artifactShields?: ArtifactShieldContribution[];
   /** Fixed at character select for the whole run; `null`/absent = none. */
   equippedAbilityId?: Id | null;
 }

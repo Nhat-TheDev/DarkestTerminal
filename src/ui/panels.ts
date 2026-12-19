@@ -7,7 +7,7 @@ import { partyResourceOwner } from "../engine/partyResource";
 import { getFearTier, isHelpfulStatusEffect } from "../engine/resolver";
 import { isPartyDying, isPartyExhausted } from "../engine/survival";
 import { getAbility } from "../data/abilities";
-import { getArtifact } from "../data/artifacts";
+import { artifactInstanceName } from "../data/artifacts";
 import { BALANCE } from "../data/balanceConfig";
 import { getClass } from "../data/classes";
 import { getEvent } from "../data/events";
@@ -134,7 +134,7 @@ function characterLines(game: Game, c: Character, satiety: number): SidebarGroup
   if (hand && c.dice !== undefined) fearLine.push(plainChunk("  "), colorChunk(t("ui.diceStat", { count: c.dice, max: hand.maxCount }), PALETTE.title));
 
   const abilityLines: TextChunk[][] = c.equippedAbilityId ? [[plainChunk("  "), colorChunk(`${ABILITY_ICON} ${getAbility(c.equippedAbilityId).name}`, PALETTE.title)]] : [];
-  const artifactLines: TextChunk[][] = c.equippedArtifactIds.map((artifactId) => [plainChunk("  "), colorChunk(`${ARTIFACT_ICON} ${getArtifact(artifactId).name}`, PALETTE.title)]);
+  const artifactLines: TextChunk[][] = c.equippedArtifacts.map((instance) => [plainChunk("  "), colorChunk(`${ARTIFACT_ICON} ${artifactInstanceName(instance)}`, PALETTE.title)]);
   const buffLines: TextChunk[][] = [];
   const debuffLines: TextChunk[][] = [];
   for (const eff of c.activeStatusEffects) {

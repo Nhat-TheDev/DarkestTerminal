@@ -1,4 +1,6 @@
-import type { ActiveStatusEffect, Character, Combatant, CombatantRef, CombatState, GrowthSwapStat, LogEntry, Monster, SkillDefinition } from "../types";
+import { isMonster, isSummon } from "./actors";
+import { artifactDirectDamageExposure } from "./damageMath";
+import type { ArtifactAttackProfile, ArtifactDamageTarget, ArtifactEvent, ArtifactEventToken, ArtifactGuardRecovery, ArtifactHealRecipient, ArtifactHostileTarget, ArtifactOffense, ArtifactRecovery, CleansedArtifactStatus, DirectArtifactAction, Id, ActiveStatusEffect, Character, Combatant, CombatantRef, CombatState, GrowthSwapStat, LogEntry, Monster, SkillDefinition } from "../types";
 import { getClass, passiveRankDef } from "../data/classes";
 import { classGrowthBonus } from "../data/levelGrowth";
 import { GROWTH_WEIGHTS } from "../data/growthWeights";
@@ -9,7 +11,7 @@ import { formShell } from "./monsterShell";
 import { autoDamageEntries } from "./artifacts";
 import { t } from "../data/strings";
 import { BALANCE } from "../data/balanceConfig";
-import { applyDyingDamage, applyRoundFear, applyVictoryFearRelief, isPartyDying } from "./survival";
+import { fearGainForRound, applyDyingDamage, applyRoundFear, applyVictoryFearRelief, isPartyDying } from "./survival";
 import { absorbFearGain, initPartyResource, partyResourcePowerPercent } from "./partyResource";
 import { advanceBar } from "./monsterBars";
 import { fadeDamageMemory, fillTelegraphMeter, finishMonsterTurn, runMonsterTurn } from "./monsterAI";
@@ -45,7 +47,7 @@ import {
   tagLogRange,
   type EngineContext,
 } from "./combatRefs";
-import { tickSummonLife } from "./combatSummons";
+import { syncConductedAuras, tickSummonLife } from "./combatSummons";
 import { detonateStatus, tickField } from "./combatDevices";
 import { gainRankTokens } from "./combatHits";
 import { afterDeaths } from "./combatCast";
@@ -84,6 +86,7 @@ export {
   allLivingCharactersHaveQueuedActions,
   channelStatus,
   checkItemUsable,
+  itemManaIsBlocked,
   checkSkillUsable,
   commandableSummons,
   commandedSkill,
@@ -118,6 +121,7 @@ export function startCombat(roomId: string, monsterIds: string[], ctx: EngineCon
       return { ref: { kind: "monster" as const, id: m.id }, speed: m.speed };
     }),
   ];
+  ctx.initializeCombatArtifacts?.(ctx.monsters.filter((monster) => monsterIds.includes(monster.id) && monster.hp > 0));
   for (const id of monsterIds) formShell(ctx.monsters.find((m) => m.id === id)!, ctx.rng);
   const combat: CombatState = {
     roomId,
@@ -244,7 +248,7 @@ function runArtifactAutoDamage(combat: CombatState, ctx: EngineContext): void {
             );
             continue;
           }
-          const amount = Math.round(effect.amount * damageTakenMultiplier(target));
+          const amount = Math.round(effect.amount * damageTakenMultiplier(target) * (1 + artifactDirectDamageExposure(character, target) / 100));
           const hpBefore = target.hp;
           target.hp = Math.max(0, target.hp - amount);
           const hpLost = hpBefore - target.hp;
@@ -300,8 +304,84 @@ function tryTriggerOverwatch(monsterRef: CombatantRef, combat: CombatState, ctx:
   );
 }
 
-export function resolveRound(combat: CombatState, roundCtx: EngineContext, floorDepth = 1, satiety = 100, faith = BALANCE.faith.initial): void {
+export function recordHostileHpLoss(ctx: EngineContext, targetId: Id, attackerId: Id): void {
+  const history = ctx.hostileDamageByOwner;
+  if (!history) return;
+  const attackers = history.get(targetId) ?? new Set<Id>();
+  attackers.add(attackerId);
+  history.set(targetId, attackers);
+}
+
+export interface ArtifactRoundHooks {
+  onCharacterTurn(ownerId: Id, log: LogEntry[], enemies: Monster[]): void;
+  onFearLossRolled(ownerId: Id, log: LogEntry[]): boolean;
+  onFearActionLost(ownerId: Id, log: LogEntry[]): void;
+  onCharacterTurnEnded(ownerId: Id, log: LogEntry[]): void;
+  onPaidSkillExecuted(result: Omit<Extract<ArtifactEvent, { kind: "paidSkillExecuted" }>, "token">, log: LogEntry[]): void;
+  onOwnSkillExecuted?(event: Omit<Extract<ArtifactEvent, { kind: "ownSkillExecuted" }>, "token">, token: ArtifactEventToken, log: LogEntry[]): void;
+  beginAction(): ArtifactEventToken;
+  prepareRecovery(owner: Character, fromItem: boolean, token: ArtifactEventToken): ArtifactRecovery | undefined;
+  prepareOffense(owner: Character, attackers: ReadonlySet<Id>, token: ArtifactEventToken, profile: ArtifactAttackProfile): ArtifactOffense | undefined;
+  onBasicAttackHit(ownerId: Id, token: ArtifactEventToken, log: LogEntry[]): void;
+  onDirectActionResolved(ownerId: Id, outcome: DirectArtifactAction, token: ArtifactEventToken, log: LogEntry[]): void;
+  onPaidDebuffResolved(event: Extract<ArtifactEvent, { kind: "paidDebuffResolved" }>, log: LogEntry[]): void;
+  onSkillKilled(ownerId: Id, skillId: Id, basic: boolean, token: ArtifactEventToken, log: LogEntry[], channelPulse?: true): void;
+  onSkillHealed(ownerId: Id, ordinary: boolean, recipients: ArtifactHealRecipient[], token: ArtifactEventToken, log: LogEntry[]): void;
+  onStatusesCleansed(ownerId: Id, ordinary: boolean, removed: CleansedArtifactStatus[], token: ArtifactEventToken, log: LogEntry[]): void;
+  onRoundEnded(): Character[];
+  takeDirectDamageBonus(ownerId: Id): number;
+  onHostileActionStarted(targets: ArtifactHostileTarget[], attackerSpeed: number, log: LogEntry[]): Map<Id, number>;
+  onInterceptionProposed(ally: Character, candidates: Character[]): { guardian: Character; recovery: ArtifactGuardRecovery } | undefined;
+  onEvadableHit(ownerId: Id, log: LogEntry[], attacker?: Monster, naturalDodge?: boolean): boolean;
+  onHostileHit(ownerId: Id, singleTarget: boolean, damage: number, blocked: number, used: Set<string>): number;
+  onOrdinaryFear(target: Character, amount: number, hostile: boolean, log: LogEntry[], spent?: Set<Id>): number;
+  onHostileStatus(wearer: Character, log: LogEntry[], attackId?: number): boolean;
+  splitIncomingHit?(attackId: number, target: Character, rawDamage: number): { recipient: Character; rawDamage: number }[] | undefined;
+  onCharacterDied?(ownerId: Id): void;
+  onSkillRelievedFear(event: Extract<ArtifactEvent, { kind: "skillRelievedFear" }>, log: LogEntry[]): void;
+  summonMultiplier(ownerId: Id, departingId?: Id): number;
+  onSummonEnd(ownerId: Id, enemies: Monster[], log: LogEntry[], cause?: "enemyAttack" | "dot" | "expired" | "manualDismiss" | "selfCost" | "summonerDeath"): void;
+  onEnemyDeath(enemy: Monster, enemies: Monster[], log: LogEntry[], deathBy?: "dot" | "direct" | "other", deathStatusEffectId?: Id, artifactTerminalDeath?: boolean): void;
+  onHostileDamage(targets: ArtifactDamageTarget[], direct: boolean, log: LogEntry[], attacker?: Monster, enemies?: Monster[], detail?: Pick<Extract<ArtifactEvent, { kind: "hostileDamage" }>, "attackId" | "sourceKind" | "enemyHit">): void;
+}
+
+export function resolveRound(combat: CombatState, roundCtx: EngineContext, floorDepth = 1, satiety = 100, faith = BALANCE.faith.initial, artifactHooks?: ArtifactRoundHooks): void {
   const ctx: EngineContext = { ...roundCtx, floorDepth, faith };
+  if (artifactHooks) {
+    const artifactDeathSources = new Map<Id, { deathBy: "dot" | "direct" | "other"; statusEffectId?: Id }>();
+    ctx.summonEndCauses = new Map();
+    ctx.hostileDamageByOwner = new Map();
+    ctx.monstersThatBeganTurn = new Set();
+    ctx.directDamageHistory = new Map();
+    ctx.artifactSummonMultiplier = artifactHooks.summonMultiplier;
+    ctx.reportSummonEnd = artifactHooks.onSummonEnd;
+    ctx.charactersThatActed = new Set();
+    ctx.ordinaryFear = (target, amount, hostile, log) => artifactHooks.onOrdinaryFear(target, amount, hostile, log);
+    ctx.artifactIncomingReaction = {
+      mitigate: (target, damage) => damage > 0 ? damage - artifactHooks.onHostileHit(target.id, false, damage, 0, new Set()) : damage,
+      resolved: (source, hit) => {
+        if (hit.hpLost > 0) recordHostileHpLoss(ctx, hit.target.id, source.id);
+        artifactHooks.onHostileDamage([hit], true, combat.log, source, undefined, { sourceKind: "reaction" });
+      },
+    };
+    ctx.cancelHostileStatus = (owner, log) => artifactHooks.onHostileStatus(owner, log);
+    ctx.artifactNaturalDodge = (ownerId, attacker) => { artifactHooks.onEvadableHit(ownerId, combat.log, attacker, true); };
+    ctx.recordArtifactDeathSource = (targetId, deathBy, statusEffectId) => {
+      artifactDeathSources.set(targetId, { deathBy, ...(statusEffectId ? { statusEffectId } : {}) });
+    };
+    const reported = new Set(ctx.monsters.filter((enemy) => enemy.hp <= 0).map((enemy) => enemy.id));
+    ctx.reportArtifactEnemyDeaths = (fight) => {
+      for (const owner of ctx.party) if (!owner.isAlive || owner.hp <= 0) artifactHooks.onCharacterDied?.(owner.id);
+      for (;;) {
+        const fallen = fight.combatants.find(({ ref }) => ref.kind === "monster" && !reported.has(ref.id) && !isActorAlive(getActorByRef(ref, ctx)));
+        if (!fallen) break;
+        const enemy = getActorByRef(fallen.ref, ctx) as Monster;
+        reported.add(enemy.id);
+        const source = artifactDeathSources.get(enemy.id);
+        artifactHooks.onEnemyDeath(enemy, livingTargetableMonsterRefs(fight, ctx).map((target) => getActorByRef(target, ctx) as Monster), fight.log, source?.deathBy ?? "other", source?.statusEffectId, enemy.artifactTerminalDeath === true);
+      }
+    };
+  }
   combat.phase = "resolution";
   combat.turnQueue = buildTurnQueue(combat, ctx);
   combat.activeTurnIndex = 0;
@@ -316,7 +396,34 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
     combat,
     combatActors(),
     (actor) => {
-      if (isActorAlive(actor)) tickDotEffects(actor, { party: ctx.party, log: combat.log, onDotEffect: (kind) => noteDotEffect(combat, actor, kind), detonate });
+      if (!isActorAlive(actor)) return;
+      tickDotEffects(actor, {
+        party: ctx.party, detonate, log: combat.log,
+        onDotEffect: (kind) => noteDotEffect(combat, actor, kind),
+        onArtifactObservation: artifactHooks ? (observation) => {
+          if (observation.kind !== "damage" || (!observation.hpLost && !observation.shieldAbsorbed)) return;
+          if (isMonster(actor)) {
+            if (observation.outcome === "killed") {
+              ctx.recordArtifactDeathSource?.(actor.id, "dot", observation.source.kind === "periodic" ? observation.source.statusEffectId : undefined);
+            }
+            return;
+          }
+          if (isSummon(actor) && observation.outcome === "killed") ctx.summonEndCauses?.set(actor.id, "dot");
+          if (!isCharacter(actor) && !isSummon(actor)) return;
+          const contributions = observation.periodicContributions ?? [{ actorId: observation.source.actorId, hpLost: observation.hpLost }];
+          let hpLost = 0;
+          for (const contribution of contributions) {
+            if (!ctx.monsters.some((monster) => monster.id === contribution.actorId)) continue;
+            recordHostileHpLoss(ctx, actor.id, contribution.actorId!);
+            hpLost += contribution.hpLost;
+          }
+          if (isSummon(actor) && hpLost > 0 && actor.hp <= 0) actor.hostileDeath = true;
+          artifactHooks.onHostileDamage([{ target: actor, hpBefore: observation.hpBefore, hpAfter: observation.hpAfter, hpLost: observation.hpLost,
+            shieldBefore: observation.shieldBefore, shieldAbsorbed: observation.shieldAbsorbed,
+            brokenArtifactShieldInstanceIds: observation.brokenArtifactShieldInstanceIds }], false, combat.log, undefined, undefined, { sourceKind: "dot" });
+          if (hpLost > 0) artifactHooks.onHostileDamage([{ target: actor, hpLost, shieldAbsorbed: observation.shieldAbsorbed }], false, combat.log);
+        } : undefined,
+      });
     },
     { cause: "dot", snapshot }
   );
@@ -337,26 +444,32 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
       unitId(actor),
       () => {
         if (ref.kind === "character") {
-          runCharacterTurn(ref, combat, ctx);
+          artifactHooks?.onCharacterTurn(ref.id, combat.log, livingTargetableMonsterRefs(combat, ctx).map((enemy) => getActorByRef(enemy, ctx) as Monster));
+          afterDeaths(combat, ctx);
+          syncConductedAuras(ctx);
+          runCharacterTurn(ref, combat, ctx, artifactHooks);
           actedRefs.push(ref);
+          ctx.charactersThatActed?.add(ref.id);
         } else if (ref.kind === "summon") {
           runSummonTurn(ref, combat, ctx);
         } else {
           // An Overwatch shot lands before the monster's own turn, so a status it causes (a broken
           // shell's stun) already counts as present for that turn.
+          ctx.monstersThatBeganTurn?.add(actor.id);
           fillTelegraphMeter(actor as Monster, combat, ctx);
           const interrupted = tryTriggerOverwatch(ref, combat, ctx);
           eligibleSpecial = specialStatusSnapshot(actor);
           if (interrupted) {
             if (isActorAlive(actor)) finishMonsterTurn(actor as Monster, combat, ctx);
           } else {
-            runMonsterTurn(ref, combat, ctx);
+            runMonsterTurn(ref, combat, ctx, artifactHooks);
           }
         }
         if (isActorAlive(actor)) {
           tickSpecialEffects(actor, eligibleSpecial, { log: combat.log, detonate });
           if (isCharacter(actor)) tickOverlay(actor, "ownTurn", overlay, combat.log);
         }
+        if (ref.kind === "character") artifactHooks?.onCharacterTurnEnded(ref.id, combat.log);
         afterDeaths(combat, ctx);
       },
       { snapshot, bySummon: ref.kind === "summon", summonActorId: ref.kind === "summon" ? ref.id : undefined }
@@ -419,9 +532,19 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
     }
     for (const ref of livingMonsterRefs(combat, ctx)) fadeDamageMemory(getActorByRef(ref, ctx) as Monster);
     if (!isCombatOver(combat, ctx)) {
-      runFearSession(combat, ctx, () => ctx.party.filter((c) => applyRoundFear(c, floorDepth, faith, (ch, gain) => absorbFearGain(ch, gain, combat, ctx)) !== 0));
+      runFearSession(combat, ctx, () => {
+        const changed = new Set(ctx.party.filter((c) => (
+          ctx.ordinaryFear ? ctx.ordinaryFear(c, absorbFearGain(c, fearGainForRound(c, floorDepth, faith), combat, ctx), false, combat.log)
+            : applyRoundFear(c, floorDepth, faith, (ch, gain) => absorbFearGain(ch, gain, combat, ctx))
+        ) !== 0));
+        for (const owner of artifactHooks?.onRoundEnded() ?? []) changed.add(owner);
+        return [...changed];
+      });
       if (isPartyDying(satiety)) {
-        runInSession(combat, null, () => applyDyingDamage(ctx.party, combat.log), {
+        runInSession(combat, null, () => {
+          applyDyingDamage(ctx.party, combat.log);
+          afterDeaths(combat, ctx);
+        }, {
           affectedIds: ctx.party.filter((c) => c.isAlive).map((c) => c.id),
           cause: "dying",
           snapshot,
@@ -438,6 +561,7 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
 
 /** Drops every combat-only resource the party carried through the fight that just ended. */
 export function clearCombatResources(ctx: EngineContext): void {
+  for (const actor of [...ctx.party, ...ctx.monsters, ...ctx.summons]) delete actor.artifactShields;
   for (const c of ctx.party) {
     preserveRankTokens(c);
     delete c.dice;

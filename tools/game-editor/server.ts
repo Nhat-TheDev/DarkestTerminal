@@ -5,6 +5,7 @@ import type { MonsterArchetype, MonsterTier, SkillDefinition, SkillEffect, Statu
 import { validateClass } from "../../src/data/classes";
 import { validateStatusEffect } from "../../src/data/statusEffects";
 import { MONSTER_ARCHETYPES, MONSTER_SKILLS, assertMonsterDataConsistent, assertMonsterKitConsistent } from "../../src/data/monsters";
+import { validateArtifactCatalog } from "../../src/data/artifactRules";
 import type { FearTier } from "../../src/engine/resolver";
 import { parseBackdrops, type BackdropsFile } from "../../src/data/backdrops";
 import { parseRoomNames, type RoomNameEntry } from "../../src/data/roomNames";
@@ -270,6 +271,7 @@ async function assertEffectAnimationsOnDisk(file: CombatFxConfig, pending: Recor
  */
 async function catalogErrorOnDisk(entityType: EntityType, entries: { id: string }[]): Promise<string | null> {
   try {
+    if (entityType === "artifact") validateArtifactCatalog(entries as ArtifactDefinition[]);
     if (entityType === "monster" || entityType === "monster-skill") {
       const archetypes = entityType === "monster" ? (entries as unknown as MonsterArchetype[]) : MONSTER_ARCHETYPES;
       const skills = entityType === "monster-skill" ? (entries as unknown as SkillDefinition[]) : MONSTER_SKILLS;

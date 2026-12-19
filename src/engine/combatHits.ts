@@ -1,10 +1,12 @@
+import { isPlayerSide, isSummon } from "./actors";
+import type { ResolveContext } from "./actors";
 import type { Character, CombatState, Id, LogEntry, Monster, SkillDefinition, SkillEffect } from "../types";
 import { getClass, ownPassiveRank, passiveFormBonus, passiveRankDef } from "../data/classes";
 import { getStatusEffect, isInert, statusAtRankLevel, statusDisplayName, statusSatisfiesRequirement } from "../data/statusEffects";
 import { alwaysHitChance, combinePercents, debuffResistPercent } from "./artifacts";
 import { t } from "../data/strings";
 import { BALANCE } from "../data/balanceConfig";
-import { applyHitFear } from "./survival";
+import { fearGainForHit, applyHitFear } from "./survival";
 import { combatHooks } from "./combatHooks";
 import { absorbFearGain, drainPartyResourceOnHit } from "./partyResource";
 import { noteAffected, noteBasicAttack, noteFearChange, noteSkillTarget, runInSession } from "./logSession";
@@ -220,7 +222,7 @@ export function withRecoveryVisual(source: Actor, log: LogEntry[], apply: () => 
  * scale the effect's own damage; with `alternatesWithMagic`, every second die scales off magic power.
  * Dice with no enemy left to take them are lost with the rest; the hand is empty afterwards. An ultimate's fear scaling applies to every die. Returns whether any die landed.
  */
-export function throwDice(effect: SkillEffect, skill: SkillDefinition, source: Character, combat: CombatState, ctx: EngineContext, log: LogEntry[]): boolean {
+export function throwDice(effect: SkillEffect, skill: SkillDefinition, source: Character, combat: CombatState, ctx: EngineContext, log: LogEntry[], observation?: ArtifactResolution): boolean {
   const hand = getClass(source.classId).dice;
   const count = source.dice ?? 0;
   if (!hand || count === 0) {
@@ -250,7 +252,7 @@ export function throwDice(effect: SkillEffect, skill: SkillDefinition, source: C
     noteSkillTarget(combat, source, target, [hit], true);
     const wasAlive = isActorAlive(target);
     const absorbed = { total: 0 };
-    const dealt = resolveOneDamageEffect(hit, { ...skill, isMagic: magic || (!effect.alternatesWithMagic && skill.isMagic) }, source, target, ctx, log, { guaranteedCrit: false, damageBonusPercent: 0 }, { absorbed });
+    const dealt = resolveOneDamageEffect(hit, { ...skill, isMagic: magic || (!effect.alternatesWithMagic && skill.isMagic) }, source, target, ctx, log, { guaranteedCrit: false, damageBonusPercent: 0 }, { absorbed, observation });
     landed = true;
     if (dealt > 0) {
       for (const hook of combatHooks) withRecoveryVisual(source, log, () => hook.onDamageDealt?.(source, target, dealt - absorbed.total, ctx, log));
@@ -279,13 +281,25 @@ export function findBreakBonusStatus(source: Actor) {
   return source.activeStatusEffects.find((s) => getStatusEffect(s.statusEffectId).breakBonus);
 }
 
+export type ArtifactResolution = Pick<ResolveContext, "ignoreFearDamagePenalty" | "splitIncomingHit" | "artifactEventToken" | "effectSource" | "onArtifactObservation" | "reduceIncomingArtifactHit" | "evadeIncomingArtifactHit" | "artifactDirectDamageBonusPercent" | "artifactNoncriticalHealHp" | "artifactOffense" | "artifactRecovery" | "nativeSummonMultiplier">;
+
+export function periodicSkillOutputBonus(skill: SkillDefinition, target: Actor, bonus?: number): ResolveContext["artifactFirstTickBonus"] {
+  if (!bonus) return undefined;
+  const effects = skill.effects?.filter((effect) => !effect.appliesToRelation || (effect.appliesToRelation === "ally") === isPlayerSide(target)) ?? [];
+  const damage = effects.some((effect) => effect.kind === "damage" || effect.kind === "throwDice") ? undefined : bonus;
+  const heal = effects.some((effect) => effect.kind === "heal") ? undefined : bonus;
+  return damage === undefined && heal === undefined ? undefined : { damage, heal };
+}
+
 interface OneHitOptions {
   potencyPercent?: number;
+  observation?: ArtifactResolution;
   linkedSummonId?: Id;
   unapplied?: boolean;
   executeHpFraction?: number;
   combat?: CombatState;
   absorbed?: { total: number };
+  onEvadedHit?: () => void;
 }
 
 export function resolveOneDamageEffect(
@@ -316,6 +330,7 @@ export function resolveOneDamageEffect(
     target,
     {
       log,
+      ...options.observation,
       faith: ctx.faith,
       isMagic: skill.isMagic,
       skillName: skill.name,
@@ -326,6 +341,17 @@ export function resolveOneDamageEffect(
       executeBonus: skill.executeBonus,
       bonusDamagePercent: stealthBreak.damageBonusPercent || undefined,
       castByOwnClassSkill,
+      evadeIncomingArtifactHit: skill.alwaysHits ? undefined : options.observation?.evadeIncomingArtifactHit,
+      onEvadedHit: options.onEvadedHit,
+      fromConsumable: skill.fromItem,
+      fromSkillRecovery: !skill.fromItem,
+      artifactFirstTickBonus: effect.kind === "applyStatusEffect" ? periodicSkillOutputBonus(skill, target, options.observation?.artifactOffense?.skillOutputBonus) : undefined,
+      nativeSummonMultiplier: options.observation?.nativeSummonMultiplier
+        ?? (isSummon(source) ? ctx.artifactSummonMultiplier?.(source.ownerId) : undefined),
+      allowArtifactDispel: ctx.allowArtifactDispel,
+      applyOrdinaryFear: ctx.ordinaryFear && ((target, amount, hostile) => ctx.ordinaryFear!(target, amount, hostile, log)),
+      artifactIncomingReaction: ctx.artifactIncomingReaction,
+      cancelHostileStatus: ctx.cancelHostileStatus && ((target) => ctx.cancelHostileStatus!(target, log)),
       linkedSummonId: options.linkedSummonId,
       potencyPercent: options.potencyPercent,
       shieldAbsorbed: options.absorbed,
@@ -357,7 +383,11 @@ export function applyAttackerBuffsOnHit(source: Character, target: Actor, ctx: E
 
 export function applyMonsterHitFear(source: Actor, target: Actor, combat: CombatState, ctx: EngineContext): void {
   drainPartyResourceOnHit(target, source, combat, ctx);
-  if (isCharacter(target) && isMonster(source) && applyHitFear(target, ctx.floorDepth ?? 1, ctx.faith ?? BALANCE.faith.initial, (c, gain) => absorbFearGain(c, gain, combat, ctx)) !== 0) noteFearChange(combat, target);
+  if (!isCharacter(target) || !isMonster(source)) return;
+  const depth = ctx.floorDepth ?? 1;
+  const faith = ctx.faith ?? BALANCE.faith.initial;
+  const change = ctx.ordinaryFear ? ctx.ordinaryFear(target, absorbFearGain(target, fearGainForHit(target, depth, faith), combat, ctx), true, combat.log) : applyHitFear(target, depth, faith, (c, gain) => absorbFearGain(c, gain, combat, ctx));
+  if (change) noteFearChange(combat, target);
 }
 
 /** Picks the family level a landed `rankWeights` status applies at; `assertRankWeights` vouches that every weighted level exists. */

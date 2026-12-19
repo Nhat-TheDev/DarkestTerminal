@@ -3,6 +3,7 @@ import type { Game } from "../../engine/game";
 import type { RoomType } from "../../types";
 import { FloorGraph, type Span } from "../../engine/floorGraph";
 import { getRoom } from "../../engine/dungeon";
+import { activePostBoss } from "../../engine/postBoss";
 import { t } from "../../data/strings";
 import { PALETTE, colorChunk, joinLines } from "../theme";
 
@@ -21,6 +22,12 @@ export function renderMain(game: Game): StyledText {
   const s = game.state;
   const here = getRoom(s.floor, s.currentRoomId);
   const lines: TextChunk[][] = [];
+  const service = activePostBoss(s);
+  if (service?.stage === "forge" && service.forgeRoomId) {
+    lines.push([colorChunk(t("ui.forgeTitle"), PALETTE.title)]);
+    lines.push([colorChunk(t("ui.floorMapForgeLink", { room: here.name }), PALETTE.text)]);
+    return joinLines(lines);
+  }
   const type = TYPE_LABEL[here.type];
   lines.push([colorChunk(here.cleared ? t("ui.floorMapHereCleared", { room: here.name, type }) : t("ui.floorMapHere", { room: here.name, type }), PALETTE.title)]);
   lines.push([colorChunk(t("ui.floorMapBehind", { count: Math.max(0, s.roomPath.length - 1) }), PALETTE.text)]);

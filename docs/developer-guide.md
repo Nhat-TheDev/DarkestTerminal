@@ -175,7 +175,7 @@ it. The curve comment and this one each start with a marker that
 --max-fights N --workers auto|N --baseline FILE --out DIR`) measures elite and boss fights on the engine itself, with
 no UI. Each guard archetype is fought on every random-play start floor it can appear on, on its first
 elite and boss floors, and the final boss on its own floor. The party starts at full HP with the
-starting items and no artifacts, at `faith.typicalLevel` Faith (`--faith N` overrides it), at that floor's average level from `simulateLevelByDepth`
+starting items and the progression equipment below, at `faith.typicalLevel` Faith (`--faith N` overrides it), at that floor's average level from `simulateLevelByDepth`
 (`--level min|max` takes the floor's lowest or highest instead), and every member plays the
 random-play team policy. Fights come in batches of 20 per team until the 95% Wilson interval of the
 win rate is within `--precision` (0.05) on each side, or `--max-fights` (1000) is reached; a fight
@@ -185,8 +185,39 @@ share of party HP lost, deaths, the share of MP spent and items used, on the con
 `curve.json` and `report.html`. Seeds are fixed, so the same data gives the same numbers;
 `--baseline` takes an earlier `curve.json` and lists every guard whose win rate moved more than 5
 points, which separates the effect of a data change from noise. The numbers describe that policy,
-not a skilled player: it never uses Command and always holds a channel, and floor attrition and
-artifacts are not modelled yet.
+not a skilled player: it never uses Command and always holds a channel, and each fight starts fresh without attrition from earlier rooms.
+
+#### Curve equipment
+
+Each character draws from a pool suited to their class and team before every simulated fight.
+Pools hold at most six candidates. Across all teams and guard floors, cores and pools cover
+every Artifact except cursed ones, those that allow escape from ambushes and those with
+restricted drop sources. The first ten floors use Common Artifacts. From floor 21 each character keeps one fixed core
+for the current band. From floor 61 the other two slots are both random. A character cannot draw
+their core or draw the same Artifact twice. Different characters can carry separate copies.
+
+| Floors | Core per character | Draws per character | Pool size | Abilities per team | Tempered copies per team |
+|---|---:|---:|---:|---:|---:|
+| 1–4 | 0 | 1 | 3 | 0 | 0 |
+| 5–10 | 0 | 1 | 4 | 1 | 0 |
+| 11–20 | 0 | 1 | 5 | 2 | 0 |
+| 21–40 | 1 | 1 | 5 | 3 | 1 |
+| 41–60 | 1 | 1 | 6 | 4 | 3 |
+| 61–80 | 1 | 2 | 6 | 4 | 4 |
+| 81–120 | 1 | 2 | 6 | 4 | 6 |
+
+These are benchmark assumptions. The simulation assigns Abilities in party order and spends
+the tempering budget on eligible cores first, then on draws in slot and party order. It does
+not simulate loot drops or Forge attempts. Explicit Artifact calibration setups stay independent.
+
+To reproduce a draw, use the same team, floor and fight seed (starting at 1) with
+`progression` and `drawLoadout` in `tools/curve/loadouts.ts`. Each class draws uniformly
+without replacement from its own random stream. Guards on the same floor face the same
+equipment for matching seeds. In `report.html`, expand an encounter to see each character's
+Ability, core and pool. Each pair counts appearances at grade 0 and +1 respectively.
+The same counts are in `rows[].teams[].equipment.members[].counts` in `curve.json`.
+A baseline with a different equipment policy includes the effect of changing gear in its deltas.
+
 
 `--workers auto` (the default) uses up to two workers for fewer than eight cases and four otherwise,
 capped by the available CPUs and case count. Use `--workers 1` for a serial reference or

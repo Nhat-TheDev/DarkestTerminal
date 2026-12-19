@@ -7,8 +7,8 @@ import { digitHint } from "../keyHints";
 import { getReligion } from "../../data/religions";
 import { getClass, getSkill, passiveRankDef, rankTokenCostAtRank } from "../../data/classes";
 import type { ActiveStatusEffect, CharacterForm, CombatStat, Id, PassiveRankDefinition, PassiveSkillDefinition, Summon } from "../../types";
-import { getArtifact, formatArtifactEffect } from "../../data/artifacts";
-import { getStatusEffect, formatStatusEffectMechanics, COMBAT_STAT_LABEL } from "../../data/statusEffects";
+import { artifactInstanceName, getArtifactAtGrade, formatEquippedArtifactEffect } from "../../data/artifacts";
+import { getStatusEffect, statusDisplayName, formatStatusEffectMechanics, COMBAT_STAT_LABEL } from "../../data/statusEffects";
 import { getAbility, formatAbilityEffect } from "../../data/abilities";
 import { wrapText } from "../layout";
 import { formatFormMechanics, getForm } from "../../data/forms";
@@ -317,13 +317,13 @@ export function renderMain(game: Game, ui: CharacterInfoUiState): StyledText | s
   lines.push([]);
   lines.push([colorChunk(t("ui.characterInfoArtifactsLabel"), PALETTE.title)]);
 
-  if (character.equippedArtifactIds.length === 0) {
+  if (character.equippedArtifacts.length === 0) {
     lines.push([colorChunk(t("ui.characterInfoNone"), PALETTE.dim)]);
   } else {
-    for (const artifactId of character.equippedArtifactIds) {
-      const artifact = getArtifact(artifactId);
-      lines.push([colorChunk(t("ui.characterInfoListItem", { name: artifact.name }), PALETTE.text)]);
-      lines.push(...detailLines(formatArtifactEffect(artifact)));
+    for (const instance of character.equippedArtifacts) {
+      const artifact = getArtifactAtGrade(instance.artifactId, instance.grade);
+      lines.push([colorChunk(t("ui.characterInfoListItem", { name: artifactInstanceName(instance) }), PALETTE.text)]);
+      lines.push(...detailLines(formatEquippedArtifactEffect(artifact, character, game.state.party)));
     }
   }
 

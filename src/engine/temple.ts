@@ -3,7 +3,7 @@ import { BALANCE } from "../data/balanceConfig";
 import { religionOf } from "../data/religions";
 import { isInert } from "../data/statusEffects";
 import { t } from "../data/strings";
-import { getRoom } from "./dungeon";
+import { applyRoomCompletionSatiety, getRoom } from "./dungeon";
 import { recomputeAllPartyStats, type PartyActionError } from "./party";
 import { adjustFaith, MAX_FAITH } from "./survival";
 
@@ -51,6 +51,7 @@ export function templeActionsAvailable(state: GameState): { giveBlood: GiveBlood
 }
 
 function closeTemple(state: GameState, room: Room, lines: string[]): void {
+  if (room.pendingCompletionSatietyDrain !== undefined) applyRoomCompletionSatiety(state, room);
   room.cleared = true;
   state.message = lines.join(" ");
 }

@@ -1,3 +1,4 @@
+import type { ArtifactShieldContribution } from "./items";
 import type { Id } from "./base";
 import type { CharacterForm } from "./characters";
 import type { MonsterShellState, AttackRange } from "./monsters";
@@ -5,6 +6,7 @@ import type { SummonHealTriage, ActiveStatusEffect } from "./skills";
 
 /** Player-side combatant from a skill; gone once `actionsTaken` reaches `maxActions` (a stunned turn doesn't count) or `hp` hits 0. */
 export interface Summon {
+  hostileDeath?: true;
   id: Id;
   ownerId: Id;
   archetypeId: Id;
@@ -12,12 +14,14 @@ export interface Summon {
   name: string;
   hp: number;
   maxHp: number;
+  spawnMaxHp?: number;
   attack: number;
   defense: number;
   magicPower: number;
   aggro: number;
   speed: number;
   activeStatusEffects: ActiveStatusEffect[];
+  artifactShields?: ArtifactShieldContribution[];
   actionsTaken: number;
   maxActions: number;
   coreCost?: number;
@@ -42,6 +46,7 @@ export interface Summon {
 }
 
 export interface SummonArchetype {
+  amplifyLinkedAura?: true;
   id: Id;
   name: string;
   /** The battlefield label while the summon holds its owner's slot. */

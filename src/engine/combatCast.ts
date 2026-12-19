@@ -1,11 +1,13 @@
-import type { Character, CombatantRef, CombatState, Id, LogEntry, Monster, SkillDefinition, SkillEffect, Summon } from "../types";
+import { periodicSkillOutputBonus } from "./combatHits";
+import type { ArtifactResolution } from "./combatHits";
+import type { ArtifactRecovery, Character, CombatantRef, CombatState, Id, LogEntry, Monster, SkillDefinition, SkillEffect, Summon } from "../types";
 import { effectiveCombatRole, getClass, getEffectiveSkill, getSkill, ownPassiveRank, passiveRankDef, type UpgradedSkill } from "../data/classes";
 import { formStrikeOf } from "../data/forms";
 import { resolveDuration, wearOverlay, wearShape } from "./forms";
 import { getStatusEffect, isInert, statusDisplayName } from "../data/statusEffects";
 import { BALANCE } from "../data/balanceConfig";
 import { getSummonCast } from "../data/summons";
-import { rollDodge } from "./artifacts";
+import { artifactStackCap, rollDodge } from "./artifacts";
 import { t } from "../data/strings";
 import { combatHooks } from "./combatHooks";
 import { partyResourcePowerPercent } from "./partyResource";
@@ -25,7 +27,7 @@ import {
   type Actor,
 } from "./resolver";
 import { autoResolveTargets, getActorByRef, livingTargetableMonsterRefs, sourceName, type EngineContext } from "./combatRefs";
-import { endSummon, ownedSummons, pruneDeadSummons, spawnAdditionalSummon, spawnMonsterSummons, spawnSummon } from "./combatSummons";
+import { syncConductedAuras, endSummon, ownedSummons, pruneDeadSummons, spawnAdditionalSummon, spawnMonsterSummons, spawnSummon } from "./combatSummons";
 import { detonateMine, detonateOneFromFallen, detonateStatus, placedBombs, placeFieldStatus } from "./combatDevices";
 import {
   applyAttackerBuffsOnHit,
@@ -54,6 +56,8 @@ import {
 /** What follows anyone falling: dead summons go, a detonating status on the fallen goes off, and a cursed enemy's curse may pass on. */
 export function afterDeaths(combat: CombatState, ctx: EngineContext): void {
   pruneDeadSummons(combat, ctx, combat.log);
+  syncConductedAuras(ctx);
+  ctx.reportArtifactEnemyDeaths?.(combat);
   while (detonateOneFromFallen(combat, ctx, combat.log)) pruneDeadSummons(combat, ctx, combat.log);
   spreadCurseFromFallen(combat, ctx, combat.log);
   for (const { ref } of combat.combatants) {
@@ -86,7 +90,7 @@ function spreadCurseFromFallen(combat: CombatState, ctx: EngineContext, log: Log
   for (const ref of combat.combatants) {
     if (ref.ref.kind !== "monster") continue;
     const fallen = getActorByRef(ref.ref, ctx);
-    if (isActorAlive(fallen)) continue;
+    if (isActorAlive(fallen) || (isMonster(fallen) && fallen.artifactTerminalDeath)) continue;
     const active = fallen.activeStatusEffects.find((s) => s.statusEffectId === spread.statusEffectId);
     if (!active) continue;
     fallen.activeStatusEffects = fallen.activeStatusEffects.filter((s) => s !== active);
@@ -139,14 +143,16 @@ function rollCastStatus(effect: SkillEffect, source: Actor, ctx: EngineContext):
  * (never the target itself), at most `maxHitsPerTarget` times each; stacks with nowhere to go are lost.
  * An ultimate's fear scaling applies to the strikes.
  */
-function applyStacks(effect: SkillEffect, skill: SkillDefinition, source: Actor, target: Actor, combat: CombatState, ctx: EngineContext, log: LogEntry[]): void {
+function applyStacks(effect: SkillEffect, skill: SkillDefinition, source: Actor, target: Actor, combat: CombatState, ctx: EngineContext, log: LogEntry[], observation?: ArtifactResolution): void {
   const def = getStatusEffect(effect.statusEffectId!);
   const count = ctx.rng.int(effect.stackCount!.min, effect.stackCount!.max);
   const before = target.activeStatusEffects.find((s) => s.statusEffectId === def.id)?.stacks ?? 0;
   const single: SkillEffect = { ...effect, stackCount: undefined, overflowDamage: undefined };
-  for (let i = 0; i < count; i++) resolveSkillEffect(single, source, target, { log, isMagic: skill.isMagic });
+  const artifactFirstTickBonus = periodicSkillOutputBonus(skill, target, observation?.artifactOffense?.skillOutputBonus);
+  for (let i = 0; i < count; i++) resolveSkillEffect(single, source, target, { log, isMagic: skill.isMagic, ...observation, artifactFirstTickBonus,
+    cancelHostileStatus: ctx.cancelHostileStatus && ((bearer) => ctx.cancelHostileStatus!(bearer, log)) });
   const overflow = effect.overflowDamage;
-  const spare = Math.max(0, before + count - (def.maxStacks ?? 1));
+  const spare = Math.max(0, before + count - (isCharacter(source) ? artifactStackCap(source, def) : def.maxStacks ?? 1));
   if (!overflow || spare === 0) return;
   const hitsOn = new Map<Id, number>();
   for (let i = 0; i < spare; i++) {
@@ -157,7 +163,7 @@ function applyStacks(effect: SkillEffect, skill: SkillDefinition, source: Actor,
     const strike: SkillEffect = { kind: "damage", amount: overflow.amount, offenseMultiplierPercent: overflow.offenseMultiplierPercent, damageType: effect.damageType ?? "magic" };
     const scaled = skill.isUltimate ? scaleEffectForUltimate(strike, source) : strike;
     noteSkillTarget(combat, source, other, [scaled], true);
-    resolveOneDamageEffect(scaled, skill, source, other, ctx, log, { guaranteedCrit: false, damageBonusPercent: 0 });
+    resolveOneDamageEffect(scaled, skill, source, other, ctx, log, { guaranteedCrit: false, damageBonusPercent: 0 }, { observation });
   }
 }
 
@@ -213,14 +219,16 @@ interface Cast {
   skillDealsDamage: boolean;
   allowStackBurst: boolean;
   landedDamageHit: boolean;
+  targetedEnemies?: Set<Monster>;
   bonusEffectLanded: boolean;
   brokeStealthThisCast: boolean;
   attackerBuffRolledOn: Set<Actor>;
   spawnedSummon?: Summon;
+  observation?: ArtifactResolution;
 }
 
 /** An effect with its own `target`, and every effect that lands on the caster's side by nature, resolves against its own population instead of the skill's targets. */
-function hasOwnPopulation(e: SkillEffect, skill: SkillDefinition): boolean {
+export function hasOwnPopulation(e: SkillEffect, skill: SkillDefinition): boolean {
   return e.kind === "summon" || e.kind === "summonMonster" || e.kind === "commandSummons" || e.kind === "throwDice" || e.kind === "shiftForm" || e.kind === "overlayForm" || e.kind === "placeFieldStatus" || (e.target !== undefined && e.target !== skill.target);
 }
 
@@ -239,7 +247,7 @@ export function applySkillEffects(
   combat: CombatState,
   ctx: EngineContext,
   log: LogEntry[],
-  options: { noStackBurst?: boolean; upgrade?: Pick<UpgradedSkill, "rank" | "overchargePercent">; formId?: Id; summonCastId?: Id } = {}
+  options: { noStackBurst?: boolean; observation?: ArtifactResolution; recovery?: ArtifactRecovery; commandedOwnerId?: Id; takeDirectDamageBonus?: (ownerId: Id) => number; targetedEnemies?: Set<Monster>; upgrade?: Pick<UpgradedSkill, "rank" | "overchargePercent">; formId?: Id; summonCastId?: Id } = {}
 ): Summon | undefined {
   if (isInert(source)) return undefined;
   const hasBonus = hasConditionalBonusStatus(skill, source);
@@ -255,6 +263,9 @@ export function applySkillEffects(
   const casterLowHp = skill.casterHpBelowBonus !== undefined && source.hp / source.maxHp < skill.casterHpBelowBonus.hpPercentThreshold / 100;
   // `appliesToRelation` names a board side ("ally" = the player's side), not one relative to the caster.
   const skillDealsDamage = (skill.effects ?? []).some((e) => e.kind === "damage" && (!e.appliesToRelation || (e.appliesToRelation === "ally") !== isPlayerSide(source)));
+  const artifactDirectDamageBonusPercent = options.takeDirectDamageBonus && skillDealsDamage
+    && targets.some((target) => isActorAlive(target) && isPlayerSide(target) !== isPlayerSide(source))
+    ? options.takeDirectDamageBonus(source.id) : undefined;
   const cast: Cast = {
     skill,
     source,
@@ -276,9 +287,19 @@ export function applySkillEffects(
     skillDealsDamage,
     allowStackBurst: !options.noStackBurst,
     landedDamageHit: false,
+    targetedEnemies: options.targetedEnemies,
     bonusEffectLanded: false,
     brokeStealthThisCast: false,
     attackerBuffRolledOn: new Set(),
+    observation: options.commandedOwnerId ? { nativeSummonMultiplier: ctx.artifactSummonMultiplier?.(options.commandedOwnerId) }
+      : options.recovery ? { ...options.observation, artifactRecovery: options.recovery,
+      artifactDirectDamageBonusPercent: (options.observation?.artifactDirectDamageBonusPercent ?? 0) + (artifactDirectDamageBonusPercent ?? 0) }
+      : artifactDirectDamageBonusPercent ? { ...options.observation,
+      artifactDirectDamageBonusPercent: (options.observation?.artifactDirectDamageBonusPercent ?? 0) + artifactDirectDamageBonusPercent }
+      : options.observation ?? (isMonster(source) && ctx.monsterArtifactObservation ? {
+      ...ctx.monsterArtifactObservation,
+      effectSource: { kind: "skill", actorId: source.id, skillId: skill.id, mpPaid: 0 },
+    } : undefined),
   };
   castOwnPopulationEffects(cast);
   for (const target of targets) {
@@ -294,6 +315,7 @@ export function applySkillEffects(
   }
   if (!casterFell(cast) && (skill.effects ?? []).some((e) => e.kind === "detonateDevices")) detonateDevices(cast);
   finishCast(cast, breakStatus, thresholdStatusActive);
+  syncConductedAuras(ctx);
   return cast.spawnedSummon;
 }
 
@@ -346,7 +368,7 @@ function castOwnPopulationEffects(cast: Cast): void {
       continue;
     }
     if (effect.kind === "throwDice") {
-      if (isCharacter(source) && throwDice(effect, skill, source, combat, ctx, log)) cast.landedDamageHit = true;
+      if (isCharacter(source) && throwDice(effect, skill, source, combat, ctx, log, cast.observation)) cast.landedDamageHit = true;
       continue;
     }
     if (effect.kind === "summonMonster") {
@@ -367,6 +389,7 @@ function castOwnPopulationEffects(cast: Cast): void {
       if (effect.excludesSummonTargets && isSummon(resolved)) continue;
       noteSkillTarget(combat, source, resolved, [effect], skillDealsDamage);
       const overrideEnemyFacing = isPlayerSide(source) !== isPlayerSide(resolved);
+      if (overrideEnemyFacing && isMonster(resolved)) cast.targetedEnemies?.add(resolved);
       if (overrideEnemyFacing && !skill.isUltimate && !skill.alwaysHits && !rollsAlwaysHit(source, overrideEnemyFacing, ctx) && !rollHits(source, () => ctx.rng.next())) {
         noteMiss(combat, resolved);
         continue;
@@ -381,7 +404,7 @@ function castOwnPopulationEffects(cast: Cast): void {
         ctx,
         log,
         { guaranteedCrit: false, damageBonusPercent: 0 },
-        { linkedSummonId: effect.linksToCasterSummon ? spawnedSummonId : undefined, combat, potencyPercent: 100 + cast.powerPercent }
+        { observation: cast.observation, linkedSummonId: effect.linksToCasterSummon ? spawnedSummonId : undefined, combat, potencyPercent: 100 + cast.powerPercent }
       );
     }
   }
@@ -389,6 +412,7 @@ function castOwnPopulationEffects(cast: Cast): void {
 
 /** The skill's remaining effects against one of its targets (or, with `randomOther`, only its `randomOtherEnemy` effects against the target picked for them): accuracy and dodge once, then each effect in order. */
 function castOnTarget(cast: Cast, target: Actor, randomOther = false): void {
+  let skipAttachedStatus = false;
   if (isPlayerSide(cast.source) && isInert(target)) return;
   const { skill, source, combat, ctx, log, hasBonus, stealthBreak, coinWon, casterLowHp, skillDealsDamage } = cast;
   const isEnemyFacing = isPlayerSide(source) !== isPlayerSide(target);
@@ -427,6 +451,7 @@ function castOnTarget(cast: Cast, target: Actor, randomOther = false): void {
     return;
   }
   if (isEnemyFacing && !skill.alwaysHits && isCharacter(target) && activeEffects.some(({ effect }) => effect.kind === "damage") && rollDodge(target, ctx.rng)) {
+    if (isMonster(source)) ctx.artifactNaturalDodge?.(target.id, source);
     noteMiss(combat, target);
     log.push({ text: t("combat.dodge", { target: target.name, actor: sourceName(source) }), kind: "info" });
     return;
@@ -443,6 +468,7 @@ function castOnTarget(cast: Cast, target: Actor, randomOther = false): void {
     if (extraChance !== undefined && (!hitLanded || casterFell(cast) || !ctx.rng.chance(extraChance))) { hitLanded = false; continue; }
     if (effect.kind === "damage") hitLanded = false;
     if (casterFell(cast) || (isPlayerSide(source) && isInert(target))) break;
+    if (skipAttachedStatus && effect.kind === "applyStatusEffect" && !effect.independentOfDirectHit) continue;
     if (effect.excludesCaster && target === source) continue;
     if (effect.excludesSummonTargets && isSummon(target)) continue;
     if (coinWon === false && effect.kind === "damage") continue;
@@ -502,10 +528,12 @@ function castOnTarget(cast: Cast, target: Actor, randomOther = false): void {
       }
       rolledEffect = rollCastStatus(statusEffect, source, ctx);
     }
+    let totalSwings = 0;
+    let evadedSwings = 0;
     const finalEffect = scaleDamageAndHeal(applyConditionalBonus(skill, skill.isUltimate ? scaleEffectForUltimate(rolledEffect, source) : rolledEffect, hasBonus), 1 + cast.powerPercent / 100);
 
     if (finalEffect.kind === "applyStatusEffect" && finalEffect.stackCount) {
-      applyStacks(finalEffect, skill, source, target, combat, ctx, log);
+      applyStacks(finalEffect, skill, source, target, combat, ctx, log, cast.observation);
       continue;
     }
     const hitCount = finalEffect.kind === "damage" && finalEffect.hitCountRange ? ctx.rng.int(finalEffect.hitCountRange.min, finalEffect.hitCountRange.max) : 1;
@@ -515,10 +543,11 @@ function castOnTarget(cast: Cast, target: Actor, randomOther = false): void {
     if (effect.kind === "damage" && isActorAlive(target)) previousHitHpFraction = hpFraction;
     const swing = (): void => {
       const fallen = !isActorAlive(target);
+      totalSwings++;
       if (!fallen) hpFraction = target.hp / target.maxHp;
       const sourceHpBefore = source.hp;
       const absorbed = { total: 0 };
-      const appliedAmount = resolveOneDamageEffect(finalEffect, skill, source, target, ctx, log, stealthBreak, { unapplied: fallen, executeHpFraction: hpFraction, combat, potencyPercent: 100 + cast.powerPercent, absorbed });
+      const appliedAmount = resolveOneDamageEffect(finalEffect, skill, source, target, ctx, log, stealthBreak, { unapplied: fallen, executeHpFraction: hpFraction, observation: cast.observation, onEvadedHit: () => { evadedSwings++; }, combat, potencyPercent: 100 + cast.powerPercent, absorbed });
       if (finalEffect.kind !== "damage" || fallen) return;
       for (const hook of combatHooks) hook.onHit?.(source, target, log);
       if (isCharacter(source)) {
@@ -549,6 +578,7 @@ function castOnTarget(cast: Cast, target: Actor, randomOther = false): void {
         if (finalEffect.extraHitChance && ctx.rng.chance(finalEffect.extraHitChance) && !casterFell(cast)) swing();
       }
     }
+    if (finalEffect.kind === "damage") skipAttachedStatus = totalSwings > 0 && evadedSwings === totalSwings;
     if (finalEffect.kind === "modifyStat" && isCharacter(target) && target.survival.fear !== fearBefore) noteFearChange(combat, target);
   }
   if (resisted && !landed) noteResisted(combat, target);

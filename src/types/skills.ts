@@ -96,6 +96,7 @@ export interface SkillEffect {
   /** Turns this application lasts (also for `alsoApplyStatusEffectIds`); absent = 1. */
   durationTurns?: number;
   /** Turns the status an on-hit rider applies lasts on each hit target; absent = 1. */
+  independentOfDirectHit?: true;
   onHitDurationTurns?: number;
   /** Per-effect target override; only `self`/`all*` kinds resolve, a `single*` override is skipped. `randomOtherEnemy` lands on one random living, targetable enemy other than the skill's first target, or on that target when it is the only one. */
   target?: SkillTarget | "randomOtherEnemy";
@@ -267,6 +268,10 @@ export interface SkillDefinition {
 }
 
 export interface StatusEffectDefinition {
+  artifactDirectExposurePercent?: number;
+  dotCategory?: "hex";
+  ignoreStatusResistance?: true;
+  trackStackSources?: true;
   durationGroup?: Id;
   id: Id;
   removeOnDirectHit?: boolean;
@@ -413,12 +418,28 @@ export interface ActiveStatusEffect {
   /** The duration this level was applied with: how far a lower level of its family may extend it. */
   durationTurns?: number;
   stacks?: number;
+  stackSources?: (Id | null)[];
+  stackRemainingTurns?: number[];
+  artifactStackOrigins?: (Id | null)[];
+  artifactStackDamageBonuses?: number[];
   /** Deltas actually applied by `modifyCombatStat`, undone exactly on expiry since the stat may have moved in between. */
   appliedAmounts?: Partial<Record<CombatStat, number>>;
   /** Force-expired the instant this summon leaves combat. */
   linkedSummonId?: Id;
+  ordinaryAuraAmounts?: Partial<Record<CombatStat, number>>;
   /** Caster's magicPower at application, so `heal` ticks scale off the caster rather than the bearer. */
   sourceMagicPower?: number;
+  fromConsumable?: true;
+  fromSkillRecovery?: true;
+  artifactOriginInstanceId?: string;
+  artifactStatusDamageBonus?: number;
+  artifactDirectExposurePercent?: number;
+  artifactFaithRefund?: number;
+  artifactFirstTickBonus?: { damage?: number; heal?: number };
+  requiresArtifactId?: Id;
+  protectedFromArtifactDispel?: boolean;
+  artifactMark?: { ownerId: Id; expiry: number };
+  resonance?: { ownerId: Id; expiry: number; percent: number };
   onHitDurationTurns?: number;
   /** For a status with `counterAttack`: how many counters it has struck so far. */
   countersStruck?: number;

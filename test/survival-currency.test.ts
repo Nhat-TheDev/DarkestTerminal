@@ -104,7 +104,7 @@ describe("save-file migration", () => {
     expect(migrated.coins).toBe(0);
     expect(migrated.satiety).toBe(BALANCE.survival.initialSatiety);
     expect(migrated.pendingArtifactDecision).toBeNull();
-    expect(migrated.secondJackpotArtifactId).toBeNull();
+    expect(migrated.secondJackpotArtifact).toBeNull();
   });
 
   test("migrateGameState defaults metNarrativeNpcIds to [] on a pre-§8.3 save, leaves lastGamblingDenOutcome undefined", () => {
@@ -122,7 +122,7 @@ describe("save-file migration", () => {
     };
     const migrated = migrateGameState(legacyRaw);
     expect((migrated as unknown as { unequippedArtifactIds?: unknown }).unequippedArtifactIds).toBeUndefined();
-    const totalEquipped = migrated.party.reduce((sum, c) => sum + c.equippedArtifactIds.length, 0);
+    const totalEquipped = migrated.party.reduce((sum, c) => sum + c.equippedArtifacts.length, 0);
     expect(totalEquipped).toBeGreaterThan(0);
     expect(totalEquipped).toBeLessThanOrEqual(migrated.party.length * 3);
   });

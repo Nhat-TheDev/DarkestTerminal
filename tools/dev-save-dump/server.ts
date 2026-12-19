@@ -1,3 +1,4 @@
+import { createArtifactInstance } from "../../src/engine/artifactInstances";
 import { readFile } from "fs/promises";
 import path from "path";
 import { DEV_MODE } from "../../src/engine/devMode";
@@ -287,7 +288,7 @@ async function handleGenerate(req: Request): Promise<Response> {
     const room = applyDump(game, { level, floorDepth, roomArg, forceEventId: eventResult?.forceEventId, faith });
 
     members.forEach((member, i) => {
-      game.state.party[i]!.equippedArtifactIds = [...member.artifactIds];
+      game.state.party[i]!.equippedArtifacts = member.artifactIds.map((id) => createArtifactInstance(game.state, id));
     });
     if (itemsResult) game.state.inventory = itemsResult.inventory;
     recomputeAllPartyStats(game.state);

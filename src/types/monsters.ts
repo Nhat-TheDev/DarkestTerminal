@@ -1,3 +1,4 @@
+import type { ArtifactShieldContribution } from "./items";
 import type { Id } from "./base";
 import type { UnitStyle } from "./characters";
 import type { DamageType, ActiveStatusEffect } from "./skills";
@@ -146,6 +147,7 @@ export type MonsterTier = "normal" | "elite" | "boss";
 
 export interface Monster {
   id: Id;
+  artifactTerminalDeath?: true;
   archetypeId: Id;
   name: string;
   hp: number;
@@ -160,6 +162,7 @@ export interface Monster {
   subRace?: Id;
   traitIds?: Id[];
   activeStatusEffects: ActiveStatusEffect[];
+  artifactShields?: ArtifactShieldContribution[];
   expReward: number;
   /** Turns left on each skill's cooldown. */
   skillCooldowns?: Record<Id, number>;

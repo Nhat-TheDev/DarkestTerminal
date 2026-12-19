@@ -1,9 +1,10 @@
 import { existsSync, readFileSync, renameSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import type { ActiveStatusEffect, CharacterClass, CharacterForm, CombatantRef, CombatStat, FormDefinition, GameState, Id, Monster, Summon, WornForm } from "../types";
+import type { ActiveStatusEffect, ArtifactInstance, ArtifactRarity, ArtifactShieldContribution, CharacterClass, CharacterForm, CombatantRef, CombatStat, FormDefinition, GameState, Id, Monster, Summon, WornForm } from "../types";
 import { Game } from "./game";
 import { compareVersions, isVersion, migrateGameState, migrateMonsters, migrateSummons } from "./migration";
 import { recomputeAllPartyStats, MAX_EQUIPPED_ARTIFACTS } from "./party";
+import { ARTIFACT_INVENTORY_REVISION } from "./artifactInstances";
 import { CLASSES } from "../data/classes";
 import { ARTIFACTS } from "../data/artifacts";
 import { ABILITIES } from "../data/abilities";
@@ -12,6 +13,7 @@ import { SUMMON_CASTS } from "../data/summons";
 import { FORMS } from "../data/forms";
 import { MAX_LEVEL } from "../data/levelGrowth";
 import { BALANCE } from "../data/balanceConfig";
+import { getStatusEffect } from "../data/statusEffects";
 import { SAVE_DIR, writeFileAtomic } from "./paths";
 import { DEV_MODE } from "./devMode";
 import { LEGACY_PROFILE_FILENAME, deleteProfile, hasProfile, loadProfile, parseProfile, saveProfile } from "./profile";
@@ -160,7 +162,102 @@ function existsInCatalog<T extends { id: Id }>(catalog: T[], id: Id): boolean {
 
 const isCount = (n: unknown): boolean => Number.isInteger(n) && (n as number) >= 0;
 const isRecord = (v: unknown): boolean => typeof v === "object" && v !== null;
+const ARTIFACT_RARITIES: ArtifactRarity[] = ["common", "rare", "unique", "epic"];
 const areCounts = (record: Record<Id, number> | undefined): boolean => record === undefined || (isRecord(record) && Object.values(record).every(isCount));
+const isId = (id: unknown): id is Id => typeof id === "string" && id.length > 0;
+const isPositive = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n > 0;
+const isPercent = (n: unknown): boolean => isPositive(n) && n <= 100;
+const areIds = (record: Record<Id, Id> | undefined): boolean => record === undefined || (isRecord(record) && Object.values(record).every(isId));
+
+function areArtifactShieldsValid(shields: ArtifactShieldContribution[] | undefined): boolean {
+  return shields === undefined || (Array.isArray(shields) && shields.every((shield) =>
+    shield && typeof shield.artifactInstanceId === "string" && shield.artifactInstanceId.length > 0
+      && Number.isSafeInteger(shield.amount) && shield.amount > 0
+      && (shield.originalAmount === undefined || Number.isSafeInteger(shield.originalAmount) && shield.originalAmount > 0)
+      && (shield.turnsRemaining === undefined || Number.isSafeInteger(shield.turnsRemaining) && shield.turnsRemaining > 0)
+      && (shield.originalTurnsRemaining === undefined || Number.isSafeInteger(shield.originalTurnsRemaining) && shield.originalTurnsRemaining > 0)
+      && (shield.originalAmount === undefined || shield.amount <= shield.originalAmount)
+      && (shield.turnsRemaining === undefined || shield.originalTurnsRemaining === undefined || shield.turnsRemaining <= shield.originalTurnsRemaining)
+      && (shield.capacityPercent === undefined || Number.isFinite(shield.capacityPercent) && shield.capacityPercent > 0)
+      && (shield.repairable === undefined || shield.repairable === false)));
+}
+
+function areArtifactStatusesValid(statuses: ActiveStatusEffect[] | undefined): boolean {
+  return statuses === undefined || statuses.every((status) => {
+    const firstTick = status.artifactFirstTickBonus;
+    if (firstTick !== undefined && (!isRecord(firstTick)
+      || (firstTick.damage === undefined && firstTick.heal === undefined)
+      || (firstTick.damage !== undefined && !isPositive(firstTick.damage))
+      || (firstTick.heal !== undefined && !isPositive(firstTick.heal)))) return false;
+    if (status.stackRemainingTurns === undefined) return !getStatusEffect(status.statusEffectId).trackStackSources;
+    const stackCount = status.stacks ?? 1;
+    return Array.isArray(status.stackRemainingTurns) && status.stackRemainingTurns.length === stackCount
+      && status.stackRemainingTurns.every((turns) => Number.isSafeInteger(turns) && turns > 0);
+  });
+}
+
+function isArtifactContinuationValid(state: GameState): boolean {
+  const runtime = state.artifactRuntime;
+  if (runtime !== undefined) {
+    if (!isRecord(runtime) || runtime.floorDepth !== state.floor.depth || !isRecord(runtime.rooms)) return false;
+    for (const room of Object.values(runtime.rooms)) {
+      if (!isRecord(room) || !isCount(room.round) || !isCount(room.eventSequence)
+        || !isRecord(room.ownerTurns) || !areCounts(room.ownerTurns) || !isRecord(room.rules)) return false;
+      if (room.prepared !== undefined && (!isRecord(room.prepared) || Object.values(room.prepared).some((entry) =>
+        !isRecord(entry) || typeof entry.ownerId !== "string" || typeof entry.artifactId !== "string" || typeof entry.instanceId !== "string"
+        || !["damage", "ward", "strike", "basicStrike", "cancelStatus", "conducting"].includes(entry.kind) || !Number.isFinite(entry.percent)
+        || entry.percent < 0 || entry.percent > 100 || (entry.expiry !== undefined && !isCount(entry.expiry))
+        || (entry.targetId !== undefined && !isId(entry.targetId))
+        || (entry.consumeOnHpDamage !== undefined && entry.consumeOnHpDamage !== true)
+        || (entry.perSummon !== undefined && (entry.kind !== "conducting" || !Number.isFinite(entry.perSummon) || entry.perSummon < 0 || entry.perSummon > 100))))) return false;
+      if (room.heat !== undefined && (!isRecord(room.heat) || !areCounts(room.heat))) return false;
+      if (room.completionSampled !== undefined && room.completionSampled !== true) return false;
+      if ((room.roomStarted !== undefined && room.roomStarted !== true)
+        || (room.enemiesInitialized !== undefined && room.enemiesInitialized !== true)) return false;
+      if (!areIds(room.linkedCharacters) || !areIds(room.markedEnemies) || !areCounts(room.canceledDebuffAction)) return false;
+      if (room.linkedTransfer !== undefined && (!isRecord(room.linkedTransfer) || Object.values(room.linkedTransfer).some((entry) =>
+        !isRecord(entry) || !isCount(entry.round) || entry.round > room.round || !isCount(entry.attackId) || entry.attackId > room.eventSequence))) return false;
+      if (room.shieldGrowth !== undefined && (!isRecord(room.shieldGrowth) || Object.values(room.shieldGrowth).some((entry) =>
+        !isRecord(entry) || !isPositive(entry.initial) || !isCount(entry.breaks)))) return false;
+      if (room.skillOutput !== undefined && (!isRecord(room.skillOutput) || Object.values(room.skillOutput).some((entry) =>
+        !isRecord(entry) || !isId(entry.ownerId) || !isId(entry.skillId) || !isPercent(entry.percent)
+        || (entry.round !== undefined && !isCount(entry.round)) || (entry.expiry !== undefined && !isCount(entry.expiry))
+        || (entry.consumedAt !== undefined && (!isCount(entry.consumedAt) || entry.consumedAt > room.eventSequence))))) return false;
+      if (room.firstHitWards !== undefined && (!isRecord(room.firstHitWards) || Object.values(room.firstHitWards).some((entry) =>
+        !isRecord(entry) || !isPercent(entry.percent) || !isCount(entry.hits) || !isCount(entry.expiresAt)))) return false;
+      if (room.fearShields !== undefined && (!isRecord(room.fearShields) || Object.values(room.fearShields).some((entry) =>
+        !isRecord(entry) || !isPositive(entry.amount) || !isCount(entry.expiresAt)))) return false;
+      if (room.fearReduction !== undefined && (!isRecord(room.fearReduction) || Object.values(room.fearReduction).some((entry) =>
+        !isRecord(entry) || !isPercent(entry.percent) || !isCount(entry.expiresAt)))) return false;
+      if (room.rallies !== undefined && (!isRecord(room.rallies) || Object.values(room.rallies).some((rally) =>
+        !isRecord(rally) || !Number.isFinite(rally.percent) || rally.percent <= 0 || rally.percent > 100
+        || !isCount(rally.expiresAfterRound) || rally.expiresAfterRound > room.round + 1))) return false;
+      if (!areCounts(room.overhealBank) || !areCounts(room.fearFreezeUntilOwnerTurn)) return false;
+      for (const rule of Object.values(room.rules)) {
+        if (!isRecord(rule) || !isCount(rule.uses) || !isCount(rule.readyAtOwnerTurn) || !isCount(rule.lastEvent)
+          || rule.lastEvent > room.eventSequence || (rule.lastRound !== -1 && !isCount(rule.lastRound)) || rule.lastRound > room.round) return false;
+      }
+    }
+  }
+  const postBoss = state.postBoss;
+  if (postBoss == null) return true;
+  if (!isRecord(postBoss) || postBoss.floorDepth !== state.floor.depth || !state.floor.rooms.some((room) => room.id === postBoss.roomId && room.type === "boss")
+    || typeof postBoss.forgeEligible !== "boolean"
+    || !["rewards", "narrative", "camp", "forge", "advance", "complete"].includes(postBoss.stage)
+    || (postBoss.stage === "forge" && !postBoss.forgeEligible)) return false;
+  const receipt = postBoss.forgeReceipt;
+  if (receipt === undefined) return true;
+  if (!postBoss.forgeEligible || !isRecord(receipt) || typeof receipt.attemptId !== "string" || typeof receipt.targetInstanceId !== "string"
+    || !existsInCatalog(ARTIFACTS, receipt.targetArtifactId) || !["success", "failure", "destroyed"].includes(receipt.outcome)
+    || typeof receipt.acknowledged !== "boolean" || !isRecord(receipt.payment)) return false;
+  const payment = receipt.payment;
+  if (payment.rarity !== undefined && !ARTIFACT_RARITIES.includes(payment.rarity)) return false;
+  if (payment.kind === "coins") return isCount(payment.amount);
+  const material = ARTIFACTS.find((artifact) => artifact.id === payment.artifactId);
+  return payment.kind === "artifact" && typeof payment.instanceId === "string" && !!material
+    && (payment.grade === undefined || payment.grade === 0 || payment.grade === 1)
+    && (payment.ownerId === undefined || state.party.some((member) => member.id === payment.ownerId));
+}
 
 function areStatusNumbersValid(statuses: ActiveStatusEffect[], cls?: CharacterClass, shellStatusId?: Id): boolean {
   return Array.isArray(statuses) && statuses.every((status) => {
@@ -212,6 +309,11 @@ export function isSaveMonstersValid(monsters: Monster[]): boolean {
     const shellId = m.shell?.state === "intact" ? shell?.shieldStatusId : shell?.brokenStatusId;
     if (!areStatusNumbersValid(m.activeStatusEffects, undefined, shellId)) return false;
     if (m.pendingKillSourceId !== undefined && typeof m.pendingKillSourceId !== "string") return false;
+    if (!areArtifactShieldsValid(m.artifactShields)) return false;
+    if (m.activeStatusEffects?.some(({ artifactDirectExposurePercent, artifactFaithRefund }) =>
+      (artifactDirectExposurePercent !== undefined && !isPercent(artifactDirectExposurePercent))
+      || (artifactFaithRefund !== undefined && !isPositive(artifactFaithRefund)))) return false;
+    if (!areArtifactStatusesValid(m.activeStatusEffects)) return false;
     if (!areCounts(m.skillCooldowns) || !areCounts(m.skillUses)) return false;
     if (m.enteredPhaseIndexes !== undefined && !(Array.isArray(m.enteredPhaseIndexes) && m.enteredPhaseIndexes.every(isCount))) return false;
     if (m.telegraphMeter !== undefined && !isCount(m.telegraphMeter)) return false;
@@ -240,7 +342,26 @@ export function isSaveMonstersValid(monsters: Monster[]): boolean {
 
 // Inventory item ids aren't checked: migrateGameState prunes unknown ones.
 export function isSaveStateValid(state: GameState): boolean {
-  if (state.party.length !== BALANCE.party.size) return false;
+  if (state.party.length !== BALANCE.party.size || state.floor.rooms.some((room) =>
+    room.pendingCompletionSatietyDrain !== undefined && !isCount(room.pendingCompletionSatietyDrain))) return false;
+  if (state.artifactInventoryRevision !== ARTIFACT_INVENTORY_REVISION
+    || !Number.isSafeInteger(state.artifactInstanceSequence) || state.artifactInstanceSequence < 0) return false;
+  const instanceIds = new Set<string>();
+  const issuedPrefix = `${state.runId}:artifact:`;
+  function checkArtifact(artifact: ArtifactInstance): boolean {
+    if (!artifact || typeof artifact.instanceId !== "string" || !artifact.instanceId
+      || instanceIds.has(artifact.instanceId) || (artifact.grade !== 0 && artifact.grade !== 1)
+      || !ARTIFACTS.some((definition) => definition.id === artifact.artifactId && (artifact.grade === 0 || definition.upgradeProfile !== undefined))) return false;
+    if (artifact.instanceId.startsWith(issuedPrefix)) {
+      const sequence = Number(artifact.instanceId.slice(issuedPrefix.length));
+      if (!Number.isSafeInteger(sequence) || sequence < 1 || sequence > state.artifactInstanceSequence) return false;
+    }
+    instanceIds.add(artifact.instanceId);
+    return true;
+  }
+  const pending = state.pendingArtifactDecision;
+  if (pending != null && (typeof pending.forceEquip !== "boolean" || !checkArtifact(pending.artifact))) return false;
+  if (state.secondJackpotArtifact != null && !checkArtifact(state.secondJackpotArtifact)) return false;
   for (const c of state.party) {
     if (c.deathSaveUsed !== undefined && typeof c.deathSaveUsed !== "boolean") return false;
     const cls = CLASSES.find((entry) => entry.id === c.classId);
@@ -255,14 +376,14 @@ export function isSaveStateValid(state: GameState): boolean {
     if (!Number.isFinite(c.attack) || !Number.isFinite(c.defense) || !Number.isFinite(c.magicPower) || !Number.isFinite(c.aggro) || !Number.isFinite(c.speed)) {
       return false;
     }
-    if (c.equippedArtifactIds.length > MAX_EQUIPPED_ARTIFACTS) return false;
-    for (const artifactId of c.equippedArtifactIds) {
-      if (!existsInCatalog(ARTIFACTS, artifactId)) return false;
-    }
+    if (!Array.isArray(c.equippedArtifacts) || c.equippedArtifacts.length > MAX_EQUIPPED_ARTIFACTS || !c.equippedArtifacts.every(checkArtifact)) return false;
+    if (!areArtifactShieldsValid(c.artifactShields)) return false;
+    if (!areArtifactStatusesValid(c.activeStatusEffects)) return false;
     if (c.equippedAbilityId != null && !existsInCatalog(ABILITIES, c.equippedAbilityId)) return false;
   }
   if (state.gameOver !== "victory" && state.gameOver !== "defeat" && state.gameOver !== null) return false;
   if (!Number.isInteger(state.floor.depth) || state.floor.depth < 1) return false;
+  if (!isArtifactContinuationValid(state)) return false;
   if (!Number.isInteger(state.coins) || state.coins < 0) return false;
   if (!Number.isInteger(state.runStardust) || state.runStardust < 0) return false;
   if (!Number.isFinite(state.satiety) || state.satiety < 0 || state.satiety > 100) return false;
@@ -355,6 +476,10 @@ export function gameFromSave(save: SaveFile, id: Id, seed = Date.now()): Game {
   if (!isSaveMonstersValid(monsters)) throw new Error("Save state failed validation");
   if (!areSaveSummonsValid(save.summons ?? [])) throw new Error("Save state failed validation");
   const summons = migrateSummons(save.summons ?? []);
+  if (summons.some((summon) => !areArtifactShieldsValid(summon.artifactShields) || !areArtifactStatusesValid(summon.activeStatusEffects)
+    || (summon.spawnMaxHp !== undefined && (!Number.isSafeInteger(summon.spawnMaxHp) || summon.spawnMaxHp <= 0)))) {
+    throw new Error("Save state failed validation");
+  }
   pruneOrphanedSummonRefs(state, summons);
   const game = new Game(seed, undefined, { state, monsters, summons, rngState: save.rngState, playTimeSec: save.meta.playTime }, undefined, false, id);
   recomputeAllPartyStats(game.state);

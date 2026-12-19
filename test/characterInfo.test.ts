@@ -1,3 +1,4 @@
+import { artifactFixtures } from "./helpers";
 import { describe, test, expect } from "bun:test";
 import { formatPassiveEffect, renderMain, renderFooter, handleKey } from "../src/ui/screens/characterInfo";
 import { CLASSES } from "../src/data/classes";
@@ -147,7 +148,7 @@ describe("stat breakdown always adds up to the character's real stat", () => {
       for (const satiety of [100, 10]) {
         test(`${cls.id} level ${level} satiety ${satiety}`, () => {
           const c = createCharacter("p1", cls.name, cls, level);
-          c.equippedArtifactIds.push(...STAT_ARTIFACTS.slice(0, 3));
+          c.equippedArtifacts.push(...artifactFixtures(...STAT_ARTIFACTS.slice(0, 3)));
           c.equippedAbilityId = STAT_ABILITY;
           recomputeCharacterStats(c, satiety, null);
           expectSums(c, satiety, "equipped");
