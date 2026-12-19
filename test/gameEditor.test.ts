@@ -22,6 +22,7 @@ test("the Artifact editor round-trips equipment fields including survival, summo
     formEl: { replaceChildren() {} },
     field: () => ({}),
     textInput: (value: string) => ({ value }),
+    numberInput: (value: unknown) => ({ value: value === undefined || value === null ? "" : String(value) }),
     selectInput: (_options: string[], value: string) => ({ value }),
     checkboxField: (_label: string, checked: boolean) => ({ _checkbox: { checked } }),
     checkboxGroup: (_options: string[], values: string[]) => ({ _values: () => values }),
