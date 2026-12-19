@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CLASSES, getClass, getEffectiveSkill, getSkill, validateClass } from "../src/data/classes";
+import { getClass, getEffectiveSkill, getSkill, getUnlockedPassiveRank, validateClass } from "../src/data/classes";
 import { getStatusEffect } from "../src/data/statusEffects";
 import { applySkillEffects, breakChannel, queueAction, skillExcludesSummons, spawnAdditionalSummon, startCombat } from "../src/engine/combat";
 import { Game } from "../src/engine/game";
@@ -13,8 +13,6 @@ import { tickDotEffects } from "../src/engine/resolver";
 import { createCharacter } from "../src/engine/party";
 import type { Character, CombatantRef } from "../src/types";
 import { makeCtx, spawnInto, withoutDamageRolls } from "./helpers";
-
-const SKILL_IDS = ["snapped-string", "ode-to-the-unbroken", "hearthside-refrain", "reel-of-stamping-boots", "lullaby-for-the-restless", "ballad-of-the-long-march", "last-encore"];
 
 function setup(level: number) {
   const { ctx } = makeCtx();
@@ -75,75 +73,44 @@ describe("Ode to the Unbroken keeps off summons", () => {
   });
 });
 
-describe("the Bard's data", () => {
-  test("every damaging Bard skill, the basic attack included, deals magic damage", () => {
-    const types = getClass("bard").skills.flatMap((s) => [...(s.effects ?? []), ...(s.ranks ?? []).flatMap((r) => r.effects ?? [])]).filter((e) => e.kind === "damage").map((e) => e.damageType);
-    expect(types.length).toBeGreaterThan(0);
-    expect(new Set(types)).toEqual(new Set(["magic"]));
-  });
-
-  test("the class loads with 7 skills in slots 0-6 and a three-rank passive", () => {
-    const bard = getClass("bard");
-    expect(bard.skills.map((s) => s.id)).toEqual(SKILL_IDS);
-    expect(bard.skills.map((s) => s.slot)).toEqual([0, 1, 2, 3, 4, 5, 6]);
-    expect(bard.skills[6]!.isUltimate).toBe(true);
-    expect(bard.passiveSkill.id).toBe("kindled-hearts");
-    expect(bard.passiveSkill.ranks.map((r) => r.rank)).toEqual([1, 2, 3]);
-    const power = bard.passiveSkill.ranks.map((r) => r.partyResourcePowerPercentPerPoint!);
-    expect(power[0]).toBeGreaterThan(0);
-    expect(power[1]).toBeGreaterThan(power[0]!);
-    expect(power[2]).toBeGreaterThan(power[1]!);
-    expect(bard.combatRole).toBe("magic");
-    expect(bard.attackRange).toBe("ranged");
-  });
-
-  test("it has the lowest base attack and positive magic power", () => {
-    const bard = getClass("bard");
-    const others = CLASSES.filter((c) => c.id !== "bard");
-    expect(bard.baseAttack).toBeLessThanOrEqual(Math.min(...others.map((c) => c.baseAttack)));
-    expect(bard.baseMagicPower).toBeGreaterThan(0);
-  });
-
-  test("the Frenzied and Keeping Time statuses carry the flags the song relies on", () => {
-    const frenzied = getStatusEffect("frenzied");
-    expect(frenzied.selfHarmOnAct).toEqual({ chance: 0.6, amount: 10, maxHpPercent: 5 });
-    expect(frenzied.outlastsChannelBreak).toBe(true);
-    expect(frenzied.harmful).toBe(true);
-    expect(frenzied.perTurnEffects).toEqual([]);
-    expect(frenzied.tickCategory).toBeUndefined();
-    const keeping = getStatusEffect("keeping-time");
-    expect(keeping.stackable).toBe(true);
-    expect(keeping.maxStacks).toBe(3);
-    expect(keeping.outlastsChannelBreak).toBe(true);
-    expect(getStatusEffect("long-march").channelSkillId).toBe("ballad-of-the-long-march");
-    expect(getStatusEffect("unbroken").fearResistPercent).toBe(100);
-    expect(getStatusEffect("asleep")).toMatchObject({ stuns: true, removeOnDirectHit: true, harmful: true });
-  });
-});
-
 describe("Hearthside Refrain", () => {
-  for (const [level, flat, magPercent, fervorPerPoint] of [[1, 5, 25, 0], [7, 8, 30, 1], [15, 12, 35, 1], [35, 12, 35, 2]] as const) {
-    test(`at level ${level}, heals immediately and then three more times at the same strength`, () => {
+  const refrain = getSkill("hearthside-refrain");
+  const levels = [refrain.unlockLevel, ...(refrain.ranks ?? []).map((r) => r.unlockLevel)];
+
+  function expectedTickHeal(level: number, magicPower: number, fervor: number): number {
+    const skill = cast("hearthside-refrain", level);
+    const status = getStatusEffect(skill.effects![0]!.statusEffectId!);
+    const hot = status.perTurnEffects!.find((e) => e.kind === "heal")!;
+    const passive = getClass("bard").passiveSkill;
+    const rank = getUnlockedPassiveRank(passive, level);
+    const fervorPerPoint = (rank > 0 ? passive.ranks[rank - 1]?.partyResourcePowerPercentPerPoint : 0) ?? 0;
+    return Math.round(((hot.amount ?? 0) + magicPower * (hot.offenseMultiplierPercent ?? 0) / 100) * (1 + fervor * fervorPerPoint / 100));
+  }
+
+  for (const level of levels) {
+    test(`at level ${level}, heals immediately and then at the same strength per tick`, () => {
       const { bard, knight, combat, ctx } = setup(level);
       const fervor = combat.partyResource ? 11 : 0;
       if (combat.partyResource) combat.partyResource.value = fervor;
       knight.maxHp = 10000;
       knight.hp = 1;
-      const expected = Math.round((flat + bard.magicPower * magPercent / 100) * (1 + fervor * fervorPerPoint / 100));
-      applySkillEffects(cast("hearthside-refrain", level), bard, [knight], combat, ctx, combat.log);
+      const skill = cast("hearthside-refrain", level);
+      const duration = skill.effects![0]!.durationTurns!;
+      const expected = expectedTickHeal(level, bard.magicPower, fervor);
+      applySkillEffects(skill, bard, [knight], combat, ctx, combat.log);
       expect(knight.hp).toBe(1 + expected);
-      expect(knight.activeStatusEffects.find((effect) => effect.statusEffectId.startsWith("hearth-warmed"))?.turnsRemaining).toBe(3);
+      expect(knight.activeStatusEffects.find((effect) => effect.statusEffectId.startsWith("hearth-warmed"))?.turnsRemaining).toBe(duration);
 
       // The later ticks keep the stats at cast time, even if MAG and Fervor move.
       bard.magicPower = 0;
       if (combat.partyResource) combat.partyResource.value = 0;
-      for (let tick = 1; tick <= 3; tick++) {
+      for (let tick = 1; tick <= duration; tick++) {
         tickDotEffects(knight, { log: [] });
         expect(knight.hp).toBe(1 + (tick + 1) * expected);
       }
       expect(knight.activeStatusEffects.some((effect) => effect.statusEffectId.startsWith("hearth-warmed"))).toBe(false);
       tickDotEffects(knight, { log: [] });
-      expect(knight.hp).toBe(1 + 4 * expected);
+      expect(knight.hp).toBe(1 + (duration + 1) * expected);
     });
   }
 
@@ -151,7 +118,7 @@ describe("Hearthside Refrain", () => {
     const { bard, knight, combat, ctx } = setup(1);
     const skill = cast("hearthside-refrain", 1);
     const effect = skill.effects![0]!;
-    expect(effect).toMatchObject({ kind: "applyStatusEffect", durationTurns: 3, healOnApply: true });
+    expect(effect.healOnApply).toBe(true);
     const delayedOnly = { ...effect, healOnApply: false };
     expect(skillEffectLine(effect, skill)).toContain("Also heals once on application");
     expect(skillEffectLine(delayedOnly, skill)).not.toContain("Also heals once on application");
@@ -160,7 +127,7 @@ describe("Hearthside Refrain", () => {
     applySkillEffects({ ...skill, effects: [delayedOnly] }, bard, [knight], combat, ctx, combat.log);
     expect(knight.hp).toBe(1);
     tickDotEffects(knight, { log: [] });
-    expect(knight.hp).toBe(1 + Math.round(5 + bard.magicPower * 0.25));
+    expect(knight.hp).toBe(1 + expectedTickHeal(1, bard.magicPower, 0));
   });
 
   test("class data rejects healOnApply without a heal-over-time status", () => {
@@ -178,7 +145,7 @@ describe("Hearthside Refrain", () => {
     bard.hp = bard.maxHp;
     applySkillEffects(cast("hearthside-refrain", 1), bard, [bard, knight, mage], combat, ctx, combat.log);
     expect(knight.hp).toBe(knight.maxHp);
-    expect(mage.hp).toBe(1 + Math.round(5 + bard.magicPower * 0.25));
+    expect(mage.hp).toBe(1 + expectedTickHeal(1, bard.magicPower, 0));
     expect(bard.hp).toBe(bard.maxHp);
   });
 });

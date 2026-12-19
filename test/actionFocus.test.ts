@@ -646,13 +646,29 @@ describe("run log screen", () => {
     expect(fight.app.debugRunLog.length).toBe(before);
   }, 30000);
 
-  test("keeps the latest 500 entries of the run, across rooms", async () => {
-    const fight = await openFight();
-    for (let i = 0; i < 600; i++) fight.app.pushToast(`entry ${i}`);
-    fight.app.tickReveal(); // the first tick renders, which queues the toasts
-    for (let i = 0; i < 1000 && fight.app.debugRevealActive; i++) fight.app.tickReveal();
-    expect(fight.app.debugRunLog).toHaveLength(500);
-    expect(fight.app.debugRunLog.at(-1)!.text).toBe("entry 599");
-    expect(fight.app.debugRunLog[0]!.text).toBe("entry 100");
+  test("keeps the latest 500 entries in order after skipping a reveal", async () => {
+    const { app, mockInput, renderOnce } = await openFight();
+    const entries = Array.from({ length: 600 }, (_, i) => `entry ${i}`);
+    for (const text of entries) app.pushToast(text);
+    app.tickReveal();
+    expect(app.debugRevealActive).toBe(true);
+    mockInput.pressKey("1");
+    await renderOnce();
+    expect(app.debugRevealActive).toBe(false);
+    expect(app.debugRunLog.map((entry) => entry.text)).toEqual(entries.slice(-500));
   }, 30000);
+
+  test("preserves run history across rooms while clearing the room log", async () => {
+    const { app, game } = await openFight();
+    game.state.combat = null;
+    app.pushToast("first room");
+    expect(app.debugRoomLog.at(-1)?.text).toBe("first room");
+    const next = game.connectedRoomChoices()[0]!;
+    next.cleared = true;
+    game.move(next.id);
+    expect(game.state.currentRoomId).toBe(next.id);
+    app.pushToast("second room");
+    expect(app.debugRoomLog.map((entry) => entry.text)).toEqual(["second room"]);
+    expect(app.debugRunLog.slice(-2).map((entry) => entry.text)).toEqual(["first room", "second room"]);
+  });
 });

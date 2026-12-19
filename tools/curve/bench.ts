@@ -194,26 +194,29 @@ export interface BenchOptions {
   /** Stop once the win rate's 95% interval is this narrow on each side. */
   precision: number;
   maxFights: number;
+  batchPerTeam?: number;
   /** The Faith every fight starts at; the configured typical level when omitted. */
   faith?: number;
 }
 
 export function benchRow(guard: GuardCase, options: BenchOptions): BenchRow {
+  const batchPerTeam = options.batchPerTeam ?? BATCH_PER_TEAM;
+  if (!Number.isSafeInteger(batchPerTeam) || batchPerTeam < 1) throw new Error("batchPerTeam must be a positive integer");
   const level = levelFor(guard.depth, options.level);
   const results = new Map<string, FightResult[]>(options.teams.map((t) => [t.name, []]));
   let fights = 0;
   let wins = 0;
   for (let batch = 0; ; batch++) {
     for (const team of options.teams) {
-      for (let i = 0; i < BATCH_PER_TEAM; i++) {
-        const result = guardFight(guard, team, batch * BATCH_PER_TEAM + i + 1, level, options.faith, options.trace);
+      for (let i = 0; i < batchPerTeam; i++) {
+        const result = guardFight(guard, team, batch * batchPerTeam + i + 1, level, options.faith, options.trace);
         results.get(team.name)!.push(result);
         fights++;
         if (result.won) wins++;
       }
     }
     const [low, high] = wilson(wins, fights);
-    if ((high - low) / 2 <= options.precision || fights + options.teams.length * BATCH_PER_TEAM > options.maxFights) break;
+    if ((high - low) / 2 <= options.precision || fights + options.teams.length * batchPerTeam > options.maxFights) break;
   }
 
   const all = [...results.values()].flat();

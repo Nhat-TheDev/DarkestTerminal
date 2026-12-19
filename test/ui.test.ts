@@ -1666,8 +1666,10 @@ describe("layout", () => {
     let dimmed = false;
     for (guard = 0; fight.app.debugRevealActive && guard++ < 400; ) {
       fight.app.tickReveal();
-      await fight.renderOnce();
-      if (fight.app.debugLastRender.focusId !== null && !sameRgba(wall(), before)) dimmed = true;
+      if (!dimmed && fight.app.debugLastRender.focusId !== null) {
+        await fight.renderOnce();
+        dimmed = !sameRgba(wall(), before);
+      }
     }
     expect(dimmed).toBe(true);
     await fight.renderOnce();

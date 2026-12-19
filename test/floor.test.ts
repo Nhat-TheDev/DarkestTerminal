@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { createFloor } from "../src/data/floor";
+import type { Floor } from "../src/types";
+import { createFloor, prependTemple } from "../src/data/floor";
 import { Rng } from "../src/engine/rng";
 import { MONSTER_ARCHETYPES } from "../src/data/monsters";
 import { CONFIGURED_TEMPLE_CHANCE, withTempleChance } from "./setup";
@@ -68,7 +69,13 @@ describe("temple placement", () => {
   const SEEDS = Array.from({ length: 2000 }, (_, i) => i + 1);
 
   test("temple rolls at the configured chance", () => {
-    const hits = withTempleChance(CONFIGURED_TEMPLE_CHANCE, () => SEEDS.filter((seed) => createFloor(new Rng(seed), 1).floor.rooms[0]!.type === "temple").length);
+    const hits = withTempleChance(CONFIGURED_TEMPLE_CHANCE, () =>
+      SEEDS.filter((seed) => {
+        const floor: Floor = { depth: 1, entryRoomId: "entry", rooms: [] };
+        prependTemple(floor, new Rng(seed));
+        return floor.rooms[0]?.type === "temple";
+      }).length,
+    );
     expect(Math.abs(hits / SEEDS.length - CONFIGURED_TEMPLE_CHANCE)).toBeLessThan(0.03);
   });
 
