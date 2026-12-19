@@ -8,7 +8,10 @@ import { SAVE_DIR } from "../../src/engine/paths";
 import { ABILITIES } from "../../src/data/abilities";
 import { BOSS_FLOOR_INTERVAL } from "../../src/data/levelGrowth";
 import { t } from "../../src/data/strings";
-import type { Id } from "../../src/types";
+import { getActorByRef, summonCastUnavailable, type EngineContext } from "../../src/engine/combat";
+import { upgradedSkill } from "../../src/data/classes";
+import { canUpgradeSkill, rankTokenStacks } from "../../src/ui/state";
+import type { Character, Id, SkillDefinition } from "../../src/types";
 import { applyDump } from "../dev-save-dump/applyDump";
 import { rmSync, mkdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -123,6 +126,35 @@ export interface RunResult {
 
 const sizeLabel = (s: Size) => `${s.width}x${s.height}`;
 
+/** Spends a rank token on an eligible skill while holding at least half of what the class can hold. */
+export function spendsRankToken(actor: Character, skill: SkillDefinition): boolean {
+  const tokens = rankTokenStacks(actor);
+  return tokens !== null && canUpgradeSkill(actor, skill) && tokens.held * 2 >= tokens.max;
+}
+
+export function upgradeOptions(actor: Character, skill: SkillDefinition, ctx: EngineContext): { upgraded: boolean; summonCastId?: Id } {
+  if (!spendsRankToken(actor, skill)) return { upgraded: false };
+  const pool = upgradedSkill(actor, skill).skill.effects?.find((e) => e.kind === "summon")?.summonCastIds;
+  if (!pool?.length) return { upgraded: true };
+  const summonCastId = pool.find((id) => !summonCastUnavailable(actor, id, ctx));
+  return summonCastId ? { upgraded: true, summonCastId } : { upgraded: false };
+}
+
+/** `g` on a skill screen that offers it (the body line, not the footer), when this cast should spend a token. */
+function tokenKey(app: App): string | null {
+  const ui = app.debugUiState;
+  if (ui.kind !== "skillDetail") return null;
+  if (ui.skill.target === "singleEnemy" && app.debugGame.livingEnemyRefs().length === 0) return ui.upgraded ? "g" : null;
+  const actor = getActorByRef(ui.actorRef, app.debugGame.ctx) as Character;
+  const options = upgradeOptions(actor, ui.skill, app.debugGame.ctx);
+  if (!ui.upgraded) return options.upgraded ? "g" : null;
+  if (!ui.summonCastId && options.summonCastId) {
+    const pool = upgradedSkill(actor, ui.skill).skill.effects?.find((e) => e.kind === "summon")?.summonCastIds ?? [];
+    return String(pool.indexOf(options.summonCastId) + 1);
+  }
+  return null;
+}
+
 function pick<T>(rng: Rng, items: readonly T[]): T {
   return items[Math.floor(rng.next() * items.length)]!;
 }
@@ -147,8 +179,15 @@ function layoutRequirement(uiKind: string, atMinSize: boolean): LayoutRequiremen
 
 export const hasLeftFloor = (game: Game, startDepth: number) => game.state.floor.depth !== startDepth;
 
+export function shouldConcede(game: Game): boolean {
+  const { combat, party, gameOver } = game.state;
+  if (gameOver || !combat || combat.outcome || combat.roundNumber <= 100) return false;
+  const living = party.filter(c => c.isAlive);
+  return living.length > 0 && living.every(c => c.survival.fear >= 100);
+}
+
 /** Called once per step: notes each new room and the end of each guard fight. */
-function watchRun(game: Game, stats: RunStats, watch: { room: string; guard: number | null }): void {
+function watchRun(game: Game, stats: RunStats, watch: { room: string; guard: number | null }, conceded: boolean): void {
   const s = game.state;
   const depth = s.floor.depth;
   const room = getRoom(s.floor, s.currentRoomId);
@@ -160,7 +199,7 @@ function watchRun(game: Game, stats: RunStats, watch: { room: string; guard: num
   }
   if (watch.guard === null && s.combat && !s.combat.outcome && room.type === "boss") watch.guard = depth;
   if (watch.guard === null) return;
-  const lost = s.combat?.outcome === "defeat" || s.gameOver === "defeat";
+  const lost = conceded || s.combat?.outcome === "defeat" || s.gameOver === "defeat";
   const won = s.combat?.outcome === "victory" || depth !== watch.guard;
   if (!lost && !won) return;
   stats.guards.push({ depth: watch.guard, tier: watch.guard % BOSS_FLOOR_INTERVAL === 0 ? "boss" : "elite", won: !lost });
@@ -185,8 +224,8 @@ function saveFileStamp(): number {
   return existsSync(path) ? statSync(path).mtimeMs : 0;
 }
 
-function stateSignature(game: Game): string {
-  return JSON.stringify([game.state, game.ctx.monsters, game.ctx.summons]);
+export function stateSignature(game: Game): string {
+  return JSON.stringify([game.state, game.ctx.monsters, game.ctx.summons], (key, value) => key === "log" ? undefined : value);
 }
 
 export async function playRun(options: RunOptions): Promise<RunResult> {
@@ -220,11 +259,12 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
   const start = scenario ? `${scenario.name}, floor ${floorDepth}, level ${level}` : fresh ? "fresh run" : `floor ${floorDepth}, level ${level}`;
   const startRoomId = game.state.currentRoomId;
 
-  const policy = new TeamPolicy(team);
+  const policy = new TeamPolicy(team, rng);
   const stats: RunStats = { team: team.name, startDepth: floorDepth, rooms: 0, guards: [], samples: [], itemsUsed: 0, starvedTurns: 0 };
   const watch = { room: "", guard: null as number | null };
 
-  let setup = await createTestRenderer(size);
+  // OpenTUI's own signal handlers free the renderer without ending the process, and reading a freed frame segfaults.
+  let setup = await createTestRenderer({ ...size, exitSignals: [] });
   let app = new App(setup.renderer, game, { autoReveal: false });
   let quitRequested = false;
   const stubQuit = () => {
@@ -279,15 +319,21 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
   let outcome = "max steps";
   let lastProgressStep = 0;
   let step = 0;
-  for (; step < maxSteps; step++) {
+  for (; step <= maxSteps; step++) {
     try {
-      watchRun(game, stats, watch);
+      const conceded = shouldConcede(game);
+      if (step === maxSteps && !conceded) break;
+      watchRun(game, stats, watch, conceded);
       if (hasLeftFloor(game, floorDepth)) {
         outcome = FLOOR_CLEARED;
         break;
       }
       if (scenario?.stopOnLeavingRoom && game.state.currentRoomId !== startRoomId) {
         outcome = ROOM_LEFT;
+        break;
+      }
+      if (conceded) {
+        outcome = "defeat";
         break;
       }
       const kind = app.debugUiState.kind;
@@ -336,7 +382,7 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
         saveRun(game);
         game = gameFromSave(loadSave(SAVE_SLOT), SAVE_SLOT, gameSeed);
         setup.renderer.destroy();
-        setup = await createTestRenderer(size);
+        setup = await createTestRenderer({ ...size, exitSignals: [] });
         app = new App(setup.renderer, game, { autoReveal: false });
         stubQuit();
         await settle();
@@ -360,8 +406,8 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
         if (step - lastProgressStep >= LOOP_BREAK_STEPS) {
           key = loopBreakKey(rng, footer);
         } else {
-          const wanted = rng.next() < (game.state.combat ? SENSIBLE_CHANCE.combat : SENSIBLE_CHANCE.other) ? (policy.chooseKey(app, footer) ?? footer.keys.find((k) => k === "1" || k === "RETURN") ?? null) : null;
-          const sensible = wanted !== null && footer.keys.includes(wanted) ? wanted : null;
+          const wanted = rng.next() < (game.state.combat ? SENSIBLE_CHANCE.combat : SENSIBLE_CHANCE.other) ? (tokenKey(app) ?? policy.chooseKey(app, footer) ?? footer.keys.find((k) => k === "1" || k === "RETURN") ?? null) : null;
+          const sensible = wanted !== null && (wanted === "g" || footer.keys.includes(wanted)) ? wanted : null;
           key = sensible ?? (footer.keys.length > 0 ? pick(rng, footer.keys) : pick(rng, ["RETURN", "ESCAPE", "1"]));
         }
       }
@@ -427,6 +473,12 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
     }
   }
 
+  if (outcome === "max steps") {
+    if (hasLeftFloor(game, floorDepth)) outcome = FLOOR_CLEARED;
+    else if (scenario?.stopOnLeavingRoom && game.state.currentRoomId !== startRoomId) outcome = ROOM_LEFT;
+    else if (game.state.gameOver !== null && app.debugUiState.kind === "gameover") outcome = game.state.gameOver;
+    else record(failures, [{ type: "stepLimit", detail: `the run did not finish within ${maxSteps} keypresses` }], capture(), size, app.debugUiState.kind);
+  }
   console.error = originalConsoleError;
   setup.renderer.destroy();
   stats.itemsUsed = policy.itemsUsed;

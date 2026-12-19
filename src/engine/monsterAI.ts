@@ -13,9 +13,12 @@ import {
   applySkillEffects,
   applyMonsterHitFear,
   applyOnActStatuses,
+  rollSelfHarmOnAct,
+  rollMineStep,
   onStruckByMonster,
   type EngineContext,
 } from "./combat";
+import { formTrait, wornForms } from "../data/forms";
 import { getStatusEffect } from "../data/statusEffects";
 import { getClass } from "../data/classes";
 import { getSummonArchetype } from "../data/summons";
@@ -113,8 +116,8 @@ function fearOf(c: Targetable): number {
   return isCharacter(c) ? c.survival.fear : 0;
 }
 
-function attackRangeOf(c: Targetable): AttackRange {
-  return isCharacter(c) ? getClass(c.classId).attackRange : getSummonArchetype(c.archetypeId).attackRange;
+export function effectiveAttackRange(c: Targetable): AttackRange {
+  return isCharacter(c) ? formTrait(c, "attackRange") ?? getClass(c.classId).attackRange : getSummonArchetype(c.archetypeId).attackRange;
 }
 
 /** Ranks whoever has taken HP off `actor`, most first; anyone who has taken none scores the last score. */
@@ -144,7 +147,7 @@ function factorScores(factor: TargetingFactor, actor: Monster, pool: Targetable[
       return (c) => scores.get(c)!;
     }
     case "range":
-      return (c) => (attackRangeOf(c) === attackRange ? rangeScores.sameRange : rangeScores.otherRange);
+      return (c) => (effectiveAttackRange(c) === attackRange ? rangeScores.sameRange : rangeScores.otherRange);
   }
 }
 
@@ -152,7 +155,7 @@ function factorScores(factor: TargetingFactor, actor: Monster, pool: Targetable[
  * The chance each living candidate is picked under the actor's `aiPattern`, before any skill's
  * `targetRules`: every factor turns its scores into shares of 1, and the profile's weights (which
  * sum to 1) mix those shares. `attackRange` is how the attack reaches its target (the `range` factor):
- * the skill's own, or the archetype's for the basic attack and a skill without one. A `targetPull` status hands its bearer that share of the pick first and
+ * the skill's own, or the archetype's for the basic attack and a skill without one. A `targetPull` status or form hands its bearer that share of the pick first and
  * the profile splits what is left; pulls summing past 1 are scaled down to share the whole pick.
  */
 export function targetingWeight(actor: Monster, living: Targetable[], attackRange: AttackRange = getArchetype(actor.archetypeId).attackRange): (c: Targetable) => number {
@@ -165,7 +168,8 @@ export function targetingWeight(actor: Monster, living: Targetable[], attackRang
     const total = living.reduce((sum, c) => sum + score(c), 0);
     for (const c of living) chance.set(c, chance.get(c)! + (weight * score(c)) / total);
   }
-  const pull = new Map(living.map((c) => [c, c.activeStatusEffects.reduce((sum, s) => sum + (getStatusEffect(s.statusEffectId).targetPull ?? 0), 0)]));
+  const pullOf = (c: Targetable) => [...c.activeStatusEffects.map((s) => getStatusEffect(s.statusEffectId)), ...(isCharacter(c) ? wornForms(c) : [getSummonArchetype(c.archetypeId)])].reduce((sum, { targetPull }) => sum + (targetPull ?? 0), 0);
+  const pull = new Map(living.map((c) => [c, pullOf(c)]));
   const totalPull = living.reduce((sum, c) => sum + pull.get(c)!, 0);
   if (totalPull > 0) {
     const scale = totalPull > 1 ? 1 / totalPull : 1;
@@ -271,20 +275,25 @@ function commitSkill(actor: Monster, skill: SkillDefinition): void {
   if (skill.usesPerCombat !== undefined) actor.skillUses = { ...actor.skillUses, [skill.id]: (actor.skillUses?.[skill.id] ?? 0) + 1 };
 }
 
-function useMonsterSkill(skill: SkillDefinition, archetype: MonsterArchetype, actor: Monster, living: Targetable[], view: AiView, combat: CombatState, ctx: EngineContext): void {
+function dealsDamage(skill: SkillDefinition): boolean {
+  return (skill.effects ?? []).some((e) => e.kind === "damage");
+}
+
+function useMonsterSkill(skill: SkillDefinition, archetype: MonsterArchetype, actor: Monster, living: Targetable[], view: AiView, combat: CombatState, ctx: EngineContext): boolean {
   let targets = resolveMonsterSkillTargets(skill, archetype, actor, living, view, ctx.rng);
   if (skill.target === "singleEnemy" || skill.target === "allEnemies") {
     const turned = confusedTargets(actor, targets.length, skill.target === "allEnemies", combat, ctx);
     if (turned) {
       combat.log.push({ text: t("combat.confusedAttack", { actor: actor.name }), kind: "info" });
       targets = turned;
-    } else if (skill.target === "singleEnemy" && (skill.effects ?? []).some((e) => e.kind === "damage")) {
+    } else if (skill.target === "singleEnemy" && dealsDamage(skill)) {
       targets = interceptAll(actor, targets, combat, ctx);
     }
   }
   commitSkill(actor, skill);
   combat.log.push({ text: monsterSkillLogLine(actor, skill, targets), kind: skill.target === "self" || skill.target === "allAllies" ? "info" : "attack" });
   applySkillEffects(skill, actor, targets, combat, ctx, combat.log);
+  return dealsDamage(skill);
 }
 
 /**
@@ -304,18 +313,20 @@ export function fillTelegraphMeter(actor: Monster, combat: CombatState, ctx: Eng
 }
 
 /** Empties the meter and lands the telegraph: an area one on everyone alive, a single-target one on whoever normal targeting picks now. */
-function releaseTelegraph(skill: SkillDefinition, archetype: MonsterArchetype, actor: Monster, living: Targetable[], view: AiView, combat: CombatState, ctx: EngineContext): void {
+function releaseTelegraph(skill: SkillDefinition, archetype: MonsterArchetype, actor: Monster, living: Targetable[], view: AiView, combat: CombatState, ctx: EngineContext): boolean {
   let targets = resolveMonsterSkillTargets(skill, archetype, actor, living, view, ctx.rng);
-  if (skill.target === "singleEnemy" && (skill.effects ?? []).some((e) => e.kind === "damage")) targets = interceptAll(actor, targets, combat, ctx);
+  if (skill.target === "singleEnemy" && dealsDamage(skill)) targets = interceptAll(actor, targets, combat, ctx);
   actor.telegraphMeter = 0;
   combat.log.push({ text: t("combat.telegraphRelease", { actor: actor.name, skill: skill.name }), kind: "attack" });
   applySkillEffects(skill, actor, targets, combat, ctx, combat.log);
+  return dealsDamage(skill);
 }
 
 export function runMonsterTurn(ref: CombatantRef, combat: CombatState, ctx: EngineContext): void {
   const actor = getActorByRef(ref, ctx) as Monster;
   try {
-    takeMonsterTurn(actor, combat, ctx);
+    const action = takeMonsterTurn(actor, combat, ctx);
+    if (action !== null) rollMineStep(actor, combat, ctx, combat.log, action);
   } finally {
     finishMonsterTurn(actor, combat, ctx);
   }
@@ -327,18 +338,21 @@ export function finishMonsterTurn(actor: Monster, combat: CombatState, ctx: Engi
   advanceShellAfterOwnTurn(actor, ctx.rng, { log: combat.log });
 }
 
-function takeMonsterTurn(actor: Monster, combat: CombatState, ctx: EngineContext): void {
+/** Whether the monster made a damaging action, the kind that can step on a mine. */
+function takeMonsterTurn(actor: Monster, combat: CombatState, ctx: EngineContext): boolean | null {
   if (hasStunningStatus(actor)) {
     combat.log.push({ text: t("combat.stunnedSkipTurn", { actor: actor.name }), kind: "info" });
     noteLostTurn(combat, actor);
-    return;
+    return null;
   }
 
   const living = livingPlayerSideEnemyFacingRefs(combat, ctx).map((r) => getActorByRef(r, ctx) as Targetable);
-  if (living.length === 0) return;
+  if (living.length === 0) return null;
+
+  if (rollSelfHarmOnAct(actor, combat, ctx)) return null;
 
   applyOnActStatuses(actor, combat, ctx);
-  if (actor.hp <= 0) return;
+  if (actor.hp <= 0) return null;
 
   const archetype = getArchetype(actor.archetypeId);
   const view = monsterAiView(actor, combat, ctx);
@@ -371,11 +385,11 @@ function takeMonsterTurn(actor: Monster, combat: CombatState, ctx: EngineContext
   if (!silenced && actor.tier === "normal" && archetype.aiPattern === "defensive" && actor.hp < actor.maxHp * BALANCE.combat.defensiveLowHpThresholdFraction) {
     const tierWeights = currentWeights(archetype, actor) ?? {};
     const selfSkillId = archetype.skillIds.find((id) => id in tierWeights && getMonsterSkill(id).target === "self");
-    if (selfSkillId !== undefined && ctx.rng.chance(BALANCE.combat.defensiveLowHpSkillChance)) {
+    if (selfSkillId !== undefined) {
       const skill = getMonsterSkill(selfSkillId);
-      combat.log.push({ text: t("combat.useSkillPlain", { actor: actor.name, skill: skill.name }), kind: "info" });
-      applySkillEffects(skill, actor, [actor], combat, ctx, combat.log);
-      return;
+      if (skillReady(skill, actor, view) && ctx.rng.chance(BALANCE.combat.defensiveLowHpSkillChance)) {
+        return useMonsterSkill(skill, archetype, actor, living, view, combat, ctx);
+      }
     }
   }
 
@@ -388,24 +402,26 @@ function takeMonsterTurn(actor: Monster, combat: CombatState, ctx: EngineContext
     combat.log.push({ text: t("combat.confusedAttack", { actor: actor.name }), kind: "info" });
     noteBasicAttack(combat, actor, victim);
     combat.log.push({ text: t("combat.basicAttack", { actor: actor.name, target: victim.name }), kind: "attack" });
-    resolveSkillEffect({ kind: "damage", amount: 0 }, actor, victim, { log: combat.log, rollDamage: () => ctx.rng.next() });
-    return;
+    resolveSkillEffect({ kind: "damage", amount: 0 }, actor, victim, { log: combat.log, party: ctx.party, rollDamage: () => ctx.rng.next() });
+    return true;
   }
   const target = interceptTarget(actor, pickTargets(null, archetype, actor, living, view, ctx.rng)[0]!, [], combat, ctx);
   noteBasicAttack(combat, actor, target);
   if (!rollHits(actor, () => ctx.rng.next())) {
     noteMiss(combat, target);
     combat.log.push({ text: t("combat.missedFear", { source: actor.name, target: target.name }), kind: "info" });
-    return;
+    return true;
   }
   if (isCharacter(target) && rollDodge(target, ctx.rng)) {
     noteMiss(combat, target);
     combat.log.push({ text: t("combat.dodge", { target: target.name, actor: actor.name }), kind: "info" });
-    return;
+    return true;
   }
   combat.log.push({ text: t("combat.basicAttack", { actor: actor.name, target: target.name }), kind: "attack" });
-  const damageDealt = resolveSkillEffect({ kind: "damage", amount: 0 }, actor, target, { log: combat.log, rollDamage: () => ctx.rng.next() });
-  if (damageDealt > 0 && isCharacter(target)) applyArtifactReflectDamage(target, actor, damageDealt, combat.log);
+  const absorbed = { total: 0 };
+  const damageDealt = resolveSkillEffect({ kind: "damage", amount: 0 }, actor, target, { log: combat.log, party: ctx.party, rollDamage: () => ctx.rng.next(), shieldAbsorbed: absorbed });
+  if (damageDealt > 0 && isCharacter(target)) applyArtifactReflectDamage(target, actor, damageDealt - absorbed.total, combat.log);
   if (damageDealt > 0) applyMonsterHitFear(actor, target, combat, ctx);
   if (damageDealt > 0) onStruckByMonster(target, actor, combat, ctx);
+  return true;
 }

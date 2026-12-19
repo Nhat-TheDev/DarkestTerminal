@@ -3,8 +3,9 @@ import type { ActiveStatusEffect, CombatantSnapshot, CombatState, GameState, Id,
 import { MAX_EQUIPPED_ARTIFACTS, characterBaseStats } from "./party";
 import { Rng, derivedRng } from "./rng";
 import { getItem } from "../data/items";
-import { RETIRED_CHARACTER_EVENT_IDS } from "../data/events";
-import { getClass, getSkill } from "../data/classes";
+import { getEvent, RETIRED_CHARACTER_EVENT_IDS } from "../data/events";
+import { getReligion } from "../data/religions";
+import { CLASSES, getClass, getSkill } from "../data/classes";
 import { SUMMON_ARCHETYPES } from "../data/summons";
 import { getStatusEffect } from "../data/statusEffects";
 import { ABILITIES } from "../data/abilities";
@@ -12,6 +13,7 @@ import { BALANCE } from "../data/balanceConfig";
 import { getArchetype, getBossTelegraph } from "../data/monsters";
 import { getFloorMilestoneOmen, pickFloorMilestoneOmen } from "../data/floorMilestones";
 import { getJournalEcho, getJournalFragment, getJournalLine } from "../data/journal";
+import { applyShellState } from "./monsterShell";
 import { MAX_LEVEL } from "../data/levelGrowth";
 
 export function isVersion(version: string): boolean {
@@ -135,11 +137,21 @@ function migrateToV1_2_1(state: GameState): void {
   for (const room of state.floor.rooms) room.name = V1_2_1_ROOM_RENAMES[room.name] ?? room.name;
 }
 
+/** Saves before 1.3.0, which added Faith and moved the pending reflection into the exit scene. */
+function migrateToV1_3_0(state: GameState & { pendingReflection?: { eventId: Id } | null }): void {
+  if (typeof state.faith !== "number") state.faith = BALANCE.faith.initial;
+  if (state.boon === undefined) state.boon = null;
+  const pending = state.pendingReflection;
+  if (pending && state.pendingEventExit === undefined) state.pendingEventExit = { eventId: pending.eventId, withReflection: true };
+  delete state.pendingReflection;
+}
+
 /** One step per release that changed what a saved value means, oldest first. */
 const VERSION_MIGRATIONS: { version: string; migrate: (state: GameState) => void }[] = [
   { version: "1.1.1", migrate: migrateToV1_1_1 },
   { version: "1.2.0", migrate: migrateToV1_2_0 },
   { version: "1.2.1", migrate: migrateToV1_2_1 },
+  { version: "1.3.0", migrate: migrateToV1_3_0 },
 ];
 
 /**
@@ -174,7 +186,8 @@ function isKnown(lookup: (id: Id) => unknown, id: Id): boolean {
 /** Snapshots are display-only: no stat to take back. */
 function stripUnknownStatuses(snapshot: CombatantSnapshot[] | undefined): void {
   for (const unit of snapshot ?? []) {
-    if (unit.activeStatusEffects) unit.activeStatusEffects = unit.activeStatusEffects.filter((s) => isKnown(getStatusEffect, s.statusEffectId));
+    if (!unit.activeStatusEffects) continue;
+    unit.activeStatusEffects = unit.activeStatusEffects.filter((s) => isKnown(getStatusEffect, s.statusEffectId));
   }
 }
 
@@ -201,10 +214,14 @@ const SESSION_ID_LISTS = [
  * and an item's stock left the inventory with its id. The character is asked for a new action.
  */
 function migrateCombat(combat: CombatState): void {
-  combat.queuedActions = combat.queuedActions.filter((a) =>
-    a.source.kind === "skill" ? isKnown(getSkill, a.source.skillId) : isKnown(getItem, a.source.itemId)
-  );
+  combat.queuedActions = combat.queuedActions.filter(({ source, targets }) => {
+    if (source.kind === "item") return isKnown(getItem, source.itemId);
+    if (!isKnown(getSkill, source.skillId)) return false;
+    // Older saves queued Walking Engine on its caster before it gained an enemy blast.
+    return source.skillId !== "walking-engine" || targets.every((target) => target.kind === "monster");
+  });
   stripUnknownStatuses(combat.roundStartSnapshot);
+  if (combat.field) combat.field = combat.field.filter((s) => isKnown(getStatusEffect, s.statusEffectId));
   for (const entry of combat.log) {
     stripUnknownStatuses(entry.snapshot);
     const session = entry.session;
@@ -250,6 +267,15 @@ export function migrateGameState(raw: unknown, saveVersion?: string): GameState 
   if (typeof state.narrativeCounters.guardianGrudgeFiredCount !== "number") state.narrativeCounters.guardianGrudgeFiredCount = 0;
   if (typeof state.narrativeCounters.freeRewardsTakenCount !== "number") state.narrativeCounters.freeRewardsTakenCount = 0;
   if (!state.eventReflectionStances) state.eventReflectionStances = {};
+  if (state.pendingEventExit === undefined) state.pendingEventExit = null;
+  const narration = state.pendingChoiceNarration;
+  const narrationRoom = state.floor.rooms.find((room) => room.id === narration?.roomId && room.id === state.currentRoomId);
+  const validNarrationSource = narration?.source === "event"
+    ? narrationRoom?.type === "event" && narrationRoom.rolledEventId === narration.sourceId && isKnown(getEvent, narration.sourceId)
+    : narration?.source === "temple" && narrationRoom?.type === "temple" && narrationRoom.templeReligionId === narration.sourceId && isKnown(getReligion, narration.sourceId);
+  if (!narration || narration.floorDepth !== state.floor.depth || !validNarrationSource) {
+    state.pendingChoiceNarration = null;
+  }
   if (!state.eventOutcomes) state.eventOutcomes = {};
   if (!Array.isArray(state.firedOnceEventIds)) state.firedOnceEventIds = [];
   if (typeof state.loreExposureCount !== "number") state.loreExposureCount = 0;
@@ -342,6 +368,12 @@ export function migrateGameState(raw: unknown, saveVersion?: string): GameState 
 export function migrateMonsters(monsters: Monster[]): Monster[] {
   for (const monster of monsters) {
     dropUnknownStatuses(monster);
+    const shell = monster.shell;
+    if (shell && typeof shell === "object" && "hitsLeft" in shell && Number.isInteger(shell.hitsLeft) &&
+        (shell.state === "intact" || shell.state === "broken") && monster.tier !== "normal" && getArchetype(monster.archetypeId).shell) {
+      delete shell.hitsLeft;
+      applyShellState(monster, { log: [] });
+    }
     const saved = monster as Monster & { charging?: unknown };
     if (saved.charging !== undefined) {
       monster.telegraphMeter = getBossTelegraph(getArchetype(monster.archetypeId))?.meterLength ?? 0;

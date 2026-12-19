@@ -240,13 +240,18 @@ export function assertMonsterKitConsistent(archetypes: MonsterArchetype[], skill
       }
     }
     if (archetype.shell) {
-      const { hitsToBreak, breakStatusId, hitDamageCapMaxHpPercent, breakDurationTurns, reformAfterOwnTurns } = archetype.shell;
-      if (!(hitDamageCapMaxHpPercent > 0)) throw new Error(`${where}: shell hitDamageCapMaxHpPercent must be above 0`);
+      const { shieldStatusId, brokenStatusId, breakStatusId, breakDurationTurns, reformAfterOwnTurns } = archetype.shell;
+      for (const id of [shieldStatusId, brokenStatusId]) {
+        const status = STATUS_EFFECTS.find((s) => s.id === id);
+        if (!status?.perTurnEffects.some(e => e.kind === "modifyCombatStat" && e.combatStat === "defense" && e.minPercent)) {
+          throw new Error(`${where}: shell status "${id}" must modify defense`);
+        }
+        if (id === shieldStatusId && (status.shield?.stat !== "defense" || status.shield.percent <= 0)) {
+          throw new Error(`${where}: shell needs a defense shield`);
+        }
+      }
       for (const [field, value] of [["breakDurationTurns", breakDurationTurns], ["reformAfterOwnTurns", reformAfterOwnTurns]] as const) {
         if (!(Number.isInteger(value) && value >= 1)) throw new Error(`${where}: shell ${field} must be a positive integer`);
-      }
-      if (!(hitsToBreak.min >= 1 && hitsToBreak.min <= hitsToBreak.max)) {
-        throw new Error(`${where}: shell hitsToBreak needs 1 <= min <= max`);
       }
       if (!STATUS_EFFECTS.some((s) => s.id === breakStatusId)) {
         throw new Error(`${where}: shell breakStatusId "${breakStatusId}" is not a status`);

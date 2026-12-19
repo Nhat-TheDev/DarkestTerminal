@@ -1,6 +1,7 @@
 import { describe, test, expect } from "bun:test";
 import { Rng } from "../src/engine/rng";
 import {
+  applySkillEffects,
   getActorByRef,
   startCombat,
   queueAction,
@@ -22,6 +23,27 @@ import { getRoom } from "../src/engine/dungeon";
 import { spawnMonster } from "../src/data/monsters";
 import { getSummonCast } from "../src/data/summons";
 import { effectiveSkillRank, getSkill } from "../src/data/classes";
+
+test("a landed basic restores MP once per cast using the original class attack", () => {
+  const { ctx } = makeCtx();
+  const target = spawnInto(ctx, "dungeon-rat");
+  target.hp = target.maxHp = 100000;
+  const combat = startCombat("mp", [target.id], ctx, false);
+  for (const id of ["knight", "mage"]) {
+    const actor = ctx.party.find(c => c.classId === id)!;
+    const basic = getSkill(actor.unlockedSkillIds[0]!);
+    const attack = { ...basic, isMagic: !basic.isMagic, alwaysHits: true, effects: [{ kind: "damage" as const, amount: 1, hitCount: 3 }] };
+    actor.mp = 0;
+    actor.maxMp = 200;
+    applySkillEffects(attack, actor, [], combat, ctx, combat.log);
+    expect(actor.mp).toBe(0);
+    applySkillEffects(attack, actor, [target], combat, ctx, combat.log);
+    expect(actor.mp).toBe(id === "mage" ? 4 : 2);
+    actor.mp = 199;
+    applySkillEffects(attack, actor, [target], combat, ctx, combat.log);
+    expect(actor.mp).toBe(200);
+  }
+});
 
 describe("combat round structure", () => {
   test("higher speed acts before lower speed in the resolution phase", () => {
@@ -96,7 +118,7 @@ describe("combat round structure", () => {
     queueAction(combat, { kind: "character", id: mage.id }, "fireball", [enemy], ctx);
     expect(mage.mp).toBe(mpBefore);
     resolveRound(combat, ctx);
-    expect(mage.mp).toBe(mpBefore - 5);
+    expect(mage.mp).toBe(mpBefore - 8);
   });
 
   test("cooldown decrements each round and re-allows the skill once it hits 0", () => {
@@ -561,7 +583,7 @@ describe("Summoner self-buff on summon", () => {
     expect(summoner.maxHp).toBe(baseMax + 15);
     expect(summoner.maxHp - summoner.hp).toBe(20);
 
-    recomputeCharacterStats(summoner, 100);
+    recomputeCharacterStats(summoner, 100, null);
     expect(summoner.maxHp).toBe(baseMax + 15);
 
     expireStatusEffect(summoner, summoner.activeStatusEffects.find((s) => s.statusEffectId === "spirit-bound")!, { log } as never);
@@ -737,6 +759,9 @@ describe("Summoner minion cap and Mastery (summon combatant)", () => {
     const { ctx } = makeCtx();
     const summoner = ctx.party.find((p) => p.classId === "summoner")!;
     summoner.level = 20; // passive rank 2: +1 cap
+    recomputeCharacterStats(summoner, 100, null);
+    summoner.hp = summoner.maxHp;
+    summoner.mp = summoner.maxMp;
     summoner.unlockedSkillIds.push("summon-golem");
     const rat = spawnInto(ctx, "dungeon-rat");
     rat.attack = 0;
@@ -835,6 +860,8 @@ describe("Summoner minion cap and Mastery (summon combatant)", () => {
     const { ctx } = makeCtx();
     const summoner = ctx.party.find((p) => p.classId === "summoner")!;
     summoner.level = 35;
+    recomputeCharacterStats(summoner, 100, null);
+    summoner.hp = summoner.maxHp;
     summoner.mp = summoner.maxMp;
     summoner.unlockedSkillIds.push("summon-hellfire-imp");
     const rat1 = spawnInto(ctx, "dungeon-rat");

@@ -26,6 +26,7 @@ import { STATUS_EFFECTS, getStatusEffect } from "../../src/data/statusEffects";
 import { BALANCE, TARGETING_FACTORS } from "../../src/data/balanceConfig";
 import { t } from "../../src/data/strings";
 import type { CharacterClass, MonsterArchetype, MonsterPhase, MonsterTier, SkillDefinition, SkillEffect } from "../../src/types";
+import { SKILL_RULES } from "./skillRules";
 
 const GROWTH_STATS: GrowthStat[] = ["attack", "defense", "maxHp", "maxMp", "magicPower"];
 
@@ -83,6 +84,8 @@ export function getCatalog() {
     statusEffects: STATUS_EFFECTS,
     levelGrowth: {
       maxLevel: MAX_LEVEL,
+      balancePointRates: Object.fromEntries(GROWTH_STATS.map((stat) => [stat, balancePointsRate(stat)])),
+      balancePointSpeedRate: BALANCE_POINTS_SPEED_RATE,
       eliteMultiplier: ELITE_MULTIPLIER,
       bossMultiplier: BOSS_MULTIPLIER,
       expRewardDepthRate: EXP_REWARD_DEPTH_RATE,
@@ -90,6 +93,7 @@ export function getCatalog() {
       monsterTypeMultiplier: MONSTER_TYPE_MULTIPLIER,
     },
     balance: BALANCE,
+    skillRules: SKILL_RULES,
     targetingFactors: TARGETING_FACTORS,
     fearTiers: ([1, 2, 3, 4] as FearTier[]).map((tier) => ({
       tier,
@@ -323,7 +327,7 @@ export interface SkillDamagePreview {
   skillId: string;
   skillName: string;
   target: string;
-  perEffect: (DamageBreakdown & { effectAmount: number; effectChancePercent: number | null; appliesStatusEffectId?: string })[];
+  perEffect: (DamageBreakdown & { effectAmount: number; effectChancePercent: number | null; hitCount: number; hitCountRange?: { min: number; max: number }; extraHitChance?: number; target: string; appliesStatusEffectId?: string })[];
   /** Self-targeting damage, resolved against the caster; kept out of `perEffect` and the totals. */
   selfEffects: { effectAmount: number; finalDamage: number; percentOfCasterMaxHp: number | null; killsSelf: boolean | null }[];
   totalUnmitigatedDamage: number;
@@ -340,7 +344,7 @@ export function previewSkillDamage(
 ): SkillDamagePreview {
   const offenseOf = (e: SkillEffect) => (e.scalesWithAttackAndMagic ? source.attack + (source.magicPower ?? 0) : skill.isMagic ? (source.magicPower ?? 0) : source.attack);
   const allDamageEffects = effectsOf(skill).filter((e) => e.kind === "damage");
-  // Mirrors combat.ts isOverrideEffect: a "self" effect on a non-self skill hits only the caster.
+  // Mirrors hasOwnPopulation (src/engine/combatCast.ts): a "self" effect on a non-self skill hits only the caster.
   const selfDamageEffects = allDamageEffects.filter((e) => e.target === "self" && e.target !== skill.target);
   const damageEffects = allDamageEffects.filter((e) => !(e.target === "self" && e.target !== skill.target));
   const perEffect = damageEffects.map((e) => {
@@ -355,7 +359,7 @@ export function previewSkillDamage(
       targetMaxHp: target.maxHp,
     });
     if ("error" in breakdown) throw new Error(breakdown.error);
-    return { ...breakdown, effectAmount: e.amount ?? 0, effectChancePercent: e.chance !== undefined ? e.chance * 100 : null };
+    return { ...breakdown, effectAmount: e.amount ?? 0, effectChancePercent: e.chance !== undefined ? e.chance * 100 : null, hitCount: e.hitCount ?? (e.hitCountRange ? (e.hitCountRange.min + e.hitCountRange.max) / 2 : 1), ...(e.hitCountRange ? { hitCountRange: e.hitCountRange } : {}), ...(e.extraHitChance ? { extraHitChance: e.extraHitChance } : {}), target: e.target ?? "primary" };
   });
   const selfEffects = selfDamageEffects.map((e) => {
     // Like resolveSkillEffect's isSelfTick: flat `amount`, no mitigation. Race resist/weak is not modeled.
@@ -373,9 +377,9 @@ export function previewSkillDamage(
     target: skill.target,
     perEffect,
     selfEffects,
-    totalUnmitigatedDamage: perEffect.reduce((sum, e) => sum + e.unmitigatedTotal * (e.effectChancePercent !== null ? e.effectChancePercent / 100 : 1), 0),
-    totalFinalDamage: perEffect.reduce((sum, e) => sum + e.finalDamage * (e.effectChancePercent !== null ? e.effectChancePercent / 100 : 1), 0),
-    totalExpectedDamage: perEffect.reduce((sum, e) => sum + (e.expectedDamage ?? 0) * (e.effectChancePercent !== null ? e.effectChancePercent / 100 : 1), 0),
+    totalUnmitigatedDamage: perEffect.reduce((sum, e) => sum + e.unmitigatedTotal * e.hitCount * (1 + (e.extraHitChance ?? 0)) * (e.effectChancePercent !== null ? e.effectChancePercent / 100 : 1), 0),
+    totalFinalDamage: perEffect.reduce((sum, e) => sum + e.finalDamage * e.hitCount * (1 + (e.extraHitChance ?? 0)) * (e.effectChancePercent !== null ? e.effectChancePercent / 100 : 1), 0),
+    totalExpectedDamage: perEffect.reduce((sum, e) => sum + (e.expectedDamage ?? 0) * e.hitCount * (1 + (e.extraHitChance ?? 0)) * (e.effectChancePercent !== null ? e.effectChancePercent / 100 : 1), 0),
   };
 }
 

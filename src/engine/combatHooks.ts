@@ -1,18 +1,17 @@
 import type { Character, LogEntry } from "../types";
-import { type Actor, damageTakenMultiplier, isCharacter, isMonster, noteDamageTaken, resolveSkillEffect } from "./resolver";
+import { type Actor, applyReflectedDamage, isCharacter, resolveSkillEffect } from "./resolver";
+import { getReactionVisual } from "../data/combatFx";
 import { rollPoisonOnHit, totalReflectDamagePercent, totalLifestealPercent, totalHealOnKill } from "./artifacts";
-import { getStatusEffect, statusSatisfiesRequirement } from "../data/statusEffects";
+import { getStatusEffect, statusSatisfiesRequirement, isInert } from "../data/statusEffects";
 import { t } from "../data/strings";
 import type { EngineContext } from "./combat";
 import { characterBaseStats } from "./party";
-import { shellAdjustedDamage } from "./monsterShell";
-import { advanceBar } from "./monsterBars";
 import { getClass, passiveRankDef } from "../data/classes";
 
 export interface SkillEffectHooks {
-  /** Fires per damage effect that resolves against a target, even when it deals nothing. */
+  /** Fires per hit against a living target, even when it deals nothing. */
   onHit?(source: Actor, target: Actor, log: LogEntry[]): void;
-  /** Fires only when the damage dealt is > 0. */
+  /** Fires when a direct hit lands, with the damage that got through (0 when a shield took it all). */
   onDamageDealt?(source: Actor, target: Actor, damage: number, ctx: EngineContext, log: LogEntry[]): void;
   onKill?(source: Actor, target: Actor, log: LogEntry[]): void;
 }
@@ -26,20 +25,12 @@ export function applyOnHitRider(source: Character, target: Actor, log: LogEntry[
   }
 }
 
-export function applyArtifactReflectDamage(bearer: Character, attacker: Actor, damageDealt: number, log: LogEntry[]): void {
-  const percent = totalReflectDamagePercent(bearer);
-  // An intact shell caps what a reflect does to it, but a reflect is not a hit that wears it down.
-  const reflected = shellAdjustedDamage(attacker, Math.round(damageDealt * (percent / 100) * damageTakenMultiplier(attacker)), false);
-  if (reflected <= 0) return;
-  const hpBefore = attacker.hp;
-  attacker.hp = Math.max(0, attacker.hp - reflected);
-  noteDamageTaken(attacker, bearer.id, hpBefore - attacker.hp);
-  if (attacker.hp <= 0 && isMonster(attacker)) advanceBar(attacker);
-  log.push({ text: t("combat.reflectDamage", { attacker: attacker.name, amount: reflected, bearer: bearer.name }), kind: "attack" });
+export function applyArtifactReflectDamage(bearer: Character, attacker: Actor, damageDealt: number, log: LogEntry[], party?: readonly Character[]): void {
+  applyReflectedDamage(bearer, attacker, damageDealt, totalReflectDamagePercent(bearer), { log, party }, "combat.reflectDamage");
 }
 
 export function applyArtifactLifesteal(bearer: Character, damageDealt: number, log: LogEntry[]): void {
-  if (!bearer.isAlive) return;
+  if (!bearer.isAlive || isInert(bearer)) return;
   const healed = Math.round(damageDealt * (totalLifestealPercent(bearer) / 100));
   if (healed <= 0) return;
   const before = bearer.hp;
@@ -48,6 +39,7 @@ export function applyArtifactLifesteal(bearer: Character, damageDealt: number, l
 }
 
 export function applyArtifactHealOnKill(bearer: Character, log: LogEntry[]): void {
+  if (isInert(bearer)) return;
   const amount = totalHealOnKill(bearer, characterBaseStats(bearer).maxHp);
   if (amount <= 0) return;
   const before = bearer.hp;
@@ -62,9 +54,9 @@ const onHitStatusRiderHook: SkillEffectHooks = {
 };
 
 const reflectDamageHook: SkillEffectHooks = {
-  onDamageDealt(source, target, damage, _ctx, log) {
+  onDamageDealt(source, target, damage, ctx, log) {
     if (isCharacter(target) && isCharacter(source) !== isCharacter(target)) {
-      applyArtifactReflectDamage(target, source, damage, log);
+      applyArtifactReflectDamage(target, source, damage, log, ctx.party);
     }
   },
 };
@@ -94,7 +86,7 @@ const targetStatusBonusHook: SkillEffectHooks = {
   onDamageDealt(source, target, damage, ctx, log) {
     if (!isCharacter(source)) return;
     const passive = getClass(source.classId).passiveSkill;
-    if (!passive.requiresTargetStatusId) return;
+    if (!passive.requiresTargetStatusId || damage <= 0) return;
     const targetHasRequiredStatus = target.activeStatusEffects.some((s) => statusSatisfiesRequirement(s.statusEffectId, passive.requiresTargetStatusId!));
     if (!targetHasRequiredStatus) return;
     const rankDef = passiveRankDef(passive, source.level);
@@ -105,7 +97,7 @@ const targetStatusBonusHook: SkillEffectHooks = {
     // These two fields zero out mitigatedOffense, so the bonus is bonusAmount scaled only by race,
     // fear, crit and variance, not a second attack-vs-defense roll.
     resolveSkillEffect(
-      { kind: "damage", amount: bonusAmount, damageType: passive.bonusDamageType, ignoreDefensePercent: 100, offenseMultiplierPercent: 0 },
+      { kind: "damage", animation: getReactionVisual("bonusDamage", passive.bonusDamageAnimation), amount: bonusAmount, damageType: passive.bonusDamageType, ignoreDefensePercent: 100, offenseMultiplierPercent: 0 },
       source,
       target,
       { log, rollDamage: () => ctx.rng.next() }

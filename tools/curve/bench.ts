@@ -5,12 +5,13 @@ import { Game } from "../../src/engine/game";
 import { enterRoom } from "../../src/engine/dungeon";
 import { channelStatus } from "../../src/engine/combat";
 import { FINAL_BOSS_ARCHETYPE, GUARD_ROOM_ARCHETYPES, spawnMonster } from "../../src/data/monsters";
+import { BALANCE } from "../../src/data/balanceConfig";
 import { BOSS_FLOOR_INTERVAL } from "../../src/data/levelGrowth";
 import { FOUNDER_FLOOR_DEPTH } from "../../src/data/endings";
-import type { Character, Id, MonsterTier } from "../../src/types";
+import type { Character, CombatantRef, Id, MonsterTier } from "../../src/types";
 import { applyDump } from "../dev-save-dump/applyDump";
-import { newFightMemory, planTurn, type Team } from "../random-play/team";
-import { GUARD_FLOORS } from "../random-play/bot";
+import { newFightMemory, planTurn, shouldHoldChannel, type Team } from "../random-play/team";
+import { GUARD_FLOORS, upgradeOptions } from "../random-play/bot";
 import { firstDepth, levelByDepth } from "../random-play/curve";
 
 export type LevelPick = "min" | "avg" | "max";
@@ -61,14 +62,16 @@ export interface FightResult {
   /** Share of the party's MP spent. */
   mpUsed: number;
   itemsUsed: number;
+  /** The party's average fear at the end. */
+  fear: number;
 }
 
 const sum = (party: Character[], value: (c: Character) => number) => party.reduce((total, c) => total + value(c), 0);
 const itemCount = (inventory: Record<Id, number>) => Object.values(inventory).reduce((a, b) => a + b, 0);
 
-export function guardFight(guard: GuardCase, team: Team, seed: number, level: number): FightResult {
+export function guardFight(guard: GuardCase, team: Team, seed: number, level: number, faith = BALANCE.faith.typicalLevel, trace?: BenchOptions["trace"]): FightResult {
   const game = new Game(seed, team.members.map((m) => m.classId), undefined, team.members.map(() => null), false);
-  applyDump(game, { level, floorDepth: guard.depth, roomArg: "entry" });
+  applyDump(game, { level, floorDepth: guard.depth, roomArg: "entry", faith });
   game.state.combat = null;
   const room = game.state.floor.rooms.find((r) => r.type === "boss")!;
   const monster = spawnMonster(guard.id, guard.depth, { tier: guard.tier });
@@ -86,18 +89,30 @@ export function guardFight(guard: GuardCase, team: Team, seed: number, level: nu
   const maxMp = sum(party, (c) => c.maxMp);
   const itemsBefore = itemCount(game.state.inventory);
   const memory = newFightMemory();
+  const slot = (ref: CombatantRef) => {
+    const actors = ref.kind === "monster" ? game.ctx.monsters : ref.kind === "summon" ? game.ctx.summons : party;
+    return [ref.kind, actors.findIndex(a => a.id === ref.id)];
+  };
+  const counts = trace && { decisions: 0, forecasts: 0, repeats: 0 };
   let rounds = 0;
   while (combat() && !combat()!.outcome && rounds < MAX_ROUNDS) {
     for (const ref of game.livingCharactersNeedingAction()) {
       const actor = party.find((c) => c.id === ref.id)!;
+      const roles = rolesOf.get(actor.classId) ?? ["striker"];
       if (channelStatus(actor)) {
-        game.holdChannel(ref);
-        continue;
+        if (shouldHoldChannel(game, actor, roles)) {
+          trace?.action([slot(ref), "hold"]);
+          game.holdChannel(ref);
+          continue;
+        }
+        game.breakChannel(ref);
       }
-      const turn = planTurn(game, actor, rolesOf.get(actor.classId) ?? ["striker"], memory);
+      if (counts) counts.decisions++;
+      const turn = planTurn(game, actor, roles, memory, counts);
       const source = turn.kind === "skill" ? turn.skill : turn.item;
-      const targets = turn.target ? [turn.target] : (game.autoTargets(source.target, ref) ?? [ref]);
-      const err = turn.kind === "skill" ? game.queue(ref, turn.skill.id, targets) : game.queueItem(ref, turn.item.id, targets);
+      const targets = turn.target ? [turn.target] : (game.autoTargets(source.target, ref) ?? []);
+      const err = turn.kind === "skill" ? game.queue(ref, turn.skill.id, targets, { ...(targets.length === 0 ? { upgraded: false } : upgradeOptions(actor, turn.skill, game.ctx)), ...(turn.form !== undefined ? { formId: turn.form } : {}) }) : game.queueItem(ref, turn.item.id, targets);
+      trace?.action([rounds, slot(ref), turn.kind, source.id, targets.map(slot), turn.kind === "skill" && turn.form, err?.reason]);
       if (err && game.queue(ref, actor.unlockedSkillIds[0]!, game.livingEnemyRefs().slice(0, 1))) {
         throw new Error(`${rowKey(guard)} ${team.name} seed ${seed}: ${actor.classId} could queue neither its planned turn (${err.reason}) nor a basic attack`);
       }
@@ -106,6 +121,7 @@ export function guardFight(guard: GuardCase, team: Team, seed: number, level: nu
     game.resolve();
     rounds++;
   }
+  if (counts) trace!.fight(team.name, rounds, counts);
   const won = combat()?.outcome === "victory";
   // A wipe ends the fight by clearing `combat` (Game.triggerDefeat), so defeat is read from `gameOver`.
   const lost = game.state.gameOver === "defeat";
@@ -117,6 +133,7 @@ export function guardFight(guard: GuardCase, team: Team, seed: number, level: nu
     deaths: party.filter((c) => !c.isAlive).length,
     mpUsed: maxMp === 0 ? 0 : 1 - sum(party, (c) => c.mp) / maxMp,
     itemsUsed: itemsBefore - itemCount(game.state.inventory),
+    fear: sum(party, (c) => c.survival.fear) / party.length,
   };
 }
 
@@ -168,29 +185,38 @@ export interface BenchRow extends GuardCase {
 }
 
 export interface BenchOptions {
+  trace?: {
+    action(event: readonly unknown[]): void;
+    fight(team: string, rounds: number, counts: { decisions: number; forecasts: number; repeats: number }): void;
+  };
   teams: Team[];
   level: LevelPick;
   /** Stop once the win rate's 95% interval is this narrow on each side. */
   precision: number;
   maxFights: number;
+  batchPerTeam?: number;
+  /** The Faith every fight starts at; the configured typical level when omitted. */
+  faith?: number;
 }
 
 export function benchRow(guard: GuardCase, options: BenchOptions): BenchRow {
+  const batchPerTeam = options.batchPerTeam ?? BATCH_PER_TEAM;
+  if (!Number.isSafeInteger(batchPerTeam) || batchPerTeam < 1) throw new Error("batchPerTeam must be a positive integer");
   const level = levelFor(guard.depth, options.level);
   const results = new Map<string, FightResult[]>(options.teams.map((t) => [t.name, []]));
   let fights = 0;
   let wins = 0;
   for (let batch = 0; ; batch++) {
     for (const team of options.teams) {
-      for (let i = 0; i < BATCH_PER_TEAM; i++) {
-        const result = guardFight(guard, team, batch * BATCH_PER_TEAM + i + 1, level);
+      for (let i = 0; i < batchPerTeam; i++) {
+        const result = guardFight(guard, team, batch * batchPerTeam + i + 1, level, options.faith, options.trace);
         results.get(team.name)!.push(result);
         fights++;
         if (result.won) wins++;
       }
     }
     const [low, high] = wilson(wins, fights);
-    if ((high - low) / 2 <= options.precision || fights + options.teams.length * BATCH_PER_TEAM > options.maxFights) break;
+    if ((high - low) / 2 <= options.precision || fights + options.teams.length * batchPerTeam > options.maxFights) break;
   }
 
   const all = [...results.values()].flat();
@@ -255,6 +281,23 @@ export function compareToBaseline(now: BenchRow[], before: BenchRow[]): RowChang
 
 /** A guard fails once its whole 95% interval sits below this win rate. */
 export const MIN_GUARD_WIN_RATE = 0.25;
+/** A boss on floors from `from` up to (not including) `to` is expected to be won between `min` and `max` of the time. */
+export interface BossBand {
+  from: number;
+  to: number;
+  min: number;
+  max: number;
+}
+/** Deep bosses outgrow a level-capped party, so their expected win rate falls with depth. A boss outside its band only warns; below the first band the guard minimum still fails. */
+export const BOSS_WIN_RATE_BANDS: BossBand[] = [
+  { from: 50, to: 60, min: 0.1, max: 0.3 },
+  { from: 60, to: 70, min: 0.08, max: 0.25 },
+  { from: 70, to: 80, min: 0.05, max: 0.18 },
+  { from: 80, to: 90, min: 0.03, max: 0.12 },
+  { from: 90, to: 100, min: 0.01, max: 0.07 },
+  { from: 100, to: Infinity, min: 0, max: 0.05 },
+];
+export const bossBandAt = (depth: number): BossBand | undefined => BOSS_WIN_RATE_BANDS.find((b) => depth >= b.from && depth < b.to);
 /** The final boss may be won this much more often than the hardest guard before it fails. */
 export const FOUNDER_WIN_RATE_SLACK = 0.2;
 /** A boss may take this much less of the party's HP than its elite on the floors just before it. */
@@ -264,7 +307,7 @@ export const BOSS_HP_LOST_TOLERANCE = 0.02;
 export function findCurveIssues(rows: BenchRow[]): string[] {
   const found: string[] = [];
   for (const row of rows) {
-    if (row.winHigh < MIN_GUARD_WIN_RATE) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval below ${pct(MIN_GUARD_WIN_RATE)}`);
+    if (row.winHigh < MIN_GUARD_WIN_RATE && !(row.tier === "boss" && bossBandAt(row.depth))) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval below ${pct(MIN_GUARD_WIN_RATE)}`);
   }
 
   const founder = rows.find((r) => r.id === FINAL_BOSS_ARCHETYPE.id);
@@ -282,5 +325,19 @@ export function findCurveIssues(rows: BenchRow[]): string[] {
     }
   }
 
+  return found;
+}
+
+/** What `bun run curve --check` reports without failing: a boss whose whole interval sits outside its floor's expected band. */
+export function findCurveWarnings(rows: BenchRow[]): string[] {
+  const found: string[] = [];
+  for (const row of rows) {
+    const band = row.tier === "boss" ? bossBandAt(row.depth) : undefined;
+    if (!band) continue;
+    const floors = band.to === Infinity ? `${band.from}+` : `${band.from}-${band.to - 1}`;
+    const expected = `the expected ${pct(band.min)}-${pct(band.max)} on floors ${floors}`;
+    if (row.winHigh < band.min) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval below ${expected}`);
+    else if (row.winLow > band.max) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval above ${expected}`);
+  }
   return found;
 }

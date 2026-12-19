@@ -157,7 +157,7 @@
       {
         "id": "stone-golem",
         "name": "Stone Golem",
-        "profile": {}
+        "profile": { "resistPercent": { "bleed": 100 } }
       },
       {
         "id": "animate-object",

@@ -316,9 +316,9 @@
       "color": "#5a7a3a"
     },
     "description": "It smells of turned earth and cold meat, and its feet drag a furrow through the dust. Already the wound you opened is smaller. Nothing in its face changed before, during, or since; it comes on at the pace it started at.",
-    "baseHp": 90,
+    "baseHp": 105,
     "baseAttack": 17,
-    "baseDefense": 9,
+    "baseDefense": 13,
     "baseSpeed": 4,
     "monsterType": "sentinel",
     "aiPattern": "defensive",
@@ -327,7 +327,7 @@
       "regeneration"
     ],
     "expReward": 12,
-    "powerTier": "medium",
+    "powerTier": "strong",
     "actionWeights": {
       "normal": {
         "basicAttack": 100,
@@ -454,9 +454,9 @@
       "color": "#7a9a4a"
     },
     "description": "Smoke from a bundle of burning herbs hangs around it, bitter and green. A stick, with things tied to it, and it believes in the stick completely. Twice now the stick has answered. The things tied to it have been retied tighter since.",
-    "baseHp": 70,
-    "baseAttack": 27,
-    "baseDefense": 4,
+    "baseHp": 90,
+    "baseAttack": 28,
+    "baseDefense": 6,
     "baseSpeed": 12,
     "monsterType": "glass",
     "aiPattern": "defensive",
@@ -465,7 +465,7 @@
       "acid-spit"
     ],
     "expReward": 8,
-    "powerTier": "medium",
+    "powerTier": "strong",
     "actionWeights": {
       "normal": {
         "basicAttack": 50,
@@ -732,14 +732,14 @@
     "aiPattern": "defensive",
     "attackRange": "melee",
     "skillIds": [
-      "regeneration"
+      "water-regeneration"
     ],
     "expReward": 10,
     "powerTier": "medium",
     "actionWeights": {
       "normal": {
         "basicAttack": 80,
-        "regeneration": 20
+        "water-regeneration": 20
       }
     },
     "roles": [
@@ -1164,7 +1164,7 @@
     "baseAttack": 24,
     "baseDefense": 8,
     "baseSpeed": 14,
-    "monsterType": "glass",
+    "monsterType": "balanced",
     "aiPattern": "aggressive",
     "attackRange": "melee",
     "skillIds": [
@@ -1182,8 +1182,8 @@
         "venom-bite": 35
       },
       "boss": {
-        "basicAttack": 10,
-        "web-barrage": 25,
+        "basicAttack": 3,
+        "web-barrage": 175,
         "venom-bite": 25,
         "feed": 15
       }
@@ -1203,10 +1203,10 @@
         "tier": "boss",
         "hpBelowPercent": 40,
         "weights": {
-          "basicAttack": 8,
+          "basicAttack": 3,
           "venom-bite": 35,
           "feed": 30,
-          "web-barrage": 10
+          "web-barrage": 240
         },
         "onEnterSkillId": "into-the-rafters"
       }
@@ -1265,7 +1265,7 @@
     "phases": [
       {
         "tier": "boss",
-        "hpBelowPercent": 50,
+        "hpBelowPercent": 60,
         "weights": {
           "basicAttack": 8,
           "claw-rake": 20,
@@ -1299,7 +1299,8 @@
       "diseased-blade",
       "guard-position",
       "undying",
-      "rotting-embrace"
+      "rotting-embrace",
+      "grave-cleaver"
     ],
     "expReward": 17,
     "actionWeights": {
@@ -1309,10 +1310,11 @@
         "guard-position": 40
       },
       "boss": {
-        "basicAttack": 10,
-        "diseased-blade": 45,
-        "guard-position": 40,
-        "undying": 60
+        "basicAttack": 25,
+        "diseased-blade": 35,
+        "guard-position": 18,
+        "undying": 60,
+        "grave-cleaver": 25
       }
     },
     "roles": [
@@ -1609,7 +1611,7 @@
     "traitIds": [
       "massive"
     ],
-    "minFloor": 90,
+    "minFloor": 70,
     "phases": [
       {
         "tier": "boss",
@@ -1623,14 +1625,11 @@
       }
     ],
     "shell": {
-      "hitsToBreak": {
-        "min": 2,
-        "max": 3
-      },
-      "hitDamageCapMaxHpPercent": 9,
+      "shieldStatusId": "stone-shell",
+      "brokenStatusId": "exposed-stone",
       "breakStatusId": "stunned",
       "breakDurationTurns": 1,
-      "reformAfterOwnTurns": 6
+      "reformAfterOwnTurns": 5
     },
     "bossTelegraph": {
       "skillId": "sealing-blow",
@@ -1649,7 +1648,7 @@
     "baseAttack": 42,
     "baseDefense": 6,
     "baseSpeed": 14,
-    "monsterType": "glass",
+    "monsterType": "balanced",
     "aiPattern": "dread",
     "attackRange": "ranged",
     "skillIds": [
@@ -1657,7 +1656,8 @@
       "raise-the-dead",
       "ledger-mark",
       "name-struck-out",
-      "unhurried"
+      "unhurried",
+      "grave-communion"
     ],
     "expReward": 24,
     "actionWeights": {
@@ -1667,10 +1667,11 @@
         "raise-the-dead": 30
       },
       "boss": {
-        "basicAttack": 10,
-        "withering-touch": 80,
-        "raise-the-dead": 12,
-        "ledger-mark": 20
+        "basicAttack": 5,
+        "withering-touch": 45,
+        "raise-the-dead": 35,
+        "ledger-mark": 20,
+        "grave-communion": 130
       }
     },
     "roles": [
@@ -1685,10 +1686,11 @@
         "tier": "boss",
         "hpBelowPercent": 50,
         "weights": {
-          "basicAttack": 8,
-          "withering-touch": 80,
-          "raise-the-dead": 12,
-          "ledger-mark": 20
+          "basicAttack": 5,
+          "withering-touch": 45,
+          "raise-the-dead": 50,
+          "ledger-mark": 20,
+          "grave-communion": 130
         },
         "onEnterSkillId": "unhurried"
       }

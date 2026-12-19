@@ -146,13 +146,13 @@ describe("elite/boss kits", () => {
       "skeleton-guard": [2, 4],
       "giant-spider": [2, 5],
       dragon: [2, 5],
-      "zombie-knight": [2, 4],
+      "zombie-knight": [2, 5],
       "dark-knight": [2, 6],
       "orc-chieftain": [2, 5],
       "vampire-lord": [2, 4],
       "void-amalgamation": [2, 4],
       "ancient-golem": [2, 4],
-      lich: [2, 5],
+      lich: [2, 6],
       "the-founder": [null, 8],
     };
     for (const [id, [elite, boss]] of Object.entries(expected)) {

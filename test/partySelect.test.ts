@@ -2,14 +2,15 @@ import { describe, test, expect } from "bun:test";
 import { createTestRenderer } from "@opentui/core/testing";
 import { showPartySelect } from "../src/ui/partySelect";
 import { CLASSES } from "../src/data/classes";
+import { getReligion } from "../src/data/religions";
 import { ABILITIES } from "../src/data/abilities";
 import { STRINGS } from "../src/data/strings";
 import { BALANCE } from "../src/data/balanceConfig";
 import { loadProfile, saveProfile, unlockAbility } from "../src/engine/profile";
 
-async function openScreen(exitHint?: string) {
+async function openScreen(exitHint?: string, classes = CLASSES) {
   const harness = await createTestRenderer({ width: 150, height: 45 });
-  const picked = showPartySelect(harness.renderer, CLASSES, "slot1", exitHint);
+  const picked = showPartySelect(harness.renderer, classes, "slot1", exitHint);
   await harness.renderOnce();
   const press = async (key: string) => {
     if (key === "LEFT" || key === "RIGHT") harness.mockInput.pressArrow(key === "LEFT" ? "left" : "right");
@@ -24,6 +25,20 @@ async function openScreen(exitHint?: string) {
 }
 
 describe("party select", () => {
+  test("labels each class religion while browsing and choosing an ability", async () => {
+    for (const cls of CLASSES) {
+      const { frame, press, renderer } = await openScreen(undefined, [cls]);
+      try {
+        const label = `Religion: ${getReligion(cls.religionId).name}`;
+        expect(frame(), cls.id).toContain(label);
+        await press("RETURN");
+        expect(frame(), cls.id).toContain(label);
+      } finally {
+        renderer.destroy();
+      }
+    }
+  });
+
   test("shows one class at a time with its stats, passive and first two skills", async () => {
     const { frame, press, renderer } = await openScreen();
     const first = CLASSES[0]!;

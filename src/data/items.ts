@@ -28,7 +28,7 @@ export function signed(amount: number): string {
   return `${amount >= 0 ? "+" : ""}${amount}`;
 }
 
-/** The effect's `amount`/`minPercent` override the status's own magnitude (resolver.ts), so the summary shows those. */
+/** The effect's `amount`/`minPercent` override the status's own magnitude (statuses.ts), so the summary shows those. */
 function statusEffectSummary(statusEffectId: Id, effect: SkillEffect): string {
   const status = getStatusEffect(statusEffectId);
   const body = formatStatusEffectMechanics(status, { amount: effect.amount, minPercent: effect.minPercent });

@@ -21,6 +21,22 @@ describe("formatPassiveEffect", () => {
     }
   });
 
+  test("the Clockmaker's rank-3 text names Gear gains, Cores and death prevention", () => {
+    const clockmaker = CLASSES.find((c) => c.id === "clockmaker")!;
+    const tokens = clockmaker.passiveSkill.rankTokens!;
+    const rank3 = clockmaker.passiveSkill.ranks.find((r) => r.rank === 3)!;
+    const text = formatPassiveEffect(clockmaker.passiveSkill, rank3);
+    const gear = getStatusEffect(tokens.statusEffectId);
+    expect(text).toContain(`${gear.name}: +${tokens.gainOnBasicAttackHit} on a Flung Cog hit, up to ${gear.maxStacks}.`);
+    expect(text).toContain("S0 applies only to Piston Strike.");
+    expect(text).toContain(`${tokens.overchargePercent}% stronger`);
+    expect(text).toContain(`Each skill has a ${rank3.bonusRankTokenChancePercent}% chance`);
+    expect(text).toContain("Basic attacks must hit. Only one chance per cast.");
+    expect(text).toContain(`${rank3.maxSummonCores} Cores`);
+    expect(text).toContain(`${rank3.deathSave!.hpPercent}% max HP`);
+    expect(text).toContain("Once per floor");
+  });
+
   test("mechanic text reflects the rank's actual fields, not placeholders", () => {
     const knight = CLASSES.find((c) => c.id === "knight")!;
     const rank3 = knight.passiveSkill.ranks.find((r) => r.rank === 3)!;
@@ -118,7 +134,7 @@ describe("stat breakdown always adds up to the character's real stat", () => {
     resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId, durationTurns: 3, ...override }, c, c, { log });
 
   function expectSums(c: Character, satiety: number, label: string) {
-    const stats = characterStatBreakdown(c, satiety);
+    const stats = characterStatBreakdown(c, satiety, null);
     for (const stat of STATS) {
       const s = stats[stat];
       expect(s.base + s.artifact + s.ability + s.passive + s.status, `${label} ${stat} parts`).toBe(s.total);
@@ -133,7 +149,7 @@ describe("stat breakdown always adds up to the character's real stat", () => {
           const c = createCharacter("p1", cls.name, cls, level);
           c.equippedArtifactIds.push(...STAT_ARTIFACTS.slice(0, 3));
           c.equippedAbilityId = STAT_ABILITY;
-          recomputeCharacterStats(c, satiety);
+          recomputeCharacterStats(c, satiety, null);
           expectSums(c, satiety, "equipped");
 
           applyStatus(c, "rallied-iii");
@@ -145,12 +161,12 @@ describe("stat breakdown always adds up to the character's real stat", () => {
           applyStatus(c, "stone-skin");
           expectSums(c, satiety, "buffed");
 
-          recomputeCharacterStats(c, satiety);
+          recomputeCharacterStats(c, satiety, null);
           expectSums(c, satiety, "recomputed");
 
           for (const active of [...c.activeStatusEffects]) expireStatusEffect(c, active, { log });
           expectSums(c, satiety, "expired");
-          recomputeCharacterStats(c, satiety);
+          recomputeCharacterStats(c, satiety, null);
           expectSums(c, satiety, "expired+recomputed");
         });
       }
@@ -162,11 +178,24 @@ describe("stat breakdown always adds up to the character's real stat", () => {
     const knight = game.state.party.find((p) => p.classId === "knight") ?? game.state.party[0]!;
     knight.classId = "knight";
     knight.level = 35;
-    recomputeCharacterStats(knight, game.state.satiety);
-    const passive = characterStatBreakdown(knight, game.state.satiety).defense.passive;
+    recomputeCharacterStats(knight, game.state.satiety, null);
+    const passive = characterStatBreakdown(knight, game.state.satiety, null).defense.passive;
     expect(passive).toBeGreaterThan(0);
     const out = renderMain(game, { kind: "characterInfo", characterIndex: game.state.party.indexOf(knight), previousUi: { kind: "room" } as UiState });
     const chunks = typeof out === "string" ? [] : out.chunks;
     expect(chunks.some((ch) => ch.text === `(+${passive})`)).toBe(true);
+  });
+});
+
+describe("party resource passive text", () => {
+  test("lists the resource's rules and the power per point at the rank", () => {
+    const bard = CLASSES.find((c) => c.id === "bard")!;
+    const resource = bard.passiveSkill.partyResource!;
+    const rank3 = bard.passiveSkill.ranks.find((r) => r.rank === 3)!;
+    const text = formatPassiveEffect(bard.passiveSkill, rank3);
+    expect(text).toContain(`${resource.name} starts at ${resource.start} of ${resource.max}`);
+    expect(text).toContain(`${resource.absorbedFearPercent}%`);
+    expect(text).toContain(`${resource.fearPerPoint}`);
+    expect(text).toContain(`${rank3.partyResourcePowerPercentPerPoint}%`);
   });
 });

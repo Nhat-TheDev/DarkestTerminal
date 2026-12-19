@@ -4,13 +4,15 @@ import type { UiState } from "./state";
 export const HINT_GAP = "   ";
 export const GROUP_SEP = "   │   ";
 
-/** These lists mirror the guards in `App.handleKey`: edit them together. */
+/** `App.handleKey` reads the same lists through the `canOpen…` guards, so a hint and its key cannot drift apart. */
 const PARTY_INFO_KINDS: readonly UiState["kind"][] = [
   "room",
   "rest",
+  "temple",
   "pickAction",
   "pickSkill",
   "skillDetail",
+  "pickForm",
   "pickCommandMinion",
   "pickCommandSkill",
   "pickItemInCombat",
@@ -28,6 +30,7 @@ const COMBAT_KINDS: readonly UiState["kind"][] = [
   "pickAction",
   "pickSkill",
   "skillDetail",
+  "pickForm",
   "pickCommandMinion",
   "pickCommandSkill",
   "pickItemInCombat",
@@ -39,8 +42,12 @@ const COMBAT_KINDS: readonly UiState["kind"][] = [
  * Left off any screen whose fullest footer would no longer fit the smallest terminal: `roomReward` for both, and `room` and the
  * paged `pickItemInCombat` for `[v]` (the bestiary is one step away through the map, the fight's monsters through `[Esc]`).
  */
-const MAP_KINDS: readonly UiState["kind"][] = ["room", "rest", "campPrompt", ...COMBAT_KINDS, "monsterInfo", "bestiary"];
-const MONSTER_KINDS: readonly UiState["kind"][] = ["rest", "campPrompt", ...COMBAT_KINDS.filter((k) => k !== "pickItemInCombat"), "floorMap"];
+const MAP_KINDS: readonly UiState["kind"][] = ["room", "rest", "temple", "campPrompt", ...COMBAT_KINDS, "monsterInfo", "bestiary"];
+const MONSTER_KINDS: readonly UiState["kind"][] = ["rest", "temple", "campPrompt", ...COMBAT_KINDS.filter((k) => k !== "pickItemInCombat"), "floorMap"];
+
+export function canOpenPartyInfo(kind: UiState["kind"]): boolean {
+  return PARTY_INFO_KINDS.includes(kind);
+}
 
 export function canOpenMap(kind: UiState["kind"]): boolean {
   return MAP_KINDS.includes(kind);
@@ -54,6 +61,14 @@ const NO_SAVE_KINDS: readonly UiState["kind"][] = ["gameover", "journalLastPage"
 const NO_QUICKSAVE_KINDS: readonly UiState["kind"][] = ["gameover", "journalLastPage", "abilityBuyback", "fullLog", "gatekeeper"];
 const NO_LOG_KINDS: readonly UiState["kind"][] = ["fullLog"];
 const NO_MEMORY_KINDS: readonly UiState["kind"][] = ["fullLog", "gameover", "abilityBuyback", "gatekeeper", "memoryIntro", "memory"];
+
+export function canOpenSaveMenu(kind: UiState["kind"]): boolean {
+  return !NO_SAVE_KINDS.includes(kind);
+}
+
+export function canQuicksave(kind: UiState["kind"]): boolean {
+  return !NO_QUICKSAVE_KINDS.includes(kind);
+}
 
 export function canOpenMemory(kind: UiState["kind"]): boolean {
   return !NO_MEMORY_KINDS.includes(kind);
@@ -84,14 +99,14 @@ export function globalHints(
   allowMonsters: boolean = false
 ): string {
   return joinHints(
-    allowPartyInfo && PARTY_INFO_KINDS.includes(kind) ? t("ui.hintParty") : null,
+    allowPartyInfo && canOpenPartyInfo(kind) ? t("ui.hintParty") : null,
     allowMemory && canOpenMemory(kind) ? t("ui.hintMemory") : null,
     allowJournal && canOpenJournal(kind) ? t("ui.hintJournal") : null,
     allowPartyInfo && canOpenMap(kind) ? t("ui.hintMap") : null,
     allowPartyInfo && allowMonsters && canOpenMonsters(kind) ? t("ui.hintMonsters") : null,
     NO_LOG_KINDS.includes(kind) ? null : t("ui.hintLog"),
-    NO_SAVE_KINDS.includes(kind) ? null : t("ui.hintSave"),
-    NO_QUICKSAVE_KINDS.includes(kind) ? null : t("ui.hintQuicksave"),
+    canOpenSaveMenu(kind) ? t("ui.hintSave") : null,
+    canQuicksave(kind) ? t("ui.hintQuicksave") : null,
     t("ui.hintQuit")
   );
 }
