@@ -2,7 +2,7 @@ import type { StyledText, KeyEvent, TextChunk } from "@opentui/core";
 import type { Character, GameState, ReflectionOption } from "../../types";
 import type { Game } from "../../engine/game";
 import { MERCHANT_PRICE_COINS, BLOOD_ALTAR_HP_PERCENT, COLLAPSED_FLOOR_HP_PERCENT } from "../../engine/game";
-import { getArtifact, formatArtifactEffect } from "../../data/artifacts";
+import { artifactInstanceName, getArtifact, formatArtifactEffect } from "../../data/artifacts";
 import { eventTextParts, getEvent } from "../../data/events";
 import { getItem } from "../../data/items";
 import { getRoom, pickEventText } from "../../engine/dungeon";
@@ -167,7 +167,7 @@ export function handleKey(ctx: ScreenContext, ui: EventUiState, key: KeyEvent, d
       if (digit === null) break;
       const { pageItems } = paginate(ownedArtifactEntries(eventParticipants(ctx.game.state)), ctx.getListPage(), SACRIFICE_PAGE_SIZE);
       if (digit <= pageItems.length) {
-        runChoice(ctx, key, () => ctx.game.sacrifice(pageItems[digit - 1]!.artifactId));
+        runChoice(ctx, key, () => ctx.game.sacrifice(pageItems[digit - 1]!.instance.instanceId));
       } else if (digit === pageItems.length + 1) {
         runChoice(ctx, key, () => ctx.game.sacrificeLeave());
       }
@@ -215,7 +215,7 @@ export function handleKey(ctx: ScreenContext, ui: EventUiState, key: KeyEvent, d
         ctx.reportUnusable(t("errors.notEnoughCoins"));
         break;
       }
-      runChoice(ctx, key, () => ctx.game.hermitExchangeFortune(entry.artifactId));
+      runChoice(ctx, key, () => ctx.game.hermitExchangeFortune(entry.instance.instanceId));
       break;
     }
     case "eventCombatReward": {
@@ -357,9 +357,9 @@ export function renderMain(game: Game, ui: EventUiState, page = 0): string | Sty
       const candidates = ownedArtifactEntries(eventParticipants(s));
       const { pageItems, page: p, pages } = paginate(candidates, page, SACRIFICE_PAGE_SIZE);
       const lines = [...eventTextLines(currentEventDescription(s)), [], text(t("ui.chooseSacrifice")), ...optionDetailLines(t("ui.sacrificeCost"), t("ui.sacrificeResult"))];
-      pageItems.forEach(({ artifactId }, i) => {
-        const a = getArtifact(artifactId);
-        lines.push(text(`  [${i + 1}] ${a.name} (${a.rarity})`));
+      pageItems.forEach(({ instance }, i) => {
+        const a = getArtifact(instance.artifactId);
+        lines.push(text(`  [${i + 1}] ${artifactInstanceName(instance)} (${a.rarity})`));
       });
       lines.push(text(`  [${pageItems.length + 1}] ${t("ui.leaveRitualOption")}`));
       if (candidates.length === 0) lines.push(text(t("ui.noSuitableArtifacts")));
@@ -412,7 +412,7 @@ export function renderMain(game: Game, ui: EventUiState, page = 0): string | Sty
     case "eventFortuneExchangePickArtifact": {
       const { pageItems, page: p, pages } = paginate(ownedArtifactEntries(eventParticipants(s)), page);
       const lines = [t("ui.hermitExchangeIntro", { cost: HERMIT_EXCHANGE_COST_COINS })];
-      pageItems.forEach(({ artifactId }, i) => lines.push(`  [${i + 1}] ${getArtifact(artifactId).name} (${getArtifact(artifactId).rarity})`));
+      pageItems.forEach(({ instance }, i) => lines.push(`  [${i + 1}] ${artifactInstanceName(instance)} (${getArtifact(instance.artifactId).rarity})`));
       if (pages > 1) lines.push(t("ui.pageIndicator", { page: p + 1, pages }));
       return lines.join("\n");
     }

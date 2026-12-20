@@ -1,3 +1,6 @@
+import { artifactDotReduction, artifactSkillHealingReceived, blocksConsumableMp } from "./artifacts";
+import { absorbArtifactShield, totalArtifactShield } from "./artifactEffects";
+import type { PeriodicDamageContribution } from "./artifactEffects";
 import type { SkillEffect, ActiveStatusEffect, LogEntry } from "../types";
 import { getBasicAttackVisual, getReactionVisual } from "../data/combatFx";
 import { getStatusEffect, statusDisplayName, COMBAT_STAT_LABEL, isInert } from "../data/statusEffects";
@@ -8,18 +11,23 @@ import { adjustFear, formatFear, resistedFearGain } from "./survival";
 import { breakShell, shellAdjustedDamage } from "./monsterShell";
 import { advanceBar } from "./monsterBars";
 import { type Actor, isCharacter, isSummon, isMonster, isPlayerSide, isActorAlive, type ResolveContext, clamp, nameOf, noteDamageTaken } from "./actors";
-import { damageMultiplierFor, damageTakenMultiplier, withPercentOfCurrent, getCombatStatValue, computeCombatStatDelta, offensiveStatFor, critRolled, critMultiplierOf, mitigatedOffense, statusDamageAfterDefense, raceMultiplierFor, outcome, damageReaction, placedOffense, harmfulStatusCount, lowHpHealBonusPercent, highFearHealBonusPercent, vulnerabilityMultiplier } from "./damageMath";
+import { artifactDirectDamageExposure, effectiveNormalHeal, damageMultiplierFor, damageTakenMultiplier, withPercentOfCurrent, getCombatStatValue, computeCombatStatDelta, offensiveStatFor, critRolled, critMultiplierOf, mitigatedOffense, statusDamageAfterDefense, raceMultiplierFor, outcome, damageReaction, placedOffense, harmfulStatusCount, lowHpHealBonusPercent, highFearHealBonusPercent, vulnerabilityMultiplier } from "./damageMath";
 import { SURVIVAL_STAT_LABEL, applyCombatStatDelta, openWounds, preserveRankTokens, applyStatusEffectToActor, removeStatusEffectFromActor, removeStatusStacks, expireStatusEffect, statusHealTick } from "./statuses";
-import { statusCategory } from "./statusRoles";
+import { isHelpfulStatusEffect, statusCategory } from "./statusRoles";
 
 export { type Actor, isCharacter, isSummon, isMonster, isPlayerSide, isActorAlive, type FearTier, getFearTier, getFearAccuracyPenalty, getFearDamagePenalty, rollLosesControl, ignoresFearEffects, combatFearTier, type ResolveContext, noteDamageTaken } from "./actors";
-export { rollHits, damageTakenMultiplier, getCombatStatValue, mitigatedOffense, damageReaction, placedOffense, harmfulStatusCount, highFearHealBonusPercent } from "./damageMath";
+export { artifactDirectDamageExposure, rollHits, damageTakenMultiplier, getCombatStatValue, mitigatedOffense, damageReaction, placedOffense, harmfulStatusCount, highFearHealBonusPercent } from "./damageMath";
 export { applyCombatStatDelta, openWounds, preserveRankTokens, applyStatusEffectToActor, removeStatusStacks, expireStatusEffect } from "./statuses";
 export { isHelpfulStatusEffect, statDirection, statusRole, statusCategory } from "./statusRoles";
 
 function damageAmount(effect: SkillEffect, source: Actor, target: Actor, ctx: Omit<ResolveContext, "log">, isCrit: boolean): number {
   const isSelfTick = source === target;
-  const effectiveDefense = target.defense * (1 - (effect.ignoreDefensePercent ?? 0) / 100);
+      const hostile = isPlayerSide(source) !== isPlayerSide(target);
+      const offense = hostile && isMonster(target) ? ctx.artifactOffense?.modifierFor(target, ctx.isMagic === true) : undefined;
+      const ignoreDefense = effect.ignoreDefensePercent ?? 0;
+      const effectiveDefense = offense?.armorBypass
+        ? Math.max(0, target.defense) * (1 - Math.min(100, Math.max(0, ignoreDefense + offense.armorBypass)) / 100)
+        : target.defense * (1 - ignoreDefense / 100);
   const critMultiplier = isCrit ? critMultiplierOf(effect) : 1;
   const stacks = effect.scalesWithStatusStacks
     ? target.activeStatusEffects.find((s) => s.statusEffectId === effect.scalesWithStatusStacks!.statusEffectId)?.stacks ?? 0
@@ -75,8 +83,91 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
   switch (effect.kind) {
     case "damage": {
       const isSelfTick = source === target;
+      const hostile = isPlayerSide(source) !== isPlayerSide(target);
+      const offense = hostile && isMonster(target) ? ctx.artifactOffense?.modifierFor(target, ctx.isMagic === true) : undefined;
+      const ignoreDefense = effect.ignoreDefensePercent ?? 0;
+      const effectiveDefense = offense?.armorBypass
+        ? Math.max(0, target.defense) * (1 - Math.min(100, Math.max(0, ignoreDefense + offense.armorBypass)) / 100)
+        : target.defense * (1 - ignoreDefense / 100);
       const isCrit = !isSelfTick && critRolled(ctx);
-      const finalDamage = damageAmount(effect, source, target, ctx, isCrit);
+      const critMultiplier = isCrit ? critMultiplierOf(effect) : 1;
+      const stacks = effect.scalesWithStatusStacks
+        ? target.activeStatusEffects.find((s) => s.statusEffectId === effect.scalesWithStatusStacks!.statusEffectId)?.stacks ?? 0
+        : 0;
+      const stackOffenseBonusPercent = effect.scalesWithStatusStacks ? stacks * effect.scalesWithStatusStacks.percentPerStack : 0;
+      const debuffOffenseBonusPercent = effect.scalesWithDebuffCount ? harmfulStatusCount(target) * effect.scalesWithDebuffCount.percentPerDebuff : 0;
+      const offenseMultiplier = ((effect.offenseMultiplierPercent ?? 100) + stackOffenseBonusPercent + debuffOffenseBonusPercent) / 100;
+      const isExecuteTarget =
+        !isSelfTick && ctx.executeBonus !== undefined && (ctx.executeHpFraction ?? target.hp / target.maxHp) < ctx.executeBonus.hpPercentThreshold / 100;
+      const executeMultiplier = isExecuteTarget && ctx.executeBonus?.bonusDamagePercent ? 1 + ctx.executeBonus.bonusDamagePercent / 100 : 1;
+      const executeFlat = isExecuteTarget ? ctx.executeBonus?.bonusDamageFlat ?? 0 : 0;
+      const ownNativeDirect = isCharacter(source) && (ctx.castByOwnClassSkill || ctx.effectSource?.kind === "skill" || ctx.effectSource?.kind === "basicAttack");
+      const directExposure = hostile && ctx.effectSource?.kind !== "periodic" ? artifactDirectDamageExposure(source, target, ownNativeDirect) : 0;
+      const positiveBonus = (ctx.artifactDirectDamageBonusPercent ?? 0) + (offense?.bonus ?? 0) + directExposure;
+      const artifactMultiplier = (extra: number) => hostile
+        ? Math.max(0, 1 + (Math.min(BALANCE.artifacts.damageBonusCapPercent, positiveBonus + extra) - (offense?.penalty ?? 0)) / 100)
+        : 1;
+      const bonusMultiplier = !isSelfTick && ctx.bonusDamagePercent ? 1 + ctx.bonusDamagePercent / 100 : 1;
+      const raceMultiplier = raceMultiplierFor(target, effect.damageType ?? "physical", ctx.ignoreStatusResistance);
+      const variancePercent = !isSelfTick && ctx.rollDamage ? BALANCE.combat.damageVariancePercent : 0;
+      const varianceMultiplier = variancePercent > 0 ? 1 + ((ctx.rollDamage!() * 2 - 1) * variancePercent) / 100 : 1;
+      // A varied hit rounds up with the odds of its fraction, so a small hit still moves and the average stays exact.
+      const rounding = variancePercent > 0 ? ctx.rollDamage!() : 0;
+      const roundDamage = (value: number) => variancePercent > 0 ? Math.floor(value + rounding) : Math.round(value);
+      const offenseStat = (ctx.offensiveStatOverride ?? offensiveStatFor(source, ctx.isMagic, effect)) * offenseMultiplier
+        + (offense?.offensiveStatBonus ?? 0);
+      const sourceMultiplier = (ctx.ignoreFearDamagePenalty ? 1 : damageMultiplierFor(source))
+        * critMultiplier * executeMultiplier * bonusMultiplier * (ctx.nativeSummonMultiplier ?? 1) * varianceMultiplier;
+      const rawDamage = (extra: number) => isSelfTick
+        ? Math.round((effect.amount ?? 0) * raceMultiplier)
+        : roundDamage(
+            ((effect.amount ?? 0) +
+              executeFlat +
+              mitigatedOffense(offenseStat, effectiveDefense)) *
+              (ctx.ignoreFearDamagePenalty ? 1 : damageMultiplierFor(source)) *
+              damageTakenMultiplier(target) *
+              critMultiplier *
+              executeMultiplier *
+              bonusMultiplier *
+              artifactMultiplier(extra) *
+              (ctx.nativeSummonMultiplier ?? 1) *
+              raceMultiplier *
+              varianceMultiplier
+          );
+      const isStatusTick = isSelfTick && ctx.statusEffectName !== undefined;
+      const fixedDamage = ctx.fixedArtifactDamage === undefined ? undefined
+        : directExposure ? Math.round(ctx.fixedArtifactDamage * (1 + directExposure / 100)) : ctx.fixedArtifactDamage;
+      const damageWithBonus = (extra: number) =>
+        shellAdjustedDamage(target, fixedDamage ?? (raceMultiplier === 0 ? 0 : Math.max(1, rawDamage(extra))), isStatusTick);
+      const unboosted = damageWithBonus(0);
+      if (!ctx.unapplied && hostile && unboosted > 0 && ctx.evadeIncomingArtifactHit?.(target.id)) {
+        ctx.onEvadedHit?.();
+        return 0;
+      }
+      if (ctx.splitIncomingHit && !ctx.unapplied && hostile && isCharacter(target)) {
+        const raw = ((effect.amount ?? 0) + executeFlat + offenseStat) * sourceMultiplier * artifactMultiplier(0);
+        const portions = ctx.splitIncomingHit(target, raw);
+        if (portions) {
+          let targetDamage = 0;
+          for (const { recipient, rawDamage } of portions) {
+            const resistance = raceMultiplierFor(recipient, effect.damageType ?? "physical", ctx.ignoreStatusResistance);
+            const afterDefense = mitigatedOffense(rawDamage, recipient.defense * (1 - ignoreDefense / 100));
+            const amount = resistance === 0 ? 0 : Math.max(1, roundDamage(afterDefense * damageTakenMultiplier(recipient) * resistance));
+            const applied = resolveSkillEffect({ ...effect, requiresTargetStatusId: undefined }, source, recipient, {
+              ...ctx, isCrit, rollDamage: undefined, fixedArtifactDamage: amount, splitIncomingHit: undefined,
+              evadeIncomingArtifactHit: undefined, ...(recipient !== target ? { transferred: true } : {}),
+            });
+            if (recipient === target) targetDamage = applied;
+          }
+          return targetDamage;
+        }
+      }
+      const mitigatedDamage = !ctx.unapplied && hostile && isMonster(target)
+        ? ctx.artifactOffense?.finishHit?.(target, unboosted, damageWithBonus, ctx.log) ?? unboosted
+        : unboosted;
+      const damageBeforeShield = hostile && !ctx.unapplied
+        ? ctx.reduceIncomingArtifactHit?.(target.id, mitigatedDamage, ctx.transferred) ?? mitigatedDamage
+        : mitigatedDamage;
       const critMark = isCrit ? { crit: true as const } : {};
       const basicAttack = !isCharacter(source) && !ctx.skillName && !ctx.statusEffectName;
       const visual = effect.animation !== undefined ? effect.animation : ctx.attackVisual !== undefined ? ctx.attackVisual : basicAttack
@@ -85,11 +176,19 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
       const hitSource = effect.animation !== undefined || ctx.attackVisual !== undefined || basicAttack ? { sourceId: source.id, ...(visual ? { visual } : {}) } : {};
       if (ctx.unapplied && !isSelfTick) {
         const overkillKey = ctx.skillName ? (isCrit ? "resolver.overkillWithSkillCrit" : "resolver.overkillWithSkill") : isCrit ? "resolver.overkillCrit" : "resolver.overkill";
-        const text = t(overkillKey, { target: nameOf(target), amount: finalDamage, source: nameOf(source), skill: ctx.skillName ?? "" });
-        ctx.log.push({ text, kind: "attack", hit: { targetId: target.id, amount: finalDamage, overkill: finalDamage, ...critMark, ...hitSource } });
+        const text = t(overkillKey, { target: nameOf(target), amount: damageBeforeShield, source: nameOf(source), skill: ctx.skillName ?? "" });
+        ctx.log.push({ text, kind: "attack", hit: { targetId: target.id, amount: damageBeforeShield, overkill: damageBeforeShield, ...critMark, ...hitSource } });
         return 0;
       }
       const shellLog: LogEntry[] = [];
+      const terminal = ctx.effectSource?.kind === "artifact" || (ctx.effectSource?.kind === "periodic" && !!ctx.effectSource.artifactInstanceId);
+      const barBefore = isMonster(target) ? target.barIndex : undefined;
+      const shieldsBefore = ctx.onArtifactObservation ? target.artifactShields?.slice() : undefined;
+      const shieldBefore = shieldsBefore && totalArtifactShield(target);
+      const shieldAbsorbed = ctx.effectSource?.kind !== "selfCost" && (isStatusTick || hostile)
+        ? absorbArtifactShield(target, damageBeforeShield)
+        : 0;
+      const finalDamage = damageBeforeShield - shieldAbsorbed;
       const shield = isSelfTick ? undefined : target.activeStatusEffects.find((s) => s.shieldRemaining !== undefined);
       const absorbed = shield ? Math.min(shield.shieldRemaining!, finalDamage) : 0;
       const dealt = finalDamage - absorbed;
@@ -100,27 +199,31 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
         drainShield(target, shield, absorbed, isMonster(target) && target.shell ? { log: shellLog } : ctx);
       }
       const hpBefore = target.hp;
+      const targetSpeed = target.speed;
       target.hp = Math.max(0, target.hp - dealt);
+      const hpAfter = target.hp;
       const sourceLabel = isSelfTick && ctx.statusEffectName ? ctx.statusEffectName : nameOf(source);
       const damageText =
         !isSelfTick && ctx.skillName
           ? t(isCrit ? "resolver.damageWithSkillCrit" : "resolver.damageWithSkill", { target: nameOf(target), amount: dealt, source: sourceLabel, skill: ctx.skillName })
           : t(isCrit ? "resolver.damageCrit" : "resolver.damage", { target: nameOf(target), amount: dealt, source: sourceLabel });
       const hpLost = hpBefore - target.hp;
-      noteDamageTaken(target, isSelfTick ? ctx.statusSourceId : source.id, hpLost);
+      if (!isSelfTick) noteDamageTaken(target, source.id, hpLost);
       const overkill = dealt - hpLost;
       const hit = !isSelfTick && hpLost > 0 ? { hit: { targetId: target.id, amount: dealt, ...(overkill > 0 ? { overkill } : {}), ...critMark, ...hitSource } } : {};
       if (absorbed === 0 || dealt > 0) ctx.log.push({ text: damageText, kind: "attack", ...hit, ...(isSelfTick ? damageReaction(target, hpLost, effect.animation ?? null, ctx.statusSourceId) : {}) });
       ctx.log.push(...shellLog);
-      if (!isSelfTick && finalDamage > 0 && target.hp > 0) openWounds(target, source, ctx, effect.ignoreDefensePercent ?? 0);
+      if (!terminal && !isSelfTick && finalDamage > 0 && target.hp > 0) openWounds(target, source, ctx, effect.ignoreDefensePercent ?? 0);
       if (target.hp <= 0) reviveIfGuarded(target, ctx);
       if (target.hp <= 0 && isCharacter(target)) target.isAlive = false;
+      if (target.hp <= 0 && terminal && isMonster(target)) target.artifactTerminalDeath = true;
+      if (target.hp <= 0 && hostile && isSummon(target) && isMonster(source)) target.hostileDeath = true;
       if (target.hp <= 0) ctx.log.push({ text: t("resolver.defeated", { target: nameOf(target) }), kind: "death" });
-      else if (!isSelfTick && hpLost > 0) healOnHit(target, hpLost, ctx);
+      else if (!terminal && !isSelfTick && hpLost > 0) healOnHit(target, hpLost, ctx);
       if (!isSelfTick && finalDamage > 0 && target.hp > 0) {
         for (const active of [...target.activeStatusEffects]) if (getStatusEffect(active.statusEffectId).removeOnDirectHit) expireStatusEffect(target, active, ctx);
       }
-      if (!isSelfTick && !ctx.noReflect && dealt > 0) reflectDamage(target, source, dealt, ctx);
+      if (!terminal && !isSelfTick && !ctx.noReflect && dealt > 0) reflectDamage(target, source, dealt, ctx);
       if (shield && absorbed > 0 && !ctx.noReflect && isCharacter(target) && isMonster(source) && isActorAlive(source)) {
         const def = getStatusEffect(shield.statusEffectId);
         const blast = def.shield?.onAbsorb;
@@ -128,12 +231,24 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
           log: ctx.log, party: ctx.party, skillName: statusDisplayName(def), noReflect: true,
         });
       }
-      if (!isSelfTick && effect.lifestealPercent && isActorAlive(source) && !isInert(source)) {
+      if (!terminal && !isSelfTick && effect.lifestealPercent && isActorAlive(source) && !isInert(source)) {
         const healed = Math.min(source.maxHp - source.hp, Math.round(dealt * (effect.lifestealPercent / 100)));
         if (healed > 0) {
           source.hp += healed;
           ctx.log.push({ text: t("resolver.heal", { target: nameOf(source), amount: healed }), kind: "heal", ...outcome(source, "heal", source.id) });
         }
+      }
+      if (offense && hpLost > 0) ctx.artifactOffense?.recordHpDamage(target.id, ctx.isMagic === true);
+      if (ctx.effectSource && ctx.onArtifactObservation) {
+        const outcome = hpBefore > 0 && target.hp <= 0 ? "killed"
+          : isMonster(target) && target.barIndex !== barBefore ? "barTransition"
+            : hpLost > 0 ? "damaged" : shieldAbsorbed > 0 ? "absorbed" : "immune";
+        ctx.onArtifactObservation({
+          source: ctx.effectSource, token: ctx.artifactEventToken, targetId: target.id,
+          kind: "damage", hpBefore, hpAfter, hpLost, shieldBefore, shieldAbsorbed, transferred: ctx.transferred,
+          brokenArtifactShieldInstanceIds: shieldsBefore?.filter((shield) => shield.amount === 0).map((shield) => shield.artifactInstanceId),
+          hostile, outcome, targetSpeed, magic: ctx.isMagic === true,
+        });
       }
       return finalDamage;
     }
@@ -149,15 +264,30 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
       const highFearBoost = effect.highFearHealBonus ? 1 + highFearHealBonusPercent(target, effect.highFearHealBonus) / 100 : 1;
       const crit = critRolled(ctx);
       const critMultiplier = crit ? critMultiplierOf(effect) : 1;
-      target.hp = Math.min(target.maxHp, target.hp + Math.round((baseHeal + healPower) * passiveHealBoost * lowHpBoost * highFearBoost * critMultiplier));
+      const received = ctx.fromSkillRecovery && isCharacter(target) ? artifactSkillHealingReceived(target) : 1;
+      let artifactHealBoost = (1 + ((ctx.artifactOffense?.healingBonus ?? 0) + (ctx.periodicHealingBonus ?? 0)) / 100) * received * (ctx.nativeSummonMultiplier ?? 1);
+      const normal = (baseHeal + healPower) * passiveHealBoost * lowHpBoost * highFearBoost * artifactHealBoost;
+      if (ctx.artifactRecovery && isCharacter(target)) artifactHealBoost *= 1 + ctx.artifactRecovery.modifier(target, "hp", normal * critMultiplier) / 100;
+      const normalHeal = (baseHeal + healPower) * passiveHealBoost * lowHpBoost * highFearBoost * artifactHealBoost;
+      target.hp = Math.min(target.maxHp, target.hp + Math.round(normalHeal * critMultiplier));
       const healed = target.hp - before;
       ctx.log.push({ text: t(crit ? "resolver.healCrit" : "resolver.heal", { target: nameOf(target), amount: healed }), kind: "heal", ...(crit ? { healCritOf: target.id } : {}), ...(healed > 0 || ctx.showHealAtFullHp ? outcome(target, "heal", source.id, effect.animation) : {}) });
+      if (ctx.effectSource && ctx.onArtifactObservation) {
+        ctx.onArtifactObservation({
+          source: ctx.effectSource, token: ctx.artifactEventToken, targetId: target.id, kind: "heal",
+          effectiveHp: healed, preHealHpShare: before / target.maxHp,
+          effectiveNoncriticalHp: effectiveNormalHeal(target, effect, ctx.artifactNoncriticalHealHp?.(target.id) ?? before, baseHeal + healPower, passiveHealBoost * highFearBoost * artifactHealBoost),
+        });
+      }
       return healed;
     }
     case "restoreMp": {
+      if (isCharacter(target) && (ctx.fromConsumable || ctx.effectSource?.kind === "item") && blocksConsumableMp(target)) return 0;
       if (!isCharacter(target)) return 0;
       const before = target.mp;
-      target.mp = Math.min(target.maxMp, target.mp + (effect.amount ?? 0));
+      const amount = effect.amount ?? 0;
+      const bonus = isCharacter(target) ? ctx.artifactRecovery?.modifier(target, "mp", amount) ?? 0 : 0;
+      target.mp = Math.min(target.maxMp, target.mp + Math.round(amount * (1 + bonus / 100)));
       ctx.log.push({ text: t("resolver.restoreMp", { target: nameOf(target), amount: target.mp - before }), kind: "heal", ...(target.mp > before ? outcome(target, "mana", source.id, effect.animation) : {}) });
       return 0;
     }
@@ -183,12 +313,13 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
         }
         // The opening pulse and the status landing are one beat, not two animations.
         const duration = def.shield?.endsWithOverlay && isCharacter(target) ? target.form?.overlay?.turnsRemaining : effect.durationTurns;
-        applyStatusEffectToActor(target, id, duration, { ...ctx, animation: pulsed ? null : effect.animation, shieldBoostPercent: ctx.castByOwnClassSkill && isCharacter(source) ? passiveFormBonus(source)?.healBoostPercent : undefined }, magnitudeOverride, linkedSummonId, casterMagicPower, effect.onHitDurationTurns, landedOf, source.id, placedOffense(id, source, effect, ctx), def.shield ? getCombatStatValue(source, def.shield.stat) : undefined);
+        applyStatusEffectToActor(target, id, duration, { ...ctx, stackSource: isCharacter(source) ? source : undefined, animation: pulsed ? null : effect.animation, shieldBoostPercent: ctx.castByOwnClassSkill && isCharacter(source) ? passiveFormBonus(source)?.healBoostPercent : undefined }, magnitudeOverride, linkedSummonId, casterMagicPower, effect.onHitDurationTurns, landedOf, source.id, placedOffense(id, source, effect, ctx), def.shield ? getCombatStatValue(source, def.shield.stat) : undefined);
       }
       return 0;
     }
     case "removeStatusEffect": {
       ctx = { ...ctx, animation: effect.animation, removalVisuals: ctx.removalVisuals ?? true };
+      const previous = ctx.effectSource && ctx.onArtifactObservation ? [...target.activeStatusEffects] : [];
       if (effect.removesHarmfulDots) {
         for (const active of [...target.activeStatusEffects]) {
           const def = getStatusEffect(active.statusEffectId);
@@ -196,6 +327,14 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
         }
       } else if (effect.stacks !== undefined && effect.statusEffectId) removeStatusStacks(target, effect.statusEffectId, effect.stacks, ctx);
       else removeStatusEffectFromActor(target, effect.statusEffectId, ctx);
+      for (const status of previous) {
+        if (!target.activeStatusEffects.includes(status)) ctx.onArtifactObservation?.({
+          kind: "statusRemoved", source: ctx.effectSource!, token: ctx.artifactEventToken,
+          targetId: target.id, statusEffectId: status.statusEffectId, remainingTurns: status.turnsRemaining ?? 0,
+          originalDuration: status.durationTurns,
+          harmful: !isHelpfulStatusEffect(getStatusEffect(status.statusEffectId)),
+        });
+      }
       return 0;
     }
     case "modifyStat": {
@@ -217,7 +356,11 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
       if (!isCharacter(target)) return 0;
       const amount = withPercentOfCurrent(effect, target.survival.fear);
       const gain = amount > 0 ? resistedFearGain(target, amount, ctx.faith ?? BALANCE.faith.initial) : amount;
-      const delta = adjustFear(target, amount > 0 && ctx.absorbFearGain ? ctx.absorbFearGain(target, gain) : gain);
+      const remaining = gain > 0 && ctx.absorbFearGain ? ctx.absorbFearGain(target, gain) : gain;
+      const delta = remaining > 0 && ctx.applyOrdinaryFear ? ctx.applyOrdinaryFear(target, remaining, isMonster(source)) : adjustFear(target, remaining);
+      if (delta !== 0 && ctx.effectSource) ctx.onArtifactObservation?.({
+        kind: "fear", delta, source: ctx.effectSource, targetId: target.id, token: ctx.artifactEventToken,
+      });
       if (delta !== 0) {
         const verb = delta < 0 ? t("resolver.verbDecrease") : t("resolver.verbIncrease");
         ctx.log.push({
@@ -267,23 +410,38 @@ export function applyReflectedDamage(
   message: "combat.statusReflectDamage" | "combat.reflectDamage",
 ): void {
   if (percent <= 0 || attacker === bearer || attacker.hp <= 0) return;
-  let amount = Math.round(((damage * percent) / 100) * damageTakenMultiplier(attacker));
-  if (amount <= 0) return;
-  if (isMonster(attacker) && attacker.shell?.state === "intact") {
+  const original = Math.round(((damage * percent) / 100) * damageTakenMultiplier(attacker) * (1 + artifactDirectDamageExposure(bearer, attacker) / 100));
+  const monsterRiposte = message === "combat.statusReflectDamage" && isCharacter(attacker) && isMonster(bearer);
+  const reaction = monsterRiposte ? ctx.artifactIncomingReaction : undefined;
+  const reflected = reaction && monsterRiposte ? reaction.mitigate(attacker, original) : original;
+  const shieldsBefore = reaction ? attacker.artifactShields?.slice() : undefined;
+  const shieldBefore = shieldsBefore && totalArtifactShield(attacker);
+  const shieldAbsorbed = absorbArtifactShield(attacker, reflected);
+  let amount = reflected - shieldAbsorbed;
+  if (amount <= 0 && (!reaction || shieldAbsorbed <= 0)) return;
+  if (amount > 0 && isMonster(attacker) && attacker.shell?.state === "intact") {
     const shield = attacker.activeStatusEffects.find(s => s.shieldRemaining !== undefined)!;
     const absorbed = Math.min(amount, shield.shieldRemaining!);
     ctx.log.push({ text: t("resolver.shieldAbsorbs", { target: nameOf(attacker), shield: statusDisplayName(getStatusEffect(shield.statusEffectId)), amount: absorbed, source: nameOf(bearer) }), kind: "attack" });
     drainShield(attacker, shield, absorbed, { log: ctx.log });
     amount -= absorbed;
-    if (amount === 0) return;
+    if (amount === 0 && (!reaction || shieldAbsorbed <= 0)) return;
   }
   const hpBefore = attacker.hp;
   attacker.hp = Math.max(0, attacker.hp - amount);
-  noteDamageTaken(attacker, bearer.id, hpBefore - attacker.hp);
-  ctx.log.push({ text: t(message, { attacker: nameOf(attacker), amount, bearer: nameOf(bearer) }), kind: "attack", ...damageReaction(attacker, hpBefore - attacker.hp, getReactionVisual("reflectDamage"), bearer.id) });
+  const hpAfter = attacker.hp;
+  const hpLost = hpBefore - hpAfter;
+  if (amount > 0) {
+    noteDamageTaken(attacker, bearer.id, hpLost);
+    ctx.log.push({ text: t(message, { attacker: nameOf(attacker), amount, bearer: nameOf(bearer) }), kind: "attack", ...damageReaction(attacker, hpLost, getReactionVisual("reflectDamage"), bearer.id) });
+  }
   if (attacker.hp <= 0) reviveIfGuarded(attacker, ctx);
   if (attacker.hp <= 0 && isCharacter(attacker)) attacker.isAlive = false;
   if (attacker.hp <= 0) ctx.log.push({ text: t("resolver.defeated", { target: nameOf(attacker) }), kind: "death" });
+  if (reaction && monsterRiposte) reaction.resolved(bearer, {
+    target: attacker, hpBefore, hpAfter, hpLost, shieldBefore, shieldAbsorbed,
+    brokenArtifactShieldInstanceIds: shieldsBefore?.filter((shield) => shield.amount === 0).map((shield) => shield.artifactInstanceId),
+  });
 }
 
 /** Boss bars and revival statuses resolve before once-per-floor passive recovery. */
@@ -332,6 +490,18 @@ export function specialStatusSnapshot(actor: Actor): ReadonlySet<ActiveStatusEff
 }
 
 function decrementAndMaybeExpire(actor: Actor, active: ActiveStatusEffect, ctx: ResolveContext): void {
+  const def = getStatusEffect(active.statusEffectId);
+  if (def.trackStackSources) {
+    const remaining = (active.stackRemainingTurns ?? Array<number>(active.stacks ?? 1).fill(active.turnsRemaining ?? 1)).map((turns) => turns - 1);
+    const updated = { ...active, stackRemainingTurns: remaining, turnsRemaining: Math.max(...remaining, 0) };
+    const index = actor.activeStatusEffects.indexOf(active);
+    if (index !== -1) actor.activeStatusEffects[index] = updated;
+    const expired = remaining.filter((turns) => turns <= 0).length;
+    if (expired) removeStatusStacks(actor, active.statusEffectId, expired, ctx, "shortestRemaining");
+    const current = actor.activeStatusEffects.find((status) => status.statusEffectId === active.statusEffectId);
+    if (current) current.turnsRemaining = Math.max(...(current.stackRemainingTurns ?? [current.turnsRemaining ?? 1]));
+    return;
+  }
   if (isCharacter(actor)) preserveRankTokens(actor);
   if (active.turnsRemaining === undefined) return;
   active.turnsRemaining -= 1;
@@ -341,25 +511,68 @@ function decrementAndMaybeExpire(actor: Actor, active: ActiveStatusEffect, ctx: 
   }
 }
 
+function apportionStackDamage(active: ActiveStatusEffect, weights: number[], totalWeight: number, hpLost: number): PeriodicDamageContribution[] {
+  const shares = weights.map((weight, index) => {
+    const weighted = hpLost * weight;
+    return { index, hpLost: Math.floor(weighted / totalWeight), remainder: weighted % totalWeight };
+  });
+  const left = hpLost - shares.reduce((sum, share) => sum + share.hpLost, 0);
+  for (const share of [...shares].sort((a, b) => b.remainder - a.remainder).slice(0, left)) share.hpLost++;
+  return shares.filter((share) => share.hpLost > 0).map(({ index, hpLost: loss }) => ({
+    actorId: (active.stackSources ? active.stackSources[index] : active.sourceId) ?? undefined,
+    artifactInstanceId: (active.artifactStackOrigins ? active.artifactStackOrigins[index] : active.artifactOriginInstanceId) ?? undefined,
+    hpLost: loss,
+  }));
+}
+
 function tickCategoryUnconditionally(actor: Actor, category: "dot" | "statMod", ctx: ResolveContext): void {
   for (const active of [...actor.activeStatusEffects]) {
     if (!actor.activeStatusEffects.includes(active)) continue;
     const def = getStatusEffect(active.statusEffectId);
     if (statusCategory(def) !== category) continue;
     if (category === "dot") {
+      const firstTickBonus = active.artifactFirstTickBonus;
+      delete active.artifactFirstTickBonus;
       for (const e of def.perTurnEffects) {
         if (e.kind !== "damage" && e.kind !== "heal" && e.kind !== "restoreMp") continue;
+        const weights = def.trackStackSources && e.kind === "damage"
+          ? Array.from({ length: active.stacks ?? 1 }, (_, index) => (index === 0 ? 100 : def.perStackBonusPercent ?? 0)
+            * (100 + (active.artifactStackDamageBonuses?.[index] ?? 0)))
+          : undefined;
+        const totalWeight = weights?.reduce((sum, weight) => sum + weight, 0) ?? 0;
         let amount = e.amount ?? 0;
         if (e.kind === "damage") {
           if (e.maxHpPercent) amount += (actor.maxHp * e.maxHpPercent) / 100;
-          if (def.stackable) amount *= 1 + ((active.stacks ?? 1) - 1) * ((def.perStackBonusPercent ?? 0) / 100);
+          if (weights) amount *= totalWeight / 10_000;
+          else {
+            if (def.stackable) amount *= 1 + ((active.stacks ?? 1) - 1) * ((def.perStackBonusPercent ?? 0) / 100);
+            if (active.artifactStatusDamageBonus !== undefined) amount *= 1 + active.artifactStatusDamageBonus / 100;
+          }
+          if (firstTickBonus?.damage !== undefined) amount *= 1 + firstTickBonus.damage / 100;
           amount = statusDamageAfterDefense(actor, amount);
           amount *= vulnerabilityMultiplier(actor, active.statusEffectId);
+          if (isCharacter(actor)) amount *= artifactDotReduction(actor);
         }
         const effectToApply = e.kind === "heal" ? statusHealTick(e, active.sourceMagicPower, active.potencyPercent) : { ...e, amount, maxHpPercent: undefined };
         const hpBefore = actor.hp;
         if (effectToApply.kind === "damage") effectToApply.animation = getReactionVisual("damageOverTime", e.animation, def.id);
-        resolveSkillEffect(effectToApply, actor, actor, { log: ctx.log, party: ctx.party ?? ctx.gameState?.party, statusEffectName: statusDisplayName(def), statusSourceId: active.sourceId });
+        const trackedDamage = weights !== undefined;
+        resolveSkillEffect(effectToApply, actor, actor, {
+          log: ctx.log, party: ctx.party ?? ctx.gameState?.party, statusEffectName: statusDisplayName(def), statusSourceId: active.sourceId,
+          effectSource: { kind: "periodic", actorId: active.sourceId, statusEffectId: def.id, artifactInstanceId: trackedDamage ? undefined : active.artifactOriginInstanceId },
+          artifactEventToken: ctx.artifactEventToken, fromConsumable: active.fromConsumable, fromSkillRecovery: active.fromSkillRecovery,
+          periodicHealingBonus: firstTickBonus?.heal,
+          ignoreStatusResistance: def.ignoreStatusResistance,
+          onArtifactObservation: trackedDamage ? (observation) => {
+            if (observation.kind !== "damage") return;
+            const contributions = apportionStackDamage(active, weights, totalWeight, observation.hpLost);
+            for (const entry of contributions) noteDamageTaken(actor, entry.actorId, entry.hpLost);
+            if (observation.outcome === "killed" && isMonster(actor)
+              && contributions.length > 0 && contributions.every((entry) => entry.artifactInstanceId !== undefined)) actor.artifactTerminalDeath = true;
+            ctx.onArtifactObservation?.({ ...observation, periodicContributions: contributions });
+          } : ctx.onArtifactObservation,
+        });
+        if (!trackedDamage && actor.hp < hpBefore) noteDamageTaken(actor, active.sourceId, hpBefore - actor.hp);
         if (actor.hp < hpBefore) ctx.onDotEffect?.("damage");
         else if (actor.hp > hpBefore) ctx.onDotEffect?.("heal");
       }

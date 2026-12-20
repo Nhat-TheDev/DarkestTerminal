@@ -9,6 +9,7 @@ import { compareToBaseline, findCurveIssues, findCurveWarnings, mean, pct, rowKe
 
 export interface CurveRun {
   label: string;
+  options?: { loadout?: string };
   rows: BenchRow[];
 }
 
@@ -101,6 +102,10 @@ export function curveComment(head: CurveRun, base: CurveRun | null, findings: st
     "",
     `**Check: ${findings.length === 0 ? "passed" : `${findings.length} failure${findings.length === 1 ? "" : "s"}`}** · ${head.rows.length} guards · ${fights} fights · this PR ${head.label}${base ? ` vs base ${base.label}` : ""}`,
   ];
+  if (head.options?.loadout) out.push("", `Equipment: ${head.options.loadout}.`);
+  if (base && head.options?.loadout !== base.options?.loadout) {
+    out.push("", "**Different loadouts.** Win-rate changes include the equipment change.");
+  }
   if (findings.length > 0) out.push("", ...findings.map((f) => `- ${f}`));
   const warnings = findCurveWarnings(head.rows);
   if (warnings.length > 0) out.push("", `**Outside the expected win rate (${warnings.length}, not a failure)**`, "", ...warnings.map((w) => `- ${w}`));
@@ -141,10 +146,10 @@ export function curveComment(head: CurveRun, base: CurveRun | null, findings: st
 
 if (import.meta.main) {
   const args = parseArgs(process.argv.slice(2));
-  const read = (path: string) => JSON.parse(readFileSync(resolve(path), "utf8")).rows as BenchRow[];
+  const read = (path: string) => JSON.parse(readFileSync(resolve(path), "utf8")) as Pick<CurveRun, "rows" | "options">;
   if (!args.head || !args.out) throw new Error("usage: --head curve.json [--base curve.json] [--head-label X] [--base-label Y] --out comment.md");
-  const head: CurveRun = { label: args["head-label"] ?? "", rows: read(args.head) };
-  const base: CurveRun | null = args.base && existsSync(resolve(args.base)) ? { label: args["base-label"] ?? "", rows: read(args.base) } : null;
+  const head: CurveRun = { label: args["head-label"] ?? "", ...read(args.head) };
+  const base: CurveRun | null = args.base && existsSync(resolve(args.base)) ? { label: args["base-label"] ?? "", ...read(args.base) } : null;
   const findings = findCurveIssues(head.rows);
   writeFileSync(resolve(args.out), curveComment(head, base, findings, TEAMS, args.unsupported === "true"));
 }

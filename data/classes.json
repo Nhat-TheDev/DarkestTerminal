@@ -16,7 +16,7 @@
     "baseMaxHp": 130,
     "baseMaxMp": 30,
     "baseAttack": 12,
-    "baseDefense": 11,
+    "baseDefense": 12,
     "baseAggro": 20,
     "baseSpeed": 8,
     "baseMagicPower": 0,
@@ -521,7 +521,7 @@
       "Elemental",
       "Glass Cannon"
     ],
-    "baseMaxHp": 70,
+    "baseMaxHp": 75,
     "baseMaxMp": 60,
     "baseAttack": 3,
     "baseDefense": 5,
@@ -1042,12 +1042,12 @@
       "Fastest",
       "Poison"
     ],
-    "baseMaxHp": 100,
+    "baseMaxHp": 105,
     "baseMaxMp": 40,
     "baseAttack": 18,
     "baseDefense": 6,
     "baseAggro": 10,
-    "baseSpeed": 20,
+    "baseSpeed": 21,
     "baseMagicPower": 0,
     "attackRange": "melee",
     "combatRole": "attack",
@@ -1524,13 +1524,13 @@
       "Stress Care",
       "Support"
     ],
-    "baseMaxHp": 90,
+    "baseMaxHp": 95,
     "baseMaxMp": 50,
-    "baseAttack": 6,
-    "baseDefense": 8,
+    "baseAttack": 0,
+    "baseDefense": 10,
     "baseAggro": 11,
-    "baseSpeed": 9,
-    "baseMagicPower": 10,
+    "baseSpeed": 10,
+    "baseMagicPower": 12,
     "attackRange": "ranged",
     "combatRole": "magic",
     "personalityId": "blunt",
@@ -2177,7 +2177,7 @@
     ],
     "baseMaxHp": 100,
     "baseMaxMp": 30,
-    "baseAttack": 18,
+    "baseAttack": 19,
     "baseDefense": 6,
     "baseAggro": 16,
     "baseSpeed": 11,
@@ -2642,13 +2642,13 @@
       "Damage Over Time",
       "Off-Healer"
     ],
-    "baseMaxHp": 80,
+    "baseMaxHp": 85,
     "baseMaxMp": 60,
-    "baseAttack": 2,
+    "baseAttack": 0,
     "baseDefense": 6,
     "baseAggro": 8,
     "baseSpeed": 11,
-    "baseMagicPower": 13,
+    "baseMagicPower": 15,
     "attackRange": "ranged",
     "combatRole": "magic",
     "personalityId": "seeks-meaning",
@@ -3281,7 +3281,7 @@
     ],
     "baseMaxHp": 90,
     "baseMaxMp": 45,
-    "baseAttack": 17,
+    "baseAttack": 18,
     "baseDefense": 8,
     "baseAggro": 9,
     "baseSpeed": 13,
@@ -3710,7 +3710,7 @@
       "Bleed",
       "Execute"
     ],
-    "baseMaxHp": 110,
+    "baseMaxHp": 115,
     "baseMaxMp": 45,
     "baseAttack": 12,
     "baseDefense": 8,
@@ -4258,13 +4258,13 @@
       "Indirect Damage",
       "AoE"
     ],
-    "baseMaxHp": 80,
+    "baseMaxHp": 85,
     "baseMaxMp": 55,
-    "baseAttack": 4,
+    "baseAttack": 0,
     "baseDefense": 7,
     "baseAggro": 7,
     "baseSpeed": 10,
-    "baseMagicPower": 12,
+    "baseMagicPower": 16,
     "attackRange": "ranged",
     "combatRole": "magic",
     "personalityId": "loyal",
@@ -4784,7 +4784,7 @@
       "Speed",
       "Disruptor"
     ],
-    "baseMaxHp": 95,
+    "baseMaxHp": 100,
     "baseMaxMp": 40,
     "baseAttack": 10,
     "baseDefense": 6,
@@ -5336,7 +5336,7 @@
     ],
     "baseMaxHp": 125,
     "baseMaxMp": 30,
-    "baseAttack": 8,
+    "baseAttack": 9,
     "baseDefense": 10,
     "baseAggro": 22,
     "baseSpeed": 5,
@@ -6540,10 +6540,10 @@
       "Heal Over Time",
       "Fear Ward"
     ],
-    "baseMaxHp": 90,
+    "baseMaxHp": 95,
     "baseMaxMp": 60,
     "baseAttack": 0,
-    "baseDefense": 7,
+    "baseDefense": 8,
     "baseAggro": 7,
     "baseSpeed": 15,
     "baseMagicPower": 9,
@@ -7189,7 +7189,7 @@
     "baseMaxHp": 105,
     "baseMaxMp": 48,
     "baseAttack": 14,
-    "baseDefense": 7,
+    "baseDefense": 8,
     "baseAggro": 8,
     "baseSpeed": 11,
     "baseMagicPower": 0,
@@ -7213,7 +7213,15 @@
         "gainPerRound": 0,
         "gainOnKill": 1,
         "persistsBetweenCombats": true,
-        "upgradeCostsBySlot": [1, 3, 3, 4, 4, 5, 7],
+        "upgradeCostsBySlot": [
+          1,
+          3,
+          3,
+          4,
+          4,
+          5,
+          7
+        ],
         "overchargePercent": 35
       },
       "ranks": [
@@ -7222,7 +7230,11 @@
           "unlockLevel": 5,
           "rankTokenCostReduction": 0,
           "maxSummonCores": 5,
-          "deathSave": { "hpPercent": 60, "stunStatusId": "reassembly", "stunTurns": 2 },
+          "deathSave": {
+            "hpPercent": 60,
+            "stunStatusId": "reassembly",
+            "stunTurns": 2
+          },
           "bonusRankTokenChancePercent": 0
         },
         {
@@ -7230,7 +7242,11 @@
           "unlockLevel": 20,
           "rankTokenCostReduction": 1,
           "maxSummonCores": 6,
-          "deathSave": { "hpPercent": 70, "stunStatusId": "reassembly", "stunTurns": 2 },
+          "deathSave": {
+            "hpPercent": 70,
+            "stunStatusId": "reassembly",
+            "stunTurns": 2
+          },
           "bonusRankTokenChancePercent": 20
         },
         {
@@ -7238,7 +7254,11 @@
           "unlockLevel": 35,
           "rankTokenCostReduction": 2,
           "maxSummonCores": 7,
-          "deathSave": { "hpPercent": 75, "stunStatusId": "reassembly", "stunTurns": 1 },
+          "deathSave": {
+            "hpPercent": 75,
+            "stunStatusId": "reassembly",
+            "stunTurns": 1
+          },
           "bonusRankTokenChancePercent": 40
         }
       ]
@@ -7776,7 +7796,7 @@
       "Nature",
       "Hybrid"
     ],
-    "baseMaxHp": 90,
+    "baseMaxHp": 95,
     "baseMaxMp": 55,
     "baseAttack": 7,
     "baseDefense": 7,

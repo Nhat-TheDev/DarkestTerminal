@@ -1,3 +1,4 @@
+import { createArtifactInstance } from "../artifactInstances";
 import type { GameState } from "../../types";
 import { grantArtifact, type PartyActionError } from "../party";
 import type { EngineContext } from "../combat";
@@ -36,7 +37,7 @@ function rollRound(state: GameState, ctx: EngineContext, roundIndex: number, pot
     if (state.activeEvent) state.activeEvent.gambleState = undefined;
     const { rarity } = gamblingJackpot();
     const [first, second] = [pickArtifactOfRarity(rarity, ctx.rng), pickArtifactOfRarity(rarity, ctx.rng)];
-    state.secondJackpotArtifactId = second;
+    state.secondJackpotArtifact = createArtifactInstance(state, second);
     grantArtifact(state, first);
     closeEvent(state);
     return;

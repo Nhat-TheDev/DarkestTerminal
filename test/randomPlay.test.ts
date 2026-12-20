@@ -76,6 +76,16 @@ describe("random-play checks", () => {
 });
 
 describe("random-play bot and summary", () => {
+
+  test("an economy comparison reports timed-out combat separately from defeat", async () => {
+    const result = await playRun({ gameSeed: 1, botSeed: 7920, maxSteps: 5, team: TEAMS[0]!,
+      scenario: { name: "Forge timeout", depth: 5, level: 25, roomArg: "boss",
+        economy: { throughDepth: 10, payment: "skip", maxCombatRounds: 0 } } });
+    expect(result.outcome).toBe("combat timeout");
+    expect(result.stats.lastDepth).toBe(5);
+    expect(result.stats.forges).toEqual([]);
+  });
+
   test("every team is four different classes, and together they field all of them", () => {
     for (const team of TEAMS) {
       expect(team.members).toHaveLength(4);

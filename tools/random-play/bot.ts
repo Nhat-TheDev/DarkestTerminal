@@ -1,17 +1,25 @@
 import { createTestRenderer } from "@opentui/core/testing";
 import { App } from "../../src/ui/app";
 import { Game } from "../../src/engine/game";
+import { createArtifactInstance } from "../../src/engine/artifactInstances";
+import { forgeTargetError } from "../../src/engine/forge";
+import { checkSkillUsable, getActorByRef, isCommandSkill } from "../../src/engine/combat";
+import { recomputeAllPartyStats } from "../../src/engine/party";
 import { Rng } from "../../src/engine/rng";
 import { getRoom } from "../../src/engine/dungeon";
 import { saveRun, loadSave, gameFromSave } from "../../src/engine/save";
 import { SAVE_DIR } from "../../src/engine/paths";
 import { ABILITIES } from "../../src/data/abilities";
+import { getArtifact } from "../../src/data/artifacts";
+import { BALANCE } from "../../src/data/balanceConfig";
 import { BOSS_FLOOR_INTERVAL } from "../../src/data/levelGrowth";
 import { t } from "../../src/data/strings";
-import { getActorByRef, summonCastUnavailable, type EngineContext } from "../../src/engine/combat";
+import { summonCastUnavailable, type EngineContext } from "../../src/engine/combat";
 import { upgradedSkill } from "../../src/data/classes";
 import { canUpgradeSkill, rankTokenStacks } from "../../src/ui/state";
-import type { Character, Id, SkillDefinition } from "../../src/types";
+import type { ArtifactInstance, ForgeReceipt, Character, Id, SkillDefinition } from "../../src/types";
+import { forgePaymentOptions } from "../../src/ui/screens/forge";
+import { ownedArtifactEntries, skillEntries } from "../../src/ui/state";
 import { applyDump } from "../dev-save-dump/applyDump";
 import { rmSync, mkdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -86,6 +94,8 @@ export interface Scenario {
   roomArg: string;
   forceEventId?: Id;
   fresh?: boolean;
+  forgePayment?: "artifact" | "coins";
+  economy?: { throughDepth: number; payment: "artifact" | "coins" | "skip"; maxCombatRounds: number };
   /** Ends the run once the party leaves the room it started in. */
   stopOnLeavingRoom?: boolean;
 }
@@ -113,6 +123,53 @@ export interface RunStats {
   samples: { fear: number; satiety: number }[];
   itemsUsed: number;
   starvedTurns: number;
+  lastDepth?: number;
+  merchantCoinsSpent?: number;
+  forges?: ForgeVisit[];
+}
+
+interface ForgeVisit {
+  depth: number;
+  coinsBefore: number;
+  coinsAfter: number;
+  eligibleTargets: number;
+  coinTargets: number;
+  materialTargets: number;
+  receipt?: ForgeReceipt;
+  removed: ArtifactInstance[];
+}
+
+function sampleForge(game: Game): ForgeVisit {
+  const state = game.state;
+  const targets = ownedArtifactEntries(state.party).filter(({ instance }) => !forgeTargetError(state, instance.instanceId));
+  const payments = targets.map(({ instance }) => forgePaymentOptions(game, instance.instanceId).filter(({ reason }) => !reason));
+  return { depth: state.floor.depth, coinsBefore: state.coins, coinsAfter: state.coins, eligibleTargets: targets.length,
+    coinTargets: payments.filter((options) => options.some(({ payment }) => payment.kind === "coins")).length,
+    materialTargets: payments.filter((options) => options.some(({ payment }) => payment.kind === "artifact")).length,
+    removed: [] };
+}
+
+function economyKey(app: App, payment: NonNullable<Scenario["economy"]>["payment"]): string | null {
+  const ui = app.debugUiState;
+  const game = app.debugGame;
+  const state = game.state;
+  if (ui.kind === "forgeTarget" && payment === "skip") return "RETURN";
+  if (ui.kind === "pickSkill" && game.livingEnemyRefs().length === 0) {
+    const actor = getActorByRef(ui.actorRef, game.ctx) as Character;
+    const hasOtherAlly = game.livingAllyRefs().some(({ id }) => id !== actor.id);
+    const index = skillEntries(actor).findIndex((skill) => skill.target !== "singleEnemy" && !isCommandSkill(skill)
+      && (!skill.targetsOtherAlliesOnly || hasOtherAlly) && !checkSkillUsable(actor, skill, game.ctx));
+    if (index >= 0) return String(index + 1);
+  }
+  if (ui.kind === "artifactDecisionPickCharacter") {
+    const counts = state.party.filter((member) => member.isAlive).map((member) => member.equippedArtifacts.length);
+    return String(counts.indexOf(Math.min(...counts)) + 1);
+  }
+  if (ui.kind !== "eventArtifactShop") return null;
+  if (ui.viewingOfferIndex !== null) return "1";
+  const offers = state.activeEvent?.offerArtifactIds ?? [];
+  const affordable = offers.findIndex((id) => BALANCE.events.merchantPriceCoins[getArtifact(id).rarity] <= state.coins);
+  return String(affordable >= 0 ? affordable + 1 : offers.length + 1);
 }
 
 export interface RunResult {
@@ -173,7 +230,8 @@ function layoutRequirement(uiKind: string, atMinSize: boolean): LayoutRequiremen
   if (uiKind === "fullLog") return { panelTitles: [], mainPanelTitle: main, minMainRows: 0 };
   // At the minimum size the party list may scroll, but the choices panel must keep at least one row.
   if (atMinSize) return { panelTitles: [main], mainPanelTitle: main, minMainRows: 1 };
-  const panels = ["ui.headerTitle", "ui.panelBattlefield", "ui.panelParty", "ui.panelMain", "ui.panelMonsters", "ui.panelLog"];
+  const panels = ["ui.headerTitle", "ui.panelBattlefield", "ui.panelParty", "ui.panelMain", "ui.panelLog"];
+  if (!uiKind.startsWith("forge")) panels.push("ui.panelMonsters");
   return { panelTitles: panels.map((key) => t(key)), mainPanelTitle: main, minMainRows: 1 };
 }
 
@@ -230,6 +288,7 @@ export function stateSignature(game: Game): string {
 
 export async function playRun(options: RunOptions): Promise<RunResult> {
   const { gameSeed, botSeed, maxSteps, team, scenario } = options;
+  const economy = scenario?.economy;
   const rng = new Rng(botSeed);
   rmSync(SAVE_DIR, { recursive: true, force: true });
   mkdirSync(SAVE_DIR, { recursive: true });
@@ -243,7 +302,13 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
 
   const startGame = (depth: number) => {
     const g = new Game(gameSeed, classIds, undefined, abilityIds, fresh);
+    if (economy) g.state.runId = `forge-economy-${gameSeed}`;
     if (!fresh) applyDump(g, { level, floorDepth: depth, roomArg: scenario?.roomArg ?? "entry", forceEventId: scenario?.forceEventId });
+    if (scenario?.forgePayment) {
+      g.state.party[0]!.equippedArtifacts = ["pendant-of-calm", "stone-of-endurance"].map((id) => createArtifactInstance(g.state, id));
+      g.state.coins = Math.max(g.state.coins, 100);
+      recomputeAllPartyStats(g.state);
+    }
     return g;
   };
   let game: Game | null = null;
@@ -259,8 +324,13 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
   const start = scenario ? `${scenario.name}, floor ${floorDepth}, level ${level}` : fresh ? "fresh run" : `floor ${floorDepth}, level ${level}`;
   const startRoomId = game.state.currentRoomId;
 
-  const policy = new TeamPolicy(team, rng);
+  const payment = economy?.payment === "skip" ? undefined : economy?.payment;
+  const policy = new TeamPolicy(team, rng, payment ?? scenario?.forgePayment);
   const stats: RunStats = { team: team.name, startDepth: floorDepth, rooms: 0, guards: [], samples: [], itemsUsed: 0, starvedTurns: 0 };
+  if (economy) {
+    stats.forges = [];
+    stats.merchantCoinsSpent = 0;
+  }
   const watch = { room: "", guard: null as number | null };
 
   // OpenTUI's own signal handlers free the renderer without ending the process, and reading a freed frame segfaults.
@@ -312,6 +382,7 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
     else originalConsoleError(...args);
   };
   const settle = async () => {
+    if (economy && app.debugRevealActive && app.debugUiState.kind !== "choiceNarration") setup.mockInput.pressKey("RETURN");
     for (let i = 0; i < MAX_REVEAL_TICKS && app.debugRevealActive; i++) app.tickReveal();
     await setup.renderOnce();
   };
@@ -324,7 +395,12 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
       const conceded = shouldConcede(game);
       if (step === maxSteps && !conceded) break;
       watchRun(game, stats, watch, conceded);
-      if (hasLeftFloor(game, floorDepth)) {
+      const activeFight = game.state.combat;
+      if (economy && activeFight && !activeFight.outcome && activeFight.roundNumber > economy.maxCombatRounds) {
+        outcome = "combat timeout";
+        break;
+      }
+      if (economy ? game.state.floor.depth > economy.throughDepth : hasLeftFloor(game, floorDepth)) {
         outcome = FLOOR_CLEARED;
         break;
       }
@@ -339,6 +415,8 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
       const kind = app.debugUiState.kind;
       const frameBefore = setup.captureCharFrame();
       const footer = parseFooter(footerText(frameBefore));
+      const forge = economy && game.state.postBoss?.stage === "forge" ? game.state.postBoss : undefined;
+      if (forge && stats.forges?.at(-1)?.depth !== forge.floorDepth) stats.forges!.push(sampleForge(game));
 
       const screen = screenKeyOf(app.debugUiState, game);
       const label = screenLabel(screen);
@@ -406,7 +484,9 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
         if (step - lastProgressStep >= LOOP_BREAK_STEPS) {
           key = loopBreakKey(rng, footer);
         } else {
-          const wanted = rng.next() < (game.state.combat ? SENSIBLE_CHANCE.combat : SENSIBLE_CHANCE.other) ? (tokenKey(app) ?? policy.chooseKey(app, footer) ?? footer.keys.find((k) => k === "1" || k === "RETURN") ?? null) : null;
+          const usePolicy = economy || rng.next() < (game.state.combat ? SENSIBLE_CHANCE.combat : SENSIBLE_CHANCE.other);
+          const choice = economy ? economyKey(app, economy.payment) : null;
+          const wanted = usePolicy ? (choice ?? tokenKey(app) ?? policy.chooseKey(app, footer) ?? footer.keys.find((k) => k === "1" || k === "RETURN") ?? null) : null;
           const sensible = wanted !== null && (wanted === "g" || footer.keys.includes(wanted)) ? wanted : null;
           key = sensible ?? (footer.keys.length > 0 ? pick(rng, footer.keys) : pick(rng, ["RETURN", "ESCAPE", "1"]));
         }
@@ -415,12 +495,22 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
 
       const stateBefore = stateSignature(game);
       const savedBefore = saveFileStamp();
+      const coinsBefore = game.state.coins;
+      const artifactsBefore = forge && !forge.forgeReceipt ? ownedArtifactEntries(game.state.party).map(({ instance }) => instance) : [];
       recent.push(`[${kind}] press ${key}${advertised ? "" : " (not in footer)"}`);
       if (recent.length > RECENT_STEPS) recent.shift();
       setup.mockInput.pressKey(key);
       // A lone ESC byte is only delivered once the input parser's escape-sequence timeout passes.
       if (key === "ESCAPE") await Bun.sleep(ESCAPE_DELIVERY_MS);
       await settle();
+      if (economy && kind === "eventArtifactShop") stats.merchantCoinsSpent! += Math.max(0, coinsBefore - game.state.coins);
+      if (forge?.forgeReceipt && artifactsBefore.length > 0) {
+        const visit = stats.forges!.at(-1)!;
+        const remaining = new Set(ownedArtifactEntries(game.state.party).map(({ instance }) => instance.instanceId));
+        visit.receipt = forge.forgeReceipt;
+        visit.coinsAfter = game.state.coins;
+        visit.removed = artifactsBefore.filter((instance) => !remaining.has(instance.instanceId));
+      }
       // Quitting is stubbed out so the run keeps going; the press did its job, so it is not judged as a key.
       if (quitRequested) {
         quitRequested = false;
@@ -483,5 +573,6 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
   setup.renderer.destroy();
   stats.itemsUsed = policy.itemsUsed;
   stats.starvedTurns = policy.starvedTurns;
+  if (economy) stats.lastDepth = game.state.floor.depth;
   return { stats, failures, warnings, gallery: [...gallery.values()], steps: step, outcome };
 }

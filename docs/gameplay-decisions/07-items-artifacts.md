@@ -104,11 +104,11 @@ How the catalog is laid out: in each race group, one representative monster also
 An Artifact is **equipment**, attached to 1 specific character (not the whole party). Unlike a normal equipment system, there is **no free reassignment**: the moment an Artifact is granted, the player makes a single, immediate, permanent decision.
 
 ```
-Character.equippedArtifactIds: Id[]   // capped per data/balance-config.json field party.maxEquippedArtifacts
-GameState.pendingArtifactDecision?: { artifactId: Id; forceEquip: boolean } | null
+Character.equippedArtifacts: ArtifactInstance[]   // capped per data/balance-config.json field party.maxEquippedArtifacts
+GameState.pendingArtifactDecision?: { artifact: ArtifactInstance; forceEquip: boolean } | null
 ```
 
-There is **no shared "unequipped pool"** — an Artifact either ends up equipped on a character, or it never existed (a discarded one leaves no trace). `pendingArtifactDecision` holds the current decision: "an Artifact was just rolled/revealed and is awaiting the player's answer," cleared the moment they answer. It's singular, never a queue — even when a source grants more than 1 Artifact at once (Gambling Den's round-4 jackpot, §8.19, 2 Epics), decisions resolve **sequentially**. The jackpot rolls both artifacts when the final round resolves, stores the second in `secondJackpotArtifactId`, and names both offers in its choice narration (`08-events.md` §8.26). The second equip/discard decision opens only after the first is fully resolved; narration offers neither artifact as already equipped.
+There is **no shared "unequipped pool"** — an Artifact either ends up equipped on a character, or it never existed (a discarded one leaves no trace). `pendingArtifactDecision` holds the current decision: "an Artifact was just rolled/revealed and is awaiting the player's answer," cleared the moment they answer. It's singular, never a queue — even when a source grants more than 1 Artifact at once (Gambling Den's round-4 jackpot, §8.19, 2 Epics), decisions resolve **sequentially**. The jackpot rolls both artifacts when the final round resolves, stores the second in `secondJackpotArtifact`, and names both offers in its choice narration (`08-events.md` §8.26). The second equip/discard decision opens only after the first is fully resolved; narration offers neither artifact as already equipped.
 
 **The decision flow**, every time an Artifact is granted:
 
@@ -116,10 +116,10 @@ There is **no shared "unequipped pool"** — an Artifact either ends up equipped
 2. **Decision**:
    - **Ordinary artifact**: **Equip** (choose any character — including one already at 3/3, which becomes a voluntary *replacement*: pick 1 of that character's own currently-equipped *ordinary*, non-Cursed artifacts to permanently discard, freeing the slot) or **Discard** (gone for good, never offered for a Cursed artifact).
    - **Cursed artifact** (`isCursed: true`) or an event marked `forceEquip: true` (Twin Altars, §8.17): **no Discard option** — the player must designate a character, including one at 3/3 (same forced-replacement rule as above, still restricted to discarding an *ordinary* artifact on that character).
-3. Equipping consumes 1 of that character's `party.maxEquippedArtifacts` (3) personal slots, **permanently** — see "Ways an equipped Artifact can leave a character" below for the only 3 exceptions.
+3. Equipping consumes 1 of that character's `party.maxEquippedArtifacts` (3) personal slots, **permanently** — see "Ways an equipped Artifact can leave a character" below.
 
 - **Capped Artifacts per character** (`party.maxEquippedArtifacts`, `data/balance-config.json`) — multiplied by the party size, `party.size` (4), gives the total equip-slot budget for a run.
-- **Effects only apply to the exact character wearing it** (except `expBoost`, an exception because EXP is shared — see the "Who it applies to" note below).
+- Each Artifact has one wearer. The item’s rule defines whether its effect reaches the wearer, an ally, a summon, an enemy or the party.
 
 Implementation: `grantArtifact`/`resolveArtifactEquip`/`discardPendingArtifact`/`removeArtifactFromCharacter` (`src/engine/party.ts`); UI flow in `src/ui/screens/artifactDecision.ts`, given top priority by `App.syncUiToGameState()` and `finishVictorySequence` (`src/ui/screens/context.ts`) — a pending decision is always resolved before the player can act on anything else, including a fresh floor's entry-room ambush.
 
@@ -129,73 +129,39 @@ Implementation: `grantArtifact`/`resolveArtifactEquip`/`discardPendingArtifact`/
 2. **Sacrificial Circle** — sacrifice-for-reroll (§8.18).
 3. **Replacement on a full character** (the decision flow above) — voluntary for an ordinary artifact, mandatory for a Cursed/`forceEquip` one; either way, only ever costs an *ordinary* artifact.
 
-Nothing else ever unequips or reassigns an artifact — there is no swap screen for artifacts. Pressing `a` in-game opens a **view-only** artifact list (name, rarity, wearer, full effect text) rather than a management screen.
+4. **The Ashen Forge** — pay with another equipped copy of the target’s base rarity, or pay coins and risk the target. Cursed and ending-protected Artifacts cannot be Forge targets or material.
 
-### 7.2.3 Effect data structure
+There is no swap screen for Artifacts. Pressing `a` in-game opens a **view-only** artifact list (name, rarity, wearer, full effect text) rather than a management screen.
 
-Effects are **passive, additive**, and don't go through the combat resolver like a skill/item — grouped into 4 categories:
+### 7.2.3 Item identity, rules and stat packages
 
-```
-ArtifactRarity = "common" | "rare" | "unique" | "epic"
+`data/artifacts.json` contains 101 definitions. Each equipped copy has its own instance ID, base definition ID and Forge grade. Rarity, drop rules and ending checks use the base definition. Equip, replacement, trade and Forge operate on the selected copy.
 
-ArtifactEffect =
-  // Group 1 — flat stat bonus for the equipping character
-  | { kind: "statBoost"; stat: "attack" | "defense" | "maxHp" | "maxMp" | "magicPower" | "speed"; amount: number }
+An item can declare a static stat package, one or more event rules and an optional +1 profile. Static contributions add across equipped copies. Two copies of the same item share a rule's cooldown or room allowance on one wearer and use the strongest equipped grade. Party-wide rules with a single allowance share it across the party. Ability effects remain documented in [Abilities](11-abilities.md).
 
-  // Group 2 — distinct combat effects, all counted only for the equipping character
-  | { kind: "reflectDamage"; percent: number }    // % of damage a monster deals to the EXACT equipping character is reflected back at the attacker
-  | { kind: "poisonOnHit"; chance: number; statusEffectId: Id; durationTurns: number } // every damage hit dealt by the EXACT equipping character has this % chance to auto-apply `statusEffectId` (`poisoned` on every artifact that carries it) to the target for `durationTurns`, no Rogue Poison Coat needed
-  | { kind: "lifesteal"; percent: number }        // every damage hit dealt by the EXACT equipping character heals them for that % of the damage dealt
-  | { kind: "dodgeChance"; chance: number }       // every monster attack targeting the EXACT equipping character has this % chance to be dodged entirely (damage = 0), rolled separately, unrelated to fear-accuracy (`04-fear-combat.md` section 4)
-  | { kind: "alwaysHit"; chance: number }         // each of the EXACT equipping character's enemy-targeting hit rolls and per-effect debuff-chance rolls has this % chance to succeed outright before it is rolled (`11-abilities.md` §11.1.1)
-  | { kind: "debuffResist"; percent: number }     // scales down, by this %, the land chance of every harmful status an enemy skill applies to the EXACT equipping character (60% with 30 becomes 42%; a status with no `chance` counts as 100%) (`11-abilities.md` §11.1.2)
-  | { kind: "healOnKill"; amount: number; minPercent?: number }        // whenever the EXACT equipping character lands the killing blow on a monster, heals themself for `amount` HP directly (`minPercent`: at least that % of their base max HP — Abilities only, `11-abilities.md`)
+The catalog contains 18 Common, 34 Rare, 35 Unique and 14 Epic Artifacts. Of these, 74 have a stat package. The Forge can temper 70 definitions. The other 31 have a `forgeExclusion` in `data/artifacts.json` (8 Cursed, 1 narrative, 9 specialist and 13 design exclusions).
 
-  // Group 3 — automatic damage, tied to the equipping character but doesn't consume their turn
-  | { kind: "autoDamage"; amount: number; offenseMultiplierPercent?: number; isMagic?: boolean }        // at the start of every round, as long as the equipping character is alive, automatically deals `amount` damage to 1 random living monster — no `queueAction`, no turn/MP cost, no target selection (with `offenseMultiplierPercent`, used by Abilities and by `thunder-totem`/`crown-of-destruction`: plus the bearer's base attack/magicPower scaled by it, mitigated by defense — `11-abilities.md`)
+### 7.2.4 Activation and combat resolution
 
-  // Group 4 — affects out-of-combat systems (fear/cooldown are already per-character; EXP is the exception since partyExp is shared)
-  | { kind: "expBoost"; percent: number }         // adds % to the expReward of EVERY kill while this artifact is equipped by anyone (EXP is the shared `partyExp` — §6.9 — so this is the sole exception not restricted to a single person)
-  | { kind: "fearResist"; percent: number }       // reduces % of every fear-gain source for the EXACT equipping character (`Character.survival.fear` is already per-character — `03-survival-stats.md`), doesn't apply to active fear reduction
-  | { kind: "cooldownReduction"; turns: number }  // reduces the `cooldownTurns` of the EXACT equipping character's skills directly (minimum 0) — `Character.cooldownsRemaining` is already per-character
+Artifact rules react to the resolved event. For example, a hit that only spends a shield does not satisfy a trigger that requires the enemy to lose HP. An Artifact’s own strike, heal or status does not recursively count as an ordinary skill. A boss entering another HP bar does not count as an enemy death.
 
-  // Cursed-only (§8.4) — never appears on an ordinary artifact
-  | { kind: "curseAggroBoost"; amount: number }   // adds aggro to the EXACT equipping character, monsters prioritize targeting them
+Cooldowns run on the wearer’s scheduled turns, including turns lost to Stun or Fear. Room-use counters and cooldowns survive reloads and another fight in the same room. A new room starts its own counters. Artifact shields are cleared on combat exit.
 
-ArtifactDefinition {
-  id: Id
-  name: string
-  description: string
-  rarity: ArtifactRarity
-  effects: ArtifactEffect[]   // usually just 1, epic ones may combine several
-  isCursed?: boolean          // §8.4
-}
-```
+### 7.2.5 The Ashen Forge
 
-**Stacking on duplicates**: if 1 character equips 2 artifacts of the same type (taking up 2 of their slots) → the effect stacks directly for that person alone (2× `statBoost`, 2 independent rolls for `poisonOnHit`/`dodgeChance`/etc.). If 2 different characters each equip 1 of the same artifact type, **each is computed independently** per person, with no shared stacking.
+After an eligible milestone boss victory, the party can visit the Forge once rewards, narrative scenes and optional camp are over. Select a grade-0 Artifact equipped by a living character. The preview shows what changes at +1, the payment and the risk to the selected copy.
 
-**Stacking of `alwaysHit` and `debuffResist`**: a chance-like value can't simply add up, so every equipped Artifact and the equipped Ability each count as an independent source — `alwaysHit` combines as the chance that at least one succeeds, `debuffResist` as `1 − Π(1 − pᵢ)`. Neither can reach 100% from sources below 100%, so no cap is needed.
+Pay 25, 35, 50 or 75 coins for a Common, Rare, Unique or Epic target respectively, or sacrifice a different equipped copy of the same base rarity from a living character. The material can already be tempered. Cursed and ending-protected copies cannot serve as targets or materials.
 
-**Who it applies to**: `statBoost` adds directly to the stats of the **exact equipping character** (not multiplied by `growthWeights`) — computed alongside the Exhausted multiplier in `recomputeCharacterStats` (`src/engine/party.ts`, `03-survival-stats.md`), applied *after* it so Exhausted never reduces an artifact bonus. All Group 2-4 effects likewise only count for the exact equipping character (except `expBoost`, noted above) — computed at the `Character` level (field `equippedArtifactIds`).
+Each visit allows one attempt. Every outcome spends the coins or consumes the selected material.
 
-### 7.2.4 `autoDamage` trigger mechanism
+- **Success (50%)** upgrades the target to +1. It cannot be tempered again.
+- **Ordinary failure (45%)** leaves the target at grade 0. It can be tried again at a later Forge.
+- **Destruction (5%)** removes the target as well as the payment.
 
-`autoDamage` triggers at the **start of every round** (before the player's command phase — the same round boundary that combat fear-gain also uses, `03-survival-stats.md`), picking 1 living monster **uniformly at random** (not based on `aggro`) — no MP cost, doesn't go through `queueAction`, doesn't appear in the skill selection list. Logged as its own separate event line, distinct from any character's turn. An `autoDamage` with `offenseMultiplierPercent` (Abilities and the two `autoDamage` Artifacts) is resolved as a normal `damage` effect instead of a raw HP subtraction, so its log line reads like a skill hit and the target's defense applies.
+The game saves the result and payment together before displaying the receipt. Reloading the receipt does not charge the party again. Entering the Forge costs no Satiety or Faith. Completing it can still trigger Traveler’s Ration.
 
-### 7.2.5 Engine hooks for the Group 2-4 effects
-
-None of the Group 2-4 effects is a skill/status effect kind (`01-class-skill.md`) — each one has its own dedicated hook in the engine:
-
-- **`reflectDamage`**: after a monster successfully deals `damage` to the **exact character wearing this artifact** (not another party member), roll `percent`; if it hits, deal `percent × the damage just taken` back at that monster (doesn't go through the monster's `defense` — a reflect isn't a regular attack).
-- **`poisonOnHit`**: after the **exact character wearing this artifact** successfully deals `damage` to a monster (any skill/basic attack of theirs, not just Poison Coat), roll `chance`; if it hits, `applyStatusEffect` of the effect's own `statusEffectId` on that monster for the effect's own `durationTurns` — the same "on-hit rider" mechanic already used for Poison Coat (`docs/technical-decisions.md` §4.2), differing only in that the trigger source is an artifact instead of a temporary status. Another party member landing a hit does **not** trigger this effect unless they also have their own `poisonOnHit` artifact equipped.
-- **`lifesteal`**: each damage hit dealt by the **exact character wearing this artifact** heals them for `round(damage dealt × percent)`, capped at `maxHp`. A multi-hit skill rounds and heals separately for each landed hit; shield-absorbed damage does not heal.
-- **`dodgeChance`**: rolled **before** the `finalDamage` calculation step when a monster targets `damage` at the **exact character wearing this artifact** — on a hit, the entire effect is skipped (damage = 0, not just reduced), distinct from the existing fear-based accuracy roll (`04-fear-combat.md` section 4, which only applies to character skills targeting enemies, not monster attacks targeting characters). A monster targeting a different ally doesn't roll this dodge.
-- **`healOnKill`**: hooks into the exact point where a monster is removed from `CombatState.combatants` (hp ≤ 0) — **only triggers if the finishing blow (the final `damage` effect that brought hp to ≤ 0) was dealt by the exact character wearing this artifact**, healing `amount` straight to themself (capped at `maxHp`, not applicable to other allies). With `minPercent` set (Abilities only) the heal is the larger of `amount` or that percent of the bearer's base max HP (class base plus level growth).
-- **`alwaysHit` / `debuffResist`**: read by the same `combatHits.ts`/`combatCast.ts` call sites as the Ability versions (`rollsAlwaysHit`, the per-effect chance roll in `applySkillEffects`) — the sums in `src/engine/artifacts.ts` cover equipped Artifacts and the Ability together. Mechanics: `11-abilities.md` §11.1.1 and §11.1.2.
-- **`expBoost`**: multiplies into the step where `applyPartyExp` receives `expGained` from `victoryRewards.ts` (`06-level-system.md` §6.9) — `expGained = round(expGained × (1 + sum of percent across every expBoost artifact currently equipped by anyone in the party))`. This is the **only effect not restricted to the person who landed the kill** — `partyExp` is a single value shared by the whole party (§6.9).
-- **`fearResist`**: multiplies into **every fear gain** of the **exact character wearing this artifact** — the per-round gain, the gain from a monster's hit, and a skill or item that raises fear (`resistedFearGain` — `03-survival-stats.md`) — via `actualFear = gain × (1 − sum of percent)`, kept to one decimal place, doesn't apply to active fear reduction (Acolyte skill/item, unaffected, counted at full 100%) or victory relief. Allies not wearing this artifact still receive fear at full rate as usual.
-- **`cooldownReduction`**: subtracted directly from the `cooldownTurns` assigned when 1 of the **exact character wearing this artifact**'s skills goes on cooldown (`Character.cooldownsRemaining[skillId] = skill.cooldownTurns − sum of turns`, minimum 0) — doesn't instantly refresh a skill already on cooldown from before the artifact was equipped, doesn't affect other allies' cooldowns.
-- **`curseAggroBoost`**: added directly to `Character.aggro` in `recomputeCharacterStats` (`src/engine/party.ts`), on top of the class base + Exhausted multiplier — see §8.4.
+A tempered Artifact aims to contribute roughly 20–30% more in a build that uses its strengths. This is a design guideline. The actual benefit depends on the party and encounter. For example, a stronger bonus that lasts fewer turns can go unused if the recipient misses the chance to attack. <!-- docs:intent -->
 
 ### 7.2.6 Drop source
 
@@ -231,7 +197,7 @@ Each rarity is tuned for a character level band, and floor depth stands in for l
 <!-- docs:intent-begin -->
 **Stat budget for pure-stat artifacts.** One artifact should improve its stat's *effect* by about **6% (Common), 8% (Rare), 10% (Unique), 12% (Epic)** at the middle of its band, measured against the mean stat of the classes that actually use it (level 8 / 23 / 38 / 60). For `attack`, `magicPower`, `maxHp` and `maxMp` that is a plain share of the stat. For `defense` the share is of effective HP, `bonus / (defenseMitigationX + defense)` (`defenseMitigationX` is 40 in `data/balance-config.json`), because of the mitigation curve (`mitigatedOffense`, `damageMath.ts`); a defense point buys far less than its share of the stat suggests. An artifact with two stats counts each at 0.7, one with three at 0.5. Catalog values at or above the budget stay as they are, so it is a floor for new items rather than a cap; `cracked-spiral-stone` (`maxMp +22`) and `fused-twin-coins` (`attack +13`) sit on it.
 
-**Stats stay flat; `autoDamage` scales.** Artifacts are swapped during a run, so their stat bonuses are flat numbers, not shares of the bearer's base stats (Abilities, which last the whole run, use `minPercent` instead). The exception is `autoDamage`, whose fixed damage falls to 1–2% of a monster's HP at its level band. `thunder-totem` deals `6 + 25%` of the bearer's base `magicPower` and `crown-of-destruction` deals `12 + 30%` of base `attack` (plus its `poisonOnHit`), resolved as a normal `damage` hit against defense on 1 random living monster per round. That is about 4.3% of a floor-38 monster's HP for the totem and 5.2% of a floor-60 monster's for the crown (1.4% and 2.1% from the flat part alone), roughly half of `thunderous-aura` and `lodestone` at the same tier. A class with none of the scaling stat (a Rogue with the totem, a Mage with the crown) gets only the flat part, and that is mitigated by defense too.
+**Stat packages use the stronger base-value contribution; event rules use their declared combat inputs.** For each stat, a package applies the greater magnitude of its flat value or its percentage of the wearer's base stat. Defense package percentages use base Defense alone. Combat mitigation still uses `Defense / (Defense + defenseMitigationX)` (`defenseMitigationX` is 40 in `data/balance-config.json`); that curve determines how much a resolved hit removes. Event rules read their declared stat when the event occurs. Thunder Totem's lightning strike uses the wearer's current Magic Power and can stun its target; Crown of Destruction adds fire damage to the wearer's ultimate. Their exact values and target rules live in `data/artifacts.json`.
 <!-- docs:intent-end -->
 
 **Rarity odds by depth.** Depth is grouped into steps of `artifacts.floorsPerStep` (10) floors, so every floor in a step shares one set of odds. The step containing `artifacts.anchorFirstFloor` (31) uses the source's `anchorWeights`; every other step follows
@@ -291,13 +257,13 @@ anything.
 
 ### 7.2.10 Catalog
 
-Full list (id, name, rarity, effects): `data/artifacts.json`. Loosely, higher rarities carry a bigger `statBoost`, a more distinctive Group 2/3 effect, or (Epic only) a combination of several effects — but treat the JSON as authoritative rather than this description.
+The full [Artifact catalog](../../data/artifacts.json) contains the exact mechanics and grade overrides. The [consolidated table](../specs/artifact-1.3.0.vi.md) lists all 101 Artifacts.
 
 The catalog is grouped by purpose. Every group rolls through the same rarity tables ("Rarity & drop rate per tier" above), except where an entry says otherwise.
 
 #### 7.2.10.1 Stat and combat-effect artifacts
 
-Flat stat bonuses and the Group 2-4 effects, stronger at each rarity.
+Artifacts with attack, defense, recovery and cooldown rules.
 
 **Common**
 
@@ -306,16 +272,16 @@ Flat stat bonuses and the Group 2-4 effects, stronger at each rarity.
 
 | id | Rarity | Effect | Story |
 |---|---|---|---|
-| `iron-gauntlet` | Common | +3 attack. | "The warrior who wore this fought until the gauntlet's straps outlasted the arm inside them. Someone cut it free rather than carry the rest." |
-| `worn-wooden-shield` | Common | +3 defense. | "Every scar on it came from a blow meant for someone standing behind the one holding it." |
-| `charm-of-life` | Common | +20 max HP. | "Carved by someone who was not good at carving, for someone who would wear it anyway. The knife slipped twice on the same curve." |
-| `small-mana-gem` | Common | +10 max MP. | "'Guard it with your life,' a spellcaster told their apprentice. It was found afterward in a closed fist, and the fist was not easy to open." |
-| `sharp-claw` | Common | +4 attack. | "The grip on this handle is sized for a hand much smaller than the claw's original owner ever had. One person pulled it, another mounted it, and a third swung it." |
-| `stone-of-endurance` | Common | +30 max HP. | "The runes came later, cut into a stone already carried for years as a lucky weight. They run around a thumb-worn hollow instead of across it." |
-| `ring-of-focus` | Common | +15 max MP. | "A mage traded away 3 better rings before settling on this plain one, saying the others made them feel too clever to stay careful." |
-| `warriors-necklace` | Common | +5 defense. | "Every fang on this came from the same fight. The one who strung them together was the only one left standing by the end of it, and tied the cord short enough that the fangs sit against the throat." |
-| `pendant-of-calm` | Common | -10% fear accumulated. | "'I won't need calm where I'm headed,' they said, handing it back before they left. The cord was still knotted to fit their neck." |
-| `travelers-ration` | Common | +15 max HP. | "There is always 1 more portion in here than the party needs. The extra one is wrapped in a different cloth, tied with a different knot." |
+| `iron-gauntlet` | Common | +8 attack or +20% of base attack, whichever is greater in magnitude. After a physical attack takes enemy HP, gain 20% of base Attack until the end of your next turn (3 per room). | "The warrior who wore this fought until the gauntlet's straps outlasted the arm inside them. Someone cut it free rather than carry the rest." |
+| `worn-wooden-shield` | Common | Block up to 6% of your base max HP from one enemy single-target hit, within the shared 40% mitigation cap (2-turn cooldown). | "Every scar on it came from a blow meant for someone standing behind the one holding it." |
+| `charm-of-life` | Common | +35 max HP or +22% of base max HP, whichever is greater in magnitude. If unshielded when an enemy attack targets you, gain 15% of your base max HP as a shield before damage. the shield lasts 3 turns (when HP is 40% or lower) (1 per room). | "Carved by someone who was not good at carving, for someone who would wear it anyway. The knife slipped twice on the same curve." |
+| `small-mana-gem` | Common | +18 max MP or +22% of base max MP, whichever is greater in magnitude. After using a skill that spends MP, recover 25% of its actual MP cost (2-turn cooldown). | "'Guard it with your life,' a spellcaster told their apprentice. It was found afterward in a closed fist, and the fist was not easy to open." |
+| `sharp-claw` | Common | After a basic attack costs an enemy HP, apply Bleeding to the first survivor for 2 ticks. chance by existing stacks (0 upward): 100 / 90 / 80 / 70 / 60% (no cooldown). Deal 10% more direct damage to an enemy with Bleeding (3-turn cooldown). | "The grip on this handle is sized for a hand much smaller than the claw's original owner ever had. One person pulled it, another mounted it, and a third swung it." |
+| `stone-of-endurance` | Common | +25 max HP or +14% of base max HP, whichever is greater in magnitude. At the end of your turn, heal 8% of your base max HP if you have 60% HP or less (when HP is 60% or lower, available from owner turn 2) (4-turn cooldown). | "The runes came later, cut into a stone already carried for years as a lucky weight. They run around a thumb-worn hollow instead of across it." |
+| `ring-of-focus` | Common | +12 max MP or +15% of base max MP, whichever is greater in magnitude. After a basic attack removes enemy HP, recover 5% of your base max MP (2-turn cooldown). | "A mage traded away 3 better rings before settling on this plain one, saying the others made them feel too clever to stay careful." |
+| `warriors-necklace` | Common | +5 defense or +12% of base defense, whichever is greater in magnitude. After an enemy hit costs HP, your next basic attack deals 10 plus 25% of base Attack extra damage; expires after 2 turns (available from owner turn 2) (4-turn cooldown). | "Every fang on this came from the same fight. The one who strung them together was the only one left standing by the end of it, and tied the cord short enough that the fangs sit against the throat." |
+| `pendant-of-calm` | Common | +18 max HP or +10% of base max HP, whichever is greater in magnitude. At round end, lose 5 Fear if your Fear is above 70 (when Fear is above 70, only through round 2) (2 per room). | "'I won't need calm where I'm headed,' they said, handing it back before they left. The cord was still knotted to fit their neck." |
+| `travelers-ration` | Common | When the room is cleared, one wearer recovers 10% of their base max HP at 50 Satiety or above. At lower Satiety, the party spends 20% less Satiety to clear the room (1 per room). | "There is always 1 more portion in here than the party needs. The extra one is wrapped in a different cloth, tied with a different knot." |
 <!-- docs:end -->
 
 **Rare**
@@ -325,15 +291,15 @@ Flat stat bonuses and the Group 2-4 effects, stronger at each rarity.
 
 | id | Rarity | Effect | Story |
 |---|---|---|---|
-| `ancient-sword` | Rare | +8 attack. | "Someone spent their last good days trying to translate the engraving, convinced it named whoever had betrayed them. Their notes stop partway through a letter." |
-| `heart-of-stone` | Rare | +8 defense. | "'I carved it after my own heart,' they said, and did not say which day. The carving is deep and even everywhere except at the center, where the hand lifted." |
-| `eternal-vial` | Rare | +50 max HP. | "Its last owner drank from it exactly once a day, no more, certain that any more would use up whatever kept it full. They were still counting when it changed hands." |
-| `arcane-core` | Rare | +25 max MP. | "3 books of notes try to transcribe what the humming says. All 3 end on the same word, spelled 3 different ways." |
-| `thorned-armor` | Rare | Reflects 5% of damage taken back to the attacker. | "Built for someone who wanted no one close enough to strike them, or to hold them. The only blood on the thorns is on the inside of the left arm." |
-| `venomous-dagger-relic` | Rare | 6% chance to inflict Poisoned on hit. | "This changed hands exactly once, from the one who poisoned the blade to the one it was used on. The wrap on the hilt was never replaced." |
-| `vampiric-fang` | Rare | Heals 5% of damage dealt. | "'It only took what the thing didn't need anymore,' insisted whoever pulled this free. It leaves a faint warmth in the hand that does not come from the hand." |
-| `featherweight-boots` | Rare | 6% chance to fully dodge an attack. | "These were made for leaving a room without anyone noticing. The heels are worn on the outer edge, from turning in doorways." |
-| `quickcharge-rune` | Rare | -1 turn skill cooldown. | "Carved in the dark, in a hurry, before there was time to be sure it would work. The last stroke runs off the edge of the stone." |
+| `ancient-sword` | Rare | +12 attack or +24% of base attack, whichever is greater in magnitude. Deal 20% more direct damage to one enemy above 75% HP (3-turn cooldown). | "Someone spent their last good days trying to translate the engraving, convinced it named whoever had betrayed them. Their notes stop partway through a letter." |
+| `heart-of-stone` | Rare | +10 defense or +22.5% of base defense, whichever is greater in magnitude. If unshielded when an enemy attack targets you, gain 12% of your base max HP as a shield before damage. the shield lasts 3 turns (3-turn cooldown). At turn start, heal 2% of base max HP while shielded (1-turn cooldown). | "'I carved it after my own heart,' they said, and did not say which day. The carving is deep and even everywhere except at the center, where the hand lifted." |
+| `eternal-vial` | Rare | +55 max HP or +24% of base max HP, whichever is greater in magnitude. After enemy damage leaves you at 35% HP or less, recover 15% of your base max HP (when HP is 35% or lower) (4-turn cooldown). | "Its last owner drank from it exactly once a day, no more, certain that any more would use up whatever kept it full. They were still counting when it changed hands." |
+| `arcane-core` | Rare | +25 max MP or +24% of base max MP, whichever is greater in magnitude. When your attack or skill personally kills an enemy, recover 10% of your base max MP (3-turn cooldown). | "3 books of notes try to transcribe what the humming says. All 3 end on the same word, spelled 3 different ways." |
+| `thorned-armor` | Rare | +8 defense or +16% of base defense, whichever is greater in magnitude. After an enemy attack takes your HP, strike the attacker for 45% of base Attack as physical damage (3 per room). | "Built for someone who wanted no one close enough to strike them, or to hold them. The only blood on the thorns is on the inside of the left arm." |
+| `venomous-dagger-relic` | Rare | After a direct attack costs an enemy HP, apply Magic Poison to the first survivor for 2 ticks (2-turn cooldown). | "This changed hands exactly once, from the one who poisoned the blade to the one it was used on. The wrap on the hilt was never replaced." |
+| `vampiric-fang` | Rare | After a direct attack, recover 18% of the HP it took from enemies, up to 10% of your base max HP (3 per room). | "'It only took what the thing didn't need anymore,' insisted whoever pulled this free. It leaves a faint warmth in the hand that does not come from the hand." |
+| `featherweight-boots` | Rare | +2 speed. Against a slower enemy, deal 20% more direct damage plus 1% per point of Speed advantage. You always deal 25% less direct damage against faster enemies (2 per room). | "These were made for leaving a room without anyone noticing. The heels are worn on the outer edge, from turning in doorways." |
+| `quickcharge-rune` | Rare | When a paid skill applies a harmful status, reset that skill’s cooldown so it is ready (available from owner turn 3) (4-turn cooldown). | "Carved in the dark, in a hurry, before there was time to be sure it would work. The last stroke runs off the edge of the stone." |
 <!-- docs:end -->
 
 **Unique**
@@ -343,13 +309,13 @@ Flat stat bonuses and the Group 2-4 effects, stronger at each rarity.
 
 | id | Rarity | Effect | Story |
 |---|---|---|---|
-| `spiked-cloak` | Unique | Reflects 10% of damage taken back to the attacker. | "A new spike was added for every close call its first owner walked away from. It's short exactly 1 spike of what would have been a matching set on both shoulders." |
-| `serpent-ring` | Unique | 12% chance to inflict Poisoned on hit. | "Carved as a warning to any thief who might try to lift it. The fangs are worn bright on the inside of the band, where the wearer's finger sat." |
-| `thunder-totem` | Unique | Deals 6 + 25% base magic power damage to 1 random enemy at the start of each round. | "Carved during a storm that lasted longer than anyone down here remembers a storm lasting. It started crackling, by every account, before the last line was even cut." |
-| `armor-of-wholeness` | Unique | +6 attack. +6 defense. +40 max HP. | "Made for someone who never got the chance to wear it into anything worth calling a battle. The lining has no sweat in it, and the buckles have never been moved off the first hole." |
-| `bloodthirsty-blade` | Unique | Heals 10% of damage dealt. | "'I only meant to make it sharp,' the smith swore. The grip has been rewrapped 4 times, each wrap over the last." |
-| `phantom-step` | Unique | 12% chance to fully dodge an attack. | "These were enchanted by someone who wanted to be somewhere else the instant before they actually were. The soles are worn through at the toe and nowhere else." |
-| `scholars-insight` | Unique | +15% EXP gained for the party. | "The last third of this notebook is written in a hand trying to match the first two-thirds. The loops are slower, and some letters were gone over twice." |
+| `spiked-cloak` | Unique | +12 defense or +24% of base defense, whichever is greater in magnitude. After an enemy attack takes your HP, strike the attacker for 50% of base Attack as physical damage. Also apply Bleeding for 2 turns (2-turn cooldown). | "A new spike was added for every close call its first owner walked away from. It's short exactly 1 spike of what would have been a matching set on both shoulders." |
+| `serpent-ring` | Unique | Deal 20% more direct damage to a Poisoned enemy (3-turn cooldown). At turn start, apply Poisoned II to one random enemy for 2 ticks (no cooldown). | "Carved as a warning to any thief who might try to lift it. The fangs are worn bright on the inside of the band, where the wearer's finger sat." |
+| `thunder-totem` | Unique | +12 magic power or +20% of base magic power, whichever is greater in magnitude. At the start of your turn, strike a random reachable enemy for 60% of current Magic Power as lightning damage. The target has 10% chance to receive Stunned (2-turn cooldown). | "Carved during a storm that lasted longer than anyone down here remembers a storm lasting. It started crackling, by every account, before the last line was even cut." |
+| `armor-of-wholeness` | Unique | +8 attack or +12% of base attack, whichever is greater in magnitude. +8 defense or +14% of base defense, whichever is greater in magnitude. +40 max HP or +16% of base max HP, whichever is greater in magnitude. Reduce the first 2 direct enemy hits by 25% during the next 1 turn (3-turn cooldown). | "Made for someone who never got the chance to wear it into anything worth calling a battle. The lining has no sweat in it, and the buckles have never been moved off the first hole." |
+| `bloodthirsty-blade` | Unique | +12 attack or +22% of base attack, whichever is greater in magnitude. After a physical hit takes HP from an enemy with Bleeding, consume the stack with the fewest remaining ticks and heal 10% of base max HP. This can trigger at full HP (3-turn cooldown). | "'I only meant to make it sharp,' the smith swore. The grip has been rewrapped 4 times, each wrap over the last." |
+| `phantom-step` | Unique | Evade an eligible enemy hit, then mark the attacker with Marked for 2 turns; your next-turn strike against it gains 60% of your higher base offense (3-turn cooldown). | "These were enchanted by someone who wanted to be somewhere else the instant before they actually were. The soles are worn through at the toe and nowhere else." |
+| `scholars-insight` | Rare | When you use a single-ally skill on another ally, restore 6% of their base max MP (2-turn cooldown). | "The last third of this notebook is written in a hand trying to match the first two-thirds. The loops are slower, and some letters were gone over twice." |
 <!-- docs:end -->
 
 **Epic**
@@ -359,50 +325,48 @@ Flat stat bonuses and the Group 2-4 effects, stronger at each rarity.
 
 | id | Rarity | Effect | Story |
 |---|---|---|---|
-| `crown-of-destruction` | Epic | Deals 12 + 30% base attack damage to 1 random enemy at the start of each round. 8% chance to inflict Poisoned on hit. | "The tyrant who wore this made sure people would learn the name. It was engraved inside the band, and the band has been filed smooth." |
-| `immortal-heart` | Epic | Reflects 15% of damage taken back to the attacker. +10 defense. +60 max HP. | "More than once, someone asked for this to be finished properly. The knife marks on it are shallow, and every one of them stops short." |
-| `reapers-covenant` | Epic | Heals 25 HP on defeating a target. Heals 8% of damage dealt. | "The first one to take this up did not read everything scratched along its edge. Everyone who carried it since left the same lines unread." |
-| `eternal-scholars-tome` | Epic | +25% EXP gained for the party. -1 turn skill cooldown. | "The early margins hold questions. The later ones hold only corrections, in a smaller hand, and the last few correct the corrections." |
+| `crown-of-destruction` | Epic | +18 attack or +24% of base attack, whichever is greater in magnitude. After an ultimate, strike all reachable enemies for 70% of your higher base offense as fire damage (4-turn cooldown). | "The tyrant who wore this made sure people would learn the name. It was engraved inside the band, and the band has been filed smooth." |
+| `immortal-heart` | Epic | +12 defense or +18% of base defense, whichever is greater in magnitude. +80 max HP or +30% of base max HP, whichever is greater in magnitude. When HP crosses below 40%, gain a shield equal to 25% of base max HP for 3 turns (when HP is 40% or lower) (4-turn cooldown). While shielded, take 25% less direct damage (no cooldown). | "More than once, someone asked for this to be finished properly. The knife marks on it are shallow, and every one of them stops short." |
+| `reapers-covenant` | Epic | +14 attack or +22% of base attack, whichever is greater in magnitude. After directly killing an enemy, recover 12% of base max HP and gain unused healing as a shield up to 10% of base max HP. Excess healing is banked for this room and can strengthen a later kill shield; the bank clears when the room ends (3 per room). | "The first one to take this up did not read everything scratched along its edge. Everyone who carried it since left the same lines unread." |
+| `eternal-scholars-tome` | Epic | +25 max MP or +20% of base max MP, whichever is greater in magnitude. +16 magic power or +24% of base magic power, whichever is greater in magnitude. Your skill hits against enemies have 80% chance to seal each target’s skills for 1 turn (not bosses); each success restores 2% of each ally’s base max MP and 3% of yours (3-turn cooldown). | "The early margins hold questions. The later ones hold only corrections, in a smaller hand, and the last few correct the corrections." |
 <!-- docs:end -->
 
 #### 7.2.10.2 Cursed artifacts
 
-All Rare, `isCursed: true` (§8.4): a real bonus paired with a penalty, never offered with a Discard option.
+Cursed Artifacts pair a benefit with a penalty. The equip decision omits Discard.
 
 <!-- docs:begin artifacts ids=blackened-locket,shackle-of-hunger,unstable-core,heavy-guilt -->
 *Generated from `data/artifacts.json` by `bun run docs:sync`. Do not edit.*
 
 | id | Rarity | Effect | Story |
 |---|---|---|---|
-| `blackened-locket` | Rare | -20 max HP. +10 attack. | "It used to hold a portrait. The portrait was burned before whoever was in it could become something worse, and the locket was worn for years afterward, still closed." |
-| `shackle-of-hunger` | Rare | -6 defense. +8 attack. | "Forged to hold something back, never meant to be worn. Someone closed it on their own wrist first, and the inside is worn bright where they pulled against it." |
-| `unstable-core` | Rare | +25 aggro. +30 max MP. | "Carried in both hands, wrapped in wool, held away from the body. The wool on one side is scorched brown where it rested against the glass." |
-| `heavy-guilt` | Rare | -6 defense. Heals 8% of damage dealt. | "Wear this long enough and the shoulders start curving in. Its last owner slept in it, and the straps left two grooves in the skin." |
+| `blackened-locket` | Rare | +14 attack or +28% of base attack, whichever is greater in magnitude. -30 max HP or -15% of base max HP, whichever is greater in magnitude. At 40% HP or less, deal 40% more direct damage (3 per room). | "It used to hold a portrait. The portrait was burned before whoever was in it could become something worse, and the locket was worn for years afterward, still closed." |
+| `shackle-of-hunger` | Unique | +12 attack or +24% of base attack, whichever is greater in magnitude. Basic attacks deal 50% more direct damage. Paid skills always deal 15% less direct damage (2-turn cooldown). Below 50 Satiety, gain 30% Attack and Magic Power and lose 30% Defense (no cooldown). Satiety drains 20% more; below 50, it drains 50% more instead. | "Forged to hold something back, never meant to be worn. Someone closed it on their own wrist first, and the inside is worn bright where they pulled against it." |
+| `unstable-core` | Rare | +30 max MP or +30% of base max MP, whichever is greater in magnitude. Paid damaging skills deal 40% more direct damage (3-turn cooldown). A skill has a 1% chance to gain 80% total damage, then permanently destroy this copy and lose HP equal to the max MP it granted, without reducing HP below 1 (no cooldown). Your skills cost 25% more MP. | "Carried in both hands, wrapped in wool, held away from the body. The wool on one side is scorched brown where it rested against the glass." |
+| `heavy-guilt` | Rare | -8 defense or -15% of base defense, whichever is greater in magnitude. +30 max HP or +12% of base max HP, whichever is greater in magnitude. Take incoming Fear for the rest of the party for one round (only through round 3, while Fear is 80 or lower) (3 per room, once per round). | "Wear this long enough and the shoulders start curving in. Its last owner slept in it, and the straps left two grooves in the skin." |
 <!-- docs:end -->
 
 #### 7.2.10.3 Caster, speed and debuff-resist artifacts
 
-Artifacts can raise `attack`, `defense`, `maxHp`, `maxMp`, `magicPower` and `speed`, and can carry `alwaysHit` and `debuffResist` (shared with Abilities, `11-abilities.md`). `aggro` stays Ability-only. `magicPower` also lifts every `isMagic` heal (`resolver.ts`), so these serve healers as much as nukers. Descriptions follow the rules in "Lore-bearing descriptions" above.
+These items include rules that react to magic damage, harmful statuses or relative Speed.
 
 <!-- docs:begin artifacts ids=cracked-scrying-glass,knotted-red-thread,resonant-tuning-fork,runners-ankle-cord,bitter-root-charm,hunters-tally-stick,censer-of-ash,signal-whistle,threshold-salt-pouch,stormglass-orb,unbroken-seal -->
 *Generated from `data/artifacts.json` by `bun run docs:sync`. Do not edit.*
 
 | id | Rarity | Effect | Story |
 |---|---|---|---|
-| `cracked-scrying-glass` | Common | +3 magic power. | "Dropped once by an apprentice, and the crack runs edge to edge. Spells came easier afterward, they said, and the glass stayed in its frame, cracked." |
-| `knotted-red-thread` | Common | Harmful statuses enemies apply are 6% less likely to land. | "9 knots, and only the last one has never frayed. Whoever tied it was tying against something particular, and never said what." |
-| `resonant-tuning-fork` | Rare | +8 magic power. | "Struck once, mid-incantation, it rang for the length of a full watch. The spell being cast at the time went off a good deal harder than intended." |
-| `runners-ankle-cord` | Rare | +2 speed. | "Frayed white at both ends from being tied fast and untied faster. The knot in it is a runner's knot, made to come loose with one pull." |
-| `bitter-root-charm` | Rare | Harmful statuses enemies apply are 10% less likely to land. | "Chewed flat at one end by someone who kept it in their mouth until the bitterness stopped registering, and the sickness with it." |
-| `hunters-tally-stick` | Rare | 8% chance to bypass a hit or debuff-chance roll entirely. | "39 notches, each cut only once the thing was confirmed dead. The 40th is half-started and has never been finished." |
-| `censer-of-ash` | Unique | +12 magic power. | "Nobody has ever emptied the ash inside, and it's still warm. Casters who've held it say the words come out heavier, as though they'd been written somewhere first." |
-| `signal-whistle` | Unique | +4 speed. | "Blown from a standstill it gives nothing but breath. Blown mid-run it carries three floors down, and everything below turns to look." |
-| `threshold-salt-pouch` | Unique | Harmful statuses enemies apply are 15% less likely to land. | "Enough salt to line every doorway on a floor, and the pouch is still full. Whoever poured the first line stopped at the last door and did not pour that one." |
-| `stormglass-orb` | Epic | +15 magic power. -1 turn skill cooldown. | "The weather inside the glass never matches the weather outside. The caster who kept it learned to glance at it before speaking; the thumb smudge is from that." |
-| `unbroken-seal` | Epic | Harmful statuses enemies apply are 20% less likely to land. -15% fear accumulated. | "Pressed 3 times over the same letter, by 3 different hands, the wax has never been broken. Everyone who carried it said it got easier once they stopped wondering what was inside." |
+| `cracked-scrying-glass` | Common | +8 magic power or +20% of base magic power, whichever is greater in magnitude. Paid magic attacks deal 35% more direct damage to each enemy at full HP (2 per room). | "Dropped once by an apprentice, and the crack runs edge to edge. Spells came easier afterward, they said, and the glass stayed in its frame, cracked." |
+| `knotted-red-thread` | Rare | Cancel all harmful statuses applied to you by one enemy damage action; HP damage still applies (3-turn cooldown). | "9 knots, and only the last one has never frayed. Whoever tied it was tying against something particular, and never said what." |
+| `resonant-tuning-fork` | Rare | When a paid skill deals magic damage to at least two enemies, mark the survivors. Their next HP-damaging direct magic attack gains 25% damage. Marks expire after 2 of your turns (2-turn cooldown). | "Struck once, mid-incantation, it rang for the length of a full watch. The spell being cast at the time went off a good deal harder than intended." |
+| `runners-ankle-cord` | Unique | +2 speed. After directly killing a slower enemy, gain 20% of base Attack and 1 Speed for this fight. Stacks twice (2-turn cooldown). | "Frayed white at both ends from being tied fast and untied faster. The knot in it is a runner's knot, made to come loose with one pull." |
+| `bitter-root-charm` | Rare | At the start of your turn, remove your oldest harmful status and recover 6% of your base max HP if a status was removed (3-turn cooldown). | "Chewed flat at one end by someone who kept it in their mouth until the bitterness stopped registering, and the sickness with it." |
+| `hunters-tally-stick` | Rare | +10 attack or +18% of base attack, whichever is greater in magnitude. Bypass 30% of one enemy’s Defense at 35% HP or less (3 per room). | "39 notches, each cut only once the thing was confirmed dead. The 40th is half-started and has never been finished." |
+| `censer-of-ash` | Unique | +16 magic power or +28% of base magic power, whichever is greater in magnitude. Paid magic attacks gain 15% direct damage per harmful status family on the target, up to 45% (3 per room). | "Nobody has ever emptied the ash inside, and it's still warm. Casters who've held it say the words come out heavier, as though they'd been written somewhere first." |
+| `signal-whistle` | Unique | +3 speed. When your skill lowers an ally’s Fear and they have a damaging action queued, grant one such ally 30% more damage on their next direct hit. Expires after 2 turns (3-turn cooldown). | "Blown from a standstill it gives nothing but breath. Blown mid-run it carries three floors down, and everything below turns to look." |
+| `threshold-salt-pouch` | Unique | +10 defense or +18% of base defense, whichever is greater in magnitude. After a skill cleanses a party member, shield each living party member for 15% of your max HP for 1 turn (2 per room). | "Enough salt to line every doorway on a floor, and the pouch is still full. Whoever poured the first line stopped at the last door and did not pour that one." |
+| `stormglass-orb` | Epic | +20 magic power or +30% of base magic power, whichever is greater in magnitude. After a paid magic attack, strike the first damaged enemy still alive for 70% of base Magic Power as lightning damage (2-turn cooldown). | "The weather inside the glass never matches the weather outside. The caster who kept it learned to glance at it before speaking; the thumb smudge is from that." |
+| `unbroken-seal` | Epic | +14 defense or +24% of base defense, whichever is greater in magnitude. +40 max HP or +16% of base max HP, whichever is greater in magnitude. When your Fear rises to 70 or higher, lose 25 Fear and cancel the next harmful enemy status before the end of your next turn (4-turn cooldown). | "Pressed 3 times over the same letter, by 3 different hands, the wax has never been broken. Everyone who carried it said it got easier once they stopped wondering what was inside." |
 <!-- docs:end -->
-
-**Calibration.** `magicPower` and `attack` are interchangeable stats (`11-abilities.md`, Common), so `magicPower` reuses the `attack` ladder: `+3` Common (`iron-gauntlet`), `+8` Rare (`ancient-sword`), `+15` Epic (`snapped-ritual-blade`); Unique `+12` is interpolated between Rare and Epic, the way `executioners-instinct` is in the Ability catalog. `speed` is deliberately small (`+2` Rare, `+4` Unique): it never grows with level and only spans `5`–`20` across the classes, and three equipped Artifacts stack, so a Rare-tier `+8` would be absurd. `alwaysHit` and `debuffResist` values (`8%`; `6% / 10% / 15% / 20%`) sit below the Ability rungs (`10 / 15 / 20`; `10 / 16 / 24 / 32`) because up to three of them stack. None of these numbers is derived from an expected-value model; they are first-pass and meant to be tuned in play. <!-- docs:intent -->
 
 #### 7.2.10.4 Story-category artifacts
 
@@ -412,42 +376,41 @@ set, no special drop source (except Waystone Shard, below).
 
 **A — Belongings of Those Before** (Thread 4) — deliberately mundane and personal:
 
-- **Worn Wedding Band** (Rare, `statBoost maxHp +25`): "'A promise I intend to keep,' they used to say about it. The inside is worn thin on one side, from being turned with the thumb."
-- **Child's Whittled Horse** (Rare, `statBoost defense +5`): "Whittled by hands too unsteady for the job, for someone who would not have minded the wobble. It was never delivered. One leg is short, and it stands."
-- **Bundle of Undelivered Letters** (Unique, `fearResist 15%`): "Addressed to someone who was never
+- **Worn Wedding Band** (Rare): "'A promise I intend to keep,' they used to say about it. The inside is worn thin on one side, from being turned with the thumb."
+- **Child's Whittled Horse** (Rare): "Whittled by hands too unsteady for the job, for someone who would not have minded the wobble. It was never delivered. One leg is short, and it stands."
+- **Bundle of Undelivered Letters** (Unique): "Addressed to someone who was never
   told to expect them, tied with string by someone who kept meaning to send just 1 more before
   finally handing over the whole stack. The ink on the top letter has blurred where a thumb rested
   on it, reading it over."
 
 **B — Ritual Fragment** (Thread 1/2, Covenant-adjacent):
 
-- **Half a Chalice** (Rare, `lifesteal 8%`): "Two people broke this in half on purpose, each taking
+- **Half a Chalice** (Rare): "Two people broke this in half on purpose, each taking
   the piece they thought proved they were right. Neither of them made it back down here to settle
   it."
-- **Torn Ritual Page** (Unique, `expBoost 10%`): "Torn free by the hand that wrote it. The writing stays careful to the last line, then runs off the edge in one long stroke."
-- **Snapped Ritual Blade** (Epic, `statBoost attack +15` + `cooldownReduction 1 turn`): "Forged for
+- **Torn Ritual Page** (Unique): "Torn free by the hand that wrote it. The writing stays careful to the last line, then runs off the edge in one long stroke."
+- **Snapped Ritual Blade** (Epic): "Forged for
   a single, specific cut that was never explained to the one meant to swing it. It snapped on the
   first and only attempt, cleanly, where the blade was thinnest."
 
 **C — Guardian Remnant** (Thread 2):
 
-- **Guardian's Unburnt Ember** (Rare, `statBoost defense +8`): "Pulled from something that had stopped moving but had not finished burning. It was still warm on the climb up, and has been cold in every hand since."
-- **Guardian's Scale** (Unique, `reflectDamage 12%`): "Pried loose from something nobody who was
+- **Guardian's Unburnt Ember** (Unique): "Pulled from something that had stopped moving but had not finished burning. It was still warm on the climb up, and has been cold in every hand since."
+- **Guardian's Scale** (Unique): "Pried loose from something nobody who was
   there could agree on the shape of, afterward. It's warm on 1 side no matter how it's turned, and
   hasn't matched a single thing anyone's fought since."
 
 **D — Older Than the Mark** (echoes `still-breathing`'s reveal without repeating it):
 
-- **Cracked Spiral Stone** (Unique, `statBoost maxMp +22`): "Scratched into stone with something
+- **Cracked Spiral Stone** (Unique): "Scratched into stone with something
   that wasn't a chisel, long before anyone down here started using one. This wasn't a copy of
   anything. Every spiral cut since has been copying this, several hands removed, and none of them
   know it."
-- **Fused Twin Coins** (Epic, `statBoost attack +13` + `statBoost defense +10`): "2 coins from 2
+- **Fused Twin Coins** (Unique): "2 coins from 2
   different people, melted together by something neither of them chose. One face stays closed in
   on itself; the other's worn open. The seam between them has been scratched at with a knife
   point, never deep."
-- **Waystone Shard** (Unique, only a small token `statBoost maxHp` — its purpose is entirely the check in
-  `10-event-narrative.md` §F.4):
+- **Waystone Shard** (Unique):
   "A shard of something never carved, only grown that way, smooth on every edge but the break. Someone wrapped the break in cloth before carrying it up." *(the floor-100 "Leave" ending's escape condition — §F.4)* **Restricted drop
   source, an exception to the "Drop source" table above**: excluded from the standard
   `treasureOrEvent` roll (so never from Chain 4's 7 zero-cost events, Elite kills, `merchant`,
@@ -482,9 +445,9 @@ if (!event.noArtifactReward) {
 plus the 3 once-lifetime events below, each pointing
 `guaranteedArtifactId` at its own dedicated Unique artifact in `data/artifacts.json`:
 
-- **Vigil Cloth** (`vigil-candle`'s guaranteed drop, Unique, `fearResist 15%`): "Folded the way you fold something you mean to come back for. It was folded the same way every night, and the last fold was never opened."
-- **Torn Lock-Plate** (`broken-seal`'s guaranteed drop, Unique, `dodgeChance 10%`): "The other half
+- **Vigil Cloth** (`vigil-candle`'s guaranteed drop, Unique): "Folded the way you fold something you mean to come back for. It was folded the same way every night, and the last fold was never opened."
+- **Torn Lock-Plate** (`broken-seal`'s guaranteed drop, Unique): "The other half
   of what was stamped into the seal, torn away with whatever was behind it. Read together, the two
   halves would complete the spiral. The torn edge is still bright."
-- **Worn Chalk Stub** (`half-a-warning`'s guaranteed drop, Unique, `cooldownReduction 1 turn`):
+- **Worn Chalk Stub** (`half-a-warning`'s guaranteed drop, Unique):
   "Worn down to a nub on a line that should have taken half as much chalk. The last stroke wavers, then starts again lower down."

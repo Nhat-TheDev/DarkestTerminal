@@ -420,7 +420,13 @@ describe("journal UI", () => {
     mockInput.pressKey("RETURN");
     await renderOnce();
     if (app.debugUiState.kind === "artifactDecision") {
-      mockInput.pressKey("2");
+      if (game.state.pendingArtifactDecision?.forceEquip) {
+        mockInput.pressKey("1");
+        await renderOnce();
+        mockInput.pressKey("1");
+      } else {
+        mockInput.pressKey("2");
+      }
       await renderOnce();
     }
     expect(app.debugUiState.kind).toBe("journalDeduction");
@@ -454,7 +460,13 @@ describe("journal UI", () => {
     mockInput.pressKey("RETURN");
     await renderOnce();
     if (app.debugUiState.kind === "artifactDecision") {
-      mockInput.pressKey("2");
+      if (game.state.pendingArtifactDecision?.forceEquip) {
+        mockInput.pressKey("1");
+        await renderOnce();
+        mockInput.pressKey("1");
+      } else {
+        mockInput.pressKey("2");
+      }
       await renderOnce();
     }
     expect(app.debugUiState.kind).toBe("eventExit");

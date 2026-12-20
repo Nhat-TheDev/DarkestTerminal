@@ -11,7 +11,7 @@ import { getItem } from "../src/data/items";
 import { ARTIFACTS } from "../src/data/artifacts";
 import { spawnMonster } from "../src/data/monsters";
 import type { Character, CombatantRef, Monster } from "../src/types";
-import { makeCtx, spawnInto, sk, withFixture, withoutDamageRolls, NEUTRAL_FAITH } from "./helpers";
+import { artifactFixtures, makeCtx, spawnInto, sk, withFixture, withoutDamageRolls, NEUTRAL_FAITH } from "./helpers";
 
 function unlock(character: Character, level: number, ...skillIds: string[]): void {
   character.level = level;
@@ -276,7 +276,7 @@ describe("Breach (Knight)", () => {
     ARTIFACTS.push(fixture);
     try {
       const { ctx, knight, rogue, rat, combat } = setup();
-      rogue.equippedArtifactIds.push(fixture.id);
+      rogue.equippedArtifacts.push(...artifactFixtures(fixture.id));
       rat.activeStatusEffects.push({ statusEffectId: "breached", turnsRemaining: 1 });
       queueAction(combat, ref(knight), "slash", [monsterRef(rat)], ctx);
       queueAction(combat, ref(rogue), "stab", [monsterRef(rat)], ctx);

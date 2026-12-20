@@ -35,6 +35,8 @@ const SCENARIOS: Scenario[] = [
   ...ROOM_EVENT_IDS.map((id) => ({ name: `event ${id}`, depth: EVENT_FLOOR, level: levelOn(EVENT_FLOOR), roomArg: "event", forceEventId: id, stopOnLeavingRoom: true })),
   { name: "elite guard", depth: 11, level: levelOn(11), roomArg: "boss" },
   { name: "boss guard", depth: 15, level: levelOn(15), roomArg: "boss" },
+  { name: "forge with coins", depth: 5, level: 20, roomArg: "boss", forgePayment: "coins" },
+  { name: "forge with an artifact", depth: 5, level: 20, roomArg: "boss", forgePayment: "artifact" },
   { name: "defeat", depth: 95, level: 1, roomArg: "boss" },
 ];
 const seedStart = Number(args["seed-start"] ?? 1);

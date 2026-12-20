@@ -28,6 +28,7 @@ function sideTargets(side: Actor, combat: CombatState, ctx: EngineContext): Acto
 }
 
 interface PlacedBlast {
+  animation?: string | null;
   damageType?: SkillEffect["damageType"];
   isMagic?: boolean;
   statusDisplayName: string;
@@ -42,7 +43,7 @@ function blastTarget(source: Actor, target: Actor, hit: { amount: number; offens
     log,
     isMagic: blast.isMagic,
     skillName: blast.statusDisplayName,
-    attackVisual: getDamageAttackVisual(blast.damageType ?? (blast.isMagic ? "magic" : "physical")),
+    attackVisual: blast.animation !== undefined ? blast.animation : getDamageAttackVisual(blast.damageType ?? (blast.isMagic ? "magic" : "physical")),
     offensiveStatOverride: blast.offense,
     bonusDamagePercent: blast.potencyPercent === undefined ? undefined : blast.potencyPercent - 100,
     party: ctx.party, rollDamage: () => ctx.rng.next(),

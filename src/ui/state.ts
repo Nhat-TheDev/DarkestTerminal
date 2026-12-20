@@ -1,4 +1,4 @@
-import type { Character, CombatantRef, SkillDefinition, ItemDefinition, Id, CommandOrder } from "../types";
+import type { ArtifactInstance, ForgeRequest, Character, CombatantRef, SkillDefinition, ItemDefinition, Id, CommandOrder } from "../types";
 import { getSkill, getEffectiveSkill, getClass, activeFormId, skillInForm, basicAttackUpgrade, rankTokenCost } from "../data/classes";
 import { getStatusEffect, statusDisplayName } from "../data/statusEffects";
 import { getItem } from "../data/items";
@@ -13,7 +13,6 @@ export type PickTargetSource =
 
 export type ItemDetailOrigin = { kind: "combat"; actorRef: CombatantRef } | { kind: "outOfCombat" };
 
-export type ArtifactDetailOrigin = { kind: "owned"; characterId: Id };
 
 export type RewardEntry = { kind: "item"; id: Id; qty: number } | { kind: "artifact"; id: Id } | { kind: "ability"; id: Id };
 
@@ -42,7 +41,7 @@ export type UiState =
   | { kind: "pickItemOutOfCombat" }
   | { kind: "itemDetail"; item: ItemDefinition; origin: ItemDetailOrigin }
   | { kind: "artifactMenu" }
-  | { kind: "artifactDetail"; artifactId: Id; origin: ArtifactDetailOrigin }
+  | { kind: "artifactDetail"; instanceId: string }
   | { kind: "artifactDecision" }
   | { kind: "artifactDecisionPickCharacter" }
   | { kind: "artifactDecisionPickReplace"; characterId: Id }
@@ -50,6 +49,10 @@ export type UiState =
   | { kind: "fullLog"; previous: UiState }
   | { kind: "roomReward"; entries: RewardEntry[]; viewing: RewardEntry | null }
   | { kind: "campPrompt" }
+  | { kind: "forgeTarget" }
+  | { kind: "forgePayment"; targetInstanceId: string }
+  | { kind: "forgePreview"; request: ForgeRequest }
+  | { kind: "forgeResult" }
   | { kind: "eventInstantReward" }
   | { kind: "eventArtifactShop"; viewingOfferIndex: number | null }
   | { kind: "eventCursedOffer" }
@@ -113,8 +116,8 @@ export function buildRewardEntries(drops: { itemIds: Id[]; artifactIds: Id[]; ab
   return entries;
 }
 
-export function ownedArtifactEntries(party: Character[]): { character: Character; artifactId: Id }[] {
-  return party.flatMap((character) => character.equippedArtifactIds.map((artifactId) => ({ character, artifactId })));
+export function ownedArtifactEntries(party: Character[]): { character: Character; instance: ArtifactInstance }[] {
+  return party.flatMap((character) => character.equippedArtifacts.map((instance) => ({ character, instance })));
 }
 
 export function skillEntries(actor: Character): SkillDefinition[] {

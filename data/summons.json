@@ -74,6 +74,7 @@
     },
     {
       "id": "recall-totem",
+      "amplifyLinkedAura": true,
       "name": "Recall Totem",
       "abbr": "TTM",
       "speed": 1,

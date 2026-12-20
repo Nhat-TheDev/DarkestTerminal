@@ -20,6 +20,7 @@ import * as events from "./events";
 import * as floorMapView from "./floorMapView";
 import * as floorMilestone from "./floorMilestone";
 import * as founderDialogue from "./founderDialogue";
+import * as forge from "./forge";
 import * as gameover from "./gameover";
 import * as gatekeeper from "./gatekeeper";
 import * as inventory from "./inventory";
@@ -66,7 +67,16 @@ const ownedArtifactCount = (_ui: unknown, game: Game) => ownedArtifactEntries(ga
 const toPrevious = (ui: { previous: UiState; previousPage: number }): BackTarget => ({ ui: ui.previous, page: ui.previousPage });
 
 /** One entry per `UiState` kind; leaving one out is a type error. */
+const forgeScreen: Screen<Parameters<typeof forge.handleKey>[1]> = {
+  ...forge,
+  renderFooter: (ui, game, page) => forge.renderFooter(game, ui, page),
+  listCount: (ui, game) => forge.listCount(game, ui),
+};
 const SCREENS: Screens = {
+  forgeTarget: forgeScreen,
+  forgePayment: forgeScreen,
+  forgePreview: forgeScreen,
+  forgeResult: forgeScreen,
   room: roomScreen,
   rest: roomScreen,
   temple: {

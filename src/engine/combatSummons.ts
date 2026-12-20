@@ -1,3 +1,5 @@
+import { rescaleLinkedSummonAura } from "./statuses";
+import { getArtifactAtGrade } from "../data/artifacts";
 import type { Character, CombatState, Id, LogEntry, Monster, SkillEffect, Summon, SummonSourceStat, SummonStatFormula } from "../types";
 import { effectiveSkillRank, getClass, getSkill, ownPassiveRank } from "../data/classes";
 import { activeStatusCombatStatSum } from "./party";
@@ -55,6 +57,19 @@ export function ownedSummons(ownerId: Id, ctx: EngineContext): Summon[] {
 }
 
 /** Called wherever a summon leaves combat: death, out of actions, eviction or replacement. */
+export function syncConductedAuras(ctx: EngineContext): void {
+  if (!ctx.artifactSummonMultiplier) return;
+  for (const member of ctx.party) {
+    for (const status of member.activeStatusEffects) {
+      if (!status.linkedSummonId) continue;
+      const totem = ctx.summons.find((entry) => entry.id === status.linkedSummonId && entry.hp > 0);
+      if (!totem || !getSummonArchetype(totem.archetypeId).amplifyLinkedAura) continue;
+      const multiplier = ctx.artifactSummonMultiplier(totem.ownerId);
+      rescaleLinkedSummonAura(member, status, 1 + (multiplier - 1) / 2);
+    }
+  }
+}
+
 function expireLinkedAllyBuffs(summon: Summon, combat: CombatState, ctx: EngineContext, log: LogEntry[]): void {
   for (const character of ctx.party) {
     for (const active of [...character.activeStatusEffects]) {
@@ -75,6 +90,7 @@ function dismissSummon(summon: Summon, combat: CombatState, ctx: EngineContext, 
   summon.hp = 0;
   combat.combatants = combat.combatants.filter((c) => !(c.ref.kind === "summon" && c.ref.id === summon.id));
   expireLinkedAllyBuffs(summon, combat, ctx, log);
+  syncConductedAuras(ctx);
 }
 
 function empowermentBonusFor(owner: Character): { maxHpPercent: number; attackPercent: number } {
@@ -144,6 +160,7 @@ function addSummon(effect: SkillEffect, owner: Character, combat: CombatState, c
     name: opts.name ?? archetype.name,
     hp: maxHp,
     maxHp,
+    spawnMaxHp: maxHp,
     attack: Math.round(computeSummonStat(stat.attack, owner, rank, attackPercent + overcharge)),
     defense: Math.round(computeSummonStat(stat.defense, owner, rank, 0)),
     magicPower: Math.round(computeSummonStat(stat.magicPower, owner, rank, overcharge)),
@@ -151,7 +168,7 @@ function addSummon(effect: SkillEffect, owner: Character, combat: CombatState, c
     speed: archetype.speed,
     activeStatusEffects: [],
     actionsTaken: 0,
-    maxActions: cast.maxActions,
+    maxActions: cast.maxActions + Math.max(0, ...owner.equippedArtifacts.map(({ artifactId, grade }) => getArtifactAtGrade(artifactId, grade).summonActionBonus ?? 0)),
     ...(cast.coreCost !== undefined ? { coreCost: cast.coreCost } : {}),
     deathBurst,
     ...(healTriage && rank >= healTriage.fromRank ? { healTriage } : {}),
@@ -160,6 +177,7 @@ function addSummon(effect: SkillEffect, owner: Character, combat: CombatState, c
     ...(opts.fromPassive ? { fromPassive: true } : {}),
   };
   ctx.summons.push(summon);
+  syncConductedAuras(ctx);
   combat.combatants.push({ ref: { kind: "summon", id: summon.id }, speed: summon.speed });
   log.push({ text: t(opts.logKey ?? "combat.summonSpawned", { owner: owner.name, summon: summon.name }), kind: "info", ...(effect.animation ? { effect: { targetId: owner.id, sourceId: owner.id, visual: effect.animation } } : {}) });
   return summon;
@@ -194,6 +212,7 @@ function triggerSummonDeathBurst(summon: Summon, combat: CombatState, ctx: Engin
   const open = livingTargetableMonsterRefs(combat, ctx).map((r) => getActorByRef(r, ctx) as Monster);
   if (open.length === 0) return;
   const targets = burst.target === "random" ? [ctx.rng.pick(open)] : open;
+  const nativeSummonMultiplier = ctx.artifactSummonMultiplier?.(summon.ownerId, summon.id);
   // The burst gets its own session.
   runInSession(
     combat,
@@ -206,7 +225,7 @@ function triggerSummonDeathBurst(summon: Summon, combat: CombatState, ctx: Engin
           { kind: "damage", amount: burst.amount, offenseMultiplierPercent: burst.offenseMultiplierPercent },
           summon,
           target,
-          { log, offensiveStatOverride: burst.offensiveStatOverride, party: ctx.party, rollDamage: () => ctx.rng.next(), noReflect: true }
+          { log, nativeSummonMultiplier, offensiveStatOverride: burst.offensiveStatOverride, party: ctx.party, rollDamage: () => ctx.rng.next(), noReflect: true }
         );
         if (burst.statusEffectId && ctx.rng.chance(burst.statusEffectChance)) {
           resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: burst.statusEffectId, durationTurns: burst.durationTurns }, summon, target, { log });
@@ -225,6 +244,8 @@ export function expireSummonIfDone(summon: Summon, combat: CombatState, ctx: Eng
 
 /** Ends a summon with its burst: out of actions, out of life, dead, set off or evicted from a full cap. */
 export function endSummon(summon: Summon, combat: CombatState, ctx: EngineContext, log: LogEntry[]): void {
+  const qualifies = summon.hostileDeath || summon.actionsTaken >= summon.maxActions;
+  const cause = ctx.summonEndCauses?.get(summon.id) ?? (summon.hostileDeath ? "enemyAttack" : "expired");
   noteAffected(combat, summon);
   // A deathBurst's own line announces the departure.
   if (!summon.deathBurst) log.push({ text: t("combat.summonExpired", { summon: summon.name }), kind: "info" });
@@ -234,6 +255,8 @@ export function endSummon(summon: Summon, combat: CombatState, ctx: EngineContex
   recordDeparture(summon, combat);
   summon.hp = 0;
   expireLinkedAllyBuffs(summon, combat, ctx, log);
+  syncConductedAuras(ctx);
+  if (qualifies) ctx.reportSummonEnd?.(summon.ownerId, livingTargetableMonsterRefs(combat, ctx).map((ref) => getActorByRef(ref, ctx) as Monster), log, cause);
 }
 
 /** Zeroes every summon still alive, or it would linger in `ctx.summons` and count in `ownedSummons`. No deathBurst. */

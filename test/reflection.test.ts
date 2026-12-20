@@ -138,8 +138,10 @@ describe("applying reflection effects", () => {
     expect(party.map((c) => c.survival.fear)).toEqual([20, 55, 20, 60]);
 
     party.forEach((c) => (c.hp = c.maxHp));
-    party[2]!.hp = Math.floor(party[2]!.maxHp / 2);
-    party[0]!.hp = Math.floor(party[0]!.maxHp / 2);
+    party[0]!.maxHp = 130;
+    party[2]!.maxHp = 80;
+    party[0]!.hp = party[0]!.maxHp / 2;
+    party[2]!.hp = party[2]!.maxHp / 2;
     const before = party.map((c) => c.hp);
     applyReflectionEffects(game.state, [eff("hp", "small", 1, "x", "mostHurt")]);
     expect(party[0]!.hp).toBeGreaterThan(before[0]!);

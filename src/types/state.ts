@@ -2,7 +2,7 @@ import type { Id } from "./base";
 import type { Character } from "./characters";
 import type { CombatState } from "./combat";
 import type { ReflectionStance, PendingChoiceNarration } from "./events";
-import type { ArtifactRarity } from "./items";
+import type { ArtifactInstance, ArtifactRuntimeState, ArtifactRarity } from "./items";
 import type { JournalVoiceAssignment, JournalLineState, JournalMergeStep } from "./journal";
 
 export interface ShopOffer {
@@ -45,6 +45,7 @@ export interface Room {
   connectedRoomIds: Id[];
   monsterIds: Id[];
   cleared: boolean;
+  pendingCompletionSatietyDrain?: number;
   /** A rest room whose rest action (Eat & Drink, Chat or Pray) has been taken; the room stays open for the runner until the party leaves. */
   rested?: boolean;
   /** Shown as unknown until the party enters it; absent means visible. */
@@ -62,6 +63,29 @@ export interface Floor {
   depth: number;
   rooms: Room[];
   entryRoomId: Id;
+}
+
+export interface PostBossState {
+  floorDepth: number;
+  roomId: Id;
+  stage: "rewards" | "narrative" | "camp" | "forge" | "advance" | "complete";
+  forgeEligible: boolean;
+  forgeRoomId?: Id;
+  forgeReceipt?: ForgeReceipt;
+}
+
+export type ForgePayment = { kind: "coins" } | { kind: "artifact"; instanceId: string };
+export type ForgeRequest = { targetInstanceId: string; payment: ForgePayment };
+export type ForgeOutcome = "success" | "failure" | "destroyed";
+export type ForgePaid = { kind: "coins"; amount: number; rarity?: ArtifactRarity }
+  | ({ kind: "artifact"; rarity?: ArtifactRarity; ownerId?: Id } & Omit<ArtifactInstance, "grade"> & { grade?: ArtifactInstance["grade"] });
+export interface ForgeReceipt {
+  attemptId: string;
+  targetInstanceId: string;
+  targetArtifactId: Id;
+  payment: ForgePaid;
+  outcome: ForgeOutcome;
+  acknowledged: boolean;
 }
 
 export interface GameState {
@@ -100,9 +124,13 @@ export interface GameState {
   /** The boon asked at this floor's temple; cleared when the floor ends. */
   boon: ActiveBoon | null;
   pendingChoiceNarration?: PendingChoiceNarration | null;
-  pendingArtifactDecision?: { artifactId: Id; forceEquip: boolean } | null;
+  artifactInventoryRevision: number;
+  artifactInstanceSequence: number;
+  artifactRuntime?: ArtifactRuntimeState;
+  postBoss?: PostBossState | null;
+  pendingArtifactDecision?: { artifact: ArtifactInstance; forceEquip: boolean } | null;
   /** Gambling Den's 2nd jackpot artifact, waiting until the 1st is resolved. */
-  secondJackpotArtifactId?: Id | null;
+  secondJackpotArtifact?: ArtifactInstance | null;
   activeEvent?: { eventId: Id; offerArtifactIds: Id[]; gambleState?: { round: number; pot: number; maxRounds: number }; refreshCount?: number } | null;
   /** Rolled once on entering an uncleared Rest room; `null`/absent when no Runner is there. */
   restRunner?: RestRunner | null;

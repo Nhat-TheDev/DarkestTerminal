@@ -1,5 +1,6 @@
 import type { Character, GameState, Id, LogEntry, Room } from "../types";
 import { fearResistMultiplier } from "./artifacts";
+import { getArtifactAtGrade } from "../data/artifacts";
 import { t } from "../data/strings";
 import { BALANCE } from "../data/balanceConfig";
 import { CAMP_KIT_ITEM_ID } from "../data/items";
@@ -54,7 +55,14 @@ export function applyExhaustedMultiplier(baseStat: number, satiety: number): num
 
 export function drainSatiety(state: GameState, amount: number, log: LogEntry[]): void {
   if (amount <= 0) return;
-  state.satiety = clamp(state.satiety - amount, 0, 100);
+  let multiplier = 1;
+  for (const owner of state.party.filter((member) => member.isAlive)) {
+    for (const instance of owner.equippedArtifacts) {
+      const drain = getArtifactAtGrade(instance.artifactId, instance.grade).satietyDrain;
+      if (drain) multiplier *= 1 + (state.satiety < drain.belowThreshold ? drain.belowPercent : drain.percent) / 100;
+    }
+  }
+  state.satiety = clamp(state.satiety - amount * multiplier, 0, 100);
   log.push({ text: t("survival.satietyDrained", { satiety: state.satiety }), kind: "debuff" });
 }
 
@@ -93,7 +101,12 @@ export function roundFaith(value: number): number {
 }
 
 /** The one place Faith is written. Returns the change actually made. */
-export function adjustFaith(state: GameState, delta: number): number {
+export function adjustFaith(state: GameState, delta: number, fixedCost = false): number {
+  if (delta < 0 && !fixedCost) {
+    const reductions = state.party.filter((member) => member.isAlive).flatMap((owner) =>
+      owner.equippedArtifacts.map(({ artifactId, grade }) => getArtifactAtGrade(artifactId, grade).partyFaithLossReductionPercent ?? 0));
+    delta *= 1 - Math.max(0, ...reductions) / 100;
+  }
   const before = state.faith;
   state.faith = roundFaith(clamp(before + delta, 0, MAX_FAITH));
   return roundFaith(state.faith - before);

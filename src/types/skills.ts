@@ -96,6 +96,7 @@ export interface SkillEffect {
   /** Turns this application lasts (also for `alsoApplyStatusEffectIds`); absent = 1. */
   durationTurns?: number;
   /** Turns the status an on-hit rider applies lasts on each hit target; absent = 1. */
+  independentOfDirectHit?: true;
   onHitDurationTurns?: number;
   /** Per-effect target override; only `self`/`all*` kinds resolve, a `single*` override is skipped. `randomOtherEnemy` lands on one random living, targetable enemy other than the skill's first target, or on that target when it is the only one. */
   target?: SkillTarget | "randomOtherEnemy";
@@ -267,6 +268,10 @@ export interface SkillDefinition {
 }
 
 export interface StatusEffectDefinition {
+  artifactDirectExposurePercent?: number;
+  dotCategory?: "hex";
+  ignoreStatusResistance?: true;
+  trackStackSources?: true;
   durationGroup?: Id;
   id: Id;
   removeOnDirectHit?: boolean;
@@ -277,13 +282,13 @@ export interface StatusEffectDefinition {
    * Blows up on the bearer's side when the status expires, its bearer dies or it is set off; strength is frozen when placed.
    * The bearer takes the full blast, every other enemy `splashPercent` of it.
    */
-  detonation?: { amount: number; offenseMultiplierPercent: number; splashPercent: number; damageType?: DamageType; isMagic?: boolean; statusEffectId?: Id; statusChance?: number; statusDurationTurns?: number };
+  detonation?: { animation?: string | null; amount: number; offenseMultiplierPercent: number; splashPercent: number; damageType?: DamageType; isMagic?: boolean; statusEffectId?: Id; statusChance?: number; statusDurationTurns?: number };
   /**
    * Laid on the battlefield by `placeFieldStatus` (a mine). After each damaging monster action every such entry rolls `chance`;
    * on a hit the monster that acted takes all the caster's mines as one volley, each `primary`, every other enemy
    * `splashPercent` of each, and those mines leave the field.
    */
-  stepTrigger?: { chance: number; primary: { amount: number; offenseMultiplierPercent: number }; splashPercent: number; damageType?: DamageType; isMagic?: boolean; singleOnAnyAction?: boolean; statusEffectId?: Id; statusDurationTurns?: number };
+  stepTrigger?: { animation?: string | null; chance: number; primary: { amount: number; offenseMultiplierPercent: number }; splashPercent: number; damageType?: DamageType; isMagic?: boolean; singleOnAnyAction?: boolean; statusEffectId?: Id; statusDurationTurns?: number };
   /** A cleanse (a `removeStatusEffect` that names no status) passes over this one. */
   uncleansable?: boolean;
   /** Every application adds its own entry, with its own turns, instead of refreshing or replacing the one already on the bearer. */
@@ -296,7 +301,7 @@ export interface StatusEffectDefinition {
     percent: number;
     stat: CombatStat;
     endsWithOverlay?: boolean;
-    onAbsorb?: { amount: number; offenseMultiplierPercent: number; damageType: DamageType; animation: string };
+    onAbsorb?: { amount: number; offenseMultiplierPercent: number; damageType: DamageType; animation?: string | null };
   };
   name: string;
   description: string;
@@ -343,6 +348,7 @@ export interface StatusEffectDefinition {
   onMaxStacks?: { statusEffectId: Id; durationTurns: number };
   /** While the bearer carries this status, its basic attack (slot 0) becomes this strike instead. */
   basicAttackOverride?: {
+    animation?: string | null;
     name: string;
     description?: string;
     shortDescription?: string;
@@ -413,12 +419,28 @@ export interface ActiveStatusEffect {
   /** The duration this level was applied with: how far a lower level of its family may extend it. */
   durationTurns?: number;
   stacks?: number;
+  stackSources?: (Id | null)[];
+  stackRemainingTurns?: number[];
+  artifactStackOrigins?: (Id | null)[];
+  artifactStackDamageBonuses?: number[];
   /** Deltas actually applied by `modifyCombatStat`, undone exactly on expiry since the stat may have moved in between. */
   appliedAmounts?: Partial<Record<CombatStat, number>>;
   /** Force-expired the instant this summon leaves combat. */
   linkedSummonId?: Id;
+  ordinaryAuraAmounts?: Partial<Record<CombatStat, number>>;
   /** Caster's magicPower at application, so `heal` ticks scale off the caster rather than the bearer. */
   sourceMagicPower?: number;
+  fromConsumable?: true;
+  fromSkillRecovery?: true;
+  artifactOriginInstanceId?: string;
+  artifactStatusDamageBonus?: number;
+  artifactDirectExposurePercent?: number;
+  artifactFaithRefund?: number;
+  artifactFirstTickBonus?: { damage?: number; heal?: number };
+  requiresArtifactId?: Id;
+  protectedFromArtifactDispel?: boolean;
+  artifactMark?: { ownerId: Id; expiry: number };
+  resonance?: { ownerId: Id; expiry: number; percent: number };
   onHitDurationTurns?: number;
   /** For a status with `counterAttack`: how many counters it has struck so far. */
   countersStruck?: number;

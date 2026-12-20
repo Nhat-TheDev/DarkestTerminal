@@ -1,4 +1,4 @@
-import type { ChoiceNarrationResult, GameState, Id, PendingChoiceNarration } from "../types";
+import type { ArtifactInstance, ChoiceNarrationResult, GameState, Id, PendingChoiceNarration } from "../types";
 import { getArtifact } from "../data/artifacts";
 import { BALANCE } from "../data/balanceConfig";
 import { EVENTS } from "../data/events";
@@ -26,10 +26,10 @@ export interface ChoiceNarrationCapture {
   sacrifices?: number;
   coins: number;
   faith: number;
-  party: { characterId: Id; name: string; hp: number; artifacts: Id[] }[];
+  party: { characterId: Id; name: string; hp: number; artifacts: ArtifactInstance[] }[];
   inventory: Record<Id, number>;
-  pendingArtifactId?: Id;
-  secondArtifactId?: Id;
+  pendingArtifactInstanceId?: string;
+  secondArtifactInstanceId?: string;
   gamble?: { round: number; pot: number };
 }
 
@@ -48,9 +48,9 @@ export function captureChoiceNarration(state: GameState): ChoiceNarrationCapture
     habit: !!event?.freeTake && !!event.chainEscalatedDescription && scene === event.chainEscalatedDescription,
     tier: event ? escalationTier(state, event) : 0, chainVariant: room.chainVariant,
     sacrifices: room.eventSacrificesThisVisit, coins: state.coins, faith: state.faith,
-    party: state.party.map((c) => ({ characterId: c.id, name: c.name, hp: c.hp, artifacts: [...c.equippedArtifactIds] })),
-    inventory: { ...state.inventory }, pendingArtifactId: state.pendingArtifactDecision?.artifactId,
-    secondArtifactId: state.secondJackpotArtifactId ?? undefined,
+    party: state.party.map((c) => ({ characterId: c.id, name: c.name, hp: c.hp, artifacts: c.equippedArtifacts.map((artifact) => ({ ...artifact })) })),
+    inventory: { ...state.inventory }, pendingArtifactInstanceId: state.pendingArtifactDecision?.artifact.instanceId,
+    secondArtifactInstanceId: state.secondJackpotArtifact?.instanceId,
     gamble: state.activeEvent?.gambleState ? { ...state.activeEvent.gambleState } : undefined,
   };
 }
@@ -68,19 +68,15 @@ export function resolveChoiceNarration(before: ChoiceNarrationCapture, after: Ga
       ? [{ characterId: c.characterId, name: c.name, before: c.hp, after: now.hp }] : [];
   });
   if (hpChanges.length) result.hpChanges = hpChanges;
-  const remaining = after.party.flatMap((c) => c.equippedArtifactIds);
-  const removed = before.party.flatMap((c) => c.artifacts).filter((id) => {
-    const index = remaining.indexOf(id);
-    if (index < 0) return true;
-    remaining.splice(index, 1);
-    return false;
-  }).map((artifactId) => ({ artifactId, name: getArtifact(artifactId).name }));
+  const remaining = new Set(after.party.flatMap((c) => c.equippedArtifacts.map((artifact) => artifact.instanceId)));
+  const removed = before.party.flatMap((c) => c.artifacts).filter((artifact) => !remaining.has(artifact.instanceId))
+    .map(({ artifactId }) => ({ artifactId, name: getArtifact(artifactId).name }));
   if (removed.length) result.removedArtifacts = removed;
   const offered: Id[] = [];
-  const first = after.pendingArtifactDecision?.artifactId;
-  if (first && first !== before.pendingArtifactId) offered.push(first);
-  const second = after.secondJackpotArtifactId;
-  if (second && second !== before.secondArtifactId) offered.push(second);
+  const first = after.pendingArtifactDecision?.artifact;
+  if (first && first.instanceId !== before.pendingArtifactInstanceId) offered.push(first.artifactId);
+  const second = after.secondJackpotArtifact;
+  if (second && second.instanceId !== before.secondArtifactInstanceId) offered.push(second.artifactId);
   if (offered.length) result.offeredArtifacts = offered.map((artifactId) => ({ artifactId, name: getArtifact(artifactId).name }));
   const items = Object.entries(after.inventory).flatMap(([itemId, count]) => {
     const gained = count - (before.inventory[itemId] ?? 0);

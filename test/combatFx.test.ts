@@ -7,15 +7,19 @@ import { CLASSES, getSkill, getEffectiveSkill } from "../src/data/classes";
 import { MONSTER_SKILLS, MONSTER_ARCHETYPES, spawnMonster } from "../src/data/monsters";
 import { SUMMON_SKILLS, SUMMON_ARCHETYPES, getSummonArchetype } from "../src/data/summons";
 import { ITEMS } from "../src/data/items";
+import { getAbility } from "../src/data/abilities";
 import { ARTIFACTS } from "../src/data/artifacts";
 import { STATUS_EFFECTS } from "../src/data/statusEffects";
 import type { LogEntry, SkillEffect } from "../src/types";
-import { makeCtx, spawnInto } from "./helpers";
+import { artifactFixtures, makeCtx, spawnInto } from "./helpers";
 import { HIT_BEAT_TICKS, IMPACT_TICKS, RevealQueue } from "../src/ui/revealQueue";
 import { paintCombatFx, sideCombatFxAnchors, type CombatFxAnchor } from "../src/ui/combatFx";
 import { RGBA, type TextChunk, type TextRenderable } from "@opentui/core";
 import { createTestRenderer } from "@opentui/core/testing";
 import { App } from "../src/ui/app";
+import { CombatReveal } from "../src/ui/combatReveal";
+import { BattlefieldView } from "../src/ui/battlefieldView";
+import { getForm } from "../src/data/forms";
 import { Game } from "../src/engine/game";
 import { clearSlot, gameFromSave, loadSave, saveRun } from "../src/engine/save";
 import { getRoom } from "../src/engine/dungeon";
@@ -111,7 +115,7 @@ test("counterattacks, area follow-ups and Venomcraft keep their own impact visua
 });
 
 test("automatic damage covers scaled and flat damage without changing its target", () => {
-  const artifact = ARTIFACTS.find((entry) => entry.id === "thunder-totem")!;
+  const artifact = getAbility("thunderous-aura");
   const effect = artifact.effects.find((entry) => entry.kind === "autoDamage")!;
   if (effect.kind !== "autoDamage") throw new Error("autoDamage fixture");
   const original = effect.offenseMultiplierPercent;
@@ -119,7 +123,7 @@ test("automatic damage covers scaled and flat damage without changing its target
     for (const scaled of [true, false]) {
       effect.offenseMultiplierPercent = scaled ? original : undefined;
       const { ctx, source, target, combat } = fight();
-      source.equippedArtifactIds = [artifact.id];
+      source.equippedAbilityId = artifact.id;
       resolveRound(combat, ctx);
       expect(combat.log.some((entry) => scaled ? entry.hit?.visual === "storm" && entry.hit.targetId === target.id : entry.effect?.visual === "storm" && entry.effect.targetId === target.id && entry.effect.damage! > 0)).toBe(true);
     }
@@ -1264,11 +1268,21 @@ test("support painting is visible on opaque or empty cells but never mutates the
 });
 
 test.each(["vampiric-fang", "bloodthirsty-blade", "reapers-covenant"])("artifact recovery from %s receives an actual heal cue", (artifactId) => {
-  const { source, target, combat, ctx } = fight();
-  source.equippedArtifactIds.push(artifactId);
-  source.hp = 1;
-  target.hp = 1;
-  runInSession(combat, source.id, () => applySkillEffects({ ...getSkill("slash"), effects: [{ kind: "damage", amount: 100 }], alwaysHits: true }, source, [target], combat, ctx, combat.log));
+  const game = new Game(1, ["knight", "mage", "rogue", "acolyte"]);
+  const source = game.state.party[0]!;
+  const target = spawnInto(game.ctx, "dungeon-rat");
+  source.equippedArtifacts = artifactFixtures(artifactId);
+  source.hp = 60;
+  source.speed = 100;
+  if (artifactId === "reapers-covenant") target.hp = 1;
+  if (artifactId === "bloodthirsty-blade") {
+    target.hp = target.maxHp = 1000;
+    target.activeStatusEffects.push({ statusEffectId: "bleeding", turnsRemaining: 3, stacks: 1 });
+  }
+  const combat = game.state.combat = startCombat(game.state.currentRoomId, [target.id], game.ctx, false);
+  game.ctx.rng.next = () => 0.5;
+  expect(queueAction(combat, { kind: "character", id: source.id }, "slash", [{ kind: "monster", id: target.id }], game.ctx)).toBeNull();
+  game.resolve();
   const heals = combat.log.filter((entry) => entry.kind === "heal");
   expect(heals.length).toBeGreaterThan(0);
   expect(heals.every((entry) => entry.effect?.targetId === source.id && entry.effect.visual === COMBAT_FX.outcomes.heal)).toBe(true);
@@ -1506,4 +1520,60 @@ test("a monster summon component emits one caster cue for multiple successful ad
   expect(ctx.monsters.filter((entry) => entry.summonerId === target.id)).toHaveLength(2);
   expect(combat.log.filter((entry) => entry.effect).map((entry) => entry.effect)).toEqual([{ targetId: target.id, sourceId: target.id, visual: "summon" }]);
   expect(combat.log.some((entry) => entry.effect?.targetId === source.id)).toBe(false);
+});
+
+test.each(["normal", "elite", "boss"] as const)("flash covers the rendered party and %s sprites exactly", (tier) => {
+  const game = new Game(7, ["knight", "mage", "rogue", "acolyte"]);
+  game.state.pendingGatekeeper = false;
+  const monster = spawnMonster(MONSTER_ARCHETYPES.find((m) => m.roles.includes(tier))!.id, 10, { tier });
+  game.ctx.monsters.push(monster);
+  const combat = startCombat(game.state.currentRoomId, [monster.id], game.ctx, false);
+  game.state.combat = combat;
+  const actor = game.state.party[3]!;
+  const playback = new CombatReveal(false, { onRevealed() {}, onAdvance() {} });
+  const view = new BattlefieldView(playback);
+  const cells = () => view.rows(game, { kind: "room" }, { combat, snapshots: null, focus: null }, 135)
+    .map((row) => row.flatMap((chunk) => Array.from(chunk.text, () => chunk.bg)));
+  const before = cells();
+  for (const [target, sprite, color] of [
+    [monster, spriteForMonster(monster.archetypeId, tier), COMBAT_FX.flash.frames[0]!.monsterColor],
+    [actor, spriteForClass(actor.classId), COMBAT_FX.flash.frames[0]!.partyColor],
+  ] as const) {
+    combat.log = [];
+    runInSession(combat, actor.id, () => combat.log.push({ text: "hit", kind: "attack", hit: { targetId: target.id, amount: 1 } }));
+    playback.queue.enqueue(combat.log);
+    for (let i = 0; i <= IMPACT_TICKS; i++) playback.queue.tick();
+    const flash = RGBA.fromHex(color!);
+    const pixels = cells().flatMap((row, y) => row.flatMap((cell, x) =>
+      cell?.equals(flash) && !before[y]![x]?.equals(flash) ? [{ x, y }] : []));
+    const mask = sprite.rows.flatMap((row, y) => [...row].flatMap((ch, x) => ch === "." ? [] : [{ x, y, ch }]));
+    expect(pixels).toHaveLength(mask.length);
+    for (const [i, { x, y }] of pixels.entries()) {
+      expect(before[y]![x]?.equals(RGBA.fromHex(sprite.palette[mask[i]!.ch]!))).toBe(true);
+    }
+    playback.queue.flush();
+  }
+});
+
+test.each(["explosion", null])("Change of Skin and replacement strikes honor %s", (animation) => {
+  const { ctx, source, combat } = fight();
+  const skill = structuredClone(getEffectiveSkill(getSkill("change-of-skin"), 1));
+  const shift = skill.effects!.find((e) => e.kind === "shiftForm")!;
+  shift.animation = animation;
+  applySkillEffects(skill, source, [source], combat, ctx, combat.log, { formId: "bear" });
+  expect(source.form?.shape.formId).toBe("bear");
+  expect(combat.log.find((entry) => entry.kind === "buff")?.effect?.visual).toBe(animation ?? undefined);
+  const form = getForm("bear").basicAttack!;
+  const status = STATUS_EFFECTS.find((s) => s.id === "cleansing-light")!.basicAttackOverride!;
+  const original = [form.animation, status.animation];
+  try {
+    form.animation = animation;
+    expect(withBasicAttackOverride(getSkill("slash"), source).effects![0]!.animation).toBe(animation);
+    applyStatusEffectToActor(source, "cleansing-light", 2, { log: [] });
+    status.animation = animation === null ? "impact" : null;
+    expect(withBasicAttackOverride(getSkill("slash"), source).effects![0]!.animation).toBe(status.animation);
+  } finally {
+    if (original[0] === undefined) delete form.animation; else form.animation = original[0];
+    if (original[1] === undefined) delete status.animation; else status.animation = original[1];
+  }
 });

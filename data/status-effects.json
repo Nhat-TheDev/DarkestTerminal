@@ -663,7 +663,8 @@
     ],
     "stackable": true,
     "maxStacks": 5,
-    "perStackBonusPercent": 100
+    "perStackBonusPercent": 100,
+    "trackStackSources": true
   },
   {
     "id": "deep-wound",
@@ -1650,7 +1651,8 @@
     ],
     "stackable": true,
     "maxStacks": 4,
-    "perStackBonusPercent": 100
+    "perStackBonusPercent": 100,
+    "dotCategory": "hex"
   },
   {
     "id": "pact",
@@ -2480,7 +2482,10 @@
     "harmful": true,
     "stepTrigger": {
       "chance": 1,
-      "primary": { "amount": 0, "offenseMultiplierPercent": 30 },
+      "primary": {
+        "amount": 0,
+        "offenseMultiplierPercent": 30
+      },
       "damageType": "fire",
       "splashPercent": 0,
       "singleOnAnyAction": true,
@@ -3053,5 +3058,163 @@
     "tickCategory": "statMod",
     "rankOf": "thorn-mantle",
     "rankLevel": 3
+  },
+  {
+    "id": "gauntlet-momentum",
+    "name": "Gauntlet Momentum",
+    "description": "Raises Attack until the end of the bearer’s next turn.",
+    "tickCategory": "special",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 1
+      }
+    ]
+  },
+  {
+    "id": "scale-guard",
+    "name": "Scale Guard",
+    "description": "Raises Defense until the end of the bearer’s next turn.",
+    "tickCategory": "special",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 1
+      }
+    ]
+  },
+  {
+    "id": "caught-by-sand",
+    "name": "Caught by Sand",
+    "description": "Lowers Speed until the next round ends.",
+    "tickCategory": "statMod",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "speed",
+        "amount": -2
+      }
+    ]
+  },
+  {
+    "id": "hourkeepers-opening",
+    "name": "Hourkeeper’s Opening",
+    "description": "Takes more direct damage until the next round ends.",
+    "harmful": true,
+    "tickCategory": "statMod",
+    "artifactDirectExposurePercent": 25,
+    "perTurnEffects": []
+  },
+  {
+    "id": "runner-momentum-attack",
+    "name": "Runner’s Momentum",
+    "description": "Raises Attack while the fight lasts.",
+    "stackable": true,
+    "maxStacks": 2,
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 1
+      }
+    ]
+  },
+  {
+    "id": "runner-momentum-speed",
+    "name": "Runner’s Pace",
+    "description": "Raises Speed while the fight lasts.",
+    "stackable": true,
+    "maxStacks": 2,
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "speed",
+        "amount": 1
+      }
+    ]
+  },
+  {
+    "id": "artifact-resonance",
+    "name": "Resonance",
+    "description": "The next magic attack that takes HP consumes this mark and deals more damage.",
+    "harmful": true,
+    "perTurnEffects": []
+  },
+  {
+    "id": "magic-poison",
+    "name": "Magic Poison",
+    "description": "Mildly drains HP per turn. Defense applies; poison immunity and resistance do not.",
+    "perTurnEffects": [
+      {
+        "kind": "damage",
+        "amount": 5,
+        "maxHpPercent": 2.5,
+        "damageType": "poison",
+        "animation": "poison"
+      }
+    ],
+    "ignoreStatusResistance": true
+  },
+  {
+    "id": "magic-poison-ii",
+    "name": "Magic Poison",
+    "description": "Moderately drains HP per turn. Defense applies; poison immunity and resistance do not.",
+    "perTurnEffects": [
+      {
+        "kind": "damage",
+        "amount": 6,
+        "maxHpPercent": 3,
+        "damageType": "poison",
+        "animation": "poison"
+      }
+    ],
+    "rankOf": "magic-poison",
+    "rankLevel": 2,
+    "ignoreStatusResistance": true
+  },
+  {
+    "id": "artifact-skill-seal",
+    "name": "Skill-Sealed",
+    "description": "Cannot use skills; only a basic attack is left.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "silences": true
+  },
+  {
+    "id": "holy-burn",
+    "name": "Holy Burn",
+    "description": "Drains HP each turn.",
+    "perTurnEffects": [
+      {
+        "kind": "damage",
+        "amount": 6,
+        "maxHpPercent": 3,
+        "damageType": "fire",
+        "animation": "burn"
+      }
+    ]
+  },
+  {
+    "id": "snapped-mark",
+    "name": "Marked",
+    "description": "The bearer deals increased damage to this enemy with paid attacks.",
+    "perTurnEffects": [],
+    "harmful": true
+  },
+  {
+    "id": "standard-mark",
+    "name": "Marked",
+    "description": "Takes increased direct damage from all party members through the end of the wearer’s next turn.",
+    "perTurnEffects": [],
+    "harmful": true
+  },
+  {
+    "id": "phantom-mark",
+    "name": "Marked",
+    "description": "After the bearer dodges, its next attack against this enemy deals more damage.",
+    "perTurnEffects": [],
+    "harmful": true
   }
 ]

@@ -1,3 +1,5 @@
+import { grantArtifact } from "../src/engine/party";
+import { artifactFixtures } from "./helpers";
 import { describe, test, expect } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -196,6 +198,42 @@ describe("headless UI smoke test", () => {
     expect(text).toContain(t("ui.noTargetReachable"));
   });
 
+  test.each([1, 2])("a queued basic attack recovers MP only if it lands after %i initial Airborne turns", async (turnsRemaining) => {
+    const game = new Game(7, ["knight", "mage", "rogue", "acolyte"], undefined, undefined, false);
+    const room = getRoom(game.state.floor, game.state.currentRoomId);
+    const enemy = spawnMonster("dungeon-rat", 1);
+    enemy.speed = 100;
+    enemy.activeStatusEffects.push({ statusEffectId: "airborne", turnsRemaining });
+    const initialHp = enemy.hp;
+    game.ctx.monsters.push(enemy);
+    room.type = "combat";
+    room.monsterIds = [enemy.id];
+    room.cleared = false;
+    game.state.combat = startCombat(room.id, room.monsterIds, game.ctx, false);
+    const owner = game.state.party[0]!;
+    owner.mp = 0;
+    for (const member of game.state.party.slice(1)) { member.hp = 0; member.isAlive = false; }
+    const { renderer, mockInput, renderOnce } = await createTestRenderer({ width: 150, height: 45 });
+    try {
+      new App(renderer, game, { autoReveal: false });
+      await renderOnce();
+      for (const key of ["1", "1", "RETURN"]) {
+        mockInput.pressKey(key);
+        await renderOnce();
+      }
+      expect(game.state.combat.roundNumber).toBe(2);
+      if (turnsRemaining === 1) {
+        expect(enemy.hp).toBeLessThan(initialHp);
+        expect(owner.mp).toBe(Math.max(1, Math.round(owner.maxMp * BALANCE.combat.basicAttackMpPercent / 100)));
+      } else {
+        expect(enemy.hp).toBe(initialHp);
+        expect(owner.mp).toBe(0);
+      }
+    } finally {
+      renderer.destroy();
+    }
+  });
+
   test("merchant offer detail: cancel returns to list, buy purchases and closes", async () => {
     const { renderer, mockInput, renderOnce } = await createTestRenderer({ width: 100, height: 40 });
     const game = new Game(7);
@@ -236,7 +274,7 @@ describe("headless UI smoke test", () => {
     await renderOnce();
 
     expect(game.state.coins).toBeLessThan(9999);
-    expect(game.state.pendingArtifactDecision?.artifactId).toBe(artifactId);
+    expect(game.state.pendingArtifactDecision?.artifact.artifactId).toBe(artifactId);
     expect(app.debugUiState.kind).toBe("choiceNarration");
     mockInput.pressKey("RETURN");
     await renderOnce();
@@ -604,9 +642,9 @@ describe("playtest fixes", () => {
   test("the artifact list and the wearer/replace pickers advertise [Esc] Back", () => {
     const game = new Game(1);
     const c = game.state.party[0]!;
-    c.equippedArtifactIds = ARTIFACTS.filter((a) => !a.isCursed).slice(0, 3).map((a) => a.id);
+    c.equippedArtifacts = artifactFixtures(...ARTIFACTS.filter((a) => !a.isCursed).slice(0, 3).map((a) => a.id));
     expect(artifactsScreen.renderFooter({ kind: "artifactMenu" }, game)).toContain("[Esc] Back");
-    game.state.pendingArtifactDecision = { artifactId: ARTIFACTS[5]!.id, forceEquip: false };
+    grantArtifact(game.state, ARTIFACTS[5]!.id);
     expect(artifactDecisionScreen.renderFooter({ kind: "artifactDecisionPickCharacter" }, game)).toContain("[Esc] Back");
     expect(artifactDecisionScreen.renderFooter({ kind: "artifactDecisionPickReplace", characterId: c.id }, game)).toContain("[Esc] Back");
   });
@@ -748,7 +786,7 @@ describe("event choices show their Cost and Result", () => {
       const game = eventGame(scenario === "gamble" ? "gambling-den" : scenario === "hermit" ? "wandering-hermit" : "merchant");
       game.state.coins = 0;
       game.state.activeEvent!.offerArtifactIds = [ARTIFACTS[0]!.id];
-      if (scenario === "hermit") game.state.party[0]!.equippedArtifactIds = [ARTIFACTS[0]!.id];
+      if (scenario === "hermit") game.state.party[0]!.equippedArtifacts = artifactFixtures(ARTIFACTS[0]!.id);
       new App(renderer, game);
       try {
         await renderOnce();
@@ -824,7 +862,7 @@ describe("event choices show their Cost and Result", () => {
 
   test("the sacrifice list states its cost and result once, above one line per artifact", () => {
     const game = eventGame("sacrificial-circle");
-    game.state.party[0]!.equippedArtifactIds = [ARTIFACTS[0]!.id];
+    game.state.party[0]!.equippedArtifacts = artifactFixtures(ARTIFACTS[0]!.id);
     const text = plain(eventsScreen.renderMain(game, { kind: "eventArtifactSacrifice" }));
     expect(text).toContain(`Choose 1 artifact to sacrifice:\n      Cost: the chosen artifact\n      Result: 1 random artifact of equal or higher rarity\n  [1] ${ARTIFACTS[0]!.name} (${ARTIFACTS[0]!.rarity})\n  [2] Leave the ritual circle`);
   });
@@ -919,7 +957,7 @@ describe("artifact decision", () => {
     const fallen = game.state.party[1];
     fallen!.isAlive = false;
     fallen!.hp = 0;
-    game.state.pendingArtifactDecision = { artifactId: ARTIFACTS[0]!.id, forceEquip: true };
+    grantArtifact(game.state, ARTIFACTS[0]!.id, true);
     const ui = { kind: "artifactDecisionPickCharacter" } as const;
     const text = artifactDecisionScreen.renderMain(game, ui);
     const living = game.state.party.filter((c) => c.isAlive);
@@ -1267,7 +1305,10 @@ describe("Rest room runner screens", () => {
 
   test("an artifact's detail view offers Back as its only option", () => {
     const artifact = ARTIFACTS[0]!;
-    const text = artifactsScreen.renderMain(new Game(7), { kind: "artifactDetail", artifactId: artifact.id, origin: { kind: "owned", characterId: "x" } });
+    const game = new Game(7);
+    const [instance] = artifactFixtures(artifact.id);
+    game.state.party[0]!.equippedArtifacts = [instance!];
+    const text = artifactsScreen.renderMain(game, { kind: "artifactDetail", instanceId: instance!.instanceId });
     expect(text).toContain(artifact.name);
     expect(text.split("\n").at(-1)).toBe("  [1] Back");
   });
@@ -2001,7 +2042,7 @@ describe("Temple screen", () => {
       await setup.renderOnce();
       expect(app.debugUiState.kind).toBe("choiceNarration");
       expect(setup.captureCharFrame()).toContain(`${ARTIFACTS[0]!.name} offered`);
-      expect(game.state.pendingArtifactDecision?.artifactId).toBe(ARTIFACTS[0]!.id);
+      expect(game.state.pendingArtifactDecision?.artifact.artifactId).toBe(ARTIFACTS[0]!.id);
       saveRun(game);
     } finally { setup.renderer.destroy(); }
     const restored = gameFromSave(loadSave("slot1"), "slot1", 7);

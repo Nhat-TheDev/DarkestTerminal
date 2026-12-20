@@ -1,10 +1,11 @@
 import { readFile, writeFile } from "fs/promises";
 import path from "path";
 import { getCatalog, computeCharacter, computeMonster, computeDamage, computeSkillPreview, computeMatchup, simulateLevelByDepth } from "./calc";
-import type { MonsterArchetype, MonsterTier, SkillDefinition, SkillEffect, StatusEffectDefinition, CharacterClass, ArtifactDefinition, AbilityDefinition } from "../../src/types";
+import type { ArtifactAnimations, FormDefinition, MonsterArchetype, MonsterTier, SkillDefinition, SkillEffect, StatusEffectDefinition, CharacterClass, ArtifactDefinition, AbilityDefinition } from "../../src/types";
 import { validateClass } from "../../src/data/classes";
 import { validateStatusEffect } from "../../src/data/statusEffects";
 import { MONSTER_ARCHETYPES, MONSTER_SKILLS, assertMonsterDataConsistent, assertMonsterKitConsistent } from "../../src/data/monsters";
+import { validateArtifactCatalog } from "../../src/data/artifactRules";
 import type { FearTier } from "../../src/engine/resolver";
 import { parseBackdrops, type BackdropsFile } from "../../src/data/backdrops";
 import { parseRoomNames, type RoomNameEntry } from "../../src/data/roomNames";
@@ -14,7 +15,7 @@ import type { EventDefinition } from "../../src/types";
 import { previewScene, type PreviewOptions } from "./backdropPreview";
 import { targetingConfigError, type TargetingConfig } from "../../src/data/balanceConfig";
 import { NESTED_BALANCE_SECTIONS, nestedBalanceError } from "./balanceCheck";
-import { validateAnimationReferences, validateReactionReferences, validateReactionAnimation, type CombatFxConfig } from "../../src/data/combatFx";
+import { ARTIFACT_ANIMATION_KINDS, validateAnimationReferences, validateReactionReferences, validateReactionAnimation, type CombatFxConfig } from "../../src/data/combatFx";
 import { editSkillEffectAnimation, editCombatFxPreset, isCombatFxEffect, mergeCombatFxDraft, mergeCombatFxEffect, previewCombatFx, type CombatFxPlayback } from "./combatFxPreview";
 import { SKILL_RULES } from "./skillRules";
 import { IMPACT_TICKS, REVEAL_TICK_MS, SESSION_MIN_TICKS } from "../../src/ui/revealQueue";
@@ -258,10 +259,10 @@ async function assertNewCombatFxMappingsOnDisk(current: CombatFxConfig, next: Co
 /** `pending` holds catalog files (by name) as they would be after the write being checked. */
 async function assertEffectAnimationsOnDisk(file: CombatFxConfig, pending: Record<string, unknown> = {}): Promise<void> {
   const read = (name: string) => Object.hasOwn(pending, name) ? Promise.resolve(pending[name]) : readJsonFile(name);
-  const [classes, monsters, summons, items, statuses, artifacts, abilities] = await Promise.all(["classes.json", "monster-skills.json", "summons.json", "items.json", "status-effects.json", "artifacts.json", "abilities.json"].map(read)) as [
-    CharacterClass[], SkillDefinition[], { skills: SkillDefinition[] }, { effects?: SkillEffect[] }[], StatusEffectDefinition[], ArtifactDefinition[], AbilityDefinition[],
+  const [classes, monsters, summons, items, statuses, artifacts, abilities, forms] = await Promise.all(["classes.json", "monster-skills.json", "summons.json", "items.json", "status-effects.json", "artifacts.json", "abilities.json", "forms.json"].map(read)) as [
+    CharacterClass[], SkillDefinition[], { skills: SkillDefinition[] }, { effects?: SkillEffect[] }[], StatusEffectDefinition[], ArtifactDefinition[], AbilityDefinition[], FormDefinition[],
   ];
-  validateAnimationReferences([...classes.flatMap((entry) => entry.skills), ...monsters, ...summons.skills], items, statuses, file);
+  validateAnimationReferences([...classes.flatMap((entry) => entry.skills), ...monsters, ...summons.skills], items, statuses, file, forms);
   validateReactionReferences(file, statuses, classes, [...artifacts, ...abilities]);
 }
 
@@ -270,6 +271,7 @@ async function assertEffectAnimationsOnDisk(file: CombatFxConfig, pending: Recor
  */
 async function catalogErrorOnDisk(entityType: EntityType, entries: { id: string }[]): Promise<string | null> {
   try {
+    if (entityType === "artifact") validateArtifactCatalog(entries as ArtifactDefinition[]);
     if (entityType === "monster" || entityType === "monster-skill") {
       const archetypes = entityType === "monster" ? (entries as unknown as MonsterArchetype[]) : MONSTER_ARCHETYPES;
       const skills = entityType === "monster-skill" ? (entries as unknown as SkillDefinition[]) : MONSTER_SKILLS;
@@ -434,14 +436,15 @@ Bun.serve({
     }
 
     if (req.method === "GET" && url.pathname === "/api/combat-fx-catalogs") {
-      const files = { classes: "classes.json", monsters: "monsters.json", summons: "summons.json", items: "items.json", statuses: "status-effects.json", monsterSkills: "monster-skills.json", artifacts: "artifacts.json", abilities: "abilities.json" };
-      return json(Object.fromEntries(await Promise.all(Object.entries(files).map(async ([key, name]) => [key, await readJsonFile(name)]))));
+      const files = { forms: "forms.json", classes: "classes.json", monsters: "monsters.json", summons: "summons.json", items: "items.json", statuses: "status-effects.json", monsterSkills: "monster-skills.json", artifacts: "artifacts.json", abilities: "abilities.json" };
+      const catalogs = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([key, name]) => [key, await readJsonFile(name)])));
+      return json({ ...catalogs, artifactAnimations: ARTIFACT_ANIMATION_KINDS });
     }
 
     if (req.method === "POST" && url.pathname === "/api/reaction-animation") {
       try {
         const body = await req.json() as { catalog: string; id: string; path: (string | number)[]; base: unknown; animation: string | null };
-        if (!["classes", "status-effects", "artifacts", "abilities"].includes(body.catalog) || !Array.isArray(body.path)) return badRequest("Choose a reaction catalog and field.");
+        if (!["classes", "status-effects", "artifacts", "abilities", "forms"].includes(body.catalog) || !Array.isArray(body.path)) return badRequest("Choose a reaction catalog and field.");
         return await queueCombatFxWrite(async () => {
           const filename = body.catalog + ".json";
           const entries = await readJsonFile(filename) as { id: string; [key: string]: unknown }[];
@@ -449,11 +452,29 @@ Bun.serve({
           if (!entry) return badRequest("Choose an existing catalog entry.");
           const [section, key, leaf] = body.path;
           const nested = entry[section as string];
-          let target: { [key: string]: unknown } | undefined;
+          let target: object | undefined;
           let field = "animation";
+          let attack = false;
           if (body.catalog === "classes" && section === "passiveSkill" && body.path.length === 2 && ["bonusDamageAnimation", "secondCloneAnimation"].includes(String(key))) {
             target = nested as typeof target;
             field = key as string;
+          } else if (body.path.length === 2 && key === "animation" &&
+            ((body.catalog === "forms" && section === "basicAttack") ||
+              (body.catalog === "status-effects" && ["detonation", "stepTrigger", "basicAttackOverride"].includes(String(section))))) {
+            target = nested as typeof target;
+            attack = true;
+          } else if (body.catalog === "status-effects" && section === "shield" && key === "onAbsorb" && leaf === "animation" && body.path.length === 3) {
+            target = (nested as StatusEffectDefinition["shield"])?.onAbsorb;
+            attack = true;
+          } else if (body.catalog === "artifacts" && section === "rules" && Number.isSafeInteger(key)
+            && leaf === "operations" && body.path[3] === 0 && body.path.length === 5) {
+            const operation = (nested as ArtifactDefinition["rules"])?.[key as number]?.operations[0];
+            const name = body.path[4] as keyof ArtifactAnimations;
+            if (!operation || typeof name !== "string" || !Object.hasOwn(ARTIFACT_ANIMATION_KINDS, name)
+              || !ARTIFACT_ANIMATION_KINDS[name].includes(operation.kind)) return badRequest("Choose an existing artifact effect.");
+            target = operation;
+            field = name;
+            attack = field === "animation";
           } else if (body.catalog === "status-effects" && body.path.length === 2 && ["woundOnHit", "counterAttack", "onHitAoeDamage"].includes(String(section)) && key === "animation") {
             target = nested as typeof target;
           } else if (body.path.length === 3 && leaf === "animation" && Number.isSafeInteger(key) && (key as number) >= 0 && Array.isArray(nested)) {
@@ -466,9 +487,9 @@ Bun.serve({
           const animation = body.animation === "__default__" ? undefined : body.animation;
           if (animation !== undefined && animation !== null && typeof animation !== "string") return badRequest("Choose an animation, Game default or No effect.");
           const config = await readJsonFile("combat-fx.json") as CombatFxConfig;
-          validateReactionAnimation(animation, config, `${body.catalog}.${body.id}.${body.path.join(".")}`);
-          if (animation === undefined) delete target[field];
-          else target[field] = animation;
+          if (!attack) validateReactionAnimation(animation, config, `${body.catalog}.${body.id}.${body.path.join(".")}`);
+          if (animation === undefined) Reflect.deleteProperty(target, field);
+          else Reflect.set(target, field, animation);
           await assertEffectAnimationsOnDisk(config, { [filename]: entries });
           await writeJsonFile(filename, entries);
           return json({ entry });
@@ -480,7 +501,7 @@ Bun.serve({
 
     if (req.method === "POST" && url.pathname === "/api/skill-animation") {
       try {
-        const body = await req.json() as { catalog: string; skillId: string; rank?: number; section: string; index: unknown; base: unknown; animation: unknown };
+        const body = await req.json() as { catalog: string; skillId: string; rank?: number; section: string; index: unknown; onHitStatus?: boolean; base: unknown; animation: unknown };
         if (!["classes", "monster-skills", "summons"].includes(body.catalog) || !["effects", "chargeEffects"].includes(body.section)) return badRequest("Choose a skill catalog and effect section.");
         return await queueCombatFxWrite(async () => {
           const filename = body.catalog + ".json";
@@ -491,7 +512,19 @@ Bun.serve({
           const section = body.section as "effects" | "chargeEffects";
           if (!owner || section === "chargeEffects" && body.rank !== undefined) return badRequest("Choose an existing skill or rank.");
           const record = owner as Pick<SkillDefinition, "effects" | "chargeEffects">;
-          record[section] = editSkillEffectAnimation(record[section] ?? [], body.index, body.base, body.animation, await readJsonFile("combat-fx.json") as CombatFxConfig);
+          const config = await readJsonFile("combat-fx.json") as CombatFxConfig;
+          if (body.onHitStatus) {
+            const effect = record[section]?.[body.index as number];
+            if (!Number.isSafeInteger(body.index) || !effect?.onHitStatus) return badRequest("Choose an existing on-hit status.");
+            if (JSON.stringify(effect) !== JSON.stringify(body.base)) return json({ error: "Skill effect changed. Reload before saving." }, 409);
+            const visual = body.animation === "__default__" ? undefined : body.animation;
+            if (visual != null && typeof visual !== "string") return badRequest("Choose an animation.");
+            validateReactionAnimation(visual, config, "onHitStatus");
+            if (visual === undefined) delete effect.onHitStatus.animation;
+            else effect.onHitStatus.animation = visual;
+          } else {
+            record[section] = editSkillEffectAnimation(record[section] ?? [], body.index, body.base, body.animation, config);
+          }
           await writeJsonFile(filename, data);
           return json({ effect: record[section]![body.index as number] });
         });

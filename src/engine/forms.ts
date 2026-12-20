@@ -87,12 +87,12 @@ export function leaveForm(character: Character, log: LogEntry[]): void {
 }
 
 /** Takes off every form worn and puts on the shape. */
-export function wearShape(character: Character, formId: Id, log: LogEntry[]): void {
+export function wearShape(character: Character, formId: Id, log: LogEntry[], visual?: string | null): void {
   leaveForm(character, log);
   const shape: WornForm = { formId, statAmounts: formStatAmounts(character, formId) };
   character.form = { shape };
   applyFormStats(character, shape, 1);
-  logGain(character, formId, log);
+  logGain(character, formId, log, visual);
 }
 
 /** Lays an overlay on the shape worn, replacing the one already there; does nothing to a character with no shape. */

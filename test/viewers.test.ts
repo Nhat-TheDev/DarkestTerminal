@@ -9,8 +9,8 @@ import { loadProfile, parseProfile, saveProfile } from "../src/engine/profile";
 import { STATUS_EFFECTS } from "../src/data/statusEffects";
 import { t } from "../src/data/strings";
 
-async function boot(game: Game) {
-  const setup = await createTestRenderer({ width: 150, height: 45 });
+async function boot(game: Game, height = 45) {
+  const setup = await createTestRenderer({ width: 150, height });
   const app = new App(setup.renderer, game);
   await setup.renderOnce();
   const press = async (key: string) => {
@@ -87,6 +87,15 @@ describe("floor map viewer", () => {
 });
 
 describe("monster viewer", () => {
+  test("live status details show the saved Hourkeeper exposure magnitude", async () => {
+    const game = gameInFight(3, ["dungeon-rat"]);
+    game.ctx.monsters.at(-1)!.activeStatusEffects.push({ statusEffectId: "hourkeepers-opening", turnsRemaining: 2,
+      artifactDirectExposurePercent: 31.25 });
+    const { frame, press } = await boot(game, 65);
+    await press("v");
+    expect(panelOf(frame(), t("ui.panelMain"))).toContain("31.25% more direct damage");
+  });
+
   test("[v] in a fight shows the monsters one at a time in the Dungeon panel, a digit picks one, [Esc] returns to the fight", async () => {
     const [first, second] = MONSTER_ARCHETYPES.filter((a) => a.roles.includes("normal"));
     const game = gameInFight(3, [first!.id, second!.id]);

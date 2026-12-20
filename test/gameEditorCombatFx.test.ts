@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { COMBAT_FX, validateAnimationReferences, validateReactionReferences, validateReactionAnimation } from "../src/data/combatFx";
+import { ARTIFACT_ANIMATION_KINDS, COMBAT_FX, validateAnimationReferences, validateReactionReferences, validateReactionAnimation } from "../src/data/combatFx";
+import { spriteForClass, spriteForMonster } from "../src/ui/sprites";
 import { CLASSES } from "../src/data/classes";
 import { MONSTER_ARCHETYPES } from "../src/data/monsters";
 import { IMPACT_TICKS } from "../src/ui/revealQueue";
@@ -103,6 +104,7 @@ function editorServer(files: Record<string, unknown>) {
   files["monster-skills.json"] ??= [];
   files["summons.json"] ??= { skills: [] };
   files["items.json"] ??= [];
+  files["forms.json"] ??= [];
   files["status-effects.json"] ??= [];
   files["artifacts.json"] ??= [];
   files["abilities.json"] ??= [];
@@ -114,7 +116,7 @@ function editorServer(files: Record<string, unknown>) {
     path, URL, Response, Error, DIVIDER_WIDTH: 1, console: { log() {} },
     readFile: async (filename: string) => { return JSON.stringify(files[path.basename(filename)]); },
     writeFile: async (filename: string, data: string) => { files[path.basename(filename)] = JSON.parse(data); },
-    mergeCombatFxDraft, mergeCombatFxEffect, editCombatFxPreset, editSkillEffectAnimation, validateAnimationReferences, validateReactionReferences, validateReactionAnimation,
+    mergeCombatFxDraft, mergeCombatFxEffect, editCombatFxPreset, editSkillEffectAnimation, ARTIFACT_ANIMATION_KINDS, validateAnimationReferences, validateReactionReferences, validateReactionAnimation,
     NESTED_BALANCE_SECTIONS, nestedBalanceError, SKILL_RULES,
   });
   return (endpoint: string, method: string, body?: unknown) => fetch(new Request("http://localhost" + endpoint, { method, body: JSON.stringify(body) }));
@@ -145,4 +147,54 @@ test("rebalance skill rejects probability outside zero to one without writing", 
   entry.effects[0]!.chance = 60;
   expect((await request("/api/edit/skill", "POST", { catalog: "summons", skillId: skill.id, base: skill, entry })).status).toBe(400);
   expect(files["summons.json"]).toBe(original);
+});
+
+test("editor flash follows the exact pixels of both preview sprites", () => {
+  const draft = structuredClone(COMBAT_FX);
+  draft.flash.frames = [{ partyColor: "#123456", monsterColor: "#abcdef" }];
+  const baseline = previewCombatFx(draft, { ...options, effect: "flash", frameIndex: -1 });
+  for (const reverse of [false, true]) {
+    const sprite = reverse ? spriteForClass(options.classId) : spriteForMonster(options.monsterId, "normal");
+    const preview = previewCombatFx(draft, { ...options, effect: "flash", reverse });
+    const colors = preview.flatMap((row, y) => row.flatMap((cell, x) =>
+      cell.bg === (reverse ? "#123456" : "#abcdef") ? [baseline[y]![x]!.bg] : []));
+    expect(colors).toEqual([...sprite.rows.join("")].filter((ch) => ch !== ".").map((ch) => sprite.palette[ch]!.toLowerCase()));
+  }
+});
+
+test("the editor validates device, shield, form and artifact overrides against the saved presets", async () => {
+  const status = { id: "device", detonation: {}, stepTrigger: {}, shield: { onAbsorb: {} }, basicAttackOverride: {} };
+  const form = { id: "shape", basicAttack: { amount: 4 } };
+  const artifact = { id: "loom", rules: [{ key: "aid", operations: [{ kind: "healAndShieldVulnerable" }] }] };
+  const files = { "combat-fx.json": COMBAT_FX, "status-effects.json": [status], "forms.json": [form], "artifacts.json": [artifact] };
+  const request = editorServer(files);
+  const save = (catalog: string, base: { id: string }, path: (number | string)[], animation: string | null) =>
+    request("/api/reaction-animation", "POST", { catalog, id: base.id, base, path, animation });
+  for (const path of [["detonation", "animation"], ["stepTrigger", "animation"], ["shield", "onAbsorb", "animation"], ["basicAttackOverride", "animation"]]) {
+    const current = files["status-effects.json"][0]!;
+    expect((await save("status-effects", current, path, "missing-preset")).status).toBe(400);
+    expect((await save("status-effects", current, path, "explosion")).status).toBe(200);
+    expect((await save("status-effects", current, path, null)).status).toBe(409);
+  }
+  expect((await save("forms", form, ["basicAttack", "animation"], "claw")).status).toBe(200);
+  expect(files["forms.json"][0]!.basicAttack).toHaveProperty("animation", "claw");
+  const path = ["rules", 0, "operations", 0, "shieldAnimation"];
+  expect((await save("artifacts", artifact, path, "thrust")).status).toBe(400);
+  expect((await save("artifacts", artifact, path, null)).status).toBe(200);
+  expect(files["artifacts.json"][0]!.rules[0]!.operations[0]).toHaveProperty("shieldAnimation", null);
+  expect((await save("artifacts", files["artifacts.json"][0]!, path, "__default__")).status).toBe(200);
+  expect(files["artifacts.json"][0]).toEqual(artifact);
+});
+
+test("editing a nested on-hit animation preserves its attack and rejects stale writes", async () => {
+  const files = { "classes.json": structuredClone(CLASSES), "combat-fx.json": COMBAT_FX };
+  const request = editorServer(files);
+  const skill = CLASSES.flatMap((entry) => entry.skills).find((entry) => entry.id === "shuriken-storm")!;
+  const rank = skill.ranks![0]!;
+  const base = rank.effects![0]!;
+  const body = { catalog: "classes", skillId: skill.id, section: "effects", rank: rank.rank, index: 0, base, onHitStatus: true, animation: null };
+  expect((await request("/api/skill-animation", "POST", body)).status).toBe(200);
+  expect((await request("/api/skill-animation", "POST", body)).status).toBe(409);
+  const saved = files["classes.json"].flatMap((entry) => entry.skills).find((entry) => entry.id === skill.id)!;
+  expect(saved.ranks![0]!.effects![0]).toEqual({ ...base, onHitStatus: { ...base.onHitStatus!, animation: null } });
 });

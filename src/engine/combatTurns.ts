@@ -1,5 +1,9 @@
-import type { Character, CombatantRef, CombatState, Id, LogEntry, LogEntryKind, Monster, QueuedAction, SkillDefinition, SkillEffect, Summon } from "../types";
-import { activeFormId, basicAttackUpgrade, getEffectiveSkill, getSkill, rankTokenCost, skillInForm, upgradedSkill } from "../data/classes";
+import { isHelpfulStatusEffect } from "./statusRoles";
+import { isCharacter, isMonster } from "./actors";
+import type { ArtifactRoundHooks } from "./combat";
+import type { ArtifactResolution } from "./combatHits";
+import type { ArtifactHealRecipient, CleansedArtifactStatus, Character, CombatantRef, CombatState, Id, LogEntry, LogEntryKind, Monster, QueuedAction, SkillDefinition, SkillEffect, Summon } from "../types";
+import { getClass, activeFormId, basicAttackUpgrade, getEffectiveSkill, getSkill, rankTokenCost, skillInForm, upgradedSkill } from "../data/classes";
 import { getItem } from "../data/items";
 import { getStatusEffect, isInert, statusDisplayName } from "../data/statusEffects";
 import { getSummonArchetype, getSummonSkill } from "../data/summons";
@@ -32,7 +36,7 @@ import {
 } from "./combatRefs";
 import { expireSummonIfDone, pruneDeadSummons, rolledSummonCast, summonCastUnavailable } from "./combatSummons";
 import { addDice } from "./combatHits";
-import { applySkillEffects } from "./combatCast";
+import { hasOwnPopulation, applySkillEffects } from "./combatCast";
 import { placeFieldStatus } from "./combatDevices";
 import { actionDefinition, channelStatus, heldRankTokens, orderableSummons } from "./combatQueue";
 
@@ -69,13 +73,26 @@ export function endChannelBoundStatuses(combat: CombatState, ctx: EngineContext,
 }
 
 /** One pulse of a channel: the channeled skill's heal and damage effects (and any `repeatsOnChannelPulse` effect) again, at the caster's current rank, free. */
-function runChannelPulse(actor: Character, combat: CombatState, ctx: EngineContext): void {
+function runChannelPulse(actor: Character, combat: CombatState, ctx: EngineContext, hooks?: ArtifactRoundHooks): void {
   const active = channelStatus(actor)!;
   const skill = getEffectiveSkill(getSkill(getStatusEffect(active.statusEffectId).channelSkillId!), actor.level);
   const pulse: SkillDefinition = { ...skill, effects: (skill.effects ?? []).filter((e) => e.kind === "heal" || e.kind === "damage" || e.repeatsOnChannelPulse) };
   const targets = (autoResolveTargets(skill.target, { kind: "character", id: actor.id }, combat, ctx) ?? []).map((r) => getActorByRef(r, ctx));
   combat.log.push({ text: t("combat.channelPulse", { actor: actor.name, skill: skill.name }), kind: "info" });
-  applySkillEffects(pulse, actor, targets, combat, ctx, combat.log);
+  const token = hooks?.beginAction();
+  let killedEnemy = false;
+  const observation: ArtifactResolution | undefined = token && {
+    artifactEventToken: token,
+    ignoreFearDamagePenalty: ctx.ignoreArtifactFearPenalty?.(actor),
+    effectSource: { kind: "skill", actorId: actor.id, skillId: skill.id, mpPaid: 0 },
+    onArtifactObservation(result) {
+      if (result.kind !== "damage" || !result.hostile || result.outcome !== "killed") return;
+      killedEnemy = true;
+      ctx.recordArtifactDeathSource?.(result.targetId, "direct");
+    },
+  };
+  applySkillEffects(pulse, actor, targets, combat, ctx, combat.log, { observation, takeDirectDamageBonus: hooks?.takeDirectDamageBonus });
+  if (token && killedEnemy) hooks?.onSkillKilled(actor.id, skill.id, false, token, combat.log, true);
   gainPartyResourceOnCast(actor, skill, combat, ctx);
 }
 
@@ -85,7 +102,7 @@ export function refundQueuedAction(queued: QueuedAction, ctx: EngineContext): vo
   ctx.inventory[queued.source.itemId] = (ctx.inventory[queued.source.itemId] ?? 0) + 1;
 }
 
-export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: EngineContext): void {
+export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: EngineContext, artifactHooks?: ArtifactRoundHooks): void {
   const actor = getActorByRef(ref, ctx) as Character;
   const queued = combat.queuedActions.find((qa) => refEquals(qa.actor, ref));
   if (!queued) {
@@ -95,7 +112,7 @@ export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: En
       noteLostTurn(combat, actor);
       return;
     }
-    runChannelPulse(actor, combat, ctx);
+    runChannelPulse(actor, combat, ctx, artifactHooks);
     return;
   }
 
@@ -106,10 +123,12 @@ export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: En
     return;
   }
 
-  if (!ignoresFearEffects(actor) && rollLosesControl(actor.survival.fear, () => ctx.rng.next())) {
+  if (!ignoresFearEffects(actor) && rollLosesControl(actor.survival.fear, () => ctx.rng.next())
+    && !artifactHooks?.onFearLossRolled(actor.id, combat.log)) {
     refundQueuedAction(queued, ctx);
     combat.log.push({ text: t("combat.fearLoseControl", { actor: actor.name }), kind: "info" });
     noteLostTurn(combat, actor);
+    artifactHooks?.onFearActionLost(actor.id, combat.log);
     return;
   }
 
@@ -154,21 +173,38 @@ export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: En
   }
 
   // Committed only now that the skill is confirmed to execute.
-  if (queued.source.kind === "skill") {
+  const source = queued.source;
+  const isSkill = source.kind === "skill";
+  const payment = isSkill ? ctx.artifactPayment?.(actor, skill, false, targets.some(isMonster)) : undefined;
+  const mpPaid = isSkill ? payment?.mp ?? skill.mpCost : 0;
+  if (actor.mp < mpPaid || (payment?.hp && actor.hp <= payment.hp)) {
+    combat.log.push({ text: t("combat.wastedAction", { actor: actor.name, skill: skill.name }), kind: "info" });
+    return;
+  }
+  const eventToken = artifactHooks?.beginAction();
+  const token = isSkill ? eventToken : undefined;
+  const startingHp = actor.hp;
+  const recovery = eventToken && !commanded && artifactHooks?.prepareRecovery(actor, !isSkill, eventToken) || undefined;
+  if (isSkill) {
     if (tokens) {
       const cost = rankTokenCost(actor, baseSkill);
       removeStatusStacks(actor, tokens.statusEffectId, cost, { log: [] });
       combat.log.push({ text: t(cost === 1 ? "combat.rankTokenSpent" : "combat.rankTokensSpent", { amount: cost, actor: actor.name, token: statusDisplayName(getStatusEffect(tokens.statusEffectId)) }), kind: "info" });
     }
-    actor.mp -= skill.mpCost;
+    actor.mp -= mpPaid;
+    if (token) payment?.commit(token, () => ctx.rng.next());
+    if (payment?.hp) {
+      actor.hp -= payment.hp;
+      combat.log.push({ text: t("combat.hpCostPaid", { actor: actor.name, amount: payment.hp }), kind: "debuff" });
+    }
     if (skill.hpCost) payHpCost(actor, skill.hpCost, combat.log);
     if (skill.usesPerCombat !== undefined) {
-      const used = actor.usesRemainingThisCombat[queued.source.skillId] ?? skill.usesPerCombat;
-      actor.usesRemainingThisCombat[queued.source.skillId] = used - 1;
+      const used = actor.usesRemainingThisCombat[source.skillId] ?? skill.usesPerCombat;
+      actor.usesRemainingThisCombat[source.skillId] = used - 1;
     }
     if (skill.cooldownTurns !== undefined) {
       const turns = Math.max(0, skill.cooldownTurns - totalCooldownReduction(actor));
-      actor.cooldownsRemaining[queued.source.skillId] = turns;
+      actor.cooldownsRemaining[source.skillId] = turns;
       if (skill.sharedCooldownWith) actor.cooldownsRemaining[skill.sharedCooldownWith] = turns;
     }
   }
@@ -183,7 +219,137 @@ export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: En
   });
   if (queued.source.kind === "item" && getItem(queued.source.itemId).effects.length === 0) combat.log.push({ text: t("game.itemNoEffect"), kind: "item" });
   if (commanded) noteSummonActor(combat, commanded.id);
-  const spawnedSummon = applySkillEffects(skill, actor, targets, combat, ctx, combat.log, { upgrade, formId: queued.formId, summonCastId });
+
+  let enemyHpLost = 0;
+  const hpDamaged = new Set<Id>();
+  const landedEnemyTargets = new Map<Id, Monster>();
+  const targetedEnemies = new Set(targets.filter(isMonster));
+  const magicDamagedEnemies = new Set<Id>();
+  const killedEnemyIds = new Set<Id>();
+  let physicalDamage = false;
+  let killedEnemy = false;
+  let killedSlowerEnemy = false;
+  const debuffTargets = new Map<Id, Monster>();
+  const inflictedStatuses = new Set<Id>();
+  const fearRelieved = new Set<Id>();
+  const buffedAllies = new Set<Id>();
+  const healing = new Map<Id, ArtifactHealRecipient>();
+  const normalHp = token && skill.effects?.some((effect) => effect.kind === "heal")
+    ? new Map(ctx.party.filter(isActorAlive).map((member) => [member.id, member.hp])) : undefined;
+  const throwsDice = (actor.dice ?? 0) > 0 && skill.effects?.some((effect) => effect.kind === "throwDice");
+  const removed: CleansedArtifactStatus[] = [];
+  const observation: ArtifactResolution | undefined = token && !commanded ? {
+    artifactEventToken: token,
+    ignoreFearDamagePenalty: ctx.ignoreArtifactFearPenalty?.(actor),
+    artifactDirectDamageBonusPercent: payment?.bonus,
+    effectSource: { kind: "skill", actorId: actor.id, skillId: skill.id, mpPaid },
+    artifactOffense: artifactHooks?.prepareOffense(actor, ctx.hostileDamageByOwner?.get(actor.id) ?? new Set(), token, {
+      basic: skill.slot === 0, startingHp, mpPaid, skillId: skill.id, draw: () => ctx.rng.next(),
+      magic: skill.isMagic === true || ((actor.dice ?? 0) > 1 && !!skill.effects?.some((effect) => effect.kind === "throwDice" && effect.alternatesWithMagic)),
+      damaging: throwsDice || (targets.some(isMonster) && !!skill.effects?.some((effect) => effect.kind === "damage" && effect.appliesToRelation !== "ally")),
+      healing: normalHp !== undefined,
+    }),
+    artifactNoncriticalHealHp: normalHp && ((id) => normalHp.get(id)),
+    onArtifactObservation: (effect) => {
+      if ((effect.kind === "damage" && effect.outcome !== "immune") || (effect.kind === "status" && (effect.outcome === "applied" || effect.outcome === "extended"))) {
+        const enemy = ctx.monsters.find((monster) => monster.id === effect.targetId);
+        if (enemy) landedEnemyTargets.set(enemy.id, enemy);
+      }
+      if (effect.kind === "damage" && effect.hostile && effect.hpLost > 0) {
+        enemyHpLost += effect.hpLost;
+        hpDamaged.add(effect.targetId);
+        if (effect.magic) magicDamagedEnemies.add(effect.targetId);
+        else physicalDamage = true;
+        if (effect.outcome === "killed") {
+          if (ctx.monsters.some((monster) => monster.id === effect.targetId)) ctx.recordArtifactDeathSource?.(effect.targetId, "direct");
+          killedEnemy = true;
+          if (ctx.monsters.some((monster) => monster.id === effect.targetId)) killedEnemyIds.add(effect.targetId);
+          if (actor.speed > effect.targetSpeed) killedSlowerEnemy = true;
+        }
+      }
+      if (effect.kind === "status" && (effect.outcome === "applied" || effect.outcome === "extended")) {
+        const helpful = isHelpfulStatusEffect(getStatusEffect(effect.statusEffectId));
+        if (!helpful) {
+          const enemy = ctx.monsters.find((monster) => monster.id === effect.targetId);
+          if (enemy) {
+            inflictedStatuses.add(effect.statusEffectId);
+            debuffTargets.set(enemy.id, enemy);
+          }
+        }
+        if (helpful && effect.targetId !== actor.id && ctx.party.some((member) => member.id === effect.targetId)) buffedAllies.add(effect.targetId);
+      }
+      if (effect.kind === "fear" && effect.delta < 0) fearRelieved.add(effect.targetId);
+      if (effect.kind === "heal" && normalHp?.has(effect.targetId)) {
+        const recipient = healing.get(effect.targetId) ?? { targetId: effect.targetId, effectiveHp: 0, effectiveNoncriticalHp: 0 };
+        if (recipient.effectiveHp === 0 && effect.effectiveHp > 0) recipient.preHealHpShare = effect.preHealHpShare;
+        recipient.effectiveHp += effect.effectiveHp;
+        recipient.effectiveNoncriticalHp += effect.effectiveNoncriticalHp;
+        healing.set(effect.targetId, recipient);
+        normalHp.set(effect.targetId, normalHp.get(effect.targetId)! + effect.effectiveNoncriticalHp);
+      }
+      if (effect.kind === "statusRemoved" && effect.harmful) removed.push({
+        targetId: effect.targetId, statusEffectId: effect.statusEffectId, remainingTurns: effect.remainingTurns,
+        originalDuration: effect.originalDuration,
+      });
+    },
+  } : undefined;
+  const spawnedSummon = applySkillEffects(skill, actor, targets, combat, ctx, combat.log, {
+    observation, recovery, commandedOwnerId: commanded?.ownerId, takeDirectDamageBonus: commanded ? undefined : artifactHooks?.takeDirectDamageBonus,
+    targetedEnemies, upgrade, formId: queued.formId, summonCastId,
+  });
+  recovery?.finish(combat.log);
+  observation?.artifactOffense?.finish(combat.log);
+  if (token && healing.size) {
+    for (const target of targets) {
+      if (normalHp?.has(target.id) && !healing.has(target.id)
+        && skill.effects?.some((effect) => effect.kind === "heal" && effect.appliesToRelation !== "enemy" && !hasOwnPopulation(effect, skill))) {
+        healing.set(target.id, { targetId: target.id, effectiveHp: 0, effectiveNoncriticalHp: 0 });
+      }
+    }
+    artifactHooks?.onSkillHealed(actor.id, !skill.isUltimate, [...healing.values()], token, combat.log);
+  }
+  if (token && !skill.isUltimate && fearRelieved.size) {
+    const attackers = ctx.party.flatMap((member) => {
+      const next = combat.queuedActions.find(({ actor: selected, source: queuedSource }) =>
+        selected.id === member.id && queuedSource.kind === "skill" && !queuedSource.command);
+      if (!next || !member.isAlive || !next.targets.some((target) => target.kind === "monster")) return [];
+      const damage = actionDefinition(next.source, member, ctx);
+      if (damage.isUltimate || !damage.effects?.some((effect) => effect.kind === "damage" && effect.appliesToRelation !== "ally")) return [];
+      return [{ id: member.id, acted: ctx.charactersThatActed?.has(member.id) ?? false, offense: damage.isMagic ? member.magicPower : member.attack }];
+    });
+    artifactHooks?.onSkillRelievedFear({ kind: "skillRelievedFear", ownerId: actor.id, recipients: [...fearRelieved], attackers, token }, combat.log);
+  }
+  if (token && debuffTargets.size) artifactHooks?.onPaidDebuffResolved({
+    kind: "paidDebuffResolved", ownerId: actor.id, skillId: skill.id, mpPaid, ordinary: !skill.isUltimate,
+    targets: [...debuffTargets.values()], token,
+  }, combat.log);
+  if (token && killedEnemy) artifactHooks?.onSkillKilled(actor.id, skill.id, skill.slot === 0, token, combat.log);
+  if (token && !commanded && (enemyHpLost > 0 || skill.isUltimate)) artifactHooks?.onDirectActionResolved(actor.id, {
+    ultimate: skill.isUltimate, magicDamagedEnemies: [...magicDamagedEnemies],
+    mpPaid, magic: magicDamagedEnemies.size > 0, physicalDamage, basic: skill.slot === 0, killed: killedEnemy,
+    hpLost: enemyHpLost, affected: [...hpDamaged], enemiesAlreadyActing: ctx.monstersThatBeganTurn,
+    previousDamageBy: ctx.directDamageHistory, killedSlowerEnemy,
+    enemies: livingTargetableMonsterRefs(combat, ctx).map((ref) => getActorByRef(ref, ctx) as Monster),
+    targets: [...landedEnemyTargets.values()], killedEnemyIds: [...killedEnemyIds], skillTargetType: skill.target, ownClassSkill: true, draw: () => ctx.rng.next(),
+  }, token, combat.log);
+  if (ctx.directDamageHistory) {
+    for (const id of hpDamaged) {
+      const previous = ctx.directDamageHistory.get(id) ?? [];
+      ctx.directDamageHistory.set(id, [actor.id, ...previous.filter((attacker) => attacker !== actor.id)]);
+    }
+  }
+  if (token && enemyHpLost > 0 && skill.slot === 0) artifactHooks?.onBasicAttackHit(actor.id, token, combat.log);
+  if (token && removed.length) artifactHooks?.onStatusesCleansed(actor.id, !skill.isUltimate, removed, token, combat.log);
+  if (mpPaid > 0) artifactHooks?.onPaidSkillExecuted({
+    kind: "paidSkillExecuted", ownerId: actor.id, mpPaid, killedEnemy, skillId: skill.id, ordinary: !skill.isUltimate, buffedAllies: [...buffedAllies], inflictedStatuses: [...inflictedStatuses],
+  }, combat.log);
+  if (token && skill.slot !== 0 && !commanded && getClass(actor.classId).skills.some(({ id }) => id === skill.id)) artifactHooks?.onOwnSkillExecuted?.({
+    kind: "ownSkillExecuted", ownerId: actor.id, skillId: skill.id, mpPaid, targets: [...landedEnemyTargets.values()],
+    targetedEnemies: [...targetedEnemies],
+    allyRecipient: targets.length === 1 && isCharacter(targets[0]!) ? targets[0] as Character : undefined,
+    allyTargetIds: targets.filter(isCharacter).map((target) => target.id), buffedAllyIds: [...buffedAllies],
+    skillTargetType: skill.target, ordinary: !skill.isUltimate, draw: () => ctx.rng.next(),
+  }, token, combat.log);
   if (queued.source.kind === "skill") gainPartyResourceOnCast(actor, skill, combat, ctx);
   if (queued.source.kind === "skill" && skill.grantsDice && actor.isAlive) addDice(actor, skill.grantsDice, combat.log);
   // A summon spawned mid-round isn't in this round's turnQueue, so it acts once right after the cast,
@@ -384,7 +550,7 @@ export function runSummonTurn(ref: CombatantRef, combat: CombatState, ctx: Engin
       combat.log.push({ text: t("combat.missedFear", { source: summon.name, target: target.name }), kind: "info" });
     } else {
       combat.log.push({ text: t("combat.basicAttack", { actor: summon.name, target: target.name }), kind: "attack" });
-      resolveSkillEffect({ kind: "damage", amount: 0 }, summon, target, { log: combat.log, party: ctx.party, rollDamage: () => ctx.rng.next() });
+      resolveSkillEffect({ kind: "damage", amount: 0 }, summon, target, { log: combat.log, party: ctx.party, nativeSummonMultiplier: ctx.artifactSummonMultiplier?.(summon.ownerId), rollDamage: () => ctx.rng.next() });
       const onHit = archetype.basicAttackOnHit;
       if (onHit && isActorAlive(target) && ctx.rng.chance(onHit.chance)) {
         resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: onHit.statusEffectId, durationTurns: onHit.durationTurns }, summon, target, { log: combat.log });
