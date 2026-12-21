@@ -8,6 +8,7 @@ process.env.DARKEST_TERMINAL_SAVE_DIR = mkdtempSync(join(tmpdir(), "darkest-term
 const { BALANCE } = await import("../../src/data/balanceConfig");
 const { runRows, workerCount } = await import("./pool");
 const { compareToBaseline, findCurveIssues, findCurveWarnings, guardCases, pct } = await import("./bench");
+const { LOADOUT_VERSION } = await import("./loadouts");
 const { TEAMS } = await import("../random-play/team");
 const { table, escapeHtml, htmlPage } = await import("../random-play/report");
 type BenchRow = import("./bench").BenchRow;
@@ -36,7 +37,12 @@ const maxFights = Number(args["max-fights"] ?? 1000);
 const faith = Number(args.faith ?? BALANCE.faith.typicalLevel);
 if (!Number.isFinite(faith) || faith < 0 || faith > 100) throw new Error(`--faith must be a number from 0 to 100, not "${args.faith}"`);
 const baselinePath = args.baseline ? resolve(args.baseline) : null;
-const baseline: BenchRow[] | null = baselinePath ? JSON.parse(readFileSync(baselinePath, "utf8")).rows : null;
+const previous = baselinePath ? JSON.parse(readFileSync(baselinePath, "utf8")) : null;
+const baseline: BenchRow[] | null = previous?.rows ?? null;
+const warning = baseline && previous.options?.loadout !== LOADOUT_VERSION
+  ? "Different loadouts: the baseline used another equipment policy. Win-rate changes include the equipment change."
+  : "";
+if (warning) console.warn(warning);
 
 const cases = guardCases().filter((c) => (!only || only.includes(c.id)) && (!tier || c.tier === tier));
 if (cases.length === 0) throw new Error("no guard matches --only/--tier");
@@ -68,7 +74,23 @@ if (changes) {
   }
 }
 
-const options = { level, faith, precision, maxFights, teams: teams.map((t) => t.name), only: only ?? null, tier: tier ?? null };
+const options = { loadout: LOADOUT_VERSION, level, faith, precision, maxFights, teams: teams.map((t) => t.name), only: only ?? null, tier: tier ?? null };
+
+function equipmentTable(row: BenchRow) {
+  const members = row.teams.flatMap(({ team, equipment }) => {
+    if (!equipment) return [];
+    return equipment.members.map(({ classId, ability, core, pool, counts }) => {
+      const label = (id: string) => {
+        const { base, tempered } = counts[id]!;
+        return `${id} (${base} / ${tempered})`;
+      };
+      return [team, classId, ability ?? "—", core ? label(core) : "—", equipment.randomSlots, pool.map(label).join(", ")];
+    });
+  });
+  return `<details><summary>${row.depth} · ${escapeHtml(row.id)} · ${row.tier}</summary><div class="wrap">${table(
+    ["Team", "Class", "Ability", "Core", "Draws", "Random pool"], members
+  )}</div></details>`;
+}
 
 const outDir = args.out ? resolve(args.out) : mkdtempSync(join(tmpdir(), "darkest-terminal-curve-"));
 mkdirSync(outDir, { recursive: true });
@@ -77,10 +99,11 @@ writeFileSync(
   join(outDir, "report.html"),
   htmlPage(
     "Guard curve",
-    "  .wrap { overflow-x:auto; } th, td { white-space:nowrap; }",
+    "  .wrap { overflow-x:auto; } th, td { white-space:nowrap; } details td:last-child { white-space:normal; min-width:22rem; } summary { cursor:pointer; padding:0.4rem; }",
     `<h1>Guard curve</h1>
 <p class="meta">${escapeHtml(new Date().toISOString())} · ${rows.length} guards · ${fights} fights · ${durationSec.toFixed(0)} s · level ${level} · faith ${faith} · teams ${escapeHtml(options.teams.join(", "))}</p>
-<p class="meta">Real engine fights from full HP with the starting items and no artifacts, played by the random-play team policy. Rounds count won fights only.</p>
+<p class="meta">Real engine fights from full HP with the starting items and ${LOADOUT_VERSION} equipment, played by the random-play team policy. Rounds count won fights only.</p>
+${warning ? `<p><strong>${warning}</strong></p>` : ""}
 ${changes ? `<h2>Against baseline</h2><div class="wrap">${table(
     ["Guard", "Win before", "Win now", "Hp lost change", "Rounds change"],
     changes.filter((c) => c.notable).map((c) => [c.key, c.before ? pct(c.before.winRate) : "-", c.now ? pct(c.now.winRate) : "-", pct(c.hpLost), c.roundsMedian])
@@ -89,7 +112,10 @@ ${changes ? `<h2>Against baseline</h2><div class="wrap">${table(
 <div class="wrap">${table(
     ["Guard", "Tier", "Floor", "Level", "Fights", "Win", "95% interval", "Timed out", "Rounds p10", "Rounds median", "Rounds p90", "Hp lost", "Deaths", "Mp used", "Items used", ...teams.map((t) => t.name)],
     rows.map((r) => [r.id, r.tier, r.depth, r.level, r.fights, pct(r.winRate), `${pct(r.winLow)}-${pct(r.winHigh)}`, r.timedOut, r.roundsP10, r.roundsMedian, r.roundsP90, pct(r.hpLost), r.deaths.toFixed(2), pct(r.mpUsed), r.itemsUsed.toFixed(1), ...r.teams.map((t) => pct(t.winRate))])
-  )}</div>`
+  )}</div>
+<h2>Equipment by encounter</h2>
+<p>Counts show appearances at grade 0 / +1. Draws are per character per fight, without replacement.</p>
+${rows.map(equipmentTable).join("\n")}`
   )
 );
 console.log(`report: ${join(outDir, "report.html")}\ndata:   ${join(outDir, "curve.json")}`);

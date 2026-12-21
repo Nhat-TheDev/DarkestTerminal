@@ -1,9 +1,10 @@
+import { artifactWearerDirectDamageBonus } from "./artifactEffects";
 import type { SkillEffect, CombatStat, LogEntry, DamageType, Id } from "../types";
 import { COMBAT_FX } from "../data/combatFx";
 import { getStatusEffect, statusSatisfiesRequirement } from "../data/statusEffects";
 import { BALANCE } from "../data/balanceConfig";
 import { resolveRaceProfile } from "../data/monsterRaces";
-import { type Actor, isCharacter, isSummon, isMonster, getFearAccuracyPenalty, getFearDamagePenalty, combatFearTier, type ResolveContext, clamp } from "./actors";
+import { isPlayerSide, type Actor, isCharacter, isSummon, isMonster, getFearAccuracyPenalty, getFearDamagePenalty, combatFearTier, type ResolveContext, clamp } from "./actors";
 import { isHelpfulStatusEffect } from "./statusRoles";
 
 function statusAccuracyPenaltyPercent(source: Actor): number {
@@ -77,10 +78,10 @@ export function statusDamageAfterDefense(actor: Actor, amount: number, ignoreDef
   return mitigatedOffense(amount, (defense * BALANCE.combat.statusDamageDefensePercentByTier[actor.tier]) / 100);
 }
 
-export function raceMultiplierFor(target: Actor, damageType: DamageType): number {
+export function raceMultiplierFor(target: Actor, damageType: DamageType, ignoreResistance = false): number {
   if (!isMonster(target)) return 1;
   const profile = resolveRaceProfile(target.race, target.subRace, target.traitIds ?? []);
-  const resist = profile.resistPercent[damageType];
+  const resist = ignoreResistance ? 0 : profile.resistPercent[damageType];
   const statusWeak = target.activeStatusEffects.reduce((sum, s) => sum + (getStatusEffect(s.statusEffectId).weakPercent?.[damageType] ?? 0), 0);
   const weak = clamp(profile.weakPercent[damageType] + statusWeak, 0, 100);
   return (1 - resist / 100) * (1 + weak / 100);
@@ -93,6 +94,14 @@ export function outcome(actor: Actor, kind: keyof typeof COMBAT_FX.outcomes, sou
 
 export function damageReaction(actor: Actor, damage: number, visual: string | null, sourceId?: Id): Pick<LogEntry, "effect"> {
   return damage > 0 && visual ? { effect: { targetId: actor.id, ...(sourceId ? { sourceId } : {}), visual, damage } } : {};
+}
+
+export function artifactDirectDamageExposure(source: Actor, target: Actor, ownNativeDirect = false): number {
+  if (!isPlayerSide(source) || !isMonster(target)) return 0;
+  return target.activeStatusEffects.reduce((sum, active) => ownNativeDirect || active.artifactMark
+    ? sum + (active.artifactDirectExposurePercent ?? getStatusEffect(active.statusEffectId).artifactDirectExposurePercent ?? 0)
+    : sum,
+  ownNativeDirect && isCharacter(source) ? artifactWearerDirectDamageBonus(source, target) : 0);
 }
 
 /** The offense a detonating or stepping status freezes when placed; undefined for any other status. */
@@ -108,6 +117,11 @@ export function harmfulStatusCount(actor: Actor): number {
 }
 
 /** `lowHpHealBonus`'s share for this recipient: 0 at full HP, rising evenly to `maxBonusPercent` at `fullBonusBelowHpPercent` of max HP and below. */
+export function effectiveNormalHeal(target: Actor, effect: SkillEffect, hp: number, base: number, multiplier: number): number {
+  const lowHpBoost = effect.lowHpHealBonus ? 1 + lowHpHealBonusPercent({ ...target, hp }, effect.lowHpHealBonus) / 100 : 1;
+  return Math.max(0, Math.min(target.maxHp - hp, Math.round(base * multiplier * lowHpBoost)));
+}
+
 export function lowHpHealBonusPercent(target: Actor, bonus: { maxBonusPercent: number; fullBonusBelowHpPercent: number }): number {
   const hpPercent = (target.hp / target.maxHp) * 100;
   const span = 100 - bonus.fullBonusBelowHpPercent;

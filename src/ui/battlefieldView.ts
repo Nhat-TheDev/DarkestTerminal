@@ -185,7 +185,7 @@ export class BattlefieldView {
     const gap = battlefieldSlotGap(partyUnits.map((u) => u.sprite), enemyUnits.map((u) => u.sprite));
 
     const partyBlock = buildSideBlock(partyUnits, gap);
-    const partyWidth = Math.max(...partyBlock.map((row) => row.reduce((sum, chunk) => sum + chunk.text.length, 0)));
+    const partyWidth = partyBlock[0]!.length;
     const anchors = sideCombatFxAnchors(partyUnits, "party", 0, gap);
 
     const room = getRoom(s.floor, s.currentRoomId);

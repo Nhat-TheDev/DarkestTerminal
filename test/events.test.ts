@@ -1,3 +1,4 @@
+import { createArtifactInstance } from "../src/engine/artifactInstances";
 import { captureChoiceNarration, resolveChoiceNarration } from "../src/engine/choiceNarration";
 import { bloodAltarPay } from "../src/engine/events/bloodAltar";
 import { describe, test, expect } from "bun:test";
@@ -6,13 +7,14 @@ import { getRoom, moveToRoom, pickEventText } from "../src/engine/dungeon";
 import { rollArtifact, rollArtifactWithMinRarity, rollArtifactOrCursed, getArtifact } from "../src/data/artifacts";
 import { rollEvent, EVENTS, getEvent, assertEventDataConsistent, eventTexts, eventTextParts, plainEventText } from "../src/data/events";
 import { curseAggroBoostSum } from "../src/engine/artifacts";
-import { removeArtifactFromCharacter } from "../src/engine/party";
+import { grantArtifact, recomputeAllPartyStats, removeArtifactFromCharacter } from "../src/engine/party";
+import { drainSatiety } from "../src/engine/survival";
 import { MERCHANT_PRICE_COINS } from "../src/engine/events/merchant";
 import { spawnEventGuardianMonsters } from "../src/data/floor";
 import { spawnMonster } from "../src/data/monsters";
 import { Game } from "../src/engine/game";
 import { armEventExit, pickReflectionPrompt } from "../src/engine/events/shared";
-import { makeCtx } from "./helpers";
+import { artifactFixtureId, artifactFixtures, makeCtx } from "./helpers";
 import { BALANCE } from "../src/data/balanceConfig";
 import { getItem } from "../src/data/items";
 import { t } from "../src/data/strings";
@@ -190,7 +192,7 @@ describe("events", () => {
     game.state.coins = cost;
     expect(game.merchantPurchase(0)).toBeNull();
     expect(game.state.coins).toBe(0);
-    expect(game.state.pendingArtifactDecision?.artifactId).toBe("iron-gauntlet");
+    expect(game.state.pendingArtifactDecision?.artifact.artifactId).toBe("iron-gauntlet");
     expect(getRoom(game.state.floor, game.state.currentRoomId).cleared).toBe(true);
 
     const game2 = new Game(5);
@@ -233,7 +235,7 @@ describe("events", () => {
     forceEventRoom(game, "cursed-shrine");
     game.state.activeEvent = { eventId: "cursed-shrine", offerArtifactIds: ["blackened-locket"] };
     expect(game.cursedShrineDecide(true)).toBeNull();
-    expect(game.state.pendingArtifactDecision?.artifactId).toBe("blackened-locket");
+    expect(game.state.pendingArtifactDecision?.artifact.artifactId).toBe("blackened-locket");
     expect(game.state.pendingArtifactDecision?.forceEquip).toBe(true); // isCursed auto-detected
 
     const game2 = new Game(9);
@@ -249,23 +251,23 @@ describe("events", () => {
     game.state.activeEvent = { eventId: "twin-altars", offerArtifactIds: ["iron-gauntlet", "sharp-claw"] };
     const c = game.state.party[0]!;
     expect(game.twinAltarsChoose(0)).toBeNull();
-    expect(game.state.pendingArtifactDecision).toEqual({ artifactId: "iron-gauntlet", forceEquip: true });
+    expect(game.state.pendingArtifactDecision).toMatchObject({ artifact: { artifactId: "iron-gauntlet" }, forceEquip: true });
     expect(game.resolveArtifactEquip(c.id)).toBeNull();
-    expect(c.equippedArtifactIds).toContain("iron-gauntlet");
+    expect(c.equippedArtifacts.map((artifact) => artifact.artifactId)).toContain("iron-gauntlet");
 
     const game2 = new Game(11);
     const c2 = game2.state.party[0]!;
     for (const id of ["ancient-sword", "heart-of-stone", "eternal-vial"]) {
-      game2.state.pendingArtifactDecision = { artifactId: id, forceEquip: false };
+      grantArtifact(game2.state, id);
       expect(game2.resolveArtifactEquip(c2.id)).toBeNull();
     }
     forceEventRoom(game2, "twin-altars");
     game2.state.activeEvent = { eventId: "twin-altars", offerArtifactIds: ["iron-gauntlet", "sharp-claw"] };
     expect(game2.twinAltarsChoose(0)).toBeNull();
     expect(game2.resolveArtifactEquip(c2.id)).not.toBeNull(); // full, no replaceArtifactId
-    expect(game2.resolveArtifactEquip(c2.id, "ancient-sword")).toBeNull();
-    expect(c2.equippedArtifactIds).toContain("iron-gauntlet");
-    expect(c2.equippedArtifactIds).not.toContain("ancient-sword");
+    expect(game2.resolveArtifactEquip(c2.id, artifactFixtureId([c2], "ancient-sword"))).toBeNull();
+    expect(c2.equippedArtifacts.map((artifact) => artifact.artifactId)).toContain("iron-gauntlet");
+    expect(c2.equippedArtifacts.map((artifact) => artifact.artifactId)).not.toContain("ancient-sword");
   });
 
   test("sacrifice removes an artifact and rolls at/above its rarity", () => {
@@ -275,9 +277,9 @@ describe("events", () => {
     let sawSubUnique = false;
     for (let i = 0; i < 60 && !sawSubUnique; i++) {
       forceEventRoom(game, "sacrificial-circle");
-      c.equippedArtifactIds = ["scholars-insight"];
-      expect(game.sacrifice("scholars-insight")).toBeNull();
-      const rarity = getArtifact(game.state.pendingArtifactDecision!.artifactId).rarity;
+      c.equippedArtifacts = artifactFixtures("bloodthirsty-blade");
+      expect(game.sacrifice(artifactFixtureId(game.state.party, "bloodthirsty-blade"))).toBeNull();
+      const rarity = getArtifact(game.state.pendingArtifactDecision!.artifact.artifactId).rarity;
       if (rarity === "common" || rarity === "rare") sawSubUnique = true;
       game.acknowledgeChoiceNarration();
       game.state.pendingArtifactDecision = null;
@@ -290,16 +292,16 @@ describe("events", () => {
     const game = new Game(12);
     forceEventRoom(game, "sacrificial-circle");
     const c = game.state.party[0]!;
-    c.equippedArtifactIds = ["scholars-insight", "scholars-insight"];
-    expect(game.sacrifice("scholars-insight")).toBeNull();
+    c.equippedArtifacts = artifactFixtures("scholars-insight", "scholars-insight");
+    expect(game.sacrifice(artifactFixtureId(game.state.party, "scholars-insight"))).toBeNull();
     expect(getRoom(game.state.floor, game.state.currentRoomId).cleared).toBe(true);
     expect(game.state.narrativeCounters.artifactsSacrificed).toBe(1);
     expect(game.state.pendingEventExit).toEqual({ eventId: "sacrificial-circle", withReflection: true });
     expect(game.state.pendingChoiceNarration?.caseKey).toBe("sacrifice");
     game.acknowledgeChoiceNarration();
     game.state.pendingArtifactDecision = null;
-    expect(game.sacrifice("scholars-insight")).not.toBeNull();
-    expect(c.equippedArtifactIds).toEqual(["scholars-insight"]);
+    expect(game.sacrifice(artifactFixtureId(game.state.party, "scholars-insight"))).not.toBeNull();
+    expect(c.equippedArtifacts.map((artifact) => artifact.artifactId)).toEqual(["scholars-insight"]);
     expect(game.state.narrativeCounters.artifactsSacrificed).toBe(1);
   });
 
@@ -343,14 +345,14 @@ describe("events", () => {
       }
       if (game.state.pendingArtifactDecision && !game.state.activeEvent?.gambleState) {
         jackpotHit = true;
-        expect(getArtifact(game.state.pendingArtifactDecision.artifactId).rarity).toBe("epic");
-        expect(game.state.secondJackpotArtifactId).not.toBeNull();
+        expect(getArtifact(game.state.pendingArtifactDecision.artifact.artifactId).rarity).toBe("epic");
+        expect(game.state.secondJackpotArtifact).not.toBeNull();
         const c = game.state.party[0]!;
         expect(game.resolveArtifactEquip(c.id)).toBeNull();
         // the 2nd jackpot artifact chains in automatically once the 1st decision resolves
         expect(game.state.pendingArtifactDecision).not.toBeNull();
-        expect(getArtifact(game.state.pendingArtifactDecision!.artifactId).rarity).toBe("epic");
-        expect(game.state.secondJackpotArtifactId).toBeNull();
+        expect(getArtifact(game.state.pendingArtifactDecision!.artifact.artifactId).rarity).toBe("epic");
+        expect(game.state.secondJackpotArtifact).toBeNull();
       }
     }
     expect(jackpotHit).toBe(true);
@@ -360,19 +362,19 @@ describe("events", () => {
     const game = new Game(13);
     forceEventRoom(game, "wandering-hermit");
     const c = game.state.party[0]!;
-    c.equippedArtifactIds.push("blackened-locket"); // isCursed
+    c.equippedArtifacts.push(...artifactFixtures("blackened-locket")); // isCursed
     game.state.coins = 50;
-    expect(game.hermitExchangeFortune("blackened-locket")).toBeNull();
+    expect(game.hermitExchangeFortune(artifactFixtureId(game.state.party, "blackened-locket"))).toBeNull();
     expect(game.state.coins).toBe(0);
-    expect(c.equippedArtifactIds).not.toContain("blackened-locket");
+    expect(c.equippedArtifacts.map((artifact) => artifact.artifactId)).not.toContain("blackened-locket");
     expect(game.state.pendingArtifactDecision).not.toBeNull();
 
     const game2 = new Game(14);
     forceEventRoom(game2, "wandering-hermit");
     const c2 = game2.state.party[0]!;
-    c2.equippedArtifactIds.push("iron-gauntlet");
+    c2.equippedArtifacts.push(...artifactFixtures("iron-gauntlet"));
     game2.state.coins = 49;
-    expect(game2.hermitExchangeFortune("iron-gauntlet")).not.toBeNull(); // not enough coins
+    expect(game2.hermitExchangeFortune(artifactFixtureId(game2.state.party, "iron-gauntlet"))).not.toBeNull(); // not enough coins
   });
 
   test("collapsedFloorAttempt costs HP, grants an artifact rolled from the depth-scaled boss odds on success", () => {
@@ -387,7 +389,7 @@ describe("events", () => {
       expect(game.collapsedFloorAttempt(c.id)).toBeNull();
       expect(c.hp).toBeLessThan(hpBefore);
       if (game.state.pendingArtifactDecision) {
-        expect(["unique", "epic"]).toContain(getArtifact(game.state.pendingArtifactDecision.artifactId).rarity);
+        expect(["unique", "epic"]).toContain(getArtifact(game.state.pendingArtifactDecision.artifact.artifactId).rarity);
         sawSuccess = true;
       } else {
         sawFailure = true;
@@ -397,28 +399,41 @@ describe("events", () => {
     expect(sawFailure).toBe(true);
   });
 
-  test("curseAggroBoost adds flat aggro; Shackle of Hunger trades defense for attack", () => {
-    const { ctx } = makeCtx();
-    const c = ctx.party[0]!;
-    c.equippedArtifactIds.push("unstable-core");
-    expect(curseAggroBoostSum(c)).toBe(25);
+  test("Shackle of Hunger raises drain and trades Defense for attack and magic below half Satiety", () => {
+    const game = new Game(15, ["mage", "knight", "rogue", "acolyte"]);
+    const wearer = game.state.party[0]!;
+    const { attack, defense, magicPower } = wearer;
+    game.state.satiety = 60;
+    grantArtifact(game.state, "shackle-of-hunger");
+    expect(game.resolveArtifactEquip(wearer.id)).toBeNull();
+    expect(getArtifact("shackle-of-hunger").rarity).toBe("unique");
+    expect(wearer.defense).toBe(defense);
+    expect(wearer.attack).toBe(attack + 12);
+    expect(wearer.magicPower).toBe(magicPower);
 
-    const shackle = getArtifact("shackle-of-hunger");
-    expect(shackle.effects).toEqual([
-      { kind: "statBoost", stat: "defense", amount: -6 },
-      { kind: "statBoost", stat: "attack", amount: 8 },
-    ]);
+    drainSatiety(game.state, 10, []);
+    expect(game.state.satiety).toBe(48);
+    recomputeAllPartyStats(game.state);
+    expect(wearer.attack).toBe(attack + 13);
+    expect(wearer.magicPower).toBe(magicPower + Math.round(magicPower * 0.3));
+    expect(wearer.defense).toBe(defense - 2);
+    drainSatiety(game.state, 10, []);
+    expect(game.state.satiety).toBe(33);
   });
 
-  test("recomputeCharacterStats applies curseAggroBoost on equip, removes it on unequip", () => {
+  test("Unstable Core adds its MP stat package on equip without changing Aggro", () => {
     const game = new Game(15);
     const c = game.state.party[0]!;
     const baseAggro = c.aggro;
-    game.state.pendingArtifactDecision = { artifactId: "unstable-core", forceEquip: false };
+    const baseMp = c.maxMp;
+    grantArtifact(game.state, "unstable-core");
     expect(game.resolveArtifactEquip(c.id)).toBeNull();
-    expect(c.aggro).toBe(baseAggro + 25);
-    expect(removeArtifactFromCharacter(game.state, c.id, "unstable-core")).toBeNull();
+    expect(curseAggroBoostSum(c)).toBe(0);
     expect(c.aggro).toBe(baseAggro);
+    expect(c.maxMp).toBe(baseMp + 30);
+    expect(removeArtifactFromCharacter(game.state, c.id, artifactFixtureId([c], "unstable-core"))).toBeNull();
+    expect(c.aggro).toBe(baseAggro);
+    expect(c.maxMp).toBe(baseMp);
   });
 });
 
@@ -650,8 +665,8 @@ describe("Chain 2/3: The Circle Remembers & Blood Debt (docs/gameplay-decisions/
 
     for (let i = 0; i < 4; i++) {
       forceEventRoom(game, "sacrificial-circle");
-      c.equippedArtifactIds = ["scholars-insight"];
-      expect(game.sacrifice("scholars-insight")).toBeNull();
+      c.equippedArtifacts = artifactFixtures("scholars-insight");
+      expect(game.sacrifice(artifactFixtureId(game.state.party, "scholars-insight"))).toBeNull();
       game.acknowledgeChoiceNarration();
       game.state.pendingArtifactDecision = null;
       game.state.pendingEventExit = null;
@@ -665,8 +680,8 @@ describe("Chain 2/3: The Circle Remembers & Blood Debt (docs/gameplay-decisions/
     moveToRoom(game.state, target1.id, game.ctx);
     expect(game.state.message).toBe(plainEventText(EVENTS.find((e) => e.id === "sacrificial-circle")!.description)); // still below 5
 
-    c.equippedArtifactIds = ["scholars-insight"];
-    expect(game.sacrifice("scholars-insight")).toBeNull();
+    c.equippedArtifacts = artifactFixtures("scholars-insight");
+    expect(game.sacrifice(artifactFixtureId(game.state.party, "scholars-insight"))).toBeNull();
     expect(game.state.narrativeCounters.artifactsSacrificed).toBe(5);
 
     const escalated = EVENTS.find((e) => e.id === "sacrificial-circle")!.chainEscalatedDescription;
@@ -750,8 +765,8 @@ describe("Chain 2/3: The Circle Remembers & Blood Debt (docs/gameplay-decisions/
     const c = game.state.party[0]!;
     for (let i = 0; i < BALANCE.events.circleRemembersThreshold2; i++) {
       forceEventRoom(game, "sacrificial-circle");
-      c.equippedArtifactIds = ["scholars-insight"];
-      expect(game.sacrifice("scholars-insight")).toBeNull();
+      c.equippedArtifacts = artifactFixtures("scholars-insight");
+      expect(game.sacrifice(artifactFixtureId(game.state.party, "scholars-insight"))).toBeNull();
       game.acknowledgeChoiceNarration();
       game.state.pendingArtifactDecision = null;
       game.state.pendingEventExit = null;
@@ -900,10 +915,10 @@ describe("§8.6: Post-event reflection choice (docs/gameplay-decisions/08-events
   test("completing a trade (hermitExchangeFortune) triggers a reflection end-to-end", () => {
     const game = new Game(65);
     const c = game.state.party[0]!;
-    c.equippedArtifactIds = ["scholars-insight"];
+    c.equippedArtifacts = artifactFixtures("scholars-insight");
     game.state.coins = BALANCE.events.wanderingHermitExchangeCostCoins;
     forceEventRoom(game, "wandering-hermit");
-    expect(game.hermitExchangeFortune("scholars-insight")).toBeNull();
+    expect(game.hermitExchangeFortune(artifactFixtureId(game.state.party, "scholars-insight"))).toBeNull();
     expect(game.state.pendingEventExit).toEqual({ eventId: "wandering-hermit", withReflection: true });
   });
 
@@ -963,9 +978,9 @@ describe("§8.6: Post-event reflection choice (docs/gameplay-decisions/08-events
     expect(c.hp).toBe(hp);
     expect(game.state.narrativeCounters.altarPaymentsCount).toBe(1);
     expect(game.collapsedFloorAttempt(c.id)?.reason).toBe(t("errors.nothingToDecide"));
-    c.equippedArtifactIds = ["scholars-insight"];
+    c.equippedArtifacts = artifactFixtures("scholars-insight");
     const coins = game.state.coins;
-    expect(game.hermitExchangeFortune("scholars-insight")?.reason).toBe(t("errors.nothingToDecide"));
+    expect(game.hermitExchangeFortune(artifactFixtureId(game.state.party, "scholars-insight"))?.reason).toBe(t("errors.nothingToDecide"));
     expect(game.state.coins).toBe(coins);
   });
 
@@ -1005,8 +1020,8 @@ describe("Part C.2: chain tier 3 (10-event-narrative.md)", () => {
     const c = game.state.party[0]!;
     for (let i = 0; i < BALANCE.events.circleRemembersThreshold3; i++) {
       forceEventRoom(game, "sacrificial-circle");
-      c.equippedArtifactIds = ["scholars-insight"];
-      expect(game.sacrifice("scholars-insight")).toBeNull();
+      c.equippedArtifacts = artifactFixtures("scholars-insight");
+      expect(game.sacrifice(artifactFixtureId(game.state.party, "scholars-insight"))).toBeNull();
       game.acknowledgeChoiceNarration();
       game.state.pendingArtifactDecision = null;
       game.state.pendingEventExit = null;
@@ -1178,8 +1193,8 @@ describe("Part B.1: cross-event continuity (10-event-narrative.md)", () => {
     const game = new Game(99);
     forceEventRoom(game, "sacrificial-circle");
     const c = game.state.party[0]!;
-    c.equippedArtifactIds = ["scholars-insight"];
-    expect(game.sacrifice("scholars-insight")).toBeNull();
+    c.equippedArtifacts = artifactFixtures("scholars-insight");
+    expect(game.sacrifice(artifactFixtureId(game.state.party, "scholars-insight"))).toBeNull();
     expect(game.state.eventOutcomes["sacrificial-circle"]).toBe("sacrificed");
     game.acknowledgeChoiceNarration();
     game.state.pendingArtifactDecision = null;
@@ -1291,7 +1306,7 @@ describe("Part C.3/D: depth gates and once-lifetime events (10-event-narrative.m
       const game = new Game(seed);
       forceEventRoom(game, "waiting-supplies");
       expect(game.openChest()).toBeNull();
-      expect(game.state.pendingArtifactDecision?.artifactId).toBe("travelers-ration");
+      expect(game.state.pendingArtifactDecision?.artifact.artifactId).toBe("travelers-ration");
     }
   });
 
@@ -1409,10 +1424,10 @@ describe("Part E: The Wanderer (10-event-narrative.md)", () => {
 
   test("resolving it grants no artifact", () => {
     const game = new Game(128);
-    const before = game.state.party[0]!.equippedArtifactIds.length;
+    const before = game.state.party[0]!.equippedArtifacts.length;
     forceEventRoom(game, "the-wanderer");
     expect(game.openChest()).toBeNull();
-    expect(game.state.party[0]!.equippedArtifactIds.length).toBe(before);
+    expect(game.state.party[0]!.equippedArtifacts.length).toBe(before);
     expect(game.state.pendingArtifactDecision).toBeFalsy();
   });
 
@@ -1472,7 +1487,7 @@ describe("waystone-shard's restricted drop source (10-event-narrative.md §F.4)"
       const c = game.state.party[0]!;
       c.hp = c.maxHp;
       game.bloodAltarPay(c.id);
-      expect(game.state.pendingArtifactDecision?.artifactId).not.toBe("waystone-shard");
+      expect(game.state.pendingArtifactDecision?.artifact.artifactId).not.toBe("waystone-shard");
       game.state.narrativeCounters.altarPaymentsCount = BALANCE.events.bloodDebtThreshold2 - 1; // hold below threshold
     }
   });
@@ -1486,7 +1501,7 @@ describe("waystone-shard's restricted drop source (10-event-narrative.md §F.4)"
       game.state.narrativeCounters.altarPaymentsCount = BALANCE.events.bloodDebtThreshold2;
       forceEventRoom(game, "blood-altar");
       game.bloodAltarPay(c.id);
-      if (game.state.pendingArtifactDecision?.artifactId === "waystone-shard") sawIt = true;
+      if (game.state.pendingArtifactDecision?.artifact.artifactId === "waystone-shard") sawIt = true;
       game.acknowledgeChoiceNarration();
       game.state.pendingArtifactDecision = null;
     }
@@ -1499,21 +1514,21 @@ describe("Event-tied artifacts now wired (07-items-artifacts.md)", () => {
     const game = new Game(206);
     forceEventRoom(game, "vigil-candle");
     game.openChest();
-    expect(game.state.pendingArtifactDecision?.artifactId).toBe("vigil-cloth");
+    expect(game.state.pendingArtifactDecision?.artifact.artifactId).toBe("vigil-cloth");
   });
 
   test("broken-seal grants exactly torn-lock-plate", () => {
     const game = new Game(207);
     forceEventRoom(game, "broken-seal");
     game.openChest();
-    expect(game.state.pendingArtifactDecision?.artifactId).toBe("torn-lock-plate");
+    expect(game.state.pendingArtifactDecision?.artifact.artifactId).toBe("torn-lock-plate");
   });
 
   test("half-a-warning grants exactly worn-chalk-stub", () => {
     const game = new Game(208);
     forceEventRoom(game, "half-a-warning");
     game.openChest();
-    expect(game.state.pendingArtifactDecision?.artifactId).toBe("worn-chalk-stub");
+    expect(game.state.pendingArtifactDecision?.artifact.artifactId).toBe("worn-chalk-stub");
   });
 });
 
@@ -1719,7 +1734,7 @@ describe("choice narration resolution", () => {
     expect(bloodAltarPay(game.state, game.ctx, actor.id)).toBeNull();
     const narration = resolveChoiceNarration(before, game.state, "pay", { characterId: actor.id });
     expect(narration.result.hpChanges).toEqual([{ characterId: actor.id, name: actor.name, before: hp, after: actor.hp }]);
-    expect(narration.result.offeredArtifacts?.[0]?.name).toBe(getArtifact(game.state.pendingArtifactDecision!.artifactId).name);
+    expect(narration.result.offeredArtifacts?.[0]?.name).toBe(getArtifact(game.state.pendingArtifactDecision!.artifact.artifactId).name);
     expect(narration.text).toContain(actor.name);
   });
 });
@@ -1792,7 +1807,7 @@ describe("choice narration edge cases", () => {
       const before = captureChoiceNarration(game.state)!;
       game.ctx.rng.chance = () => true;
       expect(game.gamblingDenEnter()).toBeNull();
-      game.state.secondJackpotArtifactId = game.state.pendingArtifactDecision!.artifactId;
+      game.state.secondJackpotArtifact = createArtifactInstance(game.state, game.state.pendingArtifactDecision!.artifact.artifactId);
       const narration = resolveChoiceNarration(before, game.state, "enter");
       expect(narration.caseKey).toBe("jackpot");
       expect(narration.result.gamble).toEqual({ round: 1, potBefore: before.coins, potAfter: 0, outcome: "jackpot" });
@@ -1846,10 +1861,10 @@ describe("choice narration snapshots", () => {
     const actor = game.state.party[0]!;
     actor.maxHp = 1;
     actor.hp = 1;
-    actor.equippedArtifactIds = ["iron-gauntlet", "iron-gauntlet"];
+    actor.equippedArtifacts = artifactFixtures("iron-gauntlet", "iron-gauntlet");
     const before = captureChoiceNarration(game.state)!;
     expect(bloodAltarPay(game.state, game.ctx, actor.id)).toBeNull();
-    actor.equippedArtifactIds.pop();
+    actor.equippedArtifacts.pop();
     const result = resolveChoiceNarration(before, game.state, "pay", { characterId: actor.id }).result;
     expect(result.hpChanges).toEqual([{ characterId: actor.id, name: actor.name, before: 1, after: 1 }]);
     expect(result.removedArtifacts).toEqual([{ artifactId: "iron-gauntlet", name: getArtifact("iron-gauntlet").name }]);
@@ -1896,10 +1911,10 @@ test("Game narrates supported event choices and rejects invalid actions", () => 
     ["cursed-shrine", "decline", g => { g.state.activeEvent = { eventId: "cursed-shrine", offerArtifactIds: ["blackened-locket"] }; return g.cursedShrineDecide(false); }],
     ["twin-altars", "chooseFirst", g => { g.state.activeEvent = { eventId: "twin-altars", offerArtifactIds: ["iron-gauntlet", "sharp-claw"] }; return g.twinAltarsChoose(0); }],
     ["twin-altars", "chooseSecond", g => { g.state.activeEvent = { eventId: "twin-altars", offerArtifactIds: ["iron-gauntlet", "sharp-claw"] }; return g.twinAltarsChoose(1); }],
-    ["sacrificial-circle", "sacrifice", g => { g.state.party[0]!.equippedArtifactIds = ["scholars-insight"]; return g.sacrifice("scholars-insight"); }],
+    ["sacrificial-circle", "sacrifice", g => { g.state.party[0]!.equippedArtifacts = artifactFixtures("scholars-insight"); return g.sacrifice(artifactFixtureId(g.state.party, "scholars-insight")); }],
     ["sacrificial-circle", "leave.legacy", g => g.sacrificeLeave()],
     ["gambling-den", "leave", g => { g.state.activeEvent = { eventId: "gambling-den", offerArtifactIds: [] }; return g.gamblingDenLeave(); }],
-    ["wandering-hermit", "exchange", g => { g.state.coins = 999; g.state.party[0]!.equippedArtifactIds = ["iron-gauntlet"]; return g.hermitExchangeFortune("iron-gauntlet"); }],
+    ["wandering-hermit", "exchange", g => { g.state.coins = 999; g.state.party[0]!.equippedArtifacts = artifactFixtures("iron-gauntlet"); return g.hermitExchangeFortune(artifactFixtureId(g.state.party, "iron-gauntlet")); }],
     ["wandering-hermit", "leave", g => g.hermitLeave()],
     ["collapsed-floor", "leave", g => g.collapsedFloorLeave()],
     ["guardian-fight", "fight", g => g.enterGuardianFight()],
@@ -1922,10 +1937,10 @@ test("Game narrates supported event choices and rejects invalid actions", () => 
 test("ritual visit history is updated only after a successful offering", () => {
   const game = new Game(1);
   const room = forceEventRoom(game, "sacrificial-circle");
-  expect(game.sacrifice("scholars-insight")).not.toBeNull();
+  expect(game.sacrifice(artifactFixtureId(game.state.party, "scholars-insight"))).not.toBeNull();
   expect(room.eventSacrificesThisVisit).toBeUndefined();
-  game.state.party[0]!.equippedArtifactIds = ["scholars-insight"];
-  expect(game.sacrifice("scholars-insight")).toBeNull();
+  game.state.party[0]!.equippedArtifacts = artifactFixtures("scholars-insight");
+  expect(game.sacrifice(artifactFixtureId(game.state.party, "scholars-insight"))).toBeNull();
   expect(room.eventSacrificesThisVisit).toBe(1);
   game.acknowledgeChoiceNarration();
   game.state.pendingArtifactDecision = null;

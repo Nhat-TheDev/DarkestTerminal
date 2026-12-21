@@ -1,3 +1,4 @@
+import { artifactFixtures } from "./helpers";
 import { describe, test, expect } from "bun:test";
 import { advanceBar } from "../src/engine/monsterBars";
 import { existsSync, rmSync } from "node:fs";
@@ -91,7 +92,7 @@ describe("hasLeaveEscapeArtifactEquipped", () => {
   test("true only when a party member has it equipped", () => {
     const game = new Game(408);
     expect(hasLeaveEscapeArtifactEquipped(game.state)).toBe(false);
-    game.state.party[0]!.equippedArtifactIds = ["waystone-shard"];
+    game.state.party[0]!.equippedArtifacts = artifactFixtures("waystone-shard");
     expect(hasLeaveEscapeArtifactEquipped(game.state)).toBe(true);
   });
 });
@@ -231,7 +232,7 @@ describe("Game.pickEndingChoice", () => {
     const game2 = new Game(418);
     toFloor100BossCleared(game2);
     game2.state.narrativeCounters.freeRewardsTakenCount = BALANCE.events.freeTakenThreshold;
-    game2.state.party[0]!.equippedArtifactIds = ["waystone-shard"];
+    game2.state.party[0]!.equippedArtifacts = artifactFixtures("waystone-shard");
     game2.advanceToNextFloor();
     game2.pickEndingChoice("leave");
     expect(game2.state.gameOver).toBe("leaveEscaped");
@@ -343,9 +344,17 @@ describe("Part F.5: Continue → the founder encounter", () => {
     game.enterFounderFight();
     game.state.combat!.phase = "over";
     game.state.combat!.outcome = "victory";
-    getRoom(game.state.floor, game.state.currentRoomId).cleared = true;
+    const room = getRoom(game.state.floor, game.state.currentRoomId);
+    game.ctx.monsters.find((monster) => monster.id === room.monsterIds[0])!.hp = 0;
+    room.cleared = true;
     expect(game.clearFinishedCombat()).toBe(true);
-    withTempleChance(chance, () => game.advanceToNextFloor());
+    game.dismissFloorMilestoneMessage();
+    game.state.pendingJournalFind = null;
+    game.state.pendingJournal = null;
+    game.nextPostBossStage();
+    expect(game.completePostBossCamp(false)).toBeNull();
+    expect(game.skipForge()).toBeNull();
+    withTempleChance(chance, () => game.advancePostBoss());
     expect(game.state.floor.depth).toBe(FOUNDER_FLOOR_DEPTH + 1);
     expect(game.state.floor.rooms.some((room) => room.type === "temple")).toBe(chance === 1);
     expect(getRoom(game.state.floor, game.state.currentRoomId).type).toBe(chance === 1 ? "temple" : "combat");
@@ -501,13 +510,13 @@ describe("Part F.2: the cross-run persistence layer for Ending 1 (Stay)", () => 
     resetProfile();
     addRetiredCharacter(SLOT, "rogue");
     const game = new Game(507, undefined, undefined, undefined, false, SLOT);
-    const before = game.state.party[0]!.equippedArtifactIds.length;
+    const before = game.state.party[0]!.equippedArtifacts.length;
     const room = getRoom(game.state.floor, game.state.currentRoomId);
     room.type = "event";
     room.cleared = false;
     room.rolledEventId = "the-one-who-stayed";
     game.openChest();
-    expect(game.state.party[0]!.equippedArtifactIds.length).toBe(before);
+    expect(game.state.party[0]!.equippedArtifacts.length).toBe(before);
     expect(game.state.pendingArtifactDecision).toBeFalsy();
   });
 });

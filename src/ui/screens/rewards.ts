@@ -18,6 +18,7 @@ export function handleKey(ctx: ScreenContext, ui: RewardsUiState, key: KeyEvent,
     return;
   }
   if (key.name === "return") {
+    ctx.game.acknowledgePostBossRewards();
     proceedAfterVictory(ctx);
     return;
   }

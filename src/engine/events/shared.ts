@@ -1,8 +1,9 @@
+import { findEquippedArtifact } from "../artifactInstances";
 import type { Character, EventDefinition, EventKind, GameState, Id, Room } from "../../types";
 import type { PartyActionError } from "../party";
 import type { EngineContext } from "../combat";
 import { t } from "../../data/strings";
-import { getRoom } from "../dungeon";
+import { applyRoomCompletionSatiety, getRoom } from "../dungeon";
 import { escalationThreshold, getEvent } from "../../data/events";
 import { BALANCE } from "../../data/balanceConfig";
 import { isInert } from "../../data/statusEffects";
@@ -40,6 +41,7 @@ export function activeEventOfKind(state: GameState, kind: EventKind): NonNullabl
 
 export function closeEvent(state: GameState): void {
   const room = getRoom(state.floor, state.currentRoomId);
+  if (!room.cleared && room.pendingCompletionSatietyDrain !== undefined) applyRoomCompletionSatiety(state, room);
   room.cleared = true;
   state.activeEvent = null;
   // Marked only once the visit closes: the events screen re-derives alreadyMet on every re-render, so
@@ -119,6 +121,7 @@ export function findPartyMemberOrError(state: GameState, characterId: Id): Chara
   return character ?? { reason: t("errors.characterNotFound") };
 }
 
-export function findArtifactOwner(state: GameState, artifactId: Id): Character | undefined {
-  return eventParticipants(state).find((c) => c.equippedArtifactIds.includes(artifactId));
+export function findArtifactOwner(state: GameState, instanceId: Id) {
+  const equipped = findEquippedArtifact(state, instanceId);
+  return equipped && eventParticipants(state).includes(equipped.owner) ? equipped : null;
 }

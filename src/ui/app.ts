@@ -1,3 +1,4 @@
+import { activePostBoss } from "../engine/postBoss";
 import type { CliRenderer, KeyEvent, TextChunk, TextRenderable } from "@opentui/core";
 import type { CombatantSnapshot, Floor, Id, LogEntry, LogSession } from "../types";
 import { Game } from "../engine/game";
@@ -14,7 +15,7 @@ import { battlefieldInnerWidth, PARTY_PANEL_WIDTH, SIDE_PANEL_WIDTH } from "./la
 import { clampPage, pageCount } from "./pagination";
 import { headerContent, monsterPanelLines, partyPanelLines, partyPanelTitle } from "./panels";
 import type { RevealQueue } from "./revealQueue";
-import { proceedAfterVictory, type ScreenContext } from "./screens/context";
+import { type ScreenContext } from "./screens/context";
 import * as journalScreen from "./screens/journal";
 import { logLines } from "./screens/log";
 import * as memoryScreen from "./screens/memory";
@@ -55,7 +56,6 @@ export class App implements ScreenContext {
   private readonly reveal: RevealQueue;
   private readonly battlefieldView: BattlefieldView;
   private lastRender = { revealing: false, focusId: null as number | null, logTailSessionId: null as number | null };
-  private pendingFloorAdvance = false;
   private pendingCampOffer = false;
   private listPage = 0;
   /** The key a screen asked to have pressed again, and the screen it was pressed on. */
@@ -183,10 +183,26 @@ export class App implements ScreenContext {
     const s = this.game.state;
     const next = nextUiState(this.game, this.ui);
     if (next === null) {
-      // The camp offer and floor advance are not saved, so a run reloaded after the boss kill re-arms them here.
-      this.pendingCampOffer = true;
-      this.pendingFloorAdvance = true;
-      proceedAfterVictory(this);
+      const postBoss = activePostBoss(this.game.state);
+      if (postBoss) {
+        this.game.nextPostBossStage();
+        if (postBoss.stage === "camp") {
+          this.ui = { kind: "campPrompt" };
+          return;
+        }
+        if (postBoss.stage === "forge") {
+          this.setUi({ kind: postBoss.forgeReceipt ? "forgeResult" : "forgeTarget" });
+          return;
+        }
+        if (postBoss.stage === "advance") {
+          const depthBefore = this.game.state.floor.depth;
+          this.game.advancePostBoss();
+          if (this.game.state.floor.depth > depthBefore) saveRun(this.game);
+          this.syncUiToGameState();
+          return;
+        }
+      }
+      this.setUi({ kind: "room" });
       return;
     }
     // Cleared once, on the first transition into either post-death screen: this re-runs throughout the buyback.
@@ -376,13 +392,6 @@ export class App implements ScreenContext {
     else if (!this.playback.deferToast(entry)) this.appendLog([entry]);
   }
 
-  getPendingFloorAdvance(): boolean {
-    return this.pendingFloorAdvance;
-  }
-
-  setPendingFloorAdvance(value: boolean): void {
-    this.pendingFloorAdvance = value;
-  }
 
   getPendingCampOffer(): boolean {
     return this.pendingCampOffer;
@@ -411,6 +420,7 @@ export class App implements ScreenContext {
     const focus = this.reveal.focus;
     const inFullLog = this.ui.kind === "fullLog";
     for (const box of this.layout.chrome) box.visible = !inFullLog;
+    this.layout.monstersBox.visible = !inFullLog && !this.ui.kind.startsWith("forge");
     this.layout.fullLogBox.visible = inFullLog;
     if (inFullLog) {
       const fullLogWidth = this.renderer.width - 3;

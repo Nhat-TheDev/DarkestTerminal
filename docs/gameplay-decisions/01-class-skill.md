@@ -30,21 +30,21 @@ Current values for every class, generated from `data/classes.json`:
 
 | Class | Max HP | Max MP | Attack | Defense | Magic power | Aggro | Speed |
 |---|---|---|---|---|---|---|---|
-| Knight | 130 | 30 | 12 | 11 | 0 | 20 | 8 |
-| Mage | 70 | 60 | 3 | 5 | 16 | 8 | 10 |
-| Rogue | 100 | 40 | 18 | 6 | 0 | 10 | 20 |
-| Acolyte | 90 | 50 | 6 | 8 | 10 | 11 | 9 |
-| Viking | 100 | 30 | 18 | 6 | 8 | 16 | 11 |
-| Plague Doctor | 80 | 60 | 2 | 6 | 13 | 8 | 11 |
-| Archer | 90 | 45 | 17 | 8 | 0 | 9 | 13 |
-| Ninja | 110 | 45 | 12 | 8 | 0 | 8 | 16 |
-| Summoner | 80 | 55 | 4 | 7 | 12 | 7 | 10 |
-| Jester | 95 | 40 | 10 | 6 | 10 | 10 | 18 |
-| Paladin | 125 | 30 | 8 | 10 | 8 | 22 | 5 |
+| Knight | 130 | 30 | 12 | 12 | 0 | 20 | 8 |
+| Mage | 75 | 60 | 3 | 5 | 16 | 8 | 10 |
+| Rogue | 105 | 40 | 18 | 6 | 0 | 10 | 21 |
+| Acolyte | 95 | 50 | 0 | 10 | 12 | 11 | 10 |
+| Viking | 100 | 30 | 19 | 6 | 8 | 16 | 11 |
+| Plague Doctor | 85 | 60 | 0 | 6 | 15 | 8 | 11 |
+| Archer | 90 | 45 | 18 | 8 | 0 | 9 | 13 |
+| Ninja | 115 | 45 | 12 | 8 | 0 | 8 | 16 |
+| Summoner | 85 | 55 | 0 | 7 | 16 | 7 | 10 |
+| Jester | 100 | 40 | 10 | 6 | 10 | 10 | 18 |
+| Paladin | 125 | 30 | 9 | 10 | 8 | 22 | 5 |
 | Warlock | 80 | 55 | 3 | 6 | 15 | 8 | 10 |
-| Bard | 90 | 60 | 0 | 7 | 9 | 7 | 15 |
-| Clockmaker | 105 | 48 | 14 | 7 | 0 | 8 | 11 |
-| Druid | 90 | 55 | 7 | 7 | 7 | 8 | 10 |
+| Bard | 95 | 60 | 0 | 8 | 9 | 7 | 15 |
+| Clockmaker | 105 | 48 | 14 | 8 | 0 | 8 | 11 |
+| Druid | 95 | 55 | 7 | 7 | 7 | 8 | 10 |
 <!-- docs:end -->
 
 #### The `magicPower` stat and the `isMagic` flag
@@ -93,22 +93,22 @@ Balance Points of each class against the roster average, scored with the formula
 
 | Class | Balance points | Against the roster average |
 |---|---|---|
-| Knight | 24.5 | −0.6% |
-| Mage | 24.7 | +0.2% |
-| Rogue | 24.5 | −0.5% |
-| Acolyte | 24.8 | +1.0% |
-| Viking | 24.7 | +0.5% |
-| Plague Doctor | 24.6 | +0.1% |
-| Archer | 24.7 | +0.3% |
-| Ninja | 24.7 | +0.3% |
-| Summoner | 24.5 | −0.2% |
-| Jester | 24.6 | +0.1% |
-| Paladin | 24.7 | +0.3% |
-| Warlock | 24.7 | +0.4% |
-| Bard | 24.2 | −1.7% |
-| Clockmaker | 24.6 | −0.1% |
-| Druid | 24.6 | −0.0% |
-| Roster average | 24.6 | — |
+| Knight | 25.0 | −0.1% |
+| Mage | 25.0 | +0.2% |
+| Rogue | 24.9 | −0.2% |
+| Acolyte | 25.0 | −0.1% |
+| Viking | 25.1 | +0.3% |
+| Plague Doctor | 25.0 | +0.1% |
+| Archer | 25.0 | +0.1% |
+| Ninja | 25.0 | +0.3% |
+| Summoner | 24.9 | −0.3% |
+| Jester | 25.0 | +0.0% |
+| Paladin | 25.0 | +0.1% |
+| Warlock | 24.7 | −1.0% |
+| Bard | 25.0 | +0.2% |
+| Clockmaker | 25.1 | +0.4% |
+| Druid | 25.0 | −0.1% |
+| Roster average | 25.0 | — |
 <!-- docs:end -->
 
 ## 1.2 Basic attack (every class, slot 0)
@@ -743,7 +743,7 @@ How each skill works:
 
 | id | Name | Mechanics |
 |---|---|---|
-| `hexed` | Hexed | damage 4 or 1.5% max HP per turn; attack -3 (min -4%); stackable; maxStacks 4; perStackBonusPercent 100 |
+| `hexed` | Hexed | damage 4 or 1.5% max HP per turn; attack -3 (min -4%); stackable; maxStacks 4; perStackBonusPercent 100; dotCategory hex |
 | `pact` | Pact | magicPower +6 (min 20%) |
 | `pact-ii` | Pact | magicPower +9 (min 30%); rankOf pact; rankLevel 2 |
 | `pact-iii` | Pact | magicPower +12 (min 40%); rankOf pact; rankLevel 3 |
@@ -1245,9 +1245,9 @@ Every DoT (`perTurnEffects` with `kind: "damage"`) ticks for a flat `amount` plu
 | `poisoned-ii` | Poisoned | damage 6 or 3% max HP per turn; rankOf poisoned; rankLevel 2 |
 | `poisoned-iii` | Poisoned | damage 8 or 4% max HP per turn; rankOf poisoned; rankLevel 3 |
 | `burning` | Burning | damage 6 or 3% max HP per turn |
-| `bleeding` | Bleeding | damage 6 or 2% max HP per turn; stackable; maxStacks 5; perStackBonusPercent 100 |
+| `bleeding` | Bleeding | damage 6 or 2% max HP per turn; stackable; maxStacks 5; perStackBonusPercent 100; trackStackSources |
 | `acid-burn` | Acid Burn | damage 5 or 2.5% max HP per turn |
-| `hexed` | Hexed | damage 4 or 1.5% max HP per turn; attack -3 (min -4%); stackable; maxStacks 4; perStackBonusPercent 100 |
+| `hexed` | Hexed | damage 4 or 1.5% max HP per turn; attack -3 (min -4%); stackable; maxStacks 4; perStackBonusPercent 100; dotCategory hex |
 <!-- docs:end -->
 
 Where each comes from:

@@ -5,12 +5,14 @@ import { startCombat, applySkillEffects, resolveRound } from "../src/engine/comb
 import { mitigatedOffense } from "../src/engine/resolver";
 import { recomputeCharacterStats, statsForLevel, characterBaseStats } from "../src/engine/party";
 import { applyArtifactHealOnKill } from "../src/engine/combatHooks";
-import { abilityWidenedStatBoost, alwaysHitChance, debuffResistPercent, totalHealOnKill } from "../src/engine/artifacts";
+import { alwaysHitChance, artifactStatBoostSum, debuffResistPercent, totalCooldownReduction, totalHealOnKill, totalLifestealPercent, totalReflectDamagePercent, rollPoisonOnHit } from "../src/engine/artifacts";
+import { abilityWidenedStatBoost } from "../src/engine/abilityEffects";
 import { ABILITIES, getAbility, rollAbility, formatAbilityEffect } from "../src/data/abilities";
+import { getArtifact } from "../src/data/artifacts";
 import { loadProfile, saveProfile, unlockAbility, lockAbility, isAbilityUnlocked, type Profile } from "../src/engine/profile";
 import { Game } from "../src/engine/game";
 import { BALANCE } from "../src/data/balanceConfig";
-import { makeCtx, spawnInto, withoutDamageRolls } from "./helpers";
+import { artifactFixtures, makeCtx, spawnInto, withoutDamageRolls } from "./helpers";
 import { migrateGameState } from "../src/engine/migration";
 import { CLASSES } from "../src/data/classes";
 import { buildRewardEntries } from "../src/ui/state";
@@ -26,6 +28,24 @@ function expectedAbilityStatBoost(abilityId: string, stat: string, base: number)
 }
 
 describe("Abilities: stat boosts", () => {
+  test("the Artifact stat sum excludes Ability bonuses while recompute still applies both", () => {
+    const { ctx } = makeCtx();
+    const c = ctx.party[0]!;
+    c.level = 100;
+    c.equippedAbilityId = "battle-instinct";
+    const base = { ...characterBaseStats(c), speed: c.speed };
+    const abilityBonus = expectedAbilityStatBoost("battle-instinct", "attack", base.attack);
+    expect(artifactStatBoostSum(c, base).attack).toBe(0);
+    recomputeCharacterStats(c, 100, null);
+    expect(c.attack).toBe(base.attack + abilityBonus);
+
+    c.equippedArtifacts = artifactFixtures("iron-gauntlet");
+    const boost = Math.max(8, Math.round(base.attack * 0.2));
+    expect(artifactStatBoostSum(c, base).attack).toBe(boost);
+    recomputeCharacterStats(c, 100, null);
+    expect(c.attack).toBe(base.attack + abilityBonus + boost);
+  });
+
   test("statBoost through an equipped Ability applies via the same hook Artifacts use (attack/defense/maxHp/maxMp)", () => {
     const { ctx } = makeCtx();
     const c = ctx.party[0]!;
@@ -78,6 +98,55 @@ describe("Abilities: stat boosts", () => {
     expect(abilityWidenedStatBoost(c, "speed", c.speed)).toBe(0);
     expect(abilityWidenedStatBoost(c, "magicPower", c.magicPower)).toBe(0);
     expect(alwaysHitChance(c)).toBe(0);
+  });
+});
+
+describe("Legacy equipment hooks", () => {
+  test("Ability lifesteal, reflection, kill healing, and cooldowns persist alongside modern Artifacts", () => {
+    const { ctx } = makeCtx();
+    const c = ctx.party[0]!;
+    const baseHp = characterBaseStats(c).maxHp;
+
+    c.equippedAbilityId = "reapers-instinct";
+    const healing = totalHealOnKill(c, baseHp);
+    expect(healing).toBeGreaterThan(0);
+    expect(totalLifestealPercent(c)).toBe(8);
+    c.equippedArtifacts = artifactFixtures("bloodthirsty-blade", "reapers-covenant");
+    expect(totalHealOnKill(c, baseHp)).toBe(healing);
+    expect(totalLifestealPercent(c)).toBe(8);
+
+    c.equippedAbilityId = "thornhide";
+    c.equippedArtifacts = [];
+    expect(totalReflectDamagePercent(c)).toBe(15);
+    c.equippedArtifacts = artifactFixtures("thorned-armor");
+    expect(totalReflectDamagePercent(c)).toBe(15);
+
+    c.equippedAbilityId = "grandmasters-focus";
+    c.equippedArtifacts = [];
+    expect(totalCooldownReduction(c)).toBe(1);
+    c.equippedArtifacts = artifactFixtures("snapped-ritual-blade");
+    expect(totalCooldownReduction(c)).toBe(1);
+  });
+
+  test("an Ability retains its poison roll alongside a modern Artifact", () => {
+    const { ctx } = makeCtx();
+    const c = ctx.party[0]!;
+    const ability = getAbility("battle-instinct");
+    const abilityPoison = { kind: "poisonOnHit", chance: 100, statusEffectId: "poisoned", durationTurns: 2 } as const;
+    ability.effects.push(abilityPoison);
+    try {
+      c.equippedAbilityId = ability.id;
+      expect(rollPoisonOnHit(c, new Rng(1))).toBe(abilityPoison);
+
+      c.equippedArtifacts = artifactFixtures("serpent-ring");
+      const rng = new Rng(1);
+      const rolls: number[] = [];
+      rng.chance = (chance) => { rolls.push(chance); return true; };
+      expect(rollPoisonOnHit(c, rng)).toBe(abilityPoison);
+      expect(rolls).toEqual([1]);
+    } finally {
+      ability.effects.pop();
+    }
   });
 });
 

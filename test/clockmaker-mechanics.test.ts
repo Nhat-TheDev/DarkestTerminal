@@ -78,7 +78,7 @@ describe("class validation for the Clockmaker mechanics", () => {
   });
 });
 
-const bomb: StatusEffectDefinition = { id: "fx-bomb", name: "Fixture Bomb", description: "x", perTurnEffects: [], harmful: true, detonation: { amount: 10, offenseMultiplierPercent: 100, splashPercent: 100 } };
+const bomb: StatusEffectDefinition = { id: "fx-bomb", name: "Fixture Bomb", description: "x", perTurnEffects: [], harmful: true, detonation: { animation: "explosion", amount: 10, offenseMultiplierPercent: 100, splashPercent: 100 } };
 const magicBomb: StatusEffectDefinition = { ...bomb, id: "fx-magic-bomb", detonation: { amount: 10, offenseMultiplierPercent: 100, splashPercent: 100, isMagic: true } };
 const mine: StatusEffectDefinition = {
   id: "fx-mine",
@@ -86,7 +86,7 @@ const mine: StatusEffectDefinition = {
   description: "x",
   perTurnEffects: [],
   harmful: true,
-  stepTrigger: { chance: 0.37, primary: { amount: 20, offenseMultiplierPercent: 200 }, splashPercent: 25 },
+  stepTrigger: { animation: "impact", chance: 0.37, primary: { amount: 20, offenseMultiplierPercent: 200 }, splashPercent: 25 },
 };
 const otherMine: StatusEffectDefinition = { ...mine, id: "fx-other-mine" };
 STATUS_EFFECTS.push(bomb, magicBomb, mine, otherMine);
@@ -132,6 +132,7 @@ describe("a detonating status", () => {
     const { ctx, monsters, combat, place, lost, count_ } = scene();
     place(bomb.id, monsters[0]!, 1);
     resolveRound(combat, ctx);
+    expect(combat.log.filter((e) => e.hit?.visual === "explosion")).toHaveLength(3);
     expect(monsters.map(lost)).toEqual([BLAST, BLAST, BLAST]);
     expect(find(monsters[0]!, bomb.id)).toBeUndefined();
     expect(count_("Fixture Bomb on Dungeon Rat goes off.")).toBe(1);
@@ -169,6 +170,7 @@ describe("a detonating status", () => {
     monsters[0]!.hp = 0;
     monsters[1]!.hp = 0;
     resolveRound(combat, ctx);
+    expect(combat.log.filter((e) => e.hit?.visual === "explosion")).toHaveLength(2);
     expect(lost(monsters[2]!)).toBe(BLAST * 2);
     expect(count_("Fixture Bomb on Dungeon Rat goes off.")).toBe(2);
     expect(monsters[0]!.activeStatusEffects).toEqual([]);
@@ -280,6 +282,23 @@ describe("a stepTrigger status", () => {
     turn(s, s.monsters[0]!);
     expect(clone.hp).toBeLessThan(100000);
     expect(rolls()).toBe(1);
+  });
+
+  test.each(["explosion", null, undefined])("single-action Ember Mine uses %s and still deals damage", (animation) => {
+    const s = scene();
+    const trigger = getStatusEffect("ember-mine").stepTrigger!;
+    const before = trigger.animation;
+    try {
+      trigger.animation = animation;
+      cast(s, s.caster, "ember-mine");
+      rollMineStep(s.monsters[0]!, s.combat, s.ctx, s.combat.log, false);
+      const hits = s.combat.log.flatMap((entry) => entry.hit ?? []);
+      expect(hits).toHaveLength(1);
+      expect(hits[0]!.amount).toBeGreaterThan(0);
+      expect(hits[0]!.visual).toBe(animation === undefined ? "fireball" : animation ?? undefined);
+    } finally {
+      if (before === undefined) delete trigger.animation; else trigger.animation = before;
+    }
   });
 
   test("on a hit the stepper takes the primary blast, the others the splash, and every mine goes", () => {
@@ -598,6 +617,8 @@ describe("detonateDevices", () => {
     s.ctx.rng.pick = (<T>(items: T[]) => items[0]!) as typeof s.ctx.rng.pick;
     fire(s);
     expect(order(s)).toEqual(["bomb", "bomb", "mine", "bot", "bot"]);
+    expect(s.combat.log.filter((e) => e.hit?.visual === "explosion")).toHaveLength(6);
+    expect(s.combat.log.filter((e) => e.hit?.visual === "impact")).toHaveLength(3);
     // rocket 510 at the raised attack; bombs 110 + 165; mine 220 primary or 55 splash; two bots 110 each, all frozen at attack 100.
     expect(s.monsters.map(s.lost)).toEqual([510 + 275 + 220 + 220, 510 + 275 + 55 + 220, 510 + 275 + 55 + 220]);
     const left = devices(s, s.caster);

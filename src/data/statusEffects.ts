@@ -123,6 +123,7 @@ export interface StatusMagnitude {
   amount?: number;
   minPercent?: number;
   applied?: Partial<Record<CombatStat, number>>;
+  artifactDirectExposurePercent?: number;
 }
 
 function volleySuffix(def: StatusEffectDefinition, key: "item.effectBombVolley" | "item.effectMineVolley"): string {
@@ -203,6 +204,8 @@ export function statusMechanicsParts(def: StatusEffectDefinition, magnitude?: St
   if (def.redirectToAlliesChance) parts.push(t("item.effectRedirectToAllies", { percent: Math.round(def.redirectToAlliesChance * 100) }));
   if (def.targetPull) parts.push(t("item.effectTargetPull", { percent: Math.round(def.targetPull * 100) }));
   if (def.coinFlipWinChanceMultiplier) parts.push(t("item.effectCoinFlipWin", { multiplier: def.coinFlipWinChanceMultiplier }));
+  const exposure = magnitude?.artifactDirectExposurePercent ?? def.artifactDirectExposurePercent;
+  if (exposure) parts.push(t("item.artifactDirectExposure", { percent: exposure }));
   if (def.damageTakenPercent) parts.push(t("item.effectDamageTaken", { percent: def.damageTakenPercent }));
   if (def.woundOnHit) {
     const w = def.woundOnHit;

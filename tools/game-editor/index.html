@@ -689,7 +689,7 @@
     </details>
     <details class="fx-advanced"><summary>Effect mappings — skills, items, statuses and defaults</summary>
       <fieldset><legend>Choose which effect each action uses</legend>
-        <div class="row"><div class="field"><label for="fxMapGroup">Group</label><select id="fxMapGroup"><option value="skills">Skill effects</option><option value="items">Items</option><option value="basicAttacks.monsters">Monster basic attacks</option><option value="basicAttacks.summons">Summon basic attacks</option><option value="statuses">Statuses</option><option value="outcomes">Recovery and status defaults</option><option value="damageTypes">Damage type overrides</option><option value="reactions">Reactive effects</option><option value="reactionOverrides">Reaction overrides</option></select></div>
+        <div class="row"><div class="field"><label for="fxMapGroup">Group</label><select id="fxMapGroup"><option value="skills">Skill effects</option><option value="items">Items</option><option value="basicAttacks.monsters">Monster basic attacks</option><option value="basicAttacks.summons">Summon basic attacks</option><option value="statuses">Statuses</option><option value="outcomes">Recovery and status defaults</option><option value="damageTypes">Damage type overrides</option><option value="reactions">Reactive effects</option><option value="reactionOverrides">Reactions, devices, forms and artifacts</option></select></div>
         <div class="field"><label for="fxMapSearch">Find name, ID or effect</label><input id="fxMapSearch" type="search" placeholder="Search mappings"></div></div>
         <p class="hint" id="fxMapHint"></p><p class="hint" id="fxMapCount" role="status"></p>
         <div style="overflow:auto;max-height:420px"><table id="fxMappings"><thead><tr><th scope="col">Action / ID</th><th scope="col">Effect</th><th scope="col">Preview</th></tr></thead><tbody id="fxMappingRows"></tbody></table></div>
@@ -3315,8 +3315,8 @@ boot();
     }
   }
 
-  function reactionAnimationInput(value) {
-    const choices = ["__default__", "", ...Object.keys(combatFxCatalog.presets).filter((id) => combatFxCatalog.presets[id].phase === "impact" && (combatFxCatalog.presets[id].placement ?? "target") === "target")];
+  function reactionAnimationInput(value, attack = false) {
+    const choices = ["__default__", "", ...Object.keys(combatFxCatalog.presets).filter((id) => attack || combatFxCatalog.presets[id].phase === "impact" && (combatFxCatalog.presets[id].placement ?? "target") === "target")];
     const input = selectInput(choices, value === undefined ? "__default__" : value ?? "");
     input.options[0].textContent = "Game default"; input.options[1].textContent = "No effect";
     return input;
@@ -3667,6 +3667,22 @@ boot();
     const isCursed = checkboxField("Cursed", entry.isCursed);
     const escapesLeaveAmbush = checkboxField("Escapes the Leave ending's ambush while equipped", entry.escapesLeaveAmbush);
     const restrictedDropSources = checkboxGroup(["boss", "hpGamble"], entry.restrictedDropSources || []);
+
+    // Scalar Rule and Forge fields.
+    const forgeExclusion = selectInput([["", "— (eligible)"], "cursed", "narrative", "specialist", "design"], entry.forgeExclusion || "");
+    const blocksConsumableMp = checkboxField("Blocks consumable MP", entry.blocksConsumableMp);
+    const dotDamageReductionPercent = numberInput(entry.dotDamageReductionPercent, "1");
+    const skillHealingPenaltyPercent = numberInput(entry.skillHealingPenaltyPercent, "1");
+    const partyFaithLossReductionPercent = numberInput(entry.partyFaithLossReductionPercent, "1");
+    const summonActionBonus = numberInput(entry.summonActionBonus, "1");
+    const skillCostIncreasePercent = numberInput(entry.skillCostIncreasePercent, "1");
+
+    // Structured Rule and Forge fields remain JSON-editable.
+    const structuredKeys = ["statPackage", "rules", "upgradeProfile", "statusStackBonus", "satietyDrain"];
+    const structuredEditor = el("textarea", { rows: "10", style: "width:100%;font-family:monospace" }, [
+      document.createTextNode(JSON.stringify(Object.fromEntries(structuredKeys.filter((key) => key in entry).map((key) => [key, entry[key]])), null, 2)),
+    ]);
+
     const effectsEditor = effectListEditor("Effects", entry.effects, artifactEffectRow);
 
     formEl.replaceChildren(
@@ -3674,15 +3690,60 @@ boot();
       field("Description", description),
       el("fieldset", {}, [el("legend", { text: "Flags" }), isCursed, escapesLeaveAmbush]),
       el("fieldset", {}, [el("legend", { text: "Restricted drop sources (optional — leave unchecked for a normal roll-table drop)" }), restrictedDropSources]),
+      el("fieldset", {}, [
+        el("legend", { text: "Rule and Forge data" }),
+        el("div", { class: "row" }, [field("Forge exclusion", forgeExclusion), blocksConsumableMp]),
+        el("div", { class: "row" }, [
+          field("DoT damage reduction (%)", dotDamageReductionPercent),
+          field("Skill healing penalty (%)", skillHealingPenaltyPercent),
+          field("Party faith loss reduction (%)", partyFaithLossReductionPercent),
+        ]),
+        el("div", { class: "row" }, [
+          field("Summon action bonus", summonActionBonus),
+          field("Skill MP cost increase (%)", skillCostIncreasePercent),
+        ]),
+        field("Structured fields: statPackage, rules, upgradeProfile, statusStackBonus, satietyDrain (JSON)", structuredEditor),
+      ]),
       effectsEditor
     );
 
+    const optionalNumber = (out, key, input, min, max) => {
+      const raw = String(input.value ?? "").trim();
+      if (raw === "") return;
+      const num = Number(raw);
+      if (!Number.isFinite(num) || num < min || (max !== undefined && num > max)) {
+        throw new Error(`${key} must be a number${max !== undefined ? ` between ${min} and ${max}` : ` >= ${min}`}.`);
+      }
+      out[key] = num;
+    };
+
     return {
       collect() {
-        const out = { id: id.value.trim(), name: name.value.trim(), description: description.value.trim(), rarity: rarity.value, effects: effectsEditor._collect() };
+        const out = {
+          id: id.value.trim(),
+          name: name.value.trim(),
+          description: description.value.trim(),
+          rarity: rarity.value,
+          effects: effectsEditor._collect(),
+        };
         if (isCursed._checkbox.checked) out.isCursed = true;
         if (escapesLeaveAmbush._checkbox.checked) out.escapesLeaveAmbush = true;
         if (restrictedDropSources._values().length) out.restrictedDropSources = restrictedDropSources._values();
+        if (forgeExclusion.value) out.forgeExclusion = forgeExclusion.value;
+        if (blocksConsumableMp._checkbox.checked) out.blocksConsumableMp = true;
+        optionalNumber(out, "dotDamageReductionPercent", dotDamageReductionPercent, 1, 100);
+        optionalNumber(out, "skillHealingPenaltyPercent", skillHealingPenaltyPercent, 1, 100);
+        optionalNumber(out, "partyFaithLossReductionPercent", partyFaithLossReductionPercent, 1, 100);
+        optionalNumber(out, "summonActionBonus", summonActionBonus, 0);
+        optionalNumber(out, "skillCostIncreasePercent", skillCostIncreasePercent, 1, 100);
+        const structured = JSON.parse(structuredEditor.value || "{}");
+        if (!structured || typeof structured !== "object" || Array.isArray(structured)) {
+          throw new Error("Artifact structured rule data must be a JSON object.");
+        }
+        for (const [key, value] of Object.entries(structured)) {
+          if (!structuredKeys.includes(key)) throw new Error(`Unknown Artifact rule field: ${key}`);
+          out[key] = value;
+        }
         return out;
       },
     };
@@ -3742,7 +3803,10 @@ boot();
     const tickCategory = textInput(entry.tickCategory || "");
     const vulnerableToId = textInput((entry.vulnerableTo && entry.vulnerableTo.statusEffectId) || "");
     const vulnerableToMultiplier = numberInput(entry.vulnerableTo && entry.vulnerableTo.multiplier, "0.1");
-    const reactionControls = ["woundOnHit", "counterAttack", "onHitAoeDamage"].filter((key) => entry[key]).map((key) => ({ key, input: reactionAnimationInput(entry[key].animation) }));
+    const attacks = ["detonation", "stepTrigger", "basicAttackOverride"];
+    const reactionControls = ["woundOnHit", "counterAttack", "onHitAoeDamage", ...attacks]
+      .filter((key) => entry[key] || key === "detonation" || key === "stepTrigger")
+      .map((key) => ({ key, input: reactionAnimationInput(entry[key]?.animation, attacks.includes(key)) }));
     const onHitAoeAmount = numberInput(entry.onHitAoeDamage && entry.onHitAoeDamage.amount, "any");
     const onHitAoeIsMagic = checkboxField("Is magic", entry.onHitAoeDamage && entry.onHitAoeDamage.isMagic);
     const onHitAoeIgnoreDefense = numberInput(entry.onHitAoeDamage && entry.onHitAoeDamage.ignoreDefensePercent, "1");
@@ -4613,42 +4677,70 @@ boot();
     for (const [catalog, skills] of groups) for (const skill of skills) {
       const owners = skill.ranks?.length ? skill.ranks : [skill];
       for (const owner of owners) for (const section of ['effects', 'chargeEffects']) for (const [index, entry] of (owner[section] ?? []).entries()) {
-        total++;
-        const label = `${skill.name ?? skill.id} · ${owner.rank ? 'Rank ' + owner.rank + ' · ' : ''}${section === 'chargeEffects' ? 'Charge · ' : ''}${index + 1}. ${entry.kind}${entry.statusEffectId ? ' · ' + entry.statusEffectId : ''}`;
-        if (!`${label} ${skill.id} ${entry.animation ?? ''}`.toLowerCase().includes(query)) continue;
-        count++;
-        const row = document.createElement('tr'), title = document.createElement('td'), cell = document.createElement('td'), tools = document.createElement('td');
-        title.textContent = label;
-        const select = document.createElement('select'); select.setAttribute('aria-label', 'Animation for ' + label);
-        const choices = Object.keys(file.presets).filter((id) => ['damage', 'throwDice'].includes(entry.kind) || file.presets[id].phase === 'impact' && (file.presets[id].placement ?? 'target') === 'target');
-        for (const id of ['', ...choices]) { const option = document.createElement('option'); option.value = id; option.textContent = id || 'No effect'; select.append(option); }
-        select.value = entry.animation ?? '';
-        const view = document.createElement('button'); view.className = 'action'; view.textContent = 'View'; view.disabled = !entry.animation;
-        view.onclick = () => { selectEffect(entry.animation); fx('Effect').scrollIntoView({ block: 'center' }); };
-        select.onchange = async () => {
-          select.disabled = true;
-          try {
-            const saved = await apiPost('/api/skill-animation', { catalog, skillId: skill.id, rank: owner.rank, section, index, base: entry, animation: select.value || null });
-            Object.assign(entry, saved.effect); error(); renderMappings();
-          } catch (err) { error(err.message); select.value = entry.animation ?? ''; }
-          finally { select.disabled = false; }
-        };
-        cell.append(select); tools.append(view); row.append(title, cell, tools); fx('MappingRows').append(row);
+        for (const onHitStatus of entry.onHitStatus ? [false, true] : [false]) {
+          const ownerEffect = onHitStatus ? entry.onHitStatus : entry;
+          total++;
+          const label = `${skill.name ?? skill.id} · ${owner.rank ? 'Rank ' + owner.rank + ' · ' : ''}${section === 'chargeEffects' ? 'Charge · ' : ''}${index + 1}. ${entry.kind}${entry.statusEffectId ? ' · ' + entry.statusEffectId : ''}` + (onHitStatus ? ' · On hit: ' + ownerEffect.statusEffectId : '');
+          if (!`${label} ${skill.id} ${ownerEffect.animation ?? ''}`.toLowerCase().includes(query)) continue;
+          count++;
+          const row = document.createElement('tr'), title = document.createElement('td'), cell = document.createElement('td'), tools = document.createElement('td');
+          title.textContent = label;
+          const select = document.createElement('select'); select.setAttribute('aria-label', 'Animation for ' + label);
+          const choices = Object.keys(file.presets).filter((id) => !onHitStatus && ['damage', 'throwDice'].includes(entry.kind) || file.presets[id].phase === 'impact' && (file.presets[id].placement ?? 'target') === 'target');
+          for (const id of ['', ...choices]) { const option = document.createElement('option'); option.value = id; option.textContent = id || 'No effect'; select.append(option); }
+          if (onHitStatus) select.prepend(new Option('Game default', '__default__'));
+          const previous = onHitStatus && ownerEffect.animation === undefined ? '__default__' : ownerEffect.animation ?? '';
+          select.value = previous;
+          const view = document.createElement('button'); view.className = 'action'; view.textContent = 'View'; view.disabled = !ownerEffect.animation;
+          view.onclick = () => { selectEffect(ownerEffect.animation); fx('PreviewContext').value = onHitStatus ? 'support' : 'auto'; drawPreview(); fx('Effect').scrollIntoView({ block: 'center' }); };
+          select.onchange = async () => {
+            select.disabled = true;
+            try {
+              const saved = await apiPost('/api/skill-animation', { catalog, skillId: skill.id, rank: owner.rank, section, index, onHitStatus, base: entry, animation: select.value || null });
+              Object.assign(entry, saved.effect); error(); renderMappings();
+            } catch (err) { error(err.message); select.value = previous; }
+            finally { select.disabled = false; }
+          };
+          cell.append(select); tools.append(view); row.append(title, cell, tools); fx('MappingRows').append(row);
+        }
       }
     }
     fx('MapCount').textContent = `${count} of ${total} skill effects`;
   }
   function renderReactionMappings() {
     fx('MappingRows').replaceChildren();
-    fx('MapHint').textContent = 'Reaction overrides save immediately. Game default uses the status mapping for damage ticks, otherwise the reaction default. No effect disables only this event. Save new presets before assigning them; status application is configured separately in Statuses.';
+    fx('MapHint').textContent = 'Changes save immediately. Game default follows the damage type or the event’s usual effect. No effect disables only this event. Save new presets before assigning them; status application is configured separately in Statuses.';
     const query = fx('MapSearch').value.trim().toLowerCase(), rows = [];
-    const add = (catalog, entry, path, label, fallback) => {
+    const add = (catalog, entry, path, label, fallback, context = 'reaction') => {
       const parent = path.slice(0, -1).reduce((value, key) => value[key], entry);
-      rows.push({ catalog, entry, path, label, fallback, value: parent[path.at(-1)] });
+      rows.push({ catalog, entry, path, label, fallback, context, value: parent[path.at(-1)] });
     };
     for (const entry of catalogs.statuses ?? []) {
       for (const [i, effect] of (entry.perTurnEffects ?? []).entries()) if (effect.kind === 'damage') add('status-effects', entry, ['perTurnEffects', i, 'animation'], 'Damage tick ' + (i + 1), file.statuses[entry.id] ?? file.reactions.damageOverTime);
       for (const key of ['woundOnHit', 'counterAttack', 'onHitAoeDamage']) if (entry[key]) add('status-effects', entry, [key, 'animation'], key.replace(/([a-z])([A-Z])/g, '$1 $2'), file.reactions[key]);
+      for (const key of ['detonation', 'stepTrigger', 'basicAttackOverride']) {
+        const part = entry[key];
+        if (part) add('status-effects', entry, [key, 'animation'], key === 'stepTrigger' ? 'Mine explosion' : key === 'detonation' ? 'Bomb explosion' : 'Basic attack',
+          file.damageTypes[part.damageType ?? (part.isMagic ? 'magic' : 'physical')], 'attack');
+      }
+      if (entry.shield?.onAbsorb) add('status-effects', entry, ['shield', 'onAbsorb', 'animation'], 'Shield retaliation', null, 'attack');
+    }
+    for (const entry of catalogs.forms ?? []) {
+      if (entry.basicAttack) add('forms', entry, ['basicAttack', 'animation'], 'Basic attack', file.damageTypes[entry.basicAttack.damageType], 'attack');
+    }
+    const outcomes = { healAnimation: 'heal', manaAnimation: 'mana', shieldAnimation: 'buff' };
+    const damageTypes = { openingLightning: 'lightning', strikeDamagedMagicTarget: 'lightning', strikeAfterBasicKill: 'physical',
+      heatRetaliation: 'fire', strikeOnSummonEnd: 'magic', poisonGatedBurst: 'magic' };
+    for (const entry of catalogs.artifacts ?? []) for (const [i, rule] of (entry.rules ?? []).entries()) {
+      const op = rule.operations[0];
+      for (const [field, kinds] of Object.entries(catalogs.artifactAnimations)) {
+        if (!kinds.includes(op.kind)) continue;
+        if (field === 'animation' && op.kind === 'deathPower' && !op.damageType) continue;
+        if (field === 'shieldAnimation' && op.kind === 'fearGainRelief' && !op.shieldPercent) continue;
+        const damage = field === 'animation';
+        const fallback = damage ? file.damageTypes[op.damageType ?? damageTypes[op.kind]] : file.outcomes[outcomes[field]];
+        add('artifacts', entry, ['rules', i, 'operations', 0, field], rule.key + ' · ' + (damage ? 'damage' : field.replace('Animation', '')), fallback, damage ? 'attack' : 'support');
+      }
     }
     for (const entry of catalogs.classes ?? []) {
       const passive = entry.passiveSkill;
@@ -4659,18 +4751,18 @@ boot();
     let count = 0;
     const choices = Object.keys(file.presets).filter((id) => file.presets[id].phase === 'impact' && (file.presets[id].placement ?? 'target') === 'target');
     for (const item of rows) {
-      const { catalog, entry, path, label, fallback, value } = item;
+      const { catalog, entry, path, label, fallback, value, context } = item;
       const title = `${entry.name ?? entry.id} · ${entry.id} · ${label}`;
       if (!`${title} ${entry.id} ${catalog} ${value ?? ''}`.toLowerCase().includes(query)) continue;
       count++;
       const row = document.createElement('tr'), name = document.createElement('td'), cell = document.createElement('td'), tools = document.createElement('td');
       name.textContent = title;
       const select = document.createElement('select'); select.setAttribute('aria-label', 'Animation for ' + title);
-      for (const id of ['__default__', '', ...choices]) { const option = document.createElement('option'); option.value = id; option.textContent = id === '__default__' ? 'Game default' : id || 'No effect'; select.append(option); }
+      for (const id of ['__default__', '', ...(context === 'attack' ? Object.keys(file.presets) : choices)]) { const option = document.createElement('option'); option.value = id; option.textContent = id === '__default__' ? 'Game default' : id || 'No effect'; select.append(option); }
       select.value = value === undefined ? '__default__' : value ?? '';
       const effective = value === undefined ? fallback : value;
       const view = document.createElement('button'); view.className = 'action'; view.textContent = 'View'; view.disabled = !effective;
-      view.onclick = () => { selectEffect(effective); fx('PreviewContext').value = 'reaction'; drawPreview(); fx('Effect').scrollIntoView({ block: 'center' }); };
+      view.onclick = () => { selectEffect(effective); fx('PreviewContext').value = context; drawPreview(); fx('Effect').scrollIntoView({ block: 'center' }); };
       select.onchange = async () => {
         select.disabled = true;
         try {

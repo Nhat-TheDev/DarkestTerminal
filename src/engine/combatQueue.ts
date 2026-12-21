@@ -1,3 +1,4 @@
+import { blocksConsumableMp } from "./artifacts";
 import type {
   ActionSource,
   ActiveStatusEffect,
@@ -77,7 +78,7 @@ export function withBasicAttackOverride(basic: SkillDefinition, actor: Character
     description: override.description ?? basic.description,
     shortDescription: override.shortDescription ?? basic.shortDescription,
     isMagic: override.isMagic ?? basic.isMagic,
-    effects: [{ kind: "damage", animation: getDamageAttackVisual(override.damageType ?? (override.isMagic ? "magic" : "physical")), amount: override.amount, offenseMultiplierPercent: override.offenseMultiplierPercent, damageType: override.damageType }],
+    effects: [{ kind: "damage", animation: override.animation !== undefined ? override.animation : getDamageAttackVisual(override.damageType ?? (override.isMagic ? "magic" : "physical")), amount: override.amount, offenseMultiplierPercent: override.offenseMultiplierPercent, damageType: override.damageType }],
   };
 }
 
@@ -107,11 +108,13 @@ export interface QueueActionError {
   reason: string;
 }
 
-export function checkSkillUsable(actor: Actor, skill: SkillDefinition): QueueActionError | null {
+export function checkSkillUsable(actor: Actor, skill: SkillDefinition, ctx?: EngineContext, hasHostileTarget?: boolean): QueueActionError | null {
   if (!isCharacter(actor)) return { reason: t("errors.characterPhaseOnly") };
   if (!actor.unlockedSkillIds.includes(skill.id)) return { reason: t("errors.skillLocked") };
   if (!skillInForm(skill, activeFormId(actor))) return { reason: t("errors.skillWrongForm") };
-  if (actor.mp < skill.mpCost) return { reason: t("errors.notEnoughMp") };
+  const payment = ctx?.artifactPayment?.(actor, skill, true, hasHostileTarget);
+  if (actor.mp < (payment?.mp ?? skill.mpCost)) return { reason: t("errors.notEnoughMp") };
+  if (payment?.hp && actor.hp <= payment.hp) return { reason: t("errors.notEnoughHpToPay") };
   if (skill.usesPerCombat !== undefined) {
     const used = actor.usesRemainingThisCombat[skill.id] ?? skill.usesPerCombat;
     if (used <= 0) return { reason: t("errors.skillUsesExhausted") };
@@ -136,7 +139,7 @@ export function queueAction(
   const normal = isCharacter(actor) ? getEffectiveSkill(getSkill(skillId), actor.level) : getSkill(skillId);
   const skill = normal.slot === 0 && isCharacter(actor) ? withBasicAttackOverride(normal, actor) : normal;
   const upgradedBasic = options.upgraded && skill.slot === 0 && isCharacter(actor) && basicAttackUpgrade(actor);
-  const err = checkSkillUsable(actor, upgradedBasic ? upgradedSkill(actor, skill).skill : skill);
+  const err = checkSkillUsable(actor, upgradedBasic ? upgradedSkill(actor, skill).skill : skill, ctx, chosenTargets.some((target) => target?.kind === "monster"));
   if (err) return err;
   if (skill.targetsOtherAlliesOnly && chosenTargets.some((t) => refEquals(t, actorRef))) return { reason: t("errors.cannotTargetSelf") };
   if (skillExcludesSummons(skill) && chosenTargets.some((t) => t.kind === "summon")) return { reason: t("errors.cannotTargetSummon") };
@@ -201,21 +204,36 @@ export function queueCommand(
   const actor = getActorByRef(actorRef, ctx);
   if (!isCharacter(actor)) return { reason: t("errors.characterPhaseOnly") };
   const skill = getEffectiveSkill(getSkill(skillId), actor.level);
-  const err = checkSkillUsable(actor, skill);
-  if (err) return err;
   if (!isCommandSkill(skill)) return { reason: t("errors.notACommand") };
   if (chosenTargets.some((ref) => isInert(getActorByRef(ref, ctx)))) return { reason: t("errors.inertTarget") };
   const summon = commandableSummons(actor, combat, ctx).find((s) => s.id === order.summonId);
   if (!summon) return { reason: t("errors.commandNeedsMinion") };
   if (!(getSummonArchetype(summon.archetypeId).signatureSkillIds ?? []).includes(order.skillId)) return { reason: t("errors.notMinionSkill") };
+  const err = checkSkillUsable(actor, commandedSkill(skill, summon, order.skillId), ctx, chosenTargets.some((target) => target?.kind === "monster"));
+  if (err) return err;
   combat.queuedActions.push({ actor: actorRef, source: { kind: "skill", skillId, command: order }, targets: chosenTargets });
   return null;
+}
+
+export function itemManaIsBlocked(itemId: Id, target: Actor): boolean {
+  if (!isCharacter(target) || !blocksConsumableMp(target)) return false;
+  const { effects } = getItem(itemId);
+  return effects.length > 0 && effects.every((effect) => {
+    if (effect.kind === "restoreMp") return true;
+    if (effect.kind !== "applyStatusEffect" || !effect.statusEffectId) return false;
+    return [effect.statusEffectId, ...(effect.alsoApplyStatusEffectIds ?? [])].every((id) => {
+      const periodic = getStatusEffect(id).perTurnEffects;
+      return periodic.length > 0 && periodic.every((tick) => tick.kind === "restoreMp");
+    });
+  });
 }
 
 export function checkItemUsable(actor: Actor, itemId: Id, inventory: Record<Id, number>): QueueActionError | null {
   if (!isCharacter(actor)) return { reason: t("errors.characterPhaseOnly") };
   if ((inventory[itemId] ?? 0) <= 0) return { reason: t("errors.noItem") };
-  if (getItem(itemId).combatUsable === false) return { reason: t("errors.itemNotUsableInCombat") };
+  const item = getItem(itemId);
+  if (item.combatUsable === false) return { reason: t("errors.itemNotUsableInCombat") };
+  if (item.target === "self" && itemManaIsBlocked(itemId, actor)) return { reason: t("errors.consumableMpBlocked") };
   return null;
 }
 
@@ -229,6 +247,10 @@ export function queueItemAction(
   const actor = getActorByRef(actorRef, ctx);
   const err = checkItemUsable(actor, itemId, ctx.inventory);
   if (err) return err;
+  const item = getItem(itemId);
+  if (item.target === "singleAlly" && chosenTargets.length === 1 && itemManaIsBlocked(itemId, getActorByRef(chosenTargets[0]!, ctx))) {
+    return { reason: t("errors.consumableMpBlocked") };
+  }
 
   if (chosenTargets.some((ref) => isInert(getActorByRef(ref, ctx)))) return { reason: t("errors.inertTarget") };
   ctx.inventory[itemId] = (ctx.inventory[itemId] ?? 0) - 1;

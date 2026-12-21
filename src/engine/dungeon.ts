@@ -1,6 +1,7 @@
-import type { EventDefinition, Floor, GameState, ReflectionStance, Room } from "../types";
+import type { EventDefinition, Floor, GameState, LogEntry, ReflectionStance, Room } from "../types";
 import type { EngineContext } from "./combat";
 import { startCombat } from "./combat";
+import { artifactRoomCompletionDrain, hasRoomCompletionArtifact } from "./artifactRuntime";
 import { drainFaithOnFirstEntry, drainSatiety, SATIETY_DRAIN_COMBAT, SATIETY_DRAIN_EVENT } from "./survival";
 import { getEvent, plainEventText, rollEvent } from "../data/events";
 import { rollArtifact, rollArtifactOrCursed } from "../data/artifacts";
@@ -47,6 +48,13 @@ function recoverUnderBoon(state: GameState): void {
 }
 
 /** Also used by the dev save dump to jump to a room, so it gets the same side effects as a real arrival. */
+export function applyRoomCompletionSatiety(state: GameState, room: Room, additionalDrain = 0, log: LogEntry[] = []): void {
+  const drain = additionalDrain + (room.pendingCompletionSatietyDrain ?? 0);
+  delete room.pendingCompletionSatietyDrain;
+  drainSatiety(state, artifactRoomCompletionDrain(state, drain, log), log);
+  if (drain > 0) recomputeAllPartyStats(state);
+}
+
 export function enterRoom(state: GameState, room: Room, ctx: EngineContext): void {
   delete room.hidden;
   // A room that starts a fight drains satiety on victory, not on the ambush itself.
@@ -72,15 +80,24 @@ export function enterRoom(state: GameState, room: Room, ctx: EngineContext): voi
 
   if (room.type === "event" && !room.cleared) {
     resolveEventEntry(state, room, ctx);
-    if (!state.combat) {
-      drainSatiety(state, SATIETY_DRAIN_EVENT, []);
-      recomputeAllPartyStats(state);
+    if (!state.combat && room.pendingCompletionSatietyDrain === undefined) {
+      if (hasRoomCompletionArtifact(state)) room.pendingCompletionSatietyDrain = SATIETY_DRAIN_EVENT;
+      else {
+        drainSatiety(state, SATIETY_DRAIN_EVENT, []);
+        recomputeAllPartyStats(state);
+      }
     }
     return;
   }
 
-  drainSatiety(state, SATIETY_DRAIN_COMBAT, []);
-  recomputeAllPartyStats(state);
+  if (room.type === "temple" && !room.cleared && (room.pendingCompletionSatietyDrain !== undefined || hasRoomCompletionArtifact(state))) {
+    room.pendingCompletionSatietyDrain ??= SATIETY_DRAIN_COMBAT;
+  } else if (room.cleared || room.type === "temple") {
+    drainSatiety(state, SATIETY_DRAIN_COMBAT, []);
+    recomputeAllPartyStats(state);
+  } else {
+    applyRoomCompletionSatiety(state, room, SATIETY_DRAIN_COMBAT);
+  }
   state.message = t("dungeon.arrived", { room: room.name });
 }
 

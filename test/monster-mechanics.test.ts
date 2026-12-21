@@ -19,7 +19,7 @@ import { BALANCE } from "../src/data/balanceConfig";
 import { advanceShellAfterOwnTurn } from "../src/engine/monsterShell";
 import { detonateMine, detonateStatus } from "../src/engine/combatDevices";
 import { runMonsterTurn } from "../src/engine/monsterAI";
-import { makeCtx, pickAnyAction, spawnInto, sk, withFixture } from "./helpers";
+import { artifactFixtures, makeCtx, pickAnyAction, spawnInto, sk, withFixture } from "./helpers";
 import { CLASSES, getSkill, getEffectiveSkill } from "../src/data/classes";
 import { createCharacter } from "../src/engine/party";
 
@@ -407,16 +407,16 @@ describe("breakable shell", () => {
     });
   }
 
-  test("Riposte and Spiked Cloak each drain the shell once on the same hit", () => {
+  test("Riposte and Thornhide each drain the shell once on the same hit", () => {
     withShell([], {}, () => {
       const { boss, hitter, combat, status } = shellFight();
       hitter.activeStatusEffects.push(status("riposte"));
-      hitter.equippedArtifactIds = ["spiked-cloak"];
+      hitter.equippedAbilityId = "thornhide";
       const dealt = resolveSkillEffect({ kind: "damage", amount: 20, offenseMultiplierPercent: 0, ignoreDefensePercent: 100 }, boss, hitter, { log: combat.log });
       const shield = boss.activeStatusEffects.find(s => s.shieldRemaining)!;
       expect(shield.shieldRemaining).toBe(17);
       applyArtifactReflectDamage(hitter, boss, dealt, combat.log);
-      expect(shield.shieldRemaining).toBe(15);
+      expect(shield.shieldRemaining).toBe(14);
       expect(boss.hp).toBe(1000);
     });
   });
@@ -424,7 +424,7 @@ describe("breakable shell", () => {
   test("an artifact reflection drains the shell and carries excess damage through", () => {
     withShell([], {}, () => {
       const { boss, hitter, combat } = shellFight();
-      hitter.equippedArtifactIds.push("spiked-cloak");
+      hitter.equippedAbilityId = "thornhide";
       const before = boss.hp;
       applyArtifactReflectDamage(hitter, boss, 5000, combat.log);
       expect(before - boss.hp).toBeGreaterThan(0);
@@ -446,7 +446,7 @@ describe("a party caster felled by riposte", () => {
     second.hp = 1e6;
     ctx.monsters.push(guard, second);
     const hero = createCharacter("hero", "Hero", CLASSES.find((c) => c.id === classId)!, level);
-    hero.equippedArtifactIds = artifactIds;
+    hero.equippedArtifacts = artifactFixtures(...artifactIds);
     hero.attack = 5000;
     hero.magicPower = 5000;
     hero.hp = 1;
@@ -572,14 +572,14 @@ describe("a summoner killed by artifact auto-damage", () => {
           combat.combatants.find((c) => c.ref.id === add.id)!.speed = 999;
         }
         boss.hp = 1;
-        ctx.party[0]!.equippedArtifactIds = ["thunder-totem"];
+        ctx.party[0]!.equippedAbilityId = "thunderous-aura";
         const logStart = combat.log.length;
         resolveRound(combat, ctx);
         const roundLog = combat.log.slice(logStart).map((l) => l.text);
         const bossFellAt = roundLog.findIndex((l) => l.startsWith(`${boss.name} is defeated`));
         if (bossFellAt === -1) continue;
         // Only seeds where the auto-damage itself landed on the summoner prove anything.
-        if (!roundLog.slice(0, bossFellAt).some((l) => l.includes("Thunder Totem"))) continue;
+        if (!roundLog.slice(0, bossFellAt).some((l) => l.includes("Thunderous Aura"))) continue;
         checked += 1;
         const addNames = new Set(addsOf().map((a) => a.name));
         expect(roundLog.some((l) => [...addNames].some((n) => l.startsWith(`${n} attacks`) || l.startsWith(`${n} uses`)))).toBe(false);

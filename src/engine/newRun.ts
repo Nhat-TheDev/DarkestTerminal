@@ -1,3 +1,4 @@
+import { ARTIFACT_INVENTORY_REVISION } from "./artifactInstances";
 import { randomUUID } from "node:crypto";
 import type { GameState, Id } from "../types";
 import { CLASSES, getClass } from "../data/classes";
@@ -54,8 +55,11 @@ export function createRun(
     satiety: BALANCE.survival.initialSatiety,
     faith: BALANCE.faith.initial,
     boon: null,
+    artifactInventoryRevision: ARTIFACT_INVENTORY_REVISION,
+    artifactInstanceSequence: 0,
+    postBoss: null,
     pendingArtifactDecision: null,
-    secondJackpotArtifactId: null,
+    secondJackpotArtifact: null,
     activeEvent: null,
     lastRoomDrops: null,
     metNarrativeNpcIds: [],

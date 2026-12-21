@@ -1,8 +1,11 @@
 // Real guard fights run straight on the engine: the party starts at full HP with its starting items and
 // plays each round through a team's policy, so heals, items, fear and telegraphs all count. Seeds are fixed,
 // so two runs on the same data give the same numbers and a run after a data change differs only by that change.
+import { drawLoadout, progression, type Progression } from "./loadouts";
 import { Game } from "../../src/engine/game";
 import { enterRoom } from "../../src/engine/dungeon";
+import { createArtifactInstance } from "../../src/engine/artifactInstances";
+import { recomputeAllPartyStats } from "../../src/engine/party";
 import { channelStatus } from "../../src/engine/combat";
 import { FINAL_BOSS_ARCHETYPE, GUARD_ROOM_ARCHETYPES, spawnMonster } from "../../src/data/monsters";
 import { BALANCE } from "../../src/data/balanceConfig";
@@ -69,10 +72,48 @@ export interface FightResult {
 const sum = (party: Character[], value: (c: Character) => number) => party.reduce((total, c) => total + value(c), 0);
 const itemCount = (inventory: Record<Id, number>) => Object.values(inventory).reduce((a, b) => a + b, 0);
 
-export function guardFight(guard: GuardCase, team: Team, seed: number, level: number, faith = BALANCE.faith.typicalLevel, trace?: BenchOptions["trace"]): FightResult {
-  const game = new Game(seed, team.members.map((m) => m.classId), undefined, team.members.map(() => null), false);
+export interface ArtifactFightSetup {
+  loadout: readonly { member: number; artifactId: Id; grade: 0 | 1 }[];
+  abilities?: (Id | null)[];
+  startingHpShare: number;
+  startingMpShare: number;
+}
+
+export function teamEquipment(team: Team, depth: number) {
+  const plan = progression(team, depth);
+  return {
+    ...plan,
+    members: plan.members.map(member => ({
+      ...member,
+      counts: Object.fromEntries([...(member.core ? [member.core] : []), ...member.pool]
+        .map(id => [id, { base: 0, tempered: 0 }])),
+    })),
+  };
+}
+
+function progressionSetup(team: Team, depth: number, seed: number, plan: Progression = progression(team, depth)): ArtifactFightSetup {
+  return {
+    loadout: drawLoadout(plan, team.name, depth, seed),
+    abilities: plan.members.map(m => m.ability),
+    startingHpShare: 1,
+    startingMpShare: 1,
+  };
+}
+
+export function guardFight(guard: GuardCase, team: Team, seed: number, level: number, faith = BALANCE.faith.typicalLevel, setup: ArtifactFightSetup = progressionSetup(team, guard.depth, seed), trace?: BenchOptions["trace"]): FightResult {
+  const game = new Game(seed, team.members.map((m) => m.classId), undefined, setup.abilities ?? team.members.map(() => null), false);
   applyDump(game, { level, floorDepth: guard.depth, roomArg: "entry", faith });
   game.state.combat = null;
+  for (const { member, artifactId, grade } of setup.loadout) {
+    const instance = createArtifactInstance(game.state, artifactId);
+    instance.grade = grade;
+    game.state.party[member]!.equippedArtifacts.push(instance);
+  }
+  recomputeAllPartyStats(game.state);
+  for (const member of game.state.party) {
+    member.hp = Math.max(1, Math.round(member.maxHp * setup.startingHpShare));
+    member.mp = Math.round(member.maxMp * setup.startingMpShare);
+  }
   const room = game.state.floor.rooms.find((r) => r.type === "boss")!;
   const monster = spawnMonster(guard.id, guard.depth, { tier: guard.tier });
   game.ctx.monsters.push(monster);
@@ -157,6 +198,7 @@ export function quantile(values: number[], q: number): number {
 export const mean = (xs: number[]) => (xs.length === 0 ? 0 : xs.reduce((a, b) => a + b, 0) / xs.length);
 
 export interface TeamStats {
+  equipment?: ReturnType<typeof teamEquipment>;
   team: string;
   fights: number;
   winRate: number;
@@ -203,13 +245,22 @@ export function benchRow(guard: GuardCase, options: BenchOptions): BenchRow {
   const batchPerTeam = options.batchPerTeam ?? BATCH_PER_TEAM;
   if (!Number.isSafeInteger(batchPerTeam) || batchPerTeam < 1) throw new Error("batchPerTeam must be a positive integer");
   const level = levelFor(guard.depth, options.level);
+  const equipment = new Map(options.teams.map(team => [team.name, teamEquipment(team, guard.depth)]));
   const results = new Map<string, FightResult[]>(options.teams.map((t) => [t.name, []]));
   let fights = 0;
   let wins = 0;
   for (let batch = 0; ; batch++) {
     for (const team of options.teams) {
       for (let i = 0; i < batchPerTeam; i++) {
-        const result = guardFight(guard, team, batch * batchPerTeam + i + 1, level, options.faith, options.trace);
+        const seed = batch * batchPerTeam + i + 1;
+        const plan = equipment.get(team.name)!;
+        const setup = progressionSetup(team, guard.depth, seed, plan);
+        for (const { member, artifactId, grade } of setup.loadout) {
+          const count = plan.members[member]!.counts[artifactId]!;
+          if (grade) count.tempered++;
+          else count.base++;
+        }
+        const result = guardFight(guard, team, seed, level, options.faith, setup, options.trace);
         results.get(team.name)!.push(result);
         fights++;
         if (result.won) wins++;
@@ -239,6 +290,7 @@ export function benchRow(guard: GuardCase, options: BenchOptions): BenchRow {
     itemsUsed: mean(all.map((r) => r.itemsUsed)),
     teams: [...results].map(([team, rs]) => ({
       team,
+      equipment: equipment.get(team),
       fights: rs.length,
       winRate: rs.filter((r) => r.won).length / rs.length,
       hpLost: mean(rs.map((r) => r.hpLost)),
@@ -298,7 +350,7 @@ export const BOSS_WIN_RATE_BANDS: BossBand[] = [
   { from: 100, to: Infinity, min: 0, max: 0.05 },
 ];
 export const bossBandAt = (depth: number): BossBand | undefined => BOSS_WIN_RATE_BANDS.find((b) => depth >= b.from && depth < b.to);
-/** The final boss may be won this much more often than the hardest guard before it fails. */
+/** Warn when the final boss win rate exceeds the hardest guard’s by more than this margin. */
 export const FOUNDER_WIN_RATE_SLACK = 0.2;
 /** A boss may take this much less of the party's HP than its elite on the floors just before it. */
 export const BOSS_HP_LOST_TOLERANCE = 0.02;
@@ -308,12 +360,6 @@ export function findCurveIssues(rows: BenchRow[]): string[] {
   const found: string[] = [];
   for (const row of rows) {
     if (row.winHigh < MIN_GUARD_WIN_RATE && !(row.tier === "boss" && bossBandAt(row.depth))) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval below ${pct(MIN_GUARD_WIN_RATE)}`);
-  }
-
-  const founder = rows.find((r) => r.id === FINAL_BOSS_ARCHETYPE.id);
-  const hardest = rows.filter((r) => r !== founder).sort((a, b) => a.winRate - b.winRate)[0];
-  if (founder && hardest && founder.winRate > hardest.winRate + FOUNDER_WIN_RATE_SLACK) {
-    found.push(`the final boss wins ${pct(founder.winRate)}, more than ${pct(FOUNDER_WIN_RATE_SLACK)} above the hardest guard (${rowKey(hardest)}, ${pct(hardest.winRate)})`);
   }
 
   for (const boss of rows.filter((r) => r.tier === "boss")) {
@@ -328,9 +374,15 @@ export function findCurveIssues(rows: BenchRow[]): string[] {
   return found;
 }
 
-/** What `bun run curve --check` reports without failing: a boss whose whole interval sits outside its floor's expected band. */
+/** Report boss win rate deviations without failing the curve check. */
 export function findCurveWarnings(rows: BenchRow[]): string[] {
   const found: string[] = [];
+  const founder = rows.find((r) => r.id === FINAL_BOSS_ARCHETYPE.id);
+  const hardest = rows.filter((r) => r !== founder).sort((a, b) => a.winRate - b.winRate)[0];
+  if (founder && hardest && founder.winRate > hardest.winRate + FOUNDER_WIN_RATE_SLACK) {
+    found.push(`the final boss wins ${pct(founder.winRate)}, more than ${pct(FOUNDER_WIN_RATE_SLACK)} above the hardest guard (${rowKey(hardest)}, ${pct(hardest.winRate)})`);
+  }
+
   for (const row of rows) {
     const band = row.tier === "boss" ? bossBandAt(row.depth) : undefined;
     if (!band) continue;

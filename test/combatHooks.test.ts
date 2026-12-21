@@ -5,11 +5,11 @@ import { applyOnHitRider, combatHooks } from "../src/engine/combatHooks";
 import { resolveSkillEffect, tickStatModEffects, type Actor } from "../src/engine/resolver";
 import { spawnMonster } from "../src/data/monsters";
 import { getClass } from "../src/data/classes";
-import { ABILITIES } from "../src/data/abilities";
-import { ARTIFACTS, getArtifact } from "../src/data/artifacts";
+import { ABILITIES, getAbility } from "../src/data/abilities";
+import { ARTIFACTS } from "../src/data/artifacts";
 import { STATUS_EFFECTS, getStatusEffect } from "../src/data/statusEffects";
 import type { ArtifactEffect } from "../src/types";
-import { makeCtx } from "./helpers";
+import { artifactFixtures, makeCtx } from "./helpers";
 
 type PoisonOnHit = Extract<ArtifactEffect, { kind: "poisonOnHit" }>;
 
@@ -265,30 +265,29 @@ describe("On-hit statuses read their status and duration from the effect that gr
     expect(poisonedOn(target)?.turnsRemaining).toBe(4);
   });
 
-  test("a poisonOnHit proc applies the statusEffectId and durationTurns its artifact declares", () => {
-    const effect = getArtifact("serpent-ring").effects.find((e): e is PoisonOnHit => e.kind === "poisonOnHit")!;
-    withOverride(effect, "statusEffectId", "burning", () =>
-      withOverride(effect, "durationTurns", 4, () => {
-        let applied: { turnsRemaining?: number } | undefined;
-        for (let seed = 1; seed <= 500 && !applied; seed++) {
-          const { ctx } = makeCtx(seed);
-          const bearer = ctx.party.find((p) => p.classId === "knight")!;
-          bearer.equippedArtifactIds.push("serpent-ring");
-          const target = spawnMonster("goblin", 1);
-          fireOnDamageDealt(bearer, target, 10, ctx);
-          applied = target.activeStatusEffects.find((s) => s.statusEffectId === "burning");
-        }
-        expect(applied?.turnsRemaining).toBe(4);
-      })
-    );
+  test("an Ability poison proc reads the supplied status and duration", () => {
+    const ability = getAbility("battle-instinct");
+    const effect: PoisonOnHit = { kind: "poisonOnHit", chance: 100, statusEffectId: "burning", durationTurns: 4 };
+    ability.effects.push(effect);
+    try {
+      const { ctx } = makeCtx(1);
+      const bearer = ctx.party.find((member) => member.classId === "knight")!;
+      bearer.equippedAbilityId = ability.id;
+      const target = spawnMonster("goblin", 1);
+      fireOnDamageDealt(bearer, target, 10, ctx);
+      expect(target.activeStatusEffects.find((status) => status.statusEffectId === "burning")?.turnsRemaining).toBe(4);
+    } finally {
+      ability.effects.pop();
+    }
   });
 
-  test("every poisonOnHit effect names a real status and a whole duration of at least 1 turn", () => {
-    const effects = [...ARTIFACTS.flatMap((a) => a.effects), ...ABILITIES.flatMap((a) => a.effects)].filter((e): e is PoisonOnHit => e.kind === "poisonOnHit");
+  test("every status application declared on a modern Artifact names a real status and whole tick duration", () => {
+    const effects = ARTIFACTS.flatMap((artifact) => artifact.rules ?? []).flatMap((rule) => rule.operations)
+      .filter((effect) => effect.kind === "applyStatusAfterDirectHit");
     expect(effects.length).toBeGreaterThan(0);
-    for (const e of effects) {
-      expect(() => getStatusEffect(e.statusEffectId), `poisonOnHit status "${e.statusEffectId}"`).not.toThrow();
-      expect(Number.isInteger(e.durationTurns) && e.durationTurns >= 1, `poisonOnHit durationTurns ${e.durationTurns}`).toBe(true);
+    for (const effect of effects) {
+      expect(() => getStatusEffect(effect.statusEffectId)).not.toThrow();
+      expect(Number.isInteger(effect.turns) && effect.turns >= 1).toBe(true);
     }
   });
 

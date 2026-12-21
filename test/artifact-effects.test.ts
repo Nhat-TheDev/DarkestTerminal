@@ -4,10 +4,10 @@ import { Rng } from "../src/engine/rng";
 import { startCombat, queueAction, resolveRound, livingMonsterRefs, livingCharacterRefs, applySkillEffects } from "../src/engine/combat";
 import { getRoom } from "../src/engine/dungeon";
 import { spawnMonster } from "../src/data/monsters";
-import { rollArtifactRarity, artifactRarityWeights, ARTIFACTS, formatArtifactEffect } from "../src/data/artifacts";
+import { rollArtifactRarity, artifactRarityWeights, ARTIFACTS, getArtifact, formatArtifactEffect } from "../src/data/artifacts";
 import { BALANCE } from "../src/data/balanceConfig";
 import { t } from "../src/data/strings";
-import { applyPartyExp, statsForLevel, recomputeCharacterStats, MAX_EQUIPPED_ARTIFACTS } from "../src/engine/party";
+import { grantArtifact, applyPartyExp, statsForLevel, recomputeCharacterStats, MAX_EQUIPPED_ARTIFACTS } from "../src/engine/party";
 import {
   rollDodge,
   artifactStatBoostSum,
@@ -24,7 +24,7 @@ import {
 import { fearGainForRound, fearGainForHit, applyRoundFear, applyHitFear, adjustFear, formatFear, applyVictoryFearRelief, drainSatiety, SATIETY_DRAIN_COMBAT, SATIETY_DRAIN_EVENT, isPartyExhausted, isPartyDying } from "../src/engine/survival";
 import { Game } from "../src/engine/game";
 import type { CombatantRef, SkillDefinition } from "../src/types";
-import { makeCtx, spawnInto, pickAnyAction, NEUTRAL_FAITH } from "./helpers";
+import { artifactFixtureId, artifactFixtures, makeCtx, spawnInto, pickAnyAction, NEUTRAL_FAITH } from "./helpers";
 
 describe("artifacts", () => {
   test("artifactRarityWeights: the anchor step returns the configured anchor, every step sums to 100", () => {
@@ -90,16 +90,16 @@ describe("artifacts", () => {
     const game = new Game(1);
     const c = game.state.party[0]!;
     for (const artifactId of ["iron-gauntlet", "sharp-claw", "ancient-sword"]) {
-      game.state.pendingArtifactDecision = { artifactId, forceEquip: false };
+      grantArtifact(game.state, artifactId);
       expect(game.resolveArtifactEquip(c.id)).toBeNull();
     }
-    expect(c.equippedArtifactIds).toHaveLength(MAX_EQUIPPED_ARTIFACTS);
+    expect(c.equippedArtifacts).toHaveLength(MAX_EQUIPPED_ARTIFACTS);
     expect(game.state.pendingArtifactDecision).toBeNull();
 
-    game.state.pendingArtifactDecision = { artifactId: "heart-of-stone", forceEquip: false };
+    grantArtifact(game.state, "heart-of-stone");
     expect(game.resolveArtifactEquip(c.id)).not.toBeNull(); // full — needs a replaceArtifactId
-    expect(game.resolveArtifactEquip(c.id, "sharp-claw")).toBeNull();
-    expect(c.equippedArtifactIds).toEqual(["iron-gauntlet", "ancient-sword", "heart-of-stone"]);
+    expect(game.resolveArtifactEquip(c.id, artifactFixtureId([c], "sharp-claw"))).toBeNull();
+    expect(c.equippedArtifacts.map((artifact) => artifact.artifactId)).toEqual(["iron-gauntlet", "ancient-sword", "heart-of-stone"]);
   });
 
   test("a fallen character can't take an artifact; it stays pending for a living one", () => {
@@ -107,22 +107,22 @@ describe("artifacts", () => {
     const [fallen, living] = game.state.party;
     fallen!.isAlive = false;
     fallen!.hp = 0;
-    game.state.pendingArtifactDecision = { artifactId: "iron-gauntlet", forceEquip: true };
+    grantArtifact(game.state, "iron-gauntlet", true);
     expect(game.resolveArtifactEquip(fallen!.id)).toEqual({ reason: t("errors.needLivingCharacter") });
-    expect(fallen!.equippedArtifactIds).toEqual([]);
+    expect(fallen!.equippedArtifacts).toEqual([]);
     expect(game.state.pendingArtifactDecision).not.toBeNull();
     expect(game.resolveArtifactEquip(living!.id)).toBeNull();
-    expect(living!.equippedArtifactIds).toEqual(["iron-gauntlet"]);
+    expect(living!.equippedArtifacts.map((artifact) => artifact.artifactId)).toEqual(["iron-gauntlet"]);
   });
 
   test("discarding a pending ordinary artifact leaves no trace; a forceEquip one can't be discarded", () => {
     const game = new Game(1);
-    game.state.pendingArtifactDecision = { artifactId: "iron-gauntlet", forceEquip: false };
+    grantArtifact(game.state, "iron-gauntlet");
     expect(game.discardPendingArtifact()).toBeNull();
     expect(game.state.pendingArtifactDecision).toBeNull();
-    expect(game.state.party.some((c) => c.equippedArtifactIds.includes("iron-gauntlet"))).toBe(false);
+    expect(game.state.party.some((c) => c.equippedArtifacts.some((artifact) => artifact.artifactId === "iron-gauntlet"))).toBe(false);
 
-    game.state.pendingArtifactDecision = { artifactId: "shackle-of-hunger", forceEquip: true };
+    grantArtifact(game.state, "shackle-of-hunger", true);
     expect(game.discardPendingArtifact()).not.toBeNull();
   });
 
@@ -130,25 +130,26 @@ describe("artifacts", () => {
     const game = new Game(2);
     const c = game.state.party[0]!;
     const baseAttack = c.attack;
-    game.state.pendingArtifactDecision = { artifactId: "iron-gauntlet", forceEquip: false };
+    grantArtifact(game.state, "iron-gauntlet");
     expect(game.resolveArtifactEquip(c.id)).toBeNull();
-    expect(c.attack).toBe(baseAttack + 3);
+    expect(c.attack).toBe(baseAttack + Math.max(8, Math.round(baseAttack * 0.2)));
 
     applyPartyExp(game.state, 999999);
     expect(c.level).toBeGreaterThan(1);
-    expect(c.attack).toBe(statsForLevel(getClass(c.classId), c.level).attack + 3);
+    const scaledBase = statsForLevel(getClass(c.classId), c.level).attack;
+    expect(c.attack).toBe(scaledBase + Math.max(8, Math.round(scaledBase * 0.2)));
   });
 
-  test("rollDodge fires close to the equipped artifact's chance", () => {
+  test("rollDodge fires close to the equipped Ability’s chance", () => {
     const { ctx } = makeCtx();
     const c = ctx.party[0]!;
-    c.equippedArtifactIds.push("featherweight-boots");
+    c.equippedAbilityId = "phantom-reflexes";
     const rng = new Rng(9);
     let dodges = 0;
     const total = 6000;
     for (let i = 0; i < total; i++) if (rollDodge(c, rng)) dodges++;
-    expect(dodges / total).toBeGreaterThan(0.04);
-    expect(dodges / total).toBeLessThan(0.08);
+    expect(dodges / total).toBeGreaterThan(0.1);
+    expect(dodges / total).toBeLessThan(0.14);
   });
 
   test("rollDodge sums the Ninja passive's dodge% alongside equipped artifact dodgeChance sources", () => {
@@ -166,30 +167,36 @@ describe("artifacts", () => {
   test("aggregation helpers sum correctly across multi-effect and stacked artifacts", () => {
     const { ctx } = makeCtx();
     const c = ctx.party[0]!;
-    c.equippedArtifactIds.push("immortal-heart");
+    c.equippedArtifacts.push(...artifactFixtures("immortal-heart"));
+    c.equippedAbilityId = "thornhide";
     expect(totalReflectDamagePercent(c)).toBe(15);
     const base = { attack: c.attack, defense: c.defense, maxHp: c.maxHp, maxMp: c.maxMp, magicPower: c.magicPower, speed: c.speed };
-    expect(artifactStatBoostSum(c, base).defense).toBe(10);
-    expect(artifactStatBoostSum(c, base).maxHp).toBe(60);
+    const stats = getArtifact("immortal-heart").statPackage!;
+    const boost = artifactStatBoostSum(c, base);
+    for (const stat of ["defense", "maxHp"] as const) {
+      const { flat, percent } = stats[stat]!;
+      expect(boost[stat]).toBe(Math.max(flat, Math.round(base[stat] * percent / 100)));
+    }
 
-    c.equippedArtifactIds.push("reapers-covenant");
+    c.equippedAbilityId = "reapers-instinct";
+    c.equippedArtifacts.push(...artifactFixtures("bloodthirsty-blade"));
     expect(totalHealOnKill(c, c.maxHp)).toBe(25);
     expect(totalLifestealPercent(c)).toBe(8);
 
-    c.equippedArtifactIds.push("thunder-totem", "thunder-totem");
-    expect(autoDamageEntries(c).map((e) => e.effect.amount)).toEqual([6, 6]);
+    c.equippedAbilityId = "thunderous-aura";
+    expect(autoDamageEntries(c).map((e) => e.effect.amount)).toEqual([20]);
   });
 
   test("totalExpBoostPercent is party-wide; fearResist/cooldownReduction are per-character", () => {
     const { ctx } = makeCtx();
-    ctx.party[0]!.equippedArtifactIds.push("scholars-insight");
-    ctx.party[1]!.equippedArtifactIds.push("eternal-scholars-tome");
-    expect(totalExpBoostPercent(ctx.party)).toBe(40);
+    ctx.party[0]!.equippedAbilityId = "battle-scholar";
+    ctx.party[1]!.equippedAbilityId = "grandmasters-focus";
+    expect(totalExpBoostPercent(ctx.party)).toBe(35);
     expect(totalCooldownReduction(ctx.party[1]!)).toBe(1);
     expect(totalCooldownReduction(ctx.party[0]!)).toBe(0);
 
-    ctx.party[0]!.equippedArtifactIds.push("pendant-of-calm");
-    expect(fearResistMultiplier(ctx.party[0]!)).toBeCloseTo(0.9);
+    ctx.party[0]!.equippedAbilityId = "unerring-will";
+    expect(fearResistMultiplier(ctx.party[0]!)).toBeCloseTo(0.88);
   });
 
   test("fearGainForRound: base amount at depth 1, no fearResist", () => {
@@ -218,10 +225,8 @@ describe("artifacts", () => {
     const { ctx } = makeCtx();
     const c = ctx.party[0]!;
     c.hp = Math.floor(c.maxHp * 0.59);
-    c.equippedArtifactIds.push("pendant-of-calm");
-    expect(fearGainForRound(c, 1, NEUTRAL_FAITH)).toBe(3.6);
-    c.equippedArtifactIds.push("vigil-cloth", "bundle-of-undelivered-letters");
-    expect(fearGainForRound(c, 1, NEUTRAL_FAITH)).toBe(2.4);
+    c.equippedAbilityId = "unerring-will";
+    expect(fearGainForRound(c, 1, NEUTRAL_FAITH)).toBe(3.5);
   });
 
   test("applyRoundFear adds the gain and skips dead characters", () => {
@@ -242,11 +247,9 @@ describe("artifacts", () => {
     expect(fearGainForHit(c, 1, NEUTRAL_FAITH)).toBe(1);
     expect(fearGainForHit(c, 11, NEUTRAL_FAITH)).toBe(1.5);
     expect(fearGainForHit(c, 100, NEUTRAL_FAITH)).toBe(3);
-    c.equippedArtifactIds.push("pendant-of-calm");
+    c.equippedAbilityId = "unerring-will";
     expect(fearGainForHit(c, 1, NEUTRAL_FAITH)).toBe(0.9);
-    c.equippedArtifactIds.push("vigil-cloth", "bundle-of-undelivered-letters");
-    expect(fearGainForHit(c, 1, NEUTRAL_FAITH)).toBe(0.6);
-    expect(fearGainForHit(c, 100, NEUTRAL_FAITH)).toBe(1.8);
+    expect(fearGainForHit(c, 100, NEUTRAL_FAITH)).toBe(2.6);
   });
 
   test("adjustFear keeps one decimal place with no float drift, clamps to 0-100 and returns the real change", () => {
@@ -334,7 +337,7 @@ describe("artifacts", () => {
   });
 
   test("satiety: drain by room type, Exhausted and Dying thresholds", () => {
-    const state = { satiety: 100 } as unknown as import("../src/types").GameState;
+    const { state } = new Game(1, ["knight", "mage", "rogue", "acolyte"]);
     drainSatiety(state, SATIETY_DRAIN_COMBAT, []);
     expect(state.satiety).toBe(90);
     drainSatiety(state, SATIETY_DRAIN_EVENT, []);
@@ -360,21 +363,21 @@ describe("artifacts", () => {
   test("Exhausted multiplies a character's own base stats by 2/3 but leaves artifact statBoost untouched", () => {
     const { ctx } = makeCtx();
     const c = ctx.party[0]!;
-    c.equippedArtifactIds.push("iron-gauntlet"); // +3 attack
+    c.equippedArtifacts.push(...artifactFixtures("iron-gauntlet")); // +3 attack
     const baseAttack = statsForLevel(getClass(c.classId), c.level).attack;
 
     recomputeCharacterStats(c, 100, null);
-    expect(c.attack).toBe(baseAttack + 3);
+    expect(c.attack).toBe(baseAttack + Math.max(8, Math.round(baseAttack * 0.2)));
 
     recomputeCharacterStats(c, 29, null); // Exhausted threshold
-    expect(c.attack).toBe(Math.round(baseAttack * (2 / 3)) + 3);
+    expect(c.attack).toBe(Math.round(baseAttack * (2 / 3)) + Math.max(8, Math.round(baseAttack * 0.2)));
     expect(c.maxHp).toBe(statsForLevel(getClass(c.classId), c.level).maxHp);
   });
 
   test("reflectDamage: a monster's attack on the bearer reflects a percent back", () => {
     const { ctx } = makeCtx();
     const knight = ctx.party.find((p) => p.classId === "knight")!;
-    knight.equippedArtifactIds.push("thorned-armor");
+    knight.equippedAbilityId = "thornhide";
 
     for (const c of ctx.party) {
       if (c.id !== knight.id) c.isAlive = false;
@@ -393,7 +396,7 @@ describe("artifacts", () => {
   test("lifesteal and healOnKill heal the equipped character on their own damage", () => {
     const { ctx } = makeCtx();
     const knight = ctx.party.find((p) => p.classId === "knight")!;
-    knight.equippedArtifactIds.push("reapers-covenant");
+    knight.equippedAbilityId = "reapers-instinct";
     knight.hp = Math.max(1, knight.maxHp - 100);
     const rat = spawnInto(ctx, "dungeon-rat");
     rat.hp = 1;
@@ -409,7 +412,7 @@ describe("artifacts", () => {
   test("lifesteal rounds separately for each hit of a multi-hit skill", () => {
     const { ctx } = makeCtx();
     const knight = ctx.party.find((p) => p.classId === "knight")!;
-    knight.equippedArtifactIds.push("reapers-covenant"); // 8% lifesteal
+    knight.equippedAbilityId = "reapers-instinct"; // 8% lifesteal
     knight.hp = Math.max(1, knight.maxHp - 100);
     const rat = spawnInto(ctx, "dungeon-rat");
     rat.hp = 99999;
@@ -434,25 +437,25 @@ describe("artifacts", () => {
   test("autoDamage fires at the start of the round, independent of turn order", () => {
     const { ctx } = makeCtx();
     const mage = ctx.party.find((p) => p.classId === "mage")!;
-    mage.equippedArtifactIds.push("thunder-totem");
+    mage.equippedAbilityId = "thunderous-aura";
     const rat = spawnInto(ctx, "dungeon-rat");
     const combat = startCombat("r1", [rat.id], ctx, false);
     const self: CombatantRef = { kind: "character", id: mage.id };
     queueAction(combat, self, "arcane-bolt", [{ kind: "monster", id: rat.id }], ctx);
     resolveRound(combat, ctx);
-    const firstAutoHit = combat.log.findIndex((l) => l.text.includes("Thunder Totem"));
+    const firstAutoHit = combat.log.findIndex((l) => l.text.includes("Thunderous Aura"));
     const firstAction = combat.log.findIndex((l) => l.text.includes("Arcane Bolt"));
     expect(firstAutoHit).toBeGreaterThanOrEqual(0);
     expect(firstAction).toBeGreaterThanOrEqual(0);
     expect(firstAutoHit).toBeLessThan(firstAction);
   });
 
-  test("autoDamage artifacts hit one target and scale off base magicPower or base attack", () => {
-    const taken = (artifactId: string, classId: string, liveStat: number | null) => {
+  test("autoDamage Abilities hit one target and scale off base magicPower or base attack", () => {
+    const taken = (abilityId: string, classId: string, liveStat: number | null) => {
       const { ctx } = makeCtx();
       const c = ctx.party.find((p) => p.classId === classId)!;
       c.level = 60;
-      c.equippedArtifactIds.push(artifactId);
+      c.equippedAbilityId = abilityId;
       const rats = [spawnInto(ctx, "dungeon-rat"), spawnInto(ctx, "dungeon-rat")];
       for (const r of rats) r.maxHp = r.hp = 50000;
       const combat = startCombat("r1", rats.map((r) => r.id), ctx, false);
@@ -462,17 +465,17 @@ describe("artifacts", () => {
       expect(hits).toHaveLength(1);
       return hits[0]!;
     };
-    expect(taken("thunder-totem", "mage", null)).toBeGreaterThan(taken("thunder-totem", "rogue", null));
-    expect(taken("crown-of-destruction", "rogue", null)).toBeGreaterThan(taken("crown-of-destruction", "mage", null));
+    expect(taken("thunderous-aura", "mage", null)).toBeGreaterThan(taken("thunderous-aura", "rogue", null));
+    expect(taken("lodestone", "rogue", null)).toBeGreaterThan(taken("lodestone", "mage", null));
     // live stats (buffs, equipment) never feed the tick
-    expect(taken("thunder-totem", "mage", 9999)).toBe(taken("thunder-totem", "mage", null));
-    expect(taken("crown-of-destruction", "rogue", 1)).toBe(taken("crown-of-destruction", "rogue", null));
+    expect(taken("thunderous-aura", "mage", 9999)).toBe(taken("thunderous-aura", "mage", null));
+    expect(taken("lodestone", "rogue", 1)).toBe(taken("lodestone", "rogue", null));
   });
 
   test("cooldownReduction shortens a skill's cooldown at resolution", () => {
     const { ctx } = makeCtx();
     const rogue = ctx.party.find((p) => p.classId === "rogue")!;
-    rogue.equippedArtifactIds.push("quickcharge-rune");
+    rogue.equippedAbilityId = "grandmasters-focus";
     const rat = spawnInto(ctx, "dungeon-rat");
     const combat = startCombat("r1", [rat.id], ctx, false);
     const self: CombatantRef = { kind: "character", id: rogue.id };
@@ -482,11 +485,10 @@ describe("artifacts", () => {
     expect(rogue.cooldownsRemaining["poison-coat"]).toBe(2);
   });
 
-  test("expBoost artifacts increase EXP gained on victory", () => {
+  test("expBoost from an Ability increases EXP gained on victory", () => {
     const game = new Game(3);
     const knight = game.state.party[0]!;
-    game.state.pendingArtifactDecision = { artifactId: "scholars-insight", forceEquip: false };
-    expect(game.resolveArtifactEquip(knight.id)).toBeNull();
+    knight.equippedAbilityId = "battle-scholar";
 
     const rat = spawnMonster("dungeon-rat", 1);
     rat.hp = 1;
@@ -507,16 +509,16 @@ describe("artifacts", () => {
 
   test("magicPower and speed statBoosts apply to the bearer and survive Exhausted", () => {
     const { ctx } = makeCtx();
-    const c = ctx.party[0]!;
+    const c = ctx.party.find((character) => character.classId === "mage")!;
     const cls = getClass(c.classId);
     const baseMagic = statsForLevel(cls, c.level).magicPower;
-    c.equippedArtifactIds.push("resonant-tuning-fork", "runners-ankle-cord"); // +8 magicPower, +2 speed
+    c.equippedArtifacts.push(...artifactFixtures("heart-of-the-furnace", "runners-ankle-cord", "cracked-scrying-glass"));
     recomputeCharacterStats(c, 100, null);
-    expect(c.magicPower).toBe(baseMagic + 8);
+    expect(c.magicPower).toBe(baseMagic + Math.max(8, Math.round(baseMagic * 0.2)));
     expect(c.speed).toBe(cls.baseSpeed + 2);
 
     recomputeCharacterStats(c, 29, null);
-    expect(c.magicPower).toBe(Math.round(baseMagic * (2 / 3)) + 8);
+    expect(c.magicPower).toBe(Math.round(baseMagic * (2 / 3)) + Math.max(8, Math.round(baseMagic * 0.2)));
     expect(c.speed).toBe(Math.round(cls.baseSpeed * (2 / 3)) + 2);
   });
 
@@ -526,15 +528,11 @@ describe("artifacts", () => {
     expect(alwaysHitChance(c)).toBe(0);
     expect(debuffResistPercent(c)).toBe(0);
 
-    c.equippedArtifactIds.push("hunters-tally-stick", "bitter-root-charm"); // alwaysHit 8, debuffResist 10
-    expect(alwaysHitChance(c)).toBe(8);
-    expect(debuffResistPercent(c)).toBe(10);
-
-    c.equippedArtifactIds.push("threshold-salt-pouch"); // debuffResist 15
-    expect(debuffResistPercent(c)).toBeCloseTo(100 * (1 - 0.9 * 0.85), 6);
-
-    c.equippedAbilityId = "unerring-will"; // alwaysHit 20
-    expect(alwaysHitChance(c)).toBeCloseTo(100 * (1 - 0.92 * 0.8), 6);
+    c.equippedAbilityId = "warded-flesh";
+    expect(debuffResistPercent(c)).toBe(16);
+    c.equippedAbilityId = "unerring-will";
+    expect(alwaysHitChance(c)).toBe(20);
+    expect(debuffResistPercent(c)).toBe(0);
   });
 
   test("every artifact effect kind has a formatter line", () => {

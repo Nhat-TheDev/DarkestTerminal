@@ -1,106 +1,1446 @@
 [
-  { "id": "iron-gauntlet", "name": "Iron Gauntlet", "description": "The warrior who wore this fought until the gauntlet's straps outlasted the arm inside them. Someone cut it free rather than carry the rest.", "rarity": "common", "effects": [{ "kind": "statBoost", "stat": "attack", "amount": 3 }] },
-  { "id": "worn-wooden-shield", "name": "Worn Wooden Shield", "description": "Every scar on it came from a blow meant for someone standing behind the one holding it.", "rarity": "common", "effects": [{ "kind": "statBoost", "stat": "defense", "amount": 3 }] },
-  { "id": "charm-of-life", "name": "Charm of Life", "description": "Carved by someone who was not good at carving, for someone who would wear it anyway. The knife slipped twice on the same curve.", "rarity": "common", "effects": [{ "kind": "statBoost", "stat": "maxHp", "amount": 20 }] },
-  { "id": "small-mana-gem", "name": "Small Mana Gem", "description": "'Guard it with your life,' a spellcaster told their apprentice. It was found afterward in a closed fist, and the fist was not easy to open.", "rarity": "common", "effects": [{ "kind": "statBoost", "stat": "maxMp", "amount": 10 }] },
-  { "id": "sharp-claw", "name": "Sharp Claw", "description": "The grip on this handle is sized for a hand much smaller than the claw's original owner ever had. One person pulled it, another mounted it, and a third swung it.", "rarity": "common", "effects": [{ "kind": "statBoost", "stat": "attack", "amount": 4 }] },
-  { "id": "stone-of-endurance", "name": "Stone of Endurance", "description": "The runes came later, cut into a stone already carried for years as a lucky weight. They run around a thumb-worn hollow instead of across it.", "rarity": "common", "effects": [{ "kind": "statBoost", "stat": "maxHp", "amount": 30 }] },
-  { "id": "ring-of-focus", "name": "Ring of Focus", "description": "A mage traded away 3 better rings before settling on this plain one, saying the others made them feel too clever to stay careful.", "rarity": "common", "effects": [{ "kind": "statBoost", "stat": "maxMp", "amount": 15 }] },
-  { "id": "warriors-necklace", "name": "Warrior's Necklace", "description": "Every fang on this came from the same fight. The one who strung them together was the only one left standing by the end of it, and tied the cord short enough that the fangs sit against the throat.", "rarity": "common", "effects": [{ "kind": "statBoost", "stat": "defense", "amount": 5 }] },
-  { "id": "pendant-of-calm", "name": "Pendant of Calm", "description": "'I won't need calm where I'm headed,' they said, handing it back before they left. The cord was still knotted to fit their neck.", "rarity": "common", "effects": [{ "kind": "fearResist", "percent": 10 }] },
-  { "id": "travelers-ration", "name": "Traveler's Ration", "description": "There is always 1 more portion in here than the party needs. The extra one is wrapped in a different cloth, tied with a different knot.", "rarity": "common", "effects": [{ "kind": "statBoost", "stat": "maxHp", "amount": 15 }] },
-
-  { "id": "ancient-sword", "name": "Ancient Sword", "description": "Someone spent their last good days trying to translate the engraving, convinced it named whoever had betrayed them. Their notes stop partway through a letter.", "rarity": "rare", "effects": [{ "kind": "statBoost", "stat": "attack", "amount": 8 }] },
-  { "id": "heart-of-stone", "name": "Heart of Stone", "description": "'I carved it after my own heart,' they said, and did not say which day. The carving is deep and even everywhere except at the center, where the hand lifted.", "rarity": "rare", "effects": [{ "kind": "statBoost", "stat": "defense", "amount": 8 }] },
-  { "id": "eternal-vial", "name": "Eternal Vial", "description": "Its last owner drank from it exactly once a day, no more, certain that any more would use up whatever kept it full. They were still counting when it changed hands.", "rarity": "rare", "effects": [{ "kind": "statBoost", "stat": "maxHp", "amount": 50 }] },
-  { "id": "arcane-core", "name": "Arcane Core", "description": "3 books of notes try to transcribe what the humming says. All 3 end on the same word, spelled 3 different ways.", "rarity": "rare", "effects": [{ "kind": "statBoost", "stat": "maxMp", "amount": 25 }] },
-  { "id": "thorned-armor", "name": "Thorned Armor", "description": "Built for someone who wanted no one close enough to strike them, or to hold them. The only blood on the thorns is on the inside of the left arm.", "rarity": "rare", "effects": [{ "kind": "reflectDamage", "percent": 5 }] },
-  { "id": "venomous-dagger-relic", "name": "Venomous Dagger (Relic)", "description": "This changed hands exactly once, from the one who poisoned the blade to the one it was used on. The wrap on the hilt was never replaced.", "rarity": "rare", "effects": [{ "kind": "poisonOnHit", "chance": 6, "statusEffectId": "poisoned", "durationTurns": 1 }] },
-  { "id": "vampiric-fang", "name": "Vampiric Fang", "description": "'It only took what the thing didn't need anymore,' insisted whoever pulled this free. It leaves a faint warmth in the hand that does not come from the hand.", "rarity": "rare", "effects": [{ "kind": "lifesteal", "percent": 5 }] },
-  { "id": "featherweight-boots", "name": "Featherweight Boots", "description": "These were made for leaving a room without anyone noticing. The heels are worn on the outer edge, from turning in doorways.", "rarity": "rare", "effects": [{ "kind": "dodgeChance", "chance": 6 }] },
-  { "id": "quickcharge-rune", "name": "Quickcharge Rune", "description": "Carved in the dark, in a hurry, before there was time to be sure it would work. The last stroke runs off the edge of the stone.", "rarity": "rare", "effects": [{ "kind": "cooldownReduction", "turns": 1 }] },
-
-  { "id": "spiked-cloak", "name": "Spiked Cloak", "description": "A new spike was added for every close call its first owner walked away from. It's short exactly 1 spike of what would have been a matching set on both shoulders.", "rarity": "unique", "effects": [{ "kind": "reflectDamage", "percent": 10 }] },
-  { "id": "serpent-ring", "name": "Serpent Ring", "description": "Carved as a warning to any thief who might try to lift it. The fangs are worn bright on the inside of the band, where the wearer's finger sat.", "rarity": "unique", "effects": [{ "kind": "poisonOnHit", "chance": 12, "statusEffectId": "poisoned", "durationTurns": 1 }] },
-  { "id": "thunder-totem", "name": "Thunder Totem", "description": "Carved during a storm that lasted longer than anyone down here remembers a storm lasting. It started crackling, by every account, before the last line was even cut.", "rarity": "unique", "effects": [{ "kind": "autoDamage", "animation": "storm", "amount": 6, "offenseMultiplierPercent": 25, "isMagic": true }] },
+  {
+    "id": "iron-gauntlet",
+    "name": "Iron Gauntlet",
+    "description": "The warrior who wore this fought until the gauntlet's straps outlasted the arm inside them. Someone cut it free rather than carry the rest.",
+    "rarity": "common",
+    "effects": [],
+    "statPackage": {
+      "attack": {
+        "flat": 8,
+        "percent": 20
+      }
+    },
+    "rules": [
+      {
+        "key": "physical-momentum",
+        "event": "directActionResolved",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 3
+        },
+        "operations": [
+          {
+            "kind": "boostAfterHit",
+            "statusEffectId": "gauntlet-momentum",
+            "stat": "attack",
+            "percent": 20
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "attack": {
+          "flat": 10,
+          "percent": 25.0
+        }
+      },
+      "rules": {
+        "physical-momentum": {
+          "percent": 25
+        }
+      }
+    }
+  },
+  {
+    "id": "worn-wooden-shield",
+    "name": "Worn Wooden Shield",
+    "description": "Every scar on it came from a blow meant for someone standing behind the one holding it.",
+    "rarity": "common",
+    "effects": [],
+    "rules": [
+      {
+        "key": "single-hit-block",
+        "event": "hostileHit",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "blockSingleTargetHit",
+            "percent": 6
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "rules": {
+        "single-hit-block": {
+          "percent": 7.5
+        }
+      }
+    }
+  },
+  {
+    "id": "charm-of-life",
+    "name": "Charm of Life",
+    "description": "Carved by someone who was not good at carving, for someone who would wear it anyway. The knife slipped twice on the same curve.",
+    "rarity": "common",
+    "effects": [],
+    "statPackage": {
+      "maxHp": {
+        "flat": 35,
+        "percent": 22
+      }
+    },
+    "rules": [
+      {
+        "key": "life-shield",
+        "event": "hostileActionStarted",
+        "conditions": [
+          {
+            "kind": "hpPercentAtMost",
+            "threshold": 40
+          }
+        ],
+        "limit": {
+          "kind": "room",
+          "uses": 1
+        },
+        "operations": [
+          {
+            "kind": "shieldBeforeHostileAction",
+            "percent": 15,
+            "durationTurns": 3
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "maxHp": {
+          "flat": 45,
+          "percent": 27.5
+        }
+      },
+      "rules": {
+        "life-shield": {
+          "percent": 19
+        }
+      }
+    }
+  },
+  {
+    "id": "small-mana-gem",
+    "name": "Small Mana Gem",
+    "description": "'Guard it with your life,' a spellcaster told their apprentice. It was found afterward in a closed fist, and the fist was not easy to open.",
+    "rarity": "common",
+    "effects": [],
+    "statPackage": {
+      "maxMp": {
+        "flat": 18,
+        "percent": 22
+      }
+    },
+    "rules": [
+      {
+        "key": "refund",
+        "event": "paidSkillExecuted",
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "conditions": [],
+        "operations": [
+          {
+            "kind": "refundPaidMpPercent",
+            "percent": 25
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "maxMp": {
+          "flat": 22,
+          "percent": 27.5
+        }
+      },
+      "rules": {
+        "refund": {
+          "percent": 30
+        }
+      }
+    }
+  },
+  {
+    "id": "sharp-claw",
+    "name": "Sharp Claw",
+    "description": "The grip on this handle is sized for a hand much smaller than the claw's original owner ever had. One person pulled it, another mounted it, and a third swung it.",
+    "rarity": "common",
+    "effects": [],
+    "rules": [
+      {
+        "key": "bleed-on-basic",
+        "event": "directActionResolved",
+        "conditions": [],
+        "limit": {
+          "kind": "continuous"
+        },
+        "operations": [
+          {
+            "kind": "applyStatusAfterDirectHit",
+            "statusEffectId": "bleeding",
+            "turns": 2,
+            "basicOnly": true,
+            "chanceByExistingStacks": [
+              100,
+              90,
+              80,
+              70,
+              60
+            ]
+          }
+        ]
+      },
+      {
+        "key": "bleeding-bonus",
+        "event": "outgoingAttack",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "bonusAgainstStatus",
+            "statusEffectId": "bleeding",
+            "percent": 10
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "rules": {
+        "bleeding-bonus": {
+          "percent": 12.5
+        }
+      }
+    }
+  },
+  {
+    "id": "stone-of-endurance",
+    "name": "Stone of Endurance",
+    "description": "The runes came later, cut into a stone already carried for years as a lucky weight. They run around a thumb-worn hollow instead of across it.",
+    "rarity": "common",
+    "effects": [],
+    "statPackage": {
+      "maxHp": {
+        "flat": 25,
+        "percent": 14
+      }
+    },
+    "upgradeProfile": {
+      "statPackage": {
+        "maxHp": {
+          "flat": 31,
+          "percent": 17.5
+        }
+      },
+      "rules": {
+        "endurance": {
+          "percent": 10
+        }
+      }
+    },
+    "rules": [
+      {
+        "key": "endurance",
+        "event": "ownerTurnEnded",
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 4
+        },
+        "conditions": [
+          {
+            "kind": "hpPercentAtMost",
+            "threshold": 60
+          },
+          {
+            "kind": "ownerTurnAtLeast",
+            "turns": 2
+          }
+        ],
+        "operations": [
+          {
+            "kind": "healBaseHpPercent",
+            "percent": 8
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ring-of-focus",
+    "name": "Ring of Focus",
+    "description": "A mage traded away 3 better rings before settling on this plain one, saying the others made them feel too clever to stay careful.",
+    "rarity": "common",
+    "effects": [],
+    "statPackage": {
+      "maxMp": {
+        "flat": 12,
+        "percent": 15
+      }
+    },
+    "rules": [
+      {
+        "key": "focus",
+        "event": "basicAttackHit",
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "conditions": [],
+        "operations": [
+          {
+            "kind": "restoreBaseMpPercent",
+            "percent": 5
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "maxMp": {
+          "flat": 15,
+          "percent": 18.75
+        }
+      },
+      "rules": {
+        "focus": {
+          "percent": 6.5
+        }
+      }
+    }
+  },
+  {
+    "id": "warriors-necklace",
+    "name": "Warrior's Necklace",
+    "description": "Every fang on this came from the same fight. The one who strung them together was the only one left standing by the end of it, and tied the cord short enough that the fangs sit against the throat.",
+    "rarity": "common",
+    "effects": [],
+    "rules": [
+      {
+        "key": "injury-answer",
+        "event": "hostileDamage",
+        "conditions": [
+          {
+            "kind": "ownerTurnAtLeast",
+            "turns": 2
+          }
+        ],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 4
+        },
+        "operations": [
+          {
+            "kind": "armBasicAfterHostileHit",
+            "flatDamage": 10,
+            "attackPercent": 25,
+            "turns": 2
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "defense": {
+        "flat": 5,
+        "percent": 12
+      }
+    },
+    "upgradeProfile": {
+      "statPackage": {
+        "defense": {
+          "flat": 6,
+          "percent": 15.0
+        }
+      },
+      "rules": {
+        "injury-answer": {
+          "flatDamage": 12,
+          "attackPercent": 30
+        }
+      }
+    }
+  },
+  {
+    "id": "pendant-of-calm",
+    "name": "Pendant of Calm",
+    "description": "'I won't need calm where I'm headed,' they said, handing it back before they left. The cord was still knotted to fit their neck.",
+    "rarity": "common",
+    "effects": [],
+    "statPackage": {
+      "maxHp": {
+        "flat": 18,
+        "percent": 10
+      }
+    },
+    "upgradeProfile": {
+      "statPackage": {
+        "maxHp": {
+          "flat": 22,
+          "percent": 12.5
+        }
+      },
+      "rules": {
+        "calm": {
+          "amount": 6
+        }
+      }
+    },
+    "rules": [
+      {
+        "key": "calm",
+        "event": "roundEnded",
+        "limit": {
+          "kind": "room",
+          "uses": 2
+        },
+        "conditions": [
+          {
+            "kind": "fearAbove",
+            "threshold": 70
+          },
+          {
+            "kind": "roundAtMost",
+            "rounds": 2
+          }
+        ],
+        "operations": [
+          {
+            "kind": "reduceFear",
+            "amount": 5
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "travelers-ration",
+    "name": "Traveler's Ration",
+    "description": "There is always 1 more portion in here than the party needs. The extra one is wrapped in a different cloth, tied with a different knot.",
+    "rarity": "common",
+    "effects": [],
+    "rules": [
+      {
+        "key": "room-ration",
+        "event": "roomCompleted",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 1
+        },
+        "operations": [
+          {
+            "kind": "rationAtRoomCompletion",
+            "satietyThreshold": 50,
+            "healPercent": 10,
+            "drainReductionPercent": 20
+          }
+        ]
+      }
+    ],
+    "forgeExclusion": "design"
+  },
+  {
+    "id": "ancient-sword",
+    "name": "Ancient Sword",
+    "description": "Someone spent their last good days trying to translate the engraving, convinced it named whoever had betrayed them. Their notes stop partway through a letter.",
+    "rarity": "rare",
+    "effects": [],
+    "statPackage": {
+      "attack": {
+        "flat": 12,
+        "percent": 24
+      }
+    },
+    "rules": [
+      {
+        "key": "opening-hp",
+        "event": "outgoingAttack",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "targetOffense",
+            "gate": "hpAbove",
+            "percent": 20,
+            "threshold": 75
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "attack": {
+          "flat": 15,
+          "percent": 30.0
+        }
+      },
+      "rules": {
+        "opening-hp": {
+          "percent": 25
+        }
+      }
+    }
+  },
+  {
+    "id": "heart-of-stone",
+    "name": "Heart of Stone",
+    "description": "'I carved it after my own heart,' they said, and did not say which day. The carving is deep and even everywhere except at the center, where the hand lifted.",
+    "rarity": "rare",
+    "effects": [],
+    "statPackage": {
+      "defense": {
+        "flat": 10,
+        "percent": 22.5
+      }
+    },
+    "rules": [
+      {
+        "key": "opening-shield",
+        "event": "hostileActionStarted",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "shieldBeforeHostileAction",
+            "percent": 12,
+            "durationTurns": 3
+          }
+        ]
+      },
+      {
+        "key": "heal-under-shield",
+        "event": "ownerTurnStarted",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 1
+        },
+        "operations": [
+          {
+            "kind": "healWhileShielded",
+            "percent": 2
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "defense": {
+          "flat": 13,
+          "percent": 27.5
+        }
+      },
+      "rules": {
+        "opening-shield": {
+          "percent": 15
+        },
+        "heal-under-shield": {
+          "percent": 2.5
+        }
+      }
+    }
+  },
+  {
+    "id": "eternal-vial",
+    "name": "Eternal Vial",
+    "description": "Its last owner drank from it exactly once a day, no more, certain that any more would use up whatever kept it full. They were still counting when it changed hands.",
+    "rarity": "rare",
+    "effects": [],
+    "statPackage": {
+      "maxHp": {
+        "flat": 55,
+        "percent": 24
+      }
+    },
+    "rules": [
+      {
+        "key": "emergency-heal",
+        "event": "hostileDamage",
+        "conditions": [
+          {
+            "kind": "hpPercentAtMost",
+            "threshold": 35
+          }
+        ],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 4
+        },
+        "operations": [
+          {
+            "kind": "healWearerAfterDamage",
+            "percent": 15
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "maxHp": {
+          "flat": 69,
+          "percent": 30
+        }
+      },
+      "rules": {
+        "emergency-heal": {
+          "percent": 18.75
+        }
+      }
+    }
+  },
+  {
+    "id": "arcane-core",
+    "name": "Arcane Core",
+    "description": "3 books of notes try to transcribe what the humming says. All 3 end on the same word, spelled 3 different ways.",
+    "rarity": "rare",
+    "effects": [],
+    "rules": [
+      {
+        "key": "kill-refund",
+        "event": "directActionResolved",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "refundMpOnKill",
+            "percent": 10,
+            "maxPercent": 15
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "maxMp": {
+        "flat": 25,
+        "percent": 24
+      }
+    },
+    "upgradeProfile": {
+      "statPackage": {
+        "maxMp": {
+          "flat": 33,
+          "percent": 30
+        }
+      },
+      "rules": {
+        "kill-refund": {
+          "percent": 13,
+          "maxPercent": 18.75
+        }
+      }
+    }
+  },
+  {
+    "id": "thorned-armor",
+    "name": "Thorned Armor",
+    "description": "Built for someone who wanted no one close enough to strike them, or to hold them. The only blood on the thorns is on the inside of the left arm.",
+    "rarity": "rare",
+    "effects": [],
+    "statPackage": {
+      "defense": {
+        "flat": 8,
+        "percent": 16
+      }
+    },
+    "rules": [
+      {
+        "key": "thorn-counter",
+        "event": "hostileDamage",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 3
+        },
+        "operations": [
+          {
+            "kind": "retaliate",
+            "percent": 45,
+            "scaling": "attack",
+            "damageType": "physical"
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "defense": {
+          "flat": 10,
+          "percent": 20.0
+        }
+      },
+      "rules": {
+        "thorn-counter": {
+          "percent": 56.25
+        }
+      }
+    }
+  },
+  {
+    "id": "venomous-dagger-relic",
+    "name": "Venomous Dagger (Relic)",
+    "description": "This changed hands exactly once, from the one who poisoned the blade to the one it was used on. The wrap on the hilt was never replaced.",
+    "rarity": "rare",
+    "effects": [],
+    "rules": [
+      {
+        "key": "poison-on-hit",
+        "event": "directActionResolved",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "applyStatusAfterDirectHit",
+            "statusEffectId": "magic-poison",
+            "turns": 2,
+            "chance": 100,
+            "ignoreStatusResistance": true
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "rules": {
+        "poison-on-hit": {
+          "statusEffectId": "magic-poison-ii",
+          "turns": 3
+        }
+      }
+    }
+  },
+  {
+    "id": "vampiric-fang",
+    "name": "Vampiric Fang",
+    "description": "'It only took what the thing didn't need anymore,' insisted whoever pulled this free. It leaves a faint warmth in the hand that does not come from the hand.",
+    "rarity": "rare",
+    "effects": [],
+    "rules": [
+      {
+        "key": "damage-recovery",
+        "event": "directActionResolved",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 3
+        },
+        "operations": [
+          {
+            "kind": "healFromDirectDamage",
+            "percent": 18,
+            "maxPercent": 10
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "rules": {
+        "damage-recovery": {
+          "percent": 22.5,
+          "maxPercent": 12.5
+        }
+      }
+    }
+  },
+  {
+    "id": "featherweight-boots",
+    "name": "Featherweight Boots",
+    "description": "These were made for leaving a room without anyone noticing. The heels are worn on the outer edge, from turning in doorways.",
+    "rarity": "rare",
+    "effects": [],
+    "statPackage": {
+      "speed": 2
+    },
+    "rules": [
+      {
+        "key": "speed-gap",
+        "event": "outgoingAttack",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 2
+        },
+        "operations": [
+          {
+            "kind": "fasterWearerBonus",
+            "percent": 20,
+            "gapPercent": 1,
+            "slowerPenalty": 25
+          }
+        ]
+      }
+    ],
+    "forgeExclusion": "design"
+  },
+  {
+    "id": "quickcharge-rune",
+    "name": "Quickcharge Rune",
+    "description": "Carved in the dark, in a hurry, before there was time to be sure it would work. The last stroke runs off the edge of the stone.",
+    "rarity": "rare",
+    "effects": [],
+    "rules": [
+      {
+        "key": "debuff-cooldown",
+        "event": "paidDebuffResolved",
+        "conditions": [
+          {
+            "kind": "ownerTurnAtLeast",
+            "turns": 3
+          }
+        ],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 4
+        },
+        "operations": [
+          {
+            "kind": "refreshDebuffCooldown"
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "conditions": {
+        "debuff-cooldown": [
+          {
+            "kind": "ownerTurnAtLeast",
+            "turns": 2
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "spiked-cloak",
+    "name": "Spiked Cloak",
+    "description": "A new spike was added for every close call its first owner walked away from. It's short exactly 1 spike of what would have been a matching set on both shoulders.",
+    "rarity": "unique",
+    "effects": [],
+    "statPackage": {
+      "defense": {
+        "flat": 12,
+        "percent": 24
+      }
+    },
+    "rules": [
+      {
+        "key": "spike-reflection",
+        "event": "hostileDamage",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "retaliate",
+            "percent": 50,
+            "scaling": "attack",
+            "damageType": "physical",
+            "statusEffectId": "bleeding",
+            "statusTurns": 2
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "defense": {
+          "flat": 15,
+          "percent": 30.0
+        }
+      },
+      "rules": {
+        "spike-reflection": {
+          "percent": 60
+        }
+      }
+    }
+  },
+  {
+    "id": "serpent-ring",
+    "name": "Serpent Ring",
+    "description": "Carved as a warning to any thief who might try to lift it. The fangs are worn bright on the inside of the band, where the wearer's finger sat.",
+    "rarity": "unique",
+    "effects": [],
+    "rules": [
+      {
+        "key": "poison-bonus",
+        "event": "outgoingAttack",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "targetOffense",
+            "gate": "poison",
+            "percent": 20
+          }
+        ]
+      },
+      {
+        "key": "poison-refresh",
+        "event": "ownerTurnStarted",
+        "conditions": [],
+        "limit": {
+          "kind": "continuous"
+        },
+        "operations": [
+          {
+            "kind": "applyRandomStatusAtTurnStart",
+            "statusEffectId": "poisoned-ii",
+            "turns": 2
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "rules": {
+        "poison-bonus": {
+          "percent": 30
+        }
+      }
+    }
+  },
+  {
+    "id": "thunder-totem",
+    "name": "Thunder Totem",
+    "description": "Carved during a storm that lasted longer than anyone down here remembers a storm lasting. It started crackling, by every account, before the last line was even cut.",
+    "rarity": "unique",
+    "effects": [],
+    "statPackage": {
+      "magicPower": {
+        "flat": 12,
+        "percent": 20
+      }
+    },
+    "rules": [
+      {
+        "key": "opening-lightning",
+        "event": "ownerTurnStarted",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "openingLightning",
+            "percent": 60,
+            "stunStatusEffectId": "stunned",
+            "stunChance": 10
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "magicPower": {
+          "flat": 15,
+          "percent": 25.0
+        }
+      },
+      "rules": {
+        "opening-lightning": {
+          "percent": 75,
+          "stunChance": 12
+        }
+      }
+    }
+  },
   {
     "id": "armor-of-wholeness",
     "name": "Armor of Wholeness",
     "description": "Made for someone who never got the chance to wear it into anything worth calling a battle. The lining has no sweat in it, and the buckles have never been moved off the first hole.",
     "rarity": "unique",
-    "effects": [
-      { "kind": "statBoost", "stat": "attack", "amount": 6 },
-      { "kind": "statBoost", "stat": "defense", "amount": 6 },
-      { "kind": "statBoost", "stat": "maxHp", "amount": 40 }
-    ]
+    "effects": [],
+    "rules": [
+      {
+        "key": "healthy-ward",
+        "event": "ownerTurnStarted",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "mitigateFirstHits",
+            "percent": 25,
+            "hits": 2,
+            "durationTurns": 1
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "attack": {
+        "flat": 8,
+        "percent": 12
+      },
+      "defense": {
+        "flat": 8,
+        "percent": 14
+      },
+      "maxHp": {
+        "flat": 40,
+        "percent": 16
+      }
+    },
+    "upgradeProfile": {
+      "statPackage": {
+        "attack": {
+          "flat": 10,
+          "percent": 15.0
+        },
+        "defense": {
+          "flat": 10,
+          "percent": 17.5
+        },
+        "maxHp": {
+          "flat": 50,
+          "percent": 20.0
+        }
+      },
+      "rules": {
+        "healthy-ward": {
+          "percent": 30
+        }
+      }
+    }
   },
-  { "id": "bloodthirsty-blade", "name": "Bloodthirsty Blade", "description": "'I only meant to make it sharp,' the smith swore. The grip has been rewrapped 4 times, each wrap over the last.", "rarity": "unique", "effects": [{ "kind": "lifesteal", "percent": 10 }] },
-  { "id": "phantom-step", "name": "Phantom Step", "description": "These were enchanted by someone who wanted to be somewhere else the instant before they actually were. The soles are worn through at the toe and nowhere else.", "rarity": "unique", "effects": [{ "kind": "dodgeChance", "chance": 12 }] },
-  { "id": "scholars-insight", "name": "Scholar's Insight", "description": "The last third of this notebook is written in a hand trying to match the first two-thirds. The loops are slower, and some letters were gone over twice.", "rarity": "unique", "effects": [{ "kind": "expBoost", "percent": 15 }] },
-
+  {
+    "id": "bloodthirsty-blade",
+    "name": "Bloodthirsty Blade",
+    "description": "'I only meant to make it sharp,' the smith swore. The grip has been rewrapped 4 times, each wrap over the last.",
+    "rarity": "unique",
+    "effects": [],
+    "rules": [
+      {
+        "key": "consume-bleed-tick",
+        "event": "directActionResolved",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "tradeStatusTickForHeal",
+            "statusEffectId": "bleeding",
+            "percent": 10,
+            "allowFullHp": true
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "attack": {
+        "flat": 12,
+        "percent": 22
+      }
+    },
+    "forgeExclusion": "design"
+  },
+  {
+    "id": "phantom-step",
+    "name": "Phantom Step",
+    "description": "These were enchanted by someone who wanted to be somewhere else the instant before they actually were. The soles are worn through at the toe and nowhere else.",
+    "rarity": "unique",
+    "effects": [],
+    "rules": [
+      {
+        "key": "phantom-evade",
+        "event": "evadableHit",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "markAttackerAfterDodge",
+            "statusEffectId": "phantom-mark",
+            "turns": 2,
+            "percent": 60
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "rules": {
+        "phantom-evade": {
+          "percent": 90
+        }
+      }
+    }
+  },
+  {
+    "id": "scholars-insight",
+    "name": "Scholar's Insight",
+    "description": "The last third of this notebook is written in a hand trying to match the first two-thirds. The loops are slower, and some letters were gone over twice.",
+    "rarity": "rare",
+    "effects": [],
+    "rules": [
+      {
+        "key": "ally-buff-mp",
+        "event": "ownSkillExecuted",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "restoreMpOnSingleAllySkill",
+            "percent": 6
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "rules": {
+        "ally-buff-mp": {
+          "percent": 8
+        }
+      }
+    }
+  },
   {
     "id": "crown-of-destruction",
     "name": "Crown of Destruction",
     "description": "The tyrant who wore this made sure people would learn the name. It was engraved inside the band, and the band has been filed smooth.",
     "rarity": "epic",
-    "effects": [
-      { "kind": "autoDamage", "animation": "impact", "amount": 12, "offenseMultiplierPercent": 30 },
-      { "kind": "poisonOnHit", "chance": 8, "statusEffectId": "poisoned", "durationTurns": 1 }
-    ]
+    "effects": [],
+    "statPackage": {
+      "attack": {
+        "flat": 18,
+        "percent": 24
+      }
+    },
+    "rules": [
+      {
+        "key": "ultimate-burst",
+        "event": "directActionResolved",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 4
+        },
+        "operations": [
+          {
+            "kind": "ultimateBlast",
+            "percent": 70,
+            "damageType": "fire"
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "attack": {
+          "flat": 22,
+          "percent": 30.0
+        }
+      },
+      "rules": {
+        "ultimate-burst": {
+          "percent": 87.5
+        }
+      }
+    }
   },
   {
     "id": "immortal-heart",
     "name": "Immortal Heart",
     "description": "More than once, someone asked for this to be finished properly. The knife marks on it are shallow, and every one of them stops short.",
     "rarity": "epic",
-    "effects": [
-      { "kind": "reflectDamage", "percent": 15 },
-      { "kind": "statBoost", "stat": "defense", "amount": 10 },
-      { "kind": "statBoost", "stat": "maxHp", "amount": 60 }
-    ]
+    "effects": [],
+    "statPackage": {
+      "maxHp": {
+        "flat": 80,
+        "percent": 30
+      },
+      "defense": {
+        "flat": 12,
+        "percent": 18
+      }
+    },
+    "rules": [
+      {
+        "key": "last-stand",
+        "event": "hostileDamage",
+        "conditions": [
+          {
+            "kind": "hpPercentAtMost",
+            "threshold": 40
+          }
+        ],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 4
+        },
+        "operations": [
+          {
+            "kind": "shieldOnHpCrossing",
+            "hpThreshold": 40,
+            "shieldPercent": 25,
+            "durationTurns": 3
+          }
+        ]
+      },
+      {
+        "key": "shield-mitigation",
+        "event": "hostileActionStarted",
+        "conditions": [],
+        "limit": {
+          "kind": "continuous"
+        },
+        "operations": [
+          {
+            "kind": "mitigateWhileShielded",
+            "percent": 25
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "maxHp": {
+          "flat": 100,
+          "percent": 37.5
+        },
+        "defense": {
+          "flat": 15,
+          "percent": 22.5
+        }
+      },
+      "rules": {
+        "last-stand": {
+          "shieldPercent": 30
+        },
+        "shield-mitigation": {
+          "percent": 29.41
+        }
+      }
+    }
   },
   {
     "id": "reapers-covenant",
     "name": "Reaper's Covenant",
     "description": "The first one to take this up did not read everything scratched along its edge. Everyone who carried it since left the same lines unread.",
     "rarity": "epic",
-    "effects": [
-      { "kind": "healOnKill", "amount": 25 },
-      { "kind": "lifesteal", "percent": 8 }
-    ]
+    "effects": [],
+    "statPackage": {
+      "attack": {
+        "flat": 14,
+        "percent": 22
+      }
+    },
+    "rules": [
+      {
+        "key": "reap-heal-shield",
+        "event": "directActionResolved",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 3
+        },
+        "operations": [
+          {
+            "kind": "healAndShieldOnKill",
+            "percent": 12,
+            "maxPercent": 10,
+            "storeExcessHeal": true
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "attack": {
+          "flat": 18,
+          "percent": 27.5
+        }
+      },
+      "rules": {
+        "reap-heal-shield": {
+          "percent": 15,
+          "maxPercent": 12.5
+        }
+      }
+    }
   },
   {
     "id": "eternal-scholars-tome",
     "name": "Eternal Scholar's Tome",
     "description": "The early margins hold questions. The later ones hold only corrections, in a smaller hand, and the last few correct the corrections.",
     "rarity": "epic",
-    "effects": [
-      { "kind": "expBoost", "percent": 25 },
-      { "kind": "cooldownReduction", "turns": 1 }
-    ]
+    "effects": [],
+    "rules": [
+      {
+        "key": "paid-mp-transfer",
+        "event": "ownSkillExecuted",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "skillSealOnHit",
+            "statusEffectId": "artifact-skill-seal",
+            "chance": 80,
+            "turns": 1,
+            "teamMpPercent": 2,
+            "wearerMpPercent": 3
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "magicPower": {
+        "flat": 16,
+        "percent": 24
+      },
+      "maxMp": {
+        "flat": 25,
+        "percent": 20
+      }
+    },
+    "upgradeProfile": {
+      "statPackage": {
+        "magicPower": {
+          "flat": 20,
+          "percent": 30.0
+        },
+        "maxMp": {
+          "flat": 31,
+          "percent": 25.0
+        }
+      },
+      "rules": {
+        "paid-mp-transfer": {
+          "teamMpPercent": 2.5,
+          "wearerMpPercent": 3.75
+        }
+      }
+    }
   },
-
   {
     "id": "blackened-locket",
     "name": "Blackened Locket",
     "description": "It used to hold a portrait. The portrait was burned before whoever was in it could become something worse, and the locket was worn for years afterward, still closed.",
     "rarity": "rare",
     "isCursed": true,
-    "effects": [
-      { "kind": "statBoost", "stat": "maxHp", "amount": -20 },
-      { "kind": "statBoost", "stat": "attack", "amount": 10 }
-    ]
+    "effects": [],
+    "statPackage": {
+      "maxHp": {
+        "flat": 30,
+        "percent": 15,
+        "penalty": true
+      },
+      "attack": {
+        "flat": 14,
+        "percent": 28
+      }
+    },
+    "rules": [
+      {
+        "key": "wounded-offense",
+        "event": "outgoingAttack",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 3
+        },
+        "operations": [
+          {
+            "kind": "actionOffense",
+            "gate": "wounded",
+            "percent": 40,
+            "threshold": 40
+          }
+        ]
+      }
+    ],
+    "forgeExclusion": "cursed"
   },
   {
     "id": "shackle-of-hunger",
     "name": "Shackle of Hunger",
     "description": "Forged to hold something back, never meant to be worn. Someone closed it on their own wrist first, and the inside is worn bright where they pulled against it.",
-    "rarity": "rare",
+    "rarity": "unique",
     "isCursed": true,
-    "effects": [
-      { "kind": "statBoost", "stat": "defense", "amount": -6 },
-      { "kind": "statBoost", "stat": "attack", "amount": 8 }
-    ]
+    "effects": [],
+    "statPackage": {
+      "attack": {
+        "flat": 12,
+        "percent": 24
+      }
+    },
+    "rules": [
+      {
+        "key": "hungry-basic",
+        "event": "outgoingAttack",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "actionOffense",
+            "gate": "basic",
+            "percent": 50,
+            "paidPenalty": 15
+          }
+        ]
+      },
+      {
+        "key": "low-satiety-stats",
+        "event": "ownerTurnStarted",
+        "conditions": [],
+        "limit": {
+          "kind": "continuous"
+        },
+        "operations": [
+          {
+            "kind": "statsAtSatiety",
+            "threshold": 50,
+            "attackPercent": 30,
+            "magicPowerPercent": 30,
+            "defensePenaltyPercent": 30
+          }
+        ]
+      }
+    ],
+    "forgeExclusion": "cursed",
+    "satietyDrain": {
+      "percent": 20,
+      "belowThreshold": 50,
+      "belowPercent": 50
+    }
   },
   {
     "id": "unstable-core",
@@ -108,10 +1448,49 @@
     "description": "Carried in both hands, wrapped in wool, held away from the body. The wool on one side is scorched brown where it rested against the glass.",
     "rarity": "rare",
     "isCursed": true,
-    "effects": [
-      { "kind": "curseAggroBoost", "amount": 25 },
-      { "kind": "statBoost", "stat": "maxMp", "amount": 30 }
-    ]
+    "effects": [],
+    "rules": [
+      {
+        "key": "overload-cost",
+        "event": "skillPayment",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "surchargeSkillMp",
+            "percent": 0,
+            "damageBonus": 40
+          }
+        ]
+      },
+      {
+        "key": "destroying-proc",
+        "event": "outgoingAttack",
+        "conditions": [],
+        "limit": {
+          "kind": "continuous"
+        },
+        "operations": [
+          {
+            "kind": "destroyingSkillProc",
+            "chance": 1,
+            "totalDamageBonusPercent": 80,
+            "loseGrantedMpBonusHp": true
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "maxMp": {
+        "flat": 30,
+        "percent": 30
+      }
+    },
+    "forgeExclusion": "cursed",
+    "skillCostIncreasePercent": 25
   },
   {
     "id": "heavy-guilt",
@@ -119,39 +1498,2693 @@
     "description": "Wear this long enough and the shoulders start curving in. Its last owner slept in it, and the straps left two grooves in the skin.",
     "rarity": "rare",
     "isCursed": true,
-    "effects": [
-      { "kind": "statBoost", "stat": "defense", "amount": -6 },
-      { "kind": "lifesteal", "percent": 8 }
+    "effects": [],
+    "rules": [
+      {
+        "key": "take-ally-fear",
+        "event": "hostileFearPending",
+        "conditions": [
+          {
+            "kind": "roundAtMost",
+            "rounds": 3
+          },
+          {
+            "kind": "fearAtMost",
+            "threshold": 80
+          }
+        ],
+        "limit": {
+          "kind": "room",
+          "uses": 3,
+          "oncePerRound": true
+        },
+        "operations": [
+          {
+            "kind": "transferFearThreshold"
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "defense": {
+        "flat": 8,
+        "percent": 15,
+        "penalty": true
+      },
+      "maxHp": {
+        "flat": 30,
+        "percent": 12
+      }
+    },
+    "forgeExclusion": "cursed"
+  },
+  {
+    "id": "worn-wedding-band",
+    "name": "Worn Wedding Band",
+    "description": "'A promise I intend to keep,' they used to say about it. The inside is worn thin on one side, from being turned with the thumb.",
+    "rarity": "rare",
+    "effects": [],
+    "rules": [
+      {
+        "key": "wounded-ally-shield",
+        "event": "hostileDamage",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "shieldInjuredAlly",
+            "percent": 15,
+            "hpThreshold": 35,
+            "durationTurns": 2
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "rules": {
+        "wounded-ally-shield": {
+          "percent": 18.75
+        }
+      },
+      "statPackage": {
+        "maxMp": {
+          "flat": 18,
+          "percent": 24
+        }
+      }
+    },
+    "statPackage": {
+      "maxMp": {
+        "flat": 15,
+        "percent": 20
+      }
+    }
+  },
+  {
+    "id": "childs-whittled-horse",
+    "name": "Child's Whittled Horse",
+    "description": "Whittled by hands too unsteady for the job, for someone who would not have minded the wobble. It was never delivered. One leg is short, and it stands.",
+    "rarity": "rare",
+    "effects": [],
+    "rules": [
+      {
+        "key": "fear-recovery",
+        "event": "fearActionLost",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 2
+        },
+        "operations": [
+          {
+            "kind": "shieldAfterFearLoss",
+            "amount": 18,
+            "percent": 8
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "defense": {
+        "flat": 8,
+        "percent": 15
+      }
+    },
+    "upgradeProfile": {
+      "statPackage": {
+        "defense": {
+          "flat": 10,
+          "percent": 18.75
+        }
+      },
+      "rules": {
+        "fear-recovery": {
+          "percent": 10,
+          "amount": 22.5
+        }
+      }
+    }
+  },
+  {
+    "id": "bundle-of-undelivered-letters",
+    "name": "Bundle of Undelivered Letters",
+    "description": "Addressed to someone who was never told to expect them, tied with string by someone who kept meaning to send just 1 more before finally handing over the whole stack. The ink on the top letter has blurred where a thumb rested on it, reading it over.",
+    "rarity": "unique",
+    "effects": [],
+    "rules": [
+      {
+        "key": "share-composure",
+        "event": "ownSkillExecuted",
+        "conditions": [],
+        "limit": {
+          "kind": "continuous"
+        },
+        "operations": [
+          {
+            "kind": "fearGainOnAllyBuff",
+            "percent": 30,
+            "turns": 1,
+            "maxPercent": 60
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "rules": {
+        "share-composure": {
+          "percent": 35,
+          "maxPercent": 70
+        }
+      }
+    },
+    "partyFaithLossReductionPercent": 20
+  },
+  {
+    "id": "half-a-chalice",
+    "name": "Half a Chalice",
+    "description": "Two people broke this in half on purpose, each taking the piece they thought proved they were right. Neither of them made it back down here to settle it.",
+    "rarity": "rare",
+    "effects": [],
+    "rules": [
+      {
+        "key": "spread-heal",
+        "event": "skillHealed",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 3
+        },
+        "operations": [
+          {
+            "kind": "spreadSkillHeal",
+            "percent": 35
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "rules": {
+        "spread-heal": {
+          "percent": 43.75
+        }
+      }
+    }
+  },
+  {
+    "id": "torn-ritual-page",
+    "forgeExclusion": "specialist",
+    "name": "Torn Ritual Page",
+    "description": "Torn free by the hand that wrote it. The writing stays careful to the last line, then runs off the edge in one long stroke.",
+    "rarity": "unique",
+    "effects": [],
+    "statPackage": {
+      "magicPower": {
+        "flat": 14,
+        "percent": 24
+      }
+    },
+    "rules": [
+      {
+        "key": "cleanse",
+        "event": "statusesCleansed",
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "conditions": [],
+        "operations": [
+          {
+            "kind": "refundMpForRemovedTurns",
+            "percentPerTurn": 2,
+            "maxPercent": 10,
+            "permanentTurns": 3
+          }
+        ]
+      }
     ]
   },
-
-  { "id": "worn-wedding-band", "name": "Worn Wedding Band", "description": "'A promise I intend to keep,' they used to say about it. The inside is worn thin on one side, from being turned with the thumb.", "rarity": "rare", "effects": [{ "kind": "statBoost", "stat": "maxHp", "amount": 25 }] },
-  { "id": "childs-whittled-horse", "name": "Child's Whittled Horse", "description": "Whittled by hands too unsteady for the job, for someone who would not have minded the wobble. It was never delivered. One leg is short, and it stands.", "rarity": "rare", "effects": [{ "kind": "statBoost", "stat": "defense", "amount": 5 }] },
-  { "id": "bundle-of-undelivered-letters", "name": "Bundle of Undelivered Letters", "description": "Addressed to someone who was never told to expect them, tied with string by someone who kept meaning to send just 1 more before finally handing over the whole stack. The ink on the top letter has blurred where a thumb rested on it, reading it over.", "rarity": "unique", "effects": [{ "kind": "fearResist", "percent": 15 }] },
-
-  { "id": "half-a-chalice", "name": "Half a Chalice", "description": "Two people broke this in half on purpose, each taking the piece they thought proved they were right. Neither of them made it back down here to settle it.", "rarity": "rare", "effects": [{ "kind": "lifesteal", "percent": 8 }] },
-  { "id": "torn-ritual-page", "name": "Torn Ritual Page", "description": "Torn free by the hand that wrote it. The writing stays careful to the last line, then runs off the edge in one long stroke.", "rarity": "unique", "effects": [{ "kind": "expBoost", "percent": 10 }] },
-  { "id": "snapped-ritual-blade", "name": "Snapped Ritual Blade", "description": "Forged for a single, specific cut that was never explained to the one meant to swing it. It snapped on the first and only attempt, cleanly, where the blade was thinnest.", "rarity": "epic", "effects": [{ "kind": "statBoost", "stat": "attack", "amount": 15 }, { "kind": "cooldownReduction", "turns": 1 }] },
-
-  { "id": "guardians-unburnt-ember", "name": "Guardian's Unburnt Ember", "description": "Pulled from something that had stopped moving but had not finished burning. It was still warm on the climb up, and has been cold in every hand since.", "rarity": "rare", "effects": [{ "kind": "statBoost", "stat": "defense", "amount": 8 }] },
-  { "id": "guardians-scale", "name": "Guardian's Scale", "description": "Pried loose from something nobody who was there could agree on the shape of, afterward. It's warm on 1 side no matter how it's turned, and hasn't matched a single thing anyone's fought since.", "rarity": "unique", "effects": [{ "kind": "reflectDamage", "percent": 12 }] },
-
-  { "id": "cracked-spiral-stone", "name": "Cracked Spiral Stone", "description": "Scratched into stone with something that wasn't a chisel, long before anyone down here started using one. This wasn't a copy of anything. Every spiral cut since has been copying this, several hands removed, and none of them know it.", "rarity": "unique", "effects": [{ "kind": "statBoost", "stat": "maxMp", "amount": 22 }] },
-  { "id": "fused-twin-coins", "name": "Fused Twin Coins", "description": "2 coins from 2 different people, melted together by something neither of them chose. One face stays closed in on itself; the other's worn open. The seam between them has been scratched at with a knife point, never deep.", "rarity": "epic", "effects": [{ "kind": "statBoost", "stat": "attack", "amount": 13 }, { "kind": "statBoost", "stat": "defense", "amount": 10 }] },
-  { "id": "waystone-shard", "name": "Waystone Shard", "description": "A shard of something never carved, only grown that way, smooth on every edge but the break. Someone wrapped the break in cloth before carrying it up.", "rarity": "unique", "restrictedDropSources": ["boss", "hpGamble"], "escapesLeaveAmbush": true, "effects": [{ "kind": "statBoost", "stat": "maxHp", "amount": 10 }] },
-
-  { "id": "vigil-cloth", "name": "Vigil Cloth", "description": "Folded the way you fold something you mean to come back for. It was folded the same way every night, and the last fold was never opened.", "rarity": "unique", "effects": [{ "kind": "fearResist", "percent": 15 }] },
-  { "id": "torn-lock-plate", "name": "Torn Lock-Plate", "description": "The other half of what was stamped into the seal, torn away with whatever was behind it. Read together, the two halves would complete the spiral. The torn edge is still bright.", "rarity": "unique", "effects": [{ "kind": "dodgeChance", "chance": 10 }] },
-  { "id": "worn-chalk-stub", "name": "Worn Chalk Stub", "description": "Worn down to a nub on a line that should have taken half as much chalk. The last stroke wavers, then starts again lower down.", "rarity": "unique", "effects": [{ "kind": "cooldownReduction", "turns": 1 }] },
-  { "id": "cracked-scrying-glass", "name": "Cracked Scrying Glass", "description": "Dropped once by an apprentice, and the crack runs edge to edge. Spells came easier afterward, they said, and the glass stayed in its frame, cracked.", "rarity": "common", "effects": [{ "kind": "statBoost", "stat": "magicPower", "amount": 3 }] },
-  { "id": "knotted-red-thread", "name": "Knotted Red Thread", "description": "9 knots, and only the last one has never frayed. Whoever tied it was tying against something particular, and never said what.", "rarity": "common", "effects": [{ "kind": "debuffResist", "percent": 6 }] },
-  { "id": "resonant-tuning-fork", "name": "Resonant Tuning Fork", "description": "Struck once, mid-incantation, it rang for the length of a full watch. The spell being cast at the time went off a good deal harder than intended.", "rarity": "rare", "effects": [{ "kind": "statBoost", "stat": "magicPower", "amount": 8 }] },
-  { "id": "runners-ankle-cord", "name": "Runner's Ankle Cord", "description": "Frayed white at both ends from being tied fast and untied faster. The knot in it is a runner's knot, made to come loose with one pull.", "rarity": "rare", "effects": [{ "kind": "statBoost", "stat": "speed", "amount": 2 }] },
-  { "id": "bitter-root-charm", "name": "Bitter Root Charm", "description": "Chewed flat at one end by someone who kept it in their mouth until the bitterness stopped registering, and the sickness with it.", "rarity": "rare", "effects": [{ "kind": "debuffResist", "percent": 10 }] },
-  { "id": "hunters-tally-stick", "name": "Hunter's Tally Stick", "description": "39 notches, each cut only once the thing was confirmed dead. The 40th is half-started and has never been finished.", "rarity": "rare", "effects": [{ "kind": "alwaysHit", "chance": 8 }] },
-  { "id": "censer-of-ash", "name": "Censer of Ash", "description": "Nobody has ever emptied the ash inside, and it's still warm. Casters who've held it say the words come out heavier, as though they'd been written somewhere first.", "rarity": "unique", "effects": [{ "kind": "statBoost", "stat": "magicPower", "amount": 12 }] },
-  { "id": "signal-whistle", "name": "Signal Whistle", "description": "Blown from a standstill it gives nothing but breath. Blown mid-run it carries three floors down, and everything below turns to look.", "rarity": "unique", "effects": [{ "kind": "statBoost", "stat": "speed", "amount": 4 }] },
-  { "id": "threshold-salt-pouch", "name": "Threshold Salt Pouch", "description": "Enough salt to line every doorway on a floor, and the pouch is still full. Whoever poured the first line stopped at the last door and did not pour that one.", "rarity": "unique", "effects": [{ "kind": "debuffResist", "percent": 15 }] },
-  { "id": "stormglass-orb", "name": "Stormglass Orb", "description": "The weather inside the glass never matches the weather outside. The caster who kept it learned to glance at it before speaking; the thumb smudge is from that.", "rarity": "epic", "effects": [{ "kind": "statBoost", "stat": "magicPower", "amount": 15 }, { "kind": "cooldownReduction", "turns": 1 }] },
-  { "id": "unbroken-seal", "name": "Unbroken Seal", "description": "Pressed 3 times over the same letter, by 3 different hands, the wax has never been broken. Everyone who carried it said it got easier once they stopped wondering what was inside.", "rarity": "epic", "effects": [{ "kind": "debuffResist", "percent": 20 }, { "kind": "fearResist", "percent": 15 }] }
+  {
+    "id": "snapped-ritual-blade",
+    "name": "Snapped Ritual Blade",
+    "description": "Forged for a single, specific cut that was never explained to the one meant to swing it. It snapped on the first and only attempt, cleanly, where the blade was thinnest.",
+    "rarity": "epic",
+    "effects": [],
+    "statPackage": {
+      "attack": {
+        "flat": 18,
+        "percent": 30
+      }
+    },
+    "rules": [
+      {
+        "key": "armor-break",
+        "event": "roomStarted",
+        "conditions": [],
+        "limit": {
+          "kind": "continuous"
+        },
+        "operations": [
+          {
+            "kind": "markRandomEnemy",
+            "statusEffectId": "snapped-mark",
+            "replaceOnDeath": true
+          }
+        ]
+      },
+      {
+        "key": "marked-strike",
+        "event": "outgoingAttack",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "bonusAgainstMarkedTarget",
+            "statusEffectId": "snapped-mark",
+            "percent": 40,
+            "halfForBossElite": true
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "attack": {
+          "flat": 23,
+          "percent": 37.5
+        }
+      },
+      "rules": {
+        "marked-strike": {
+          "percent": 50
+        }
+      }
+    }
+  },
+  {
+    "id": "guardians-unburnt-ember",
+    "name": "Guardian's Unburnt Ember",
+    "description": "Pulled from something that had stopped moving but had not finished burning. It was still warm on the climb up, and has been cold in every hand since.",
+    "rarity": "unique",
+    "effects": [],
+    "statPackage": {
+      "defense": {
+        "flat": 10,
+        "percent": 20
+      }
+    },
+    "rules": [
+      {
+        "key": "emergency-interception",
+        "event": "interceptionProposed",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 3,
+          "oncePerRound": true
+        },
+        "operations": [
+          {
+            "kind": "guardInjuredAlly",
+            "hpThreshold": 50,
+            "basePercent": 1,
+            "lossPercent": 50,
+            "fear": 5
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "defense": {
+          "flat": 13,
+          "percent": 25
+        }
+      },
+      "rules": {
+        "emergency-interception": {
+          "basePercent": 2.75
+        }
+      }
+    }
+  },
+  {
+    "id": "guardians-scale",
+    "name": "Guardian's Scale",
+    "description": "Pried loose from something nobody who was there could agree on the shape of, afterward. It's warm on 1 side no matter how it's turned, and hasn't matched a single thing anyone's fought since.",
+    "rarity": "unique",
+    "effects": [],
+    "statPackage": {
+      "defense": {
+        "flat": 14,
+        "percent": 26
+      }
+    },
+    "rules": [
+      {
+        "key": "wounded-defense",
+        "event": "hostileDamage",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "boostAfterHit",
+            "statusEffectId": "scale-guard",
+            "stat": "defense",
+            "percent": 35
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "defense": {
+          "flat": 18,
+          "percent": 32.5
+        }
+      },
+      "rules": {
+        "wounded-defense": {
+          "percent": 43.75
+        }
+      }
+    }
+  },
+  {
+    "id": "cracked-spiral-stone",
+    "name": "Cracked Spiral Stone",
+    "description": "Scratched into stone with something that wasn't a chisel, long before anyone down here started using one. This wasn't a copy of anything. Every spiral cut since has been copying this, several hands removed, and none of them know it.",
+    "rarity": "unique",
+    "effects": [],
+    "rules": [
+      {
+        "key": "high-mana-discount",
+        "event": "skillPayment",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 3
+        },
+        "operations": [
+          {
+            "kind": "discountSkillMp",
+            "percent": 35,
+            "threshold": 70
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "maxMp": {
+        "flat": 30,
+        "percent": 26
+      }
+    },
+    "upgradeProfile": {
+      "statPackage": {
+        "maxMp": {
+          "flat": 38,
+          "percent": 32.5
+        }
+      },
+      "rules": {
+        "high-mana-discount": {
+          "percent": 43
+        }
+      }
+    }
+  },
+  {
+    "id": "fused-twin-coins",
+    "name": "Fused Twin Coins",
+    "description": "2 coins from 2 different people, melted together by something neither of them chose. One face stays closed in on itself; the other's worn open. The seam between them has been scratched at with a knife point, never deep.",
+    "rarity": "unique",
+    "effects": [],
+    "rules": [
+      {
+        "key": "shared-hit-defense",
+        "event": "hostileDamage",
+        "conditions": [],
+        "limit": {
+          "kind": "continuous"
+        },
+        "operations": [
+          {
+            "kind": "splitDamageWithLinkedAlly",
+            "percent": 50
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "attack": {
+        "flat": 12,
+        "percent": 18
+      },
+      "defense": {
+        "flat": 10,
+        "percent": 18
+      }
+    },
+    "upgradeProfile": {
+      "statPackage": {
+        "attack": {
+          "flat": 15,
+          "percent": 22.5
+        },
+        "defense": {
+          "flat": 12,
+          "percent": 22.5
+        }
+      }
+    }
+  },
+  {
+    "id": "waystone-shard",
+    "name": "Waystone Shard",
+    "description": "A shard of something never carved, only grown that way, smooth on every edge but the break. Someone wrapped the break in cloth before carrying it up.",
+    "rarity": "unique",
+    "restrictedDropSources": [
+      "boss",
+      "hpGamble"
+    ],
+    "escapesLeaveAmbush": true,
+    "effects": [],
+    "rules": [
+      {
+        "key": "room-heal",
+        "event": "roomStarted",
+        "conditions": [],
+        "limit": {
+          "kind": "continuous"
+        },
+        "operations": [
+          {
+            "kind": "healMissingHpAtRoomStart",
+            "percent": 15
+          }
+        ]
+      },
+      {
+        "key": "fear-shield",
+        "event": "roomStarted",
+        "conditions": [],
+        "limit": {
+          "kind": "continuous"
+        },
+        "operations": [
+          {
+            "kind": "roomStartFearShield",
+            "amount": 15,
+            "turns": 3
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "maxHp": {
+        "flat": 30,
+        "percent": 14
+      }
+    },
+    "forgeExclusion": "narrative"
+  },
+  {
+    "id": "vigil-cloth",
+    "name": "Vigil Cloth",
+    "description": "Folded the way you fold something you mean to come back for. It was folded the same way every night, and the last fold was never opened.",
+    "rarity": "rare",
+    "effects": [],
+    "rules": [
+      {
+        "key": "steady-healed-ally",
+        "event": "hostileDamage",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "repairPartialShield"
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "maxHp": {
+        "flat": 35,
+        "percent": 16
+      }
+    },
+    "upgradeProfile": {
+      "statPackage": {
+        "maxHp": {
+          "flat": 44,
+          "percent": 20.0
+        }
+      }
+    }
+  },
+  {
+    "id": "torn-lock-plate",
+    "name": "Torn Lock-Plate",
+    "description": "The other half of what was stamped into the seal, torn away with whatever was behind it. Read together, the two halves would complete the spiral. The torn edge is still bright.",
+    "rarity": "unique",
+    "effects": [],
+    "statPackage": {
+      "defense": {
+        "flat": 10,
+        "percent": 18
+      }
+    },
+    "rules": [
+      {
+        "key": "follow-cleanse",
+        "event": "hostileDamage",
+        "conditions": [],
+        "limit": {
+          "kind": "continuous"
+        },
+        "operations": [
+          {
+            "kind": "growShieldOnBreak",
+            "basePercent": 1,
+            "growthPercent": 20,
+            "capacityPercent": 50
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "defense": {
+          "flat": 13,
+          "percent": 22.5
+        }
+      },
+      "rules": {
+        "follow-cleanse": {
+          "growthPercent": 22.5,
+          "capacityPercent": 60
+        }
+      }
+    }
+  },
+  {
+    "id": "worn-chalk-stub",
+    "forgeExclusion": "specialist",
+    "name": "Worn Chalk Stub",
+    "description": "Worn down to a nub on a line that should have taken half as much chalk. The last stroke wavers, then starts again lower down.",
+    "rarity": "unique",
+    "effects": [],
+    "statPackage": {
+      "magicPower": {
+        "flat": 12,
+        "percent": 20
+      }
+    },
+    "rules": [
+      {
+        "key": "cleanse",
+        "event": "skillHealed",
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "conditions": [],
+        "operations": [
+          {
+            "kind": "healCooldownOutputBuff",
+            "cooldownTurns": 1,
+            "outputPercent": 20,
+            "expiresAfterRounds": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cracked-scrying-glass",
+    "name": "Cracked Scrying Glass",
+    "description": "Dropped once by an apprentice, and the crack runs edge to edge. Spells came easier afterward, they said, and the glass stayed in its frame, cracked.",
+    "rarity": "common",
+    "effects": [],
+    "statPackage": {
+      "magicPower": {
+        "flat": 8,
+        "percent": 20
+      }
+    },
+    "rules": [
+      {
+        "key": "full-health-magic",
+        "event": "outgoingAttack",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 2
+        },
+        "operations": [
+          {
+            "kind": "targetOffense",
+            "gate": "fullHp",
+            "percent": 35,
+            "paid": "magic"
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "magicPower": {
+          "flat": 10,
+          "percent": 25.0
+        }
+      },
+      "rules": {
+        "full-health-magic": {
+          "percent": 43.75
+        }
+      }
+    }
+  },
+  {
+    "id": "knotted-red-thread",
+    "name": "Knotted Red Thread",
+    "description": "9 knots, and only the last one has never frayed. Whoever tied it was tying against something particular, and never said what.",
+    "rarity": "rare",
+    "effects": [],
+    "rules": [
+      {
+        "key": "ward-one-debuff",
+        "event": "harmfulStatusLanding",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "cancelHarmfulStatus"
+          }
+        ]
+      }
+    ],
+    "forgeExclusion": "design"
+  },
+  {
+    "id": "resonant-tuning-fork",
+    "name": "Resonant Tuning Fork",
+    "description": "Struck once, mid-incantation, it rang for the length of a full watch. The spell being cast at the time went off a good deal harder than intended.",
+    "rarity": "rare",
+    "effects": [],
+    "rules": [
+      {
+        "key": "magic-mark",
+        "event": "directActionResolved",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "magicalResonance",
+            "statusEffectId": "artifact-resonance",
+            "percent": 25,
+            "turns": 2
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "rules": {
+        "magic-mark": {
+          "percent": 31.25
+        }
+      }
+    }
+  },
+  {
+    "id": "runners-ankle-cord",
+    "name": "Runner's Ankle Cord",
+    "description": "Frayed white at both ends from being tied fast and untied faster. The knot in it is a runner's knot, made to come loose with one pull.",
+    "rarity": "unique",
+    "effects": [],
+    "rules": [
+      {
+        "key": "speed-kill-momentum",
+        "event": "directActionResolved",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "speedKillMomentum",
+            "percent": 20,
+            "attackStatus": "runner-momentum-attack",
+            "speedStatus": "runner-momentum-speed"
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "speed": 2
+    },
+    "upgradeProfile": {
+      "statPackage": {
+        "speed": 3
+      },
+      "rules": {
+        "speed-kill-momentum": {
+          "percent": 22.5
+        }
+      }
+    }
+  },
+  {
+    "id": "bitter-root-charm",
+    "name": "Bitter Root Charm",
+    "description": "Chewed flat at one end by someone who kept it in their mouth until the bitterness stopped registering, and the sickness with it.",
+    "rarity": "rare",
+    "effects": [],
+    "rules": [
+      {
+        "key": "turn-purge",
+        "event": "ownerTurnStarted",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "purgeAndHealAtTurnStart",
+            "percent": 6
+          }
+        ]
+      }
+    ],
+    "forgeExclusion": "design"
+  },
+  {
+    "id": "hunters-tally-stick",
+    "name": "Hunter's Tally Stick",
+    "description": "39 notches, each cut only once the thing was confirmed dead. The 40th is half-started and has never been finished.",
+    "rarity": "rare",
+    "effects": [],
+    "statPackage": {
+      "attack": {
+        "flat": 10,
+        "percent": 18
+      }
+    },
+    "rules": [
+      {
+        "key": "execution-bypass",
+        "event": "outgoingAttack",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 3
+        },
+        "operations": [
+          {
+            "kind": "targetOffense",
+            "gate": "hpAtMost",
+            "percent": 30,
+            "threshold": 35,
+            "defenseBypass": true
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "attack": {
+          "flat": 12,
+          "percent": 22.5
+        }
+      },
+      "rules": {
+        "execution-bypass": {
+          "percent": 35
+        }
+      }
+    }
+  },
+  {
+    "id": "censer-of-ash",
+    "name": "Censer of Ash",
+    "description": "Nobody has ever emptied the ash inside, and it's still warm. Casters who've held it say the words come out heavier, as though they'd been written somewhere first.",
+    "rarity": "unique",
+    "effects": [],
+    "statPackage": {
+      "magicPower": {
+        "flat": 16,
+        "percent": 28
+      }
+    },
+    "rules": [
+      {
+        "key": "debuff-magic",
+        "event": "outgoingAttack",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 3
+        },
+        "operations": [
+          {
+            "kind": "targetOffense",
+            "gate": "harmfulFamilies",
+            "percent": 15,
+            "threshold": 3,
+            "paid": "magic"
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "magicPower": {
+          "flat": 20,
+          "percent": 35.0
+        }
+      },
+      "rules": {
+        "debuff-magic": {
+          "percent": 18.75
+        }
+      }
+    }
+  },
+  {
+    "id": "signal-whistle",
+    "name": "Signal Whistle",
+    "description": "Blown from a standstill it gives nothing but breath. Blown mid-run it carries three floors down, and everything below turns to look.",
+    "rarity": "unique",
+    "effects": [],
+    "rules": [
+      {
+        "key": "inspire-attacker",
+        "event": "skillRelievedFear",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "inspireQueuedAttacker",
+            "percent": 30,
+            "turns": 2
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "speed": 3
+    },
+    "upgradeProfile": {
+      "limits": {
+        "inspire-attacker": {
+          "kind": "ownerTurn",
+          "turns": 4
+        }
+      },
+      "rules": {
+        "inspire-attacker": {
+          "percent": 37.9,
+          "turns": 1
+        }
+      }
+    }
+  },
+  {
+    "id": "threshold-salt-pouch",
+    "forgeExclusion": "specialist",
+    "name": "Threshold Salt Pouch",
+    "description": "Enough salt to line every doorway on a floor, and the pouch is still full. Whoever poured the first line stopped at the last door and did not pour that one.",
+    "rarity": "unique",
+    "effects": [],
+    "statPackage": {
+      "defense": {
+        "flat": 10,
+        "percent": 18
+      }
+    },
+    "rules": [
+      {
+        "key": "cleanse",
+        "event": "statusesCleansed",
+        "limit": {
+          "kind": "room",
+          "uses": 2
+        },
+        "conditions": [],
+        "operations": [
+          {
+            "kind": "shieldBearerMaxHp",
+            "percent": 15,
+            "durationTurns": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "stormglass-orb",
+    "name": "Stormglass Orb",
+    "description": "The weather inside the glass never matches the weather outside. The caster who kept it learned to glance at it before speaking; the thumb smudge is from that.",
+    "rarity": "epic",
+    "effects": [],
+    "statPackage": {
+      "magicPower": {
+        "flat": 20,
+        "percent": 30
+      }
+    },
+    "rules": [
+      {
+        "key": "follow-lightning",
+        "event": "directActionResolved",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "strikeDamagedMagicTarget",
+            "percent": 70
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "magicPower": {
+          "flat": 25,
+          "percent": 37.5
+        }
+      },
+      "rules": {
+        "follow-lightning": {
+          "percent": 87.5
+        }
+      }
+    }
+  },
+  {
+    "id": "unbroken-seal",
+    "name": "Unbroken Seal",
+    "description": "Pressed 3 times over the same letter, by 3 different hands, the wax has never been broken. Everyone who carried it said it got easier once they stopped wondering what was inside.",
+    "rarity": "epic",
+    "effects": [],
+    "rules": [
+      {
+        "key": "fear-seal",
+        "event": "fearGained",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 4
+        },
+        "operations": [
+          {
+            "kind": "fearGainRelief",
+            "amount": 25,
+            "threshold": 70,
+            "seal": true
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "maxHp": {
+        "flat": 40,
+        "percent": 16
+      },
+      "defense": {
+        "flat": 14,
+        "percent": 24
+      }
+    },
+    "upgradeProfile": {
+      "statPackage": {
+        "maxHp": {
+          "flat": 50,
+          "percent": 20
+        },
+        "defense": {
+          "flat": 18,
+          "percent": 30
+        }
+      },
+      "rules": {
+        "fear-seal": {
+          "amount": 31.2
+        }
+      }
+    }
+  },
+  {
+    "id": "binding-spool",
+    "name": "Binding Spool",
+    "description": "The loose end pulls back when the spool is set down.",
+    "rarity": "unique",
+    "effects": [],
+    "statPackage": {
+      "maxMp": {
+        "flat": 20,
+        "percent": 18
+      }
+    },
+    "rules": [
+      {
+        "key": "summon-shield",
+        "event": "summonEnded",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "healOnSummonKilledByEnemy",
+            "percent": 10
+          }
+        ]
+      }
+    ],
+    "forgeExclusion": "specialist",
+    "summonActionBonus": 1
+  },
+  {
+    "id": "mirrored-buckle",
+    "name": "Mirrored Buckle",
+    "description": "The reflection shows the back of the buckle.",
+    "rarity": "unique",
+    "effects": [],
+    "statPackage": {
+      "defense": {
+        "flat": 12,
+        "percent": 22
+      }
+    },
+    "rules": [
+      {
+        "key": "recycle-shield",
+        "event": "hostileDamage",
+        "conditions": [
+          {
+            "kind": "hpPercentAtMost",
+            "threshold": 100
+          }
+        ],
+        "limit": {
+          "kind": "room",
+          "uses": 1
+        },
+        "operations": [
+          {
+            "kind": "shieldAfterEnemyHit",
+            "damagePercent": 120
+          }
+        ]
+      }
+    ],
+    "forgeExclusion": "specialist"
+  },
+  {
+    "id": "wardens-key",
+    "name": "Warden's Key",
+    "description": "It opens no lock the keeper was willing to show.",
+    "rarity": "rare",
+    "effects": [],
+    "statPackage": {
+      "defense": {
+        "flat": 10,
+        "percent": 20
+      }
+    },
+    "rules": [
+      {
+        "key": "interception-ward",
+        "event": "hostileActionStarted",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "mitigateInterception",
+            "percent": 25
+          }
+        ]
+      }
+    ],
+    "forgeExclusion": "specialist"
+  },
+  {
+    "id": "pallbearers-chain",
+    "name": "Pallbearer's Chain",
+    "description": "The links are worn thin at four evenly spaced places.",
+    "rarity": "unique",
+    "effects": [],
+    "statPackage": {
+      "defense": {
+        "flat": 14,
+        "percent": 24
+      },
+      "maxHp": {
+        "flat": 35,
+        "percent": 12
+      }
+    },
+    "rules": [
+      {
+        "key": "protected-ally-heal",
+        "event": "hostileDamage",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "healInterceptedAlly",
+            "percent": 12
+          }
+        ]
+      }
+    ],
+    "forgeExclusion": "specialist"
+  },
+  {
+    "id": "dead-kings-standard",
+    "name": "Dead King's Standard",
+    "description": "The pole was repaired where it had been broken over a knee.",
+    "rarity": "epic",
+    "effects": [],
+    "statPackage": {
+      "defense": {
+        "flat": 16,
+        "percent": 26
+      },
+      "maxHp": {
+        "flat": 45,
+        "percent": 16
+      }
+    },
+    "rules": [
+      {
+        "key": "interception-rally",
+        "event": "hostileDamage",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "markAttackerAfterInterception",
+            "statusEffectId": "standard-mark",
+            "percent": 20,
+            "turns": 1
+          }
+        ]
+      }
+    ],
+    "forgeExclusion": "specialist"
+  },
+  {
+    "id": "tethered-needle",
+    "name": "Tethered Needle",
+    "description": "A length of thread remains tied to a finger bone.",
+    "rarity": "rare",
+    "effects": [],
+    "rules": [
+      {
+        "key": "healing-shield",
+        "event": "skillHealed",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "shieldHealedAlly",
+            "percent": 35
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "rules": {
+        "healing-shield": {
+          "percent": 43.75
+        }
+      }
+    }
+  },
+  {
+    "id": "executioners-whetstone",
+    "name": "Executioner's Whetstone",
+    "description": "Only the middle of the stone has ever touched a blade.",
+    "rarity": "rare",
+    "effects": [],
+    "statPackage": {
+      "attack": {
+        "flat": 12,
+        "percent": 22
+      }
+    },
+    "rules": [
+      {
+        "key": "killing-cooldown",
+        "event": "skillKilled",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "skillOutputAfterKill",
+            "percent": 30,
+            "maxPercent": 45,
+            "turns": 3
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "attack": {
+          "flat": 15,
+          "percent": 27.5
+        }
+      },
+      "rules": {
+        "killing-cooldown": {
+          "percent": 36,
+          "maxPercent": 54
+        }
+      }
+    }
+  },
+  {
+    "id": "oathkeepers-buckle",
+    "name": "Oathkeeper's Buckle",
+    "description": "The tongue is bent shut around a strap cut from the inside.",
+    "rarity": "rare",
+    "effects": [],
+    "statPackage": {
+      "defense": {
+        "flat": 10,
+        "percent": 20
+      }
+    },
+    "rules": [
+      {
+        "key": "protector-shield",
+        "event": "hostileDamage",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "shieldHighestAggro",
+            "percent": 20,
+            "currentHpPercent": true,
+            "durationTurns": 2
+          }
+        ]
+      }
+    ],
+    "forgeExclusion": "design"
+  },
+  {
+    "id": "linen-wrist-wrap",
+    "name": "Linen Wrist Wrap",
+    "description": "The clean edge has been folded inward each time.",
+    "rarity": "common",
+    "effects": [],
+    "rules": [
+      {
+        "key": "healer-recovery",
+        "event": "skillHealed",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 3
+        },
+        "operations": [
+          {
+            "kind": "healFromSkillRecovery",
+            "percent": 25,
+            "maxPercent": 5
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "maxHp": {
+        "flat": 20,
+        "percent": 12
+      }
+    },
+    "upgradeProfile": {
+      "statPackage": {
+        "maxHp": {
+          "flat": 25,
+          "percent": 15.0
+        }
+      },
+      "rules": {
+        "healer-recovery": {
+          "percent": 31.25,
+          "maxPercent": 6.25
+        }
+      }
+    }
+  },
+  {
+    "id": "hollow-reed",
+    "name": "Hollow Reed",
+    "description": "Something inside the reed was removed with a length of wire.",
+    "rarity": "rare",
+    "effects": [],
+    "rules": [
+      {
+        "key": "calm-mana",
+        "event": "hostileDamage",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "restoreMpAfterCalmHit",
+            "percent": 6
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "maxMp": {
+        "flat": 20,
+        "percent": 20
+      }
+    },
+    "upgradeProfile": {
+      "statPackage": {
+        "maxMp": {
+          "flat": 25,
+          "percent": 25.0
+        }
+      },
+      "rules": {
+        "calm-mana": {
+          "percent": 7.5
+        }
+      }
+    }
+  },
+  {
+    "id": "mourners-bell",
+    "name": "Mourner's Bell",
+    "description": "The clapper is wrapped in a strip of black sleeve.",
+    "rarity": "rare",
+    "effects": [],
+    "rules": [
+      {
+        "key": "kill-composure",
+        "event": "skillKilled",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 2
+        },
+        "operations": [
+          {
+            "kind": "reducePartyFearOnKill",
+            "amount": 10
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "rules": {
+        "kill-composure": {
+          "amount": 12.5
+        }
+      }
+    }
+  },
+  {
+    "id": "padded-bracer",
+    "name": "Padded Bracer",
+    "description": "The padding was replaced often; the blood under it was not.",
+    "rarity": "common",
+    "effects": [],
+    "statPackage": {
+      "defense": {
+        "flat": 5,
+        "percent": 12
+      }
+    },
+    "rules": [
+      {
+        "key": "heavy-hit-block",
+        "event": "hostileHit",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 2
+        },
+        "operations": [
+          {
+            "kind": "mitigateHeavyHit",
+            "percent": 30,
+            "hpThreshold": 15
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "defense": {
+          "flat": 6,
+          "percent": 15.0
+        }
+      },
+      "rules": {
+        "heavy-hit-block": {
+          "percent": 34.88
+        }
+      }
+    }
+  },
+  {
+    "id": "iron-heel",
+    "name": "Iron Heel",
+    "description": "The cobbler charged twice for the nails and nothing for the shoe.",
+    "rarity": "rare",
+    "effects": [],
+    "statPackage": {
+      "defense": {
+        "flat": 6,
+        "percent": 14
+      },
+      "speed": -1
+    },
+    "rules": [
+      {
+        "key": "faster-attacker-ward",
+        "event": "hostileActionStarted",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "mitigateFasterAttacker",
+            "percent": 25
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "defense": {
+          "flat": 8,
+          "percent": 17.5
+        }
+      },
+      "rules": {
+        "faster-attacker-ward": {
+          "percent": 33
+        }
+      }
+    }
+  },
+  {
+    "id": "copper-prayer-bead",
+    "name": "Copper Prayer Bead",
+    "description": "One bead remains, worn flat between finger and thumb.",
+    "rarity": "common",
+    "effects": [],
+    "rules": [
+      {
+        "key": "faith-composure",
+        "event": "ownerTurnStarted",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "reduceFearAtFaith",
+            "amount": 12,
+            "faithThreshold": 60
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "rules": {
+        "faith-composure": {
+          "amount": 15
+        }
+      }
+    }
+  },
+  {
+    "id": "sleepless-watch",
+    "name": "Sleepless Watch",
+    "description": "The watch has no face, only the groove left by a thumb.",
+    "rarity": "unique",
+    "effects": [],
+    "rules": [
+      {
+        "key": "keep-fear-turn",
+        "event": "fearLossRolled",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "preventFearLoss",
+            "freezeFearGainTurns": 1
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "rules": {
+        "keep-fear-turn": {
+          "freezeFearGainTurns": 2
+        }
+      }
+    }
+  },
+  {
+    "id": "chipped-cleaver",
+    "name": "Chipped Cleaver",
+    "description": "The nick in the blade fits a rib that was never found.",
+    "rarity": "common",
+    "effects": [],
+    "statPackage": {
+      "attack": {
+        "flat": 6,
+        "percent": 14
+      }
+    },
+    "rules": [
+      {
+        "key": "cleave-after-kill",
+        "event": "directActionResolved",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 2
+        },
+        "operations": [
+          {
+            "kind": "strikeAfterBasicKill",
+            "percent": 55
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "attack": {
+          "flat": 8,
+          "percent": 17.5
+        }
+      },
+      "rules": {
+        "cleave-after-kill": {
+          "percent": 68.75
+        }
+      }
+    }
+  },
+  {
+    "id": "stitched-purse",
+    "name": "Stitched Purse",
+    "description": "Every coin has to pass the stitch where the drawstring broke.",
+    "rarity": "common",
+    "effects": [],
+    "statPackage": {
+      "maxHp": {
+        "flat": 20,
+        "percent": 12
+      }
+    },
+    "rules": [
+      {
+        "key": "victory-coins",
+        "event": "combatVictory",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 1
+        },
+        "operations": [
+          {
+            "kind": "bonusVictoryCoins",
+            "percent": 20
+          }
+        ]
+      }
+    ],
+    "forgeExclusion": "design"
+  },
+  {
+    "id": "cracked-bloodstone",
+    "name": "Cracked Bloodstone",
+    "description": "The crack grows darker when pressed against a wound.",
+    "rarity": "rare",
+    "effects": [],
+    "rules": [
+      {
+        "key": "injury-mana-shield",
+        "event": "hostileDamage",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "convertManaToShield",
+            "hpThreshold": 50,
+            "currentMpPercent": 50,
+            "maxMpPercent": 15,
+            "shieldPerMp": 2
+          }
+        ]
+      }
+    ],
+    "forgeExclusion": "design"
+  },
+  {
+    "id": "clock-without-hands",
+    "name": "Clock Without Hands",
+    "description": "The numbers remain; the hands were removed with care.",
+    "rarity": "epic",
+    "effects": [],
+    "statPackage": {
+      "maxMp": {
+        "flat": 25,
+        "percent": 20
+      }
+    },
+    "rules": [
+      {
+        "key": "cooldown-burst",
+        "event": "paidSkillExecuted",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 4
+        },
+        "operations": [
+          {
+            "kind": "shortenOtherCooldownsAndRefund",
+            "turns": 2,
+            "percent": 30,
+            "requireOtherCooldown": true
+          }
+        ]
+      }
+    ],
+    "forgeExclusion": "design"
+  },
+  {
+    "id": "second-hand-dial",
+    "name": "Second-Hand Dial",
+    "description": "The hand catches on the same scratch each time around.",
+    "rarity": "rare",
+    "effects": [],
+    "rules": [
+      {
+        "key": "retaliation-timing",
+        "event": "outgoingAttack",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "retaliatoryDamageBonus",
+            "percent": 15,
+            "fasterBonus": 10,
+            "priorAttackerBonus": 15
+          }
+        ]
+      }
+    ],
+    "forgeExclusion": "design"
+  },
+  {
+    "id": "soot-stained-lens",
+    "name": "Soot-Stained Lens",
+    "description": "A thumb cleared one small circle through the soot.",
+    "rarity": "common",
+    "effects": [],
+    "statPackage": {
+      "magicPower": {
+        "flat": 6,
+        "percent": 14
+      }
+    },
+    "rules": [
+      {
+        "key": "clean-magic",
+        "event": "outgoingAttack",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "actionOffense",
+            "gate": "cleanPaidMagic",
+            "percent": 25
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "magicPower": {
+          "flat": 8,
+          "percent": 17.5
+        }
+      },
+      "rules": {
+        "clean-magic": {
+          "percent": 31.25
+        }
+      }
+    }
+  },
+  {
+    "id": "covenant-of-ashes",
+    "name": "Covenant of Ashes",
+    "description": "The signatures survived where the rest of the page burned.",
+    "rarity": "unique",
+    "effects": [],
+    "statPackage": {
+      "magicPower": {
+        "flat": 18,
+        "percent": 26
+      }
+    },
+    "rules": [
+      {
+        "key": "low-faith",
+        "event": "outgoingAttack",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 3
+        },
+        "operations": [
+          {
+            "kind": "actionOffense",
+            "gate": "lowFaith",
+            "percent": 35,
+            "threshold": 40,
+            "healingPercent": 35
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "magicPower": {
+          "flat": 22,
+          "percent": 32.5
+        }
+      },
+      "rules": {
+        "low-faith": {
+          "percent": 40,
+          "healingPercent": 43.75
+        }
+      }
+    }
+  },
+  {
+    "id": "famine-cup",
+    "name": "Famine Cup",
+    "description": "The inside is clean where a tongue could reach.",
+    "isCursed": true,
+    "rarity": "unique",
+    "effects": [],
+    "rules": [
+      {
+        "key": "low-mana-discount",
+        "event": "skillPayment",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "discountSkillMp",
+            "percent": 40,
+            "threshold": 40,
+            "low": true
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "maxMp": {
+        "flat": 25,
+        "percent": 26
+      }
+    },
+    "blocksConsumableMp": true,
+    "forgeExclusion": "cursed"
+  },
+  {
+    "id": "borrowed-breath",
+    "name": "Borrowed Breath",
+    "description": "The mouth of the flask is still wet.",
+    "isCursed": true,
+    "rarity": "unique",
+    "effects": [],
+    "rules": [
+      {
+        "key": "blood-price",
+        "event": "skillPayment",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 3
+        },
+        "operations": [
+          {
+            "kind": "payHpForDamage",
+            "percent": 3,
+            "damageBonus": 45
+          }
+        ]
+      }
+    ],
+    "forgeExclusion": "cursed"
+  },
+  {
+    "id": "ashbound-brooch",
+    "name": "Ashbound Brooch",
+    "description": "The pin survived; the cloth behind it did not.",
+    "rarity": "rare",
+    "effects": [],
+    "statPackage": {
+      "defense": {
+        "flat": 8,
+        "percent": 16
+      }
+    },
+    "rules": [
+      {
+        "key": "afflicted-counter",
+        "event": "hostileDamage",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 3
+        },
+        "operations": [
+          {
+            "kind": "retaliate",
+            "percent": 35,
+            "scaling": "power",
+            "damageType": "fire",
+            "afflictedOnly": true
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "defense": {
+          "flat": 10,
+          "percent": 20.0
+        }
+      },
+      "rules": {
+        "afflicted-counter": {
+          "percent": 43.75
+        }
+      }
+    }
+  },
+  {
+    "id": "heart-of-the-furnace",
+    "name": "Heart of the Furnace",
+    "description": "The casing is cold except along the seam.",
+    "rarity": "epic",
+    "effects": [],
+    "statPackage": {
+      "attack": {
+        "flat": 18,
+        "percent": 28
+      },
+      "defense": {
+        "flat": 10,
+        "percent": 16
+      }
+    },
+    "rules": [
+      {
+        "key": "heat-burst",
+        "event": "hostileDamage",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 3
+        },
+        "operations": [
+          {
+            "kind": "heatRetaliation",
+            "percent": 65,
+            "threshold": 15,
+            "statusEffectId": "burning",
+            "statusChance": 80
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "attack": {
+          "flat": 22,
+          "percent": 35.0
+        },
+        "defense": {
+          "flat": 12,
+          "percent": 20.0
+        }
+      },
+      "rules": {
+        "heat-burst": {
+          "percent": 81.25
+        }
+      }
+    }
+  },
+  {
+    "id": "loom-of-last-breaths",
+    "name": "Loom of Last Breaths",
+    "description": "The shuttle was carved to fit a hand that never opened again.",
+    "rarity": "epic",
+    "effects": [],
+    "statPackage": {
+      "magicPower": {
+        "flat": 18,
+        "percent": 26
+      },
+      "maxHp": {
+        "flat": 45,
+        "percent": 16
+      }
+    },
+    "rules": [
+      {
+        "key": "emergency-patient",
+        "event": "skillHealed",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "healAndShieldVulnerable",
+            "percent": 12,
+            "hpThreshold": 35,
+            "shieldPercent": 10
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "magicPower": {
+          "flat": 22,
+          "percent": 32.5
+        },
+        "maxHp": {
+          "flat": 56,
+          "percent": 20.0
+        }
+      },
+      "rules": {
+        "emergency-patient": {
+          "percent": 15,
+          "shieldPercent": 12.5
+        }
+      }
+    }
+  },
+  {
+    "id": "split-hourglass",
+    "name": "Split Hourglass",
+    "description": "Both halves hold sand; neither has a hole left between them.",
+    "rarity": "common",
+    "effects": [],
+    "statPackage": {
+      "attack": {
+        "flat": 4,
+        "percent": 10
+      }
+    },
+    "rules": [
+      {
+        "key": "after-turn-slow",
+        "event": "directActionResolved",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 4
+        },
+        "operations": [
+          {
+            "kind": "statusAfterEnemyTurn",
+            "statusEffectId": "caught-by-sand",
+            "secondStatusEffectId": "enfeebled",
+            "secondStatusPercent": 10,
+            "secondStatusTurns": 2
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "attack": {
+          "flat": 5,
+          "percent": 12.5
+        }
+      },
+      "rules": {
+        "after-turn-slow": {
+          "secondStatusPercent": 12
+        }
+      }
+    }
+  },
+  {
+    "id": "hourkeepers-eye",
+    "name": "Hourkeeper's Eye",
+    "description": "The pupil points toward whoever has just moved.",
+    "rarity": "unique",
+    "effects": [],
+    "statPackage": {
+      "attack": {
+        "flat": 8,
+        "percent": 14
+      }
+    },
+    "rules": [
+      {
+        "key": "after-turn-opening",
+        "event": "directActionResolved",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "statusAfterEnemyTurn",
+            "statusEffectId": "hourkeepers-opening"
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "attack": {
+          "flat": 10,
+          "percent": 17.5
+        }
+      },
+      "rules": {
+        "after-turn-opening": {
+          "percent": 31.25
+        }
+      }
+    }
+  },
+  {
+    "id": "surgeons-hook",
+    "name": "Surgeon's Hook",
+    "description": "The handle is polished where a glove should have covered it.",
+    "rarity": "unique",
+    "effects": [],
+    "rules": [
+      {
+        "key": "extend-bleed",
+        "event": "directActionResolved",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "extendStackedStatus",
+            "statusEffectId": "bleeding",
+            "maxTurns": 3,
+            "ordinaryCap": 5
+          }
+        ]
+      }
+    ],
+    "statusStackBonus": {
+      "statusEffectId": "bleeding",
+      "extra": 1
+    },
+    "forgeExclusion": "design"
+  },
+  {
+    "id": "red-glass-ampoule",
+    "name": "Red Glass Ampoule",
+    "description": "The red in the glass cannot be scratched away.",
+    "rarity": "unique",
+    "effects": [],
+    "rules": [
+      {
+        "key": "finishing-bleed",
+        "event": "outgoingAttack",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 4
+        },
+        "operations": [
+          {
+            "kind": "statusFinisher",
+            "statusEffectId": "bleeding",
+            "percent": 40,
+            "stacksToConsume": 1
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "rules": {
+        "finishing-bleed": {
+          "percent": 55,
+          "stacksToConsume": 2
+        }
+      }
+    }
+  },
+  {
+    "id": "ossuary-lantern",
+    "name": "Ossuary Lantern",
+    "description": "A tooth has been fitted where the wick should sit.",
+    "rarity": "unique",
+    "effects": [],
+    "rules": [
+      {
+        "key": "dot-death-strike",
+        "event": "enemyDied",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 2
+        },
+        "operations": [
+          {
+            "kind": "deathPower",
+            "percent": 60,
+            "damageType": "magic",
+            "anyDotExceptHex": true
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "magicPower": {
+        "flat": 14,
+        "percent": 24
+      }
+    },
+    "upgradeProfile": {
+      "statPackage": {
+        "magicPower": {
+          "flat": 18,
+          "percent": 30.0
+        }
+      },
+      "rules": {
+        "dot-death-strike": {
+          "percent": 75
+        }
+      }
+    }
+  },
+  {
+    "id": "vessel-of-the-black-tide",
+    "name": "Vessel of the Black Tide",
+    "description": "A dark line marks the highest the liquid has ever risen.",
+    "rarity": "epic",
+    "effects": [],
+    "rules": [
+      {
+        "key": "mixed-dot-burst",
+        "event": "ownerTurnStarted",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "poisonGatedBurst",
+            "selfPoisonStatusEffectId": "poisoned",
+            "poisonRankStatusEffectIds": [
+              "poisoned",
+              "poisoned-ii",
+              "poisoned-iii"
+            ],
+            "turns": 2,
+            "damagePercent": 70
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "magicPower": {
+        "flat": 20,
+        "percent": 28
+      }
+    },
+    "upgradeProfile": {
+      "statPackage": {
+        "magicPower": {
+          "flat": 25,
+          "percent": 35.0
+        }
+      },
+      "rules": {
+        "mixed-dot-burst": {
+          "damagePercent": 100
+        }
+      }
+    }
+  },
+  {
+    "id": "ember-wick",
+    "name": "Ember Wick",
+    "description": "The wax was poured around a wick already burning.",
+    "rarity": "rare",
+    "effects": [],
+    "rules": [
+      {
+        "key": "holy-burning",
+        "event": "ownSkillExecuted",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "holyBurnPaidSkill",
+            "statusEffectId": "holy-burn",
+            "turns": 2,
+            "faithCost": 1,
+            "singleTargetChance": 100,
+            "multiTargetChance": 80,
+            "refundFaith": 2,
+            "wearerDamageBonusPercent": 20
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "rules": {
+        "holy-burning": {
+          "wearerDamageBonusPercent": 30
+        }
+      }
+    }
+  },
+  {
+    "id": "sealed-retort",
+    "name": "Sealed Retort",
+    "description": "The lid has a handle on the inside.",
+    "rarity": "unique",
+    "effects": [],
+    "rules": [
+      {
+        "key": "poison-refund",
+        "event": "paidSkillExecuted",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 3
+        },
+        "operations": [
+          {
+            "kind": "refundMpOnStatus",
+            "statusEffectId": "poisoned",
+            "percent": 50,
+            "maxPercent": 8
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "magicPower": {
+        "flat": 12,
+        "percent": 22
+      },
+      "maxMp": {
+        "flat": 18,
+        "percent": 14
+      }
+    },
+    "upgradeProfile": {
+      "statPackage": {
+        "magicPower": {
+          "flat": 15,
+          "percent": 27.5
+        },
+        "maxMp": {
+          "flat": 22,
+          "percent": 17.5
+        }
+      },
+      "rules": {
+        "poison-refund": {
+          "percent": 62.5,
+          "maxPercent": 10
+        }
+      }
+    }
+  },
+  {
+    "id": "festering-reliquary",
+    "name": "Festering Reliquary",
+    "description": "The lid was sealed before the last occupant had stopped moving.",
+    "rarity": "epic",
+    "effects": [],
+    "rules": [
+      {
+        "key": "self-affliction",
+        "event": "ownerTurnStarted",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 1
+        },
+        "operations": [
+          {
+            "kind": "selfAfflictAndSpread",
+            "percent": 60,
+            "turns": 2,
+            "pool": [
+              {
+                "id": "poisoned",
+                "weight": 1
+              },
+              {
+                "id": "burning",
+                "weight": 1
+              },
+              {
+                "id": "acid-burn",
+                "weight": 1
+              },
+              {
+                "id": "bleeding",
+                "weight": 1
+              },
+              {
+                "id": "agony",
+                "weight": 1
+              },
+              {
+                "id": "hexed",
+                "weight": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "statPackage": {
+      "maxHp": {
+        "flat": 45,
+        "percent": 20
+      }
+    },
+    "isCursed": true,
+    "dotDamageReductionPercent": 50,
+    "forgeExclusion": "cursed"
+  },
+  {
+    "id": "grave-salt-vial",
+    "name": "Grave Salt Vial",
+    "description": "The stopper was sealed before the name was scratched off.",
+    "rarity": "rare",
+    "effects": [],
+    "rules": [
+      {
+        "key": "dispel-listed-buff",
+        "event": "directActionResolved",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 2
+        },
+        "operations": [
+          {
+            "kind": "dispelListedBuff",
+            "statuses": [
+              "guard",
+              "guard-ii",
+              "guard-iii",
+              "empower",
+              "fortify"
+            ]
+          }
+        ]
+      }
+    ],
+    "forgeExclusion": "design"
+  },
+  {
+    "id": "alchemists-stopcock",
+    "name": "Alchemist's Stopcock",
+    "description": "The valve turns only if the bottle is held upside down.",
+    "rarity": "rare",
+    "effects": [],
+    "rules": [
+      {
+        "key": "item-recovery",
+        "event": "recoveryModifier",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 3
+        },
+        "operations": [
+          {
+            "kind": "amplifyItemRecovery",
+            "percent": 40
+          }
+        ]
+      }
+    ],
+    "forgeExclusion": "design"
+  },
+  {
+    "id": "surgeons-ledger",
+    "name": "Surgeon's Ledger",
+    "description": "The margin records which hand held the patient still.",
+    "rarity": "unique",
+    "effects": [],
+    "rules": [
+      {
+        "key": "afflicted-heal",
+        "event": "recoveryModifier",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "amplifyAfflictedHeal",
+            "percent": 40
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "rules": {
+        "afflicted-heal": {
+          "percent": 68
+        }
+      }
+    }
+  },
+  {
+    "id": "leaden-mantle",
+    "name": "Leaden Mantle",
+    "description": "The shoulders were reinforced after the lining had torn.",
+    "rarity": "unique",
+    "effects": [],
+    "rules": [
+      {
+        "key": "low-hp-mantle",
+        "event": "hostileActionStarted",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "mitigateAtLowHp",
+            "percent": 35,
+            "hpThreshold": 40
+          }
+        ]
+      }
+    ],
+    "isCursed": true,
+    "skillHealingPenaltyPercent": 20,
+    "statPackage": {
+      "defense": {
+        "flat": 18,
+        "percent": 32
+      },
+      "speed": -3
+    },
+    "forgeExclusion": "cursed"
+  },
+  {
+    "id": "choirmasters-baton",
+    "name": "Choirmaster's Baton",
+    "description": "The last beat is marked by a dent in the wood.",
+    "rarity": "unique",
+    "effects": [],
+    "statPackage": {
+      "magicPower": {
+        "flat": 12,
+        "percent": 20
+      }
+    },
+    "rules": [
+      {
+        "key": "conduct-summons",
+        "event": "ownerTurnStarted",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "conductSummons",
+            "percent": 25,
+            "perSummon": 5
+          }
+        ]
+      }
+    ],
+    "forgeExclusion": "specialist"
+  },
+  {
+    "id": "crown-of-the-unburied",
+    "name": "Crown of the Unburied",
+    "description": "The inner band bears names written one over another.",
+    "rarity": "epic",
+    "effects": [],
+    "statPackage": {
+      "magicPower": {
+        "flat": 18,
+        "percent": 26
+      },
+      "maxMp": {
+        "flat": 25,
+        "percent": 20
+      }
+    },
+    "rules": [
+      {
+        "key": "summon-departure",
+        "event": "summonEnded",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "strikeOnSummonEnd",
+            "percent": 90,
+            "shieldPercent": 12
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "magicPower": {
+          "flat": 22,
+          "percent": 32.5
+        },
+        "maxMp": {
+          "flat": 31,
+          "percent": 25.0
+        }
+      },
+      "rules": {
+        "summon-departure": {
+          "percent": 112.5,
+          "shieldPercent": 15
+        }
+      }
+    }
+  }
 ]

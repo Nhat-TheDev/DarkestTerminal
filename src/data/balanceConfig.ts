@@ -261,6 +261,17 @@ interface BalanceConfig {
   };
   /** Odds by floor depth; see `tierWeightsByDepth`. */
   artifacts: {
+    permanentSpeedBonusCap: number;
+    mpRefundCapPercent: number;
+    mpDiscountCapPercent: number;
+    mitigationCapPercent: number;
+    damageBonusCapPercent: number;
+    forgeMilestoneInterval: number;
+    forgeCoinFees: Record<ArtifactRarity, number>;
+    forgeSuccessPercent: number;
+    forgeDestructionPercent: number;
+    shieldCeilingBaseHpPercent: number;
+    shieldCeilingCurrentMaxHpPercent: number;
     floorsPerStep: number;
     anchorFirstFloor: number;
     tilt: number;

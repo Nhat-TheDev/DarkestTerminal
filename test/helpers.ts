@@ -6,7 +6,18 @@ import { createCharacter } from "../src/engine/party";
 import { Rng } from "../src/engine/rng";
 import { getActorByRef, startCombat, autoResolveTargets, livingMonsterRefs, livingCharacterRefs, queueAction, resolveRound, isCombatOver, type EngineContext } from "../src/engine/combat";
 import { spawnMonster, MONSTER_ARCHETYPES, MONSTER_SKILLS } from "../src/data/monsters";
-import type { Character, CombatantRef } from "../src/types";
+import type { ArtifactInstance, Character, CombatantRef, Id } from "../src/types";
+
+let artifactFixtureSequence = 0;
+
+export function artifactFixtures(...artifactIds: Id[]): ArtifactInstance[] {
+  return artifactIds.map((artifactId) => ({ instanceId: `fixture-artifact:${++artifactFixtureSequence}`, artifactId, grade: 0 }));
+}
+
+export function artifactFixtureId(party: Character[], artifactId: Id): string {
+  return party.flatMap((character) => character.equippedArtifacts)
+    .find((artifact) => artifact.artifactId === artifactId)?.instanceId ?? `missing-fixture:${artifactId}`;
+}
 
 export function makeCtx(seed = 1) {
   const rng = new Rng(seed);

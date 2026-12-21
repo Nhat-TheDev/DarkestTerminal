@@ -1,3 +1,4 @@
+import { artifactFixtures } from "./helpers";
 import { wearOverlay } from "../src/engine/forms";
 import { describe, test, expect } from "bun:test";
 import { createTestRenderer } from "@opentui/core/testing";
@@ -208,7 +209,7 @@ describe("Key-Wound Automaton on the skill info screen", () => {
     const fight = await clockFight(35, 10);
     try {
       applyStatusEffectToActor(fight.clock, "reassembly", 2, { log: [] });
-      fight.game.state.pendingArtifactDecision = { artifactId: "thorned-armor", forceEquip: false };
+      fight.game.state.pendingArtifactDecision = { artifact: artifactFixtures("thorned-armor")[0]!, forceEquip: false };
       const artifacts = renderArtifactDecision(fight.game, { kind: "artifactDecisionPickCharacter" });
       expect(artifacts).toContain(fight.clock.name);
       expect(artifacts).toContain("[2] Knight");

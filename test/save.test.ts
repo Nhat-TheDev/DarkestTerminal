@@ -1,3 +1,6 @@
+import { artifactFixtureId, artifactFixtures } from "./helpers";
+import { createArtifactInstance } from "../src/engine/artifactInstances";
+import { grantArtifactShield } from "../src/engine/artifactEffects";
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
 import {
   APP_VERSION,
@@ -128,22 +131,24 @@ describe("Choice narration persistence", () => {
         game.acknowledgeChoiceNarration();
         expect(game.gamblingDenContinue()).toBeNull();
       }
-      const first = game.state.pendingArtifactDecision!.artifactId;
-      const second = game.state.secondJackpotArtifactId!;
-      expect(game.state.pendingChoiceNarration!.result.offeredArtifacts).toEqual([first, second].map(artifactId => ({ artifactId, name: getArtifact(artifactId).name })));
+      const first = game.state.pendingArtifactDecision!.artifact;
+      const second = game.state.secondJackpotArtifact!;
+      expect(game.state.pendingChoiceNarration!.result.offeredArtifacts).toEqual([first, second].map(({ artifactId }) => ({ artifactId, name: getArtifact(artifactId).name })));
       expect(game.state.pendingChoiceNarration!.result.gamble?.outcome).toBe("jackpot");
       const resumed = reloadAndAcknowledge(game);
       expect(resumed.resolveArtifactEquip(resumed.state.party[0]!.id)).toBeNull();
-      expect(resumed.state.pendingArtifactDecision!.artifactId).toBe(second);
-      expect(resumed.state.secondJackpotArtifactId).toBeNull();
+      expect(resumed.state.party[0]!.equippedArtifacts).toEqual([first]);
+      expect(resumed.state.pendingArtifactDecision!.artifact).toEqual(second);
+      expect(resumed.state.secondJackpotArtifact).toBeNull();
       const coins = resumed.state.coins;
       const rng = resumed.ctx.rng.getState();
       const next = roundTrip(resumed);
       expect(next.state.pendingArtifactDecision).toEqual(resumed.state.pendingArtifactDecision);
       expect(next.state.party).toEqual(resumed.state.party);
       expect(next.resolveArtifactEquip(next.state.party[1]!.id)).toBeNull();
+      expect(next.state.party[1]!.equippedArtifacts).toEqual([second]);
       expect(next.state.pendingArtifactDecision).toBeNull();
-      expect(next.state.secondJackpotArtifactId).toBeNull();
+      expect(next.state.secondJackpotArtifact).toBeNull();
       expect(next.state.coins).toBe(coins);
       expect(next.ctx.rng.getState() >>> 0).toBe(rng >>> 0);
     });
@@ -179,9 +184,9 @@ describe("Choice narration persistence", () => {
       expect(fresh.state.pendingChoiceNarration!.caseKey).toBe("leave.untouched");
       reloadAndAcknowledge(fresh);
 
-      game.state.party[0]!.equippedArtifactIds = ["scholars-insight", "iron-gauntlet"];
+      game.state.party[0]!.equippedArtifacts = artifactFixtures("scholars-insight", "iron-gauntlet");
       recomputeAllPartyStats(game.state);
-      expect(game.sacrifice("scholars-insight")).toBeNull();
+      expect(game.sacrifice(artifactFixtureId(game.state.party, "scholars-insight"))).toBeNull();
       const resumed = reloadAndAcknowledge(game);
       expect(getRoom(resumed.state.floor, resumed.state.currentRoomId).eventSacrificesThisVisit).toBe(1);
       expect(resumed.resolveArtifactEquip(resumed.state.party[1]!.id)).toBeNull();
@@ -189,10 +194,10 @@ describe("Choice narration persistence", () => {
       expect(getRoom(afterReward.state.floor, afterReward.state.currentRoomId).cleared).toBe(true);
       expect(afterReward.state.pendingEventExit).toEqual(resumed.state.pendingEventExit);
       const committed = committedState(afterReward);
-      expect(afterReward.sacrifice("iron-gauntlet")).not.toBeNull();
+      expect(afterReward.sacrifice(artifactFixtureId(afterReward.state.party, "iron-gauntlet"))).not.toBeNull();
       expect(afterReward.state.pendingChoiceNarration).toBeNull();
       expect(afterReward.state.pendingArtifactDecision).toBeNull();
-      expect(afterReward.state.party[0]!.equippedArtifactIds).toContain("iron-gauntlet");
+      expect(afterReward.state.party[0]!.equippedArtifacts.map((artifact) => artifact.artifactId)).toContain("iron-gauntlet");
       expect(getRoom(afterReward.state.floor, afterReward.state.currentRoomId).eventSacrificesThisVisit).toBe(1);
       expect(committedState(afterReward)).toEqual(committed);
     });
@@ -364,8 +369,8 @@ describe("Save state validation", () => {
     ["negative coins", (s) => { s.coins = -1; }],
     ["satiety out of [0,100]", (s) => { s.satiety = 150; }],
     ["floor depth below 1", (s) => { s.floor.depth = 0; }],
-    ["too many equipped artifacts", (s) => { s.party[0]!.equippedArtifactIds = ["iron-gauntlet", "worn-wooden-shield", "charm-of-life", "iron-gauntlet"]; }],
-    ["unknown equipped artifact id", (s) => { s.party[0]!.equippedArtifactIds = ["not-a-real-artifact"]; }],
+    ["too many equipped artifacts", (s) => { s.party[0]!.equippedArtifacts = artifactFixtures("iron-gauntlet", "worn-wooden-shield", "charm-of-life", "iron-gauntlet"); }],
+    ["unknown equipped artifact id", (s) => { s.party[0]!.equippedArtifacts = artifactFixtures("not-a-real-artifact"); }],
     ["nonsensical gameOver value", (s) => { (s as unknown as { gameOver: string }).gameOver = "cheated"; }],
     ["non-finite combat stat", (s) => { s.party[0]!.attack = Number.NaN; }],
     [
@@ -479,6 +484,24 @@ function withGame(seed: number, fn: (game: Game) => void): void {
 }
 
 describe("Save slots (isolated temp dir via bunfig.toml preload)", () => {
+  test("mid-combat save preserves upgraded copies and shield contributions", () => {
+    withGame(2, (game) => {
+      const owner = game.state.party[0]!;
+      const first = createArtifactInstance(game.state, "pendant-of-calm");
+      first.grade = 1;
+      const second = createArtifactInstance(game.state, "pendant-of-calm");
+      owner.equippedArtifacts = [first, second];
+      const rat = spawnMonster("dungeon-rat", 1);
+      game.ctx.monsters.push(rat);
+      game.state.combat = startCombat(game.state.currentRoomId, [rat.id], game.ctx, false);
+      grantArtifactShield(owner, { artifactInstanceId: first.instanceId, amount: 10 }, owner.maxHp);
+      game.currentSaveSlot = "slot2";
+      expect(saveRun(game)).not.toBeNull();
+      const resumed = gameFromSave(loadSave("slot2"), "slot2");
+      expect(resumed.state.party[0]!.equippedArtifacts).toEqual([first, second]);
+      expect(resumed.state.party[0]!.artifactShields).toEqual([{ artifactInstanceId: first.instanceId, amount: 10, originalAmount: 10 }]);
+    });
+  });
   test("saveRun writes to the run's slot, and listSlots/loadSave read it back", () => {
     withGame(2, (game) => {
       game.currentSaveSlot = "slot2";

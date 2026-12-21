@@ -1,4 +1,5 @@
-import type { DamageType, PhysicalAttackVisual, SkillEffect, SkillDefinition, StatusEffectDefinition, PassiveSkillDefinition } from "../types";
+import { FORMS } from "./forms";
+import type { ArtifactAnimations, ArtifactOperation, ArtifactRule, FormDefinition, DamageType, PhysicalAttackVisual, SkillEffect, SkillDefinition, StatusEffectDefinition, PassiveSkillDefinition } from "../types";
 import { CLASSES } from "./classes";
 import { MONSTER_ARCHETYPES, MONSTER_SKILLS } from "./monsters";
 import { SUMMON_ARCHETYPES, SUMMON_SKILLS } from "./summons";
@@ -49,15 +50,48 @@ export function validateReactionAnimation(visual: string | null | undefined, fil
   if (!preset || preset.phase !== "impact" || (preset.placement ?? "target") !== "target") throw new Error(`${where}: reaction animation ${visual} must play at the target on impact`);
 }
 
-type ReactionStatus = Partial<Pick<StatusEffectDefinition, "id" | "perTurnEffects" | "woundOnHit" | "counterAttack" | "onHitAoeDamage">>;
+export const ARTIFACT_ANIMATION_KINDS: Record<keyof ArtifactAnimations, readonly ArtifactOperation["kind"][]> = {
+  animation: ["retaliate", "ultimateBlast", "strikeAfterBasicKill", "strikeDamagedMagicTarget", "poisonGatedBurst",
+    "strikeOnSummonEnd", "deathPower", "openingLightning", "heatRetaliation", "evadeAndReadyStrike", "markAttackerAfterDodge"],
+  healAnimation: ["healInterceptedAlly", "healWearerAfterDamage", "healAndShieldVulnerable", "healFromSkillRecovery",
+    "spreadSkillHeal", "coordinateHit", "tradeStatusTickForHeal", "healFromDirectDamage", "healAndShieldOnKill",
+    "healMissingHpAtRoomStart", "healWhileShielded", "healOnSummonKilledByEnemy", "purgeAndHealAtTurnStart",
+    "rationAtRoomCompletion", "healBaseHpPercent", "guardInjuredAlly"],
+  manaAnimation: ["refundMpForRemovedTurns", "restoreMpAfterCalmHit", "restoreMpOnSingleAllySkill", "skillSealOnHit",
+    "refundMpOnKill", "transferPaidMp", "restoreMpOnAllyBuff", "shortenOtherCooldownsAndRefund", "refundPaidMpPercent",
+    "refundMpOnStatus", "restoreBaseMpPercent"],
+  shieldAnimation: ["cleanseSelfAndShield", "shieldPartyAfterCleanse", "shieldBearerMaxHp", "shieldAndMitigateAtLowHp",
+    "shieldAfterEnemyHit", "shieldOnHpCrossing", "repairPartialShield", "growShieldOnBreak", "shieldHighestAggro",
+    "shieldInjuredAlly", "shieldWearerAfterDamage", "recycleBrokenShield", "shieldInjuredSummon", "healAndShieldVulnerable",
+    "shieldHealedAlly", "coordinateHit", "healAndShieldOnKill", "shieldBeforeHostileAction", "fearGainRelief",
+    "strikeOnSummonEnd", "shieldAfterFearLoss", "convertManaToShield"],
+};
+
+function validateAttackVisual(visual: string | null | undefined, file: CombatFxConfig): void {
+  if (visual != null && (typeof visual !== "string" || !Object.hasOwn(file.presets, visual))) throw new Error(`Unknown effect animation ${visual}`);
+}
+
+type ReactionStatus = Partial<Pick<StatusEffectDefinition, "id" | "perTurnEffects" | "detonation" | "stepTrigger" | "basicAttackOverride" | "shield" | "woundOnHit" | "counterAttack" | "onHitAoeDamage">>;
 
 export function validateReactionReferences(
   file: CombatFxConfig,
   statuses: ReactionStatus[],
   classes: { id?: string; passiveSkill?: Pick<PassiveSkillDefinition, "bonusDamageAnimation" | "secondCloneAnimation"> }[] = [],
-  gear: { id?: string; effects?: { kind: string; animation?: string | null }[] }[] = [],
+  gear: { id?: string; rules?: ArtifactRule[]; effects?: { kind: string; animation?: string | null }[] }[] = [],
 ): void {
+  for (const entry of gear) for (const rule of entry.rules ?? []) for (const operation of rule.operations) {
+    for (const field of Object.keys(ARTIFACT_ANIMATION_KINDS) as (keyof ArtifactAnimations)[]) {
+      if (operation[field] === undefined) continue;
+      if (!ARTIFACT_ANIMATION_KINDS[field].includes(operation.kind)) throw new Error(`Invalid ${field} for ${operation.kind}`);
+      if (field === "animation") validateAttackVisual(operation[field], file);
+      else validateReactionAnimation(operation[field], file, `${entry.id}.${rule.key}.${field}`);
+    }
+  }
   for (const status of statuses) {
+    validateAttackVisual(status.basicAttackOverride?.animation, file);
+    validateAttackVisual(status.shield?.onAbsorb?.animation, file);
+    validateAttackVisual(status.detonation?.animation, file);
+    validateAttackVisual(status.stepTrigger?.animation, file);
     for (const [index, effect] of (status.perTurnEffects ?? []).entries()) if (effect.kind === "damage") validateReactionAnimation(effect.animation, file, `status ${status.id}.perTurnEffects.${index}`);
     for (const key of ["woundOnHit", "counterAttack", "onHitAoeDamage"] as const) validateReactionAnimation(status[key]?.animation, file, `status ${status.id}.${key}`);
   }
@@ -66,8 +100,9 @@ export function validateReactionReferences(
 }
 
 export function validateEffectAnimation(effect: SkillEffect, file: CombatFxConfig = COMBAT_FX): void {
+  validateReactionAnimation(effect.onHitStatus?.animation, file, "onHitStatus");
   if (effect.animation === undefined || effect.animation === null) return;
-  if (typeof effect.animation !== "string" || !Object.hasOwn(file.presets, effect.animation)) throw new Error(`Unknown effect animation ${effect.animation}`);
+  validateAttackVisual(effect.animation, file);
   const preset = file.presets[effect.animation]!;
   if (!["damage", "throwDice"].includes(effect.kind) && (preset.phase !== "impact" || (preset.placement ?? "target") !== "target")) throw new Error(`Effect animation ${effect.animation} must play at the target on impact`);
 }
@@ -81,7 +116,9 @@ export function validateAnimationReferences(
   items: { effects?: SkillEffect[] }[],
   statuses: ReactionStatus[],
   file: CombatFxConfig = COMBAT_FX,
+  forms: FormDefinition[] = FORMS,
 ): void {
+  for (const form of forms) validateAttackVisual(form.basicAttack?.animation, file);
   validateSkillAnimations(skills, file);
   for (const effect of [...items.flatMap((item) => item.effects ?? []), ...statuses.flatMap((status) => status.perTurnEffects ?? [])]) validateEffectAnimation(effect, file);
   validateReactionReferences(file, statuses);

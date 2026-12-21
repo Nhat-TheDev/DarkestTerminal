@@ -111,5 +111,5 @@ export function buildAppLayout(renderer: CliRenderer, runLogSize: number) {
   footerBox.add(footer);
   root.add(footerBox);
 
-  return { root, header, battlefield, party, partyBox, main, mainBox, monsters, log, logScroll, footer, chrome, fullLogBox, fullLogText, fullLogScroll };
+  return { root, header, battlefield, party, partyBox, main, mainBox, monsters, monstersBox, log, logScroll, footer, chrome, fullLogBox, fullLogText, fullLogScroll };
 }

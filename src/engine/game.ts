@@ -1,4 +1,8 @@
-import type { CombatantRef, CommandOrder, DroppedJournal, GameState, SkillTarget, Id, Monster, Summon, SlotJournal, ReflectionOutcome } from "../types";
+import { saveRun } from "./save";
+import { commitForge } from "./forge";
+import { advanceArtifactOwnerTurn, advanceArtifactRoomRound, applyArtifactFearGain, artifactFearFrozen, artifactRoomCompletionDrain, artifactSummonMultiplier, beginArtifactEvent, dispatchArtifactEvent, endArtifactLinkForCharacter, expireArtifactRallies, expirePreparedArtifacts, initializeArtifactRoom, prepareArtifactOffense, prepareArtifactRecovery, previewArtifactPayment, splitHostileDamage, takeArtifactRally } from "./artifactRuntime";
+import { activePostBoss, beginPostBoss, continueAfterPostBossCamp, nextPostBossStage } from "./postBoss";
+import type { ArtifactEvent, Character, ForgeRequest, CombatantRef, CommandOrder, DroppedJournal, GameState, SkillTarget, Id, Monster, Summon, SlotJournal, ReflectionOutcome } from "../types";
 import { getClass } from "../data/classes";
 import { createFloor } from "../data/floor";
 import {
@@ -31,7 +35,7 @@ import {
 } from "./combat";
 import { templeGiveBlood, templeAskBoon, templeLeave } from "./temple";
 import { captureChoiceNarration, resolveChoiceNarration } from "./choiceNarration";
-import { getRoom, moveToRoom, connectedRooms } from "./dungeon";
+import { applyRoomCompletionSatiety, getRoom, moveToRoom, connectedRooms } from "./dungeon";
 import { ABILITIES } from "../data/abilities";
 import { loadProfile, saveProfile, addRetiredCharacter, markRetiredCharacterEventShown } from "./profile";
 import { getEvent } from "../data/events";
@@ -100,15 +104,18 @@ export class Game {
     this.runNumber = profile.runCount;
     this.playTimeBaseSec = restore?.playTimeSec ?? 0;
     const rng = new Rng(seed);
+    const artifactPayment: EngineContext["artifactPayment"] = (owner, skill, pendingOwnerTurn, hostile) => previewArtifactPayment(this.state, owner, skill, pendingOwnerTurn, hostile);
+    const initializeCombatArtifacts = (enemies: Monster[]) => initializeArtifactRoom(this.state, enemies, () => rng.next());
+    const ignoreArtifactFearPenalty = (owner: Character) => artifactFearFrozen(this.state, owner);
     if (restore) {
       rng.setState(restore.rngState);
-      this.ctx = { party: restore.state.party, monsters: restore.monsters, summons: restore.summons, rng, inventory: restore.state.inventory };
+      this.ctx = { party: restore.state.party, monsters: restore.monsters, summons: restore.summons, rng, inventory: restore.state.inventory, artifactPayment, initializeCombatArtifacts, ignoreArtifactFearPenalty };
       this.state = restore.state;
       this.noteSeenMonsters();
       return;
     }
     const { ctx, state } = createRun(seed, rng, profile, { classIds, abilityIds, withGatekeeper });
-    this.ctx = ctx;
+    this.ctx = { ...ctx, artifactPayment, initializeCombatArtifacts, ignoreArtifactFearPenalty };
     this.state = state;
     if (!withGatekeeper && !this.startJournalPickup()) this.checkEntryRoomAmbush();
   }
@@ -244,6 +251,7 @@ export class Game {
   }
 
   private checkEntryRoomAmbush(): void {
+    this.ctx.initializeCombatArtifacts?.([]);
     const room = getRoom(this.state.floor, this.state.currentRoomId);
     const hasLiving = room.monsterIds.some((id) => (this.ctx.monsters.find((m) => m.id === id)?.hp ?? 0) > 0);
     if (hasLiving && !room.cleared) {
@@ -274,11 +282,22 @@ export class Game {
   }
 
   move(targetRoomId: string): void {
+    const continuation = activePostBoss(this.state);
+    if (continuation && continuation.stage !== "complete") return;
     if (this.state.combat && this.state.combat.phase !== "over") {
       this.state.message = t("errors.combatInProgress");
       return;
     }
+    const previousRoomId = this.state.currentRoomId;
     moveToRoom(this.state, targetRoomId, this.ctx);
+    if (this.state.currentRoomId !== previousRoomId) {
+      for (const member of this.state.party) {
+        if (!member.artifactShields?.some((shield) => shield.repairable === false)) continue;
+        member.artifactShields = member.artifactShields.filter((shield) => shield.repairable !== false);
+        if (!member.artifactShields.length) delete member.artifactShields;
+      }
+      if (this.state.combat?.roomId !== targetRoomId || this.state.combat.phase === "over") this.ctx.initializeCombatArtifacts?.([]);
+    }
     this.noteSeenMonsters();
     this.pickEventEcho();
     this.postMoveCheck();
@@ -364,6 +383,7 @@ export class Game {
     if (room.type !== "rest" || room.cleared) return;
     if (choice === "leave") {
       if (!room.rested) this.state.message = t("game.restSkip");
+      applyRoomCompletionSatiety(this.state, room);
       room.cleared = true;
       this.state.restRunner = null;
       return;
@@ -482,8 +502,8 @@ export class Game {
     return allLivingCharactersHaveQueuedActions(this.state.combat, this.ctx);
   }
 
-  resolveArtifactEquip(characterId: Id, replaceArtifactId?: Id): PartyActionError | null {
-    return resolveArtifactEquip(this.state, characterId, replaceArtifactId);
+  resolveArtifactEquip(characterId: Id, replaceInstanceId?: string): PartyActionError | null {
+    return resolveArtifactEquip(this.state, characterId, replaceInstanceId);
   }
 
   discardPendingArtifact(): PartyActionError | null {
@@ -529,9 +549,9 @@ export class Game {
     return this.choiceAction(offerIndex === 0 ? "chooseFirst" : "chooseSecond", () => twinAltarsChoose(this.state, offerIndex), this.choiceError(), {}, true);
   }
 
-  sacrifice(sacrificeArtifactId: Id): PartyActionError | null {
+  sacrifice(instanceId: string): PartyActionError | null {
     return this.choiceAction("sacrifice", () => {
-      const result = sacrifice(this.state, this.ctx, sacrificeArtifactId);
+      const result = sacrifice(this.state, this.ctx, instanceId);
       const room = getRoom(this.state.floor, this.state.currentRoomId);
       if (!result) room.eventSacrificesThisVisit = (room.eventSacrificesThisVisit ?? 0) + 1;
       return result;
@@ -558,8 +578,8 @@ export class Game {
     this.choiceAction("leave", () => gamblingDenLeave(this.state), undefined, {}, true);
   }
 
-  hermitExchangeFortune(artifactId: Id): PartyActionError | null {
-    return this.choiceAction("exchange", () => hermitExchangeFortune(this.state, this.ctx, artifactId), this.choiceError(), {}, true);
+  hermitExchangeFortune(instanceId: string): PartyActionError | null {
+    return this.choiceAction("exchange", () => hermitExchangeFortune(this.state, this.ctx, instanceId), this.choiceError(), {}, true);
   }
 
   hermitLeave(): void {
@@ -621,7 +641,107 @@ export class Game {
     if (!this.state.combat) return;
     // Coins/EXP/satiety only change in `grantVictoryRewards`, so this is the reveal's baseline for the whole round.
     this.state.combat.roundStartPartySnapshot = partySnapshot(this.state);
-    resolveRound(this.state.combat, this.ctx, this.state.floor.depth, this.state.satiety, this.state.faith);
+    advanceArtifactRoomRound(this.state);
+    resolveRound(this.state.combat, this.ctx, this.state.floor.depth, this.state.satiety, this.state.faith, {
+      onCharacterTurn: (ownerId, log, enemies) => {
+        advanceArtifactOwnerTurn(this.state, ownerId);
+        dispatchArtifactEvent(this.state, { kind: "ownerTurnStarted", ownerId, enemies, summons: this.ctx.summons, chooseEnemy: (targets) => this.ctx.rng.pick(targets), draw: () => this.ctx.rng.next(), token: beginArtifactEvent(this.state) }, log);
+      },
+      onFearLossRolled: (ownerId, log) => {
+        const event: ArtifactEvent = { kind: "fearLossRolled", ownerId, prevented: false, token: beginArtifactEvent(this.state) };
+        dispatchArtifactEvent(this.state, event, log);
+        return event.prevented;
+      },
+      onFearActionLost: (ownerId, log) => {
+        dispatchArtifactEvent(this.state, { kind: "fearActionLost", ownerId, token: beginArtifactEvent(this.state) }, log);
+      },
+      onCharacterTurnEnded: (ownerId, log) => {
+        dispatchArtifactEvent(this.state, { kind: "ownerTurnEnded", ownerId, token: beginArtifactEvent(this.state) }, log);
+        expirePreparedArtifacts(this.state, ownerId, this.ctx.monsters);
+      },
+      onPaidSkillExecuted: (outcome, log) => {
+        dispatchArtifactEvent(this.state, { ...outcome, token: beginArtifactEvent(this.state) }, log);
+      },
+      onOwnSkillExecuted: (event, token, log) => {
+        dispatchArtifactEvent(this.state, { ...event, token }, log);
+      },
+      beginAction: () => beginArtifactEvent(this.state),
+      prepareRecovery: (owner, fromItem, token) => prepareArtifactRecovery(this.state, owner, fromItem, token),
+      prepareOffense: (owner, attackers, token, profile) => prepareArtifactOffense(this.state, owner, attackers, token, profile),
+      onBasicAttackHit: (ownerId, token, log) => {
+        dispatchArtifactEvent(this.state, { kind: "basicAttackHit", ownerId, token }, log);
+      },
+      onDirectActionResolved: (ownerId, outcome, token, log) => {
+        dispatchArtifactEvent(this.state, { kind: "directActionResolved", ownerId, ...outcome, token }, log);
+      },
+      onPaidDebuffResolved: (event, log) => {
+        dispatchArtifactEvent(this.state, event, log);
+      },
+      onSkillKilled: (ownerId, skillId, basic, token, log, channelPulse) => {
+        dispatchArtifactEvent(this.state, { kind: "skillKilled", ownerId, skillId, basic, token, channelPulse }, log);
+      },
+      onSkillHealed: (ownerId, ordinary, recipients, token, log) => {
+        dispatchArtifactEvent(this.state, { kind: "skillHealed", ownerId, ordinary, recipients, token }, log);
+      },
+      onStatusesCleansed: (ownerId, ordinary, removed, token, log) => {
+        dispatchArtifactEvent(this.state, { kind: "statusesCleansed", ownerId, ordinary, removed, token }, log);
+      },
+      onRoundEnded: () => {
+        expireArtifactRallies(this.state);
+        return dispatchArtifactEvent(this.state, { kind: "roundEnded", token: beginArtifactEvent(this.state) });
+      },
+      takeDirectDamageBonus: (ownerId) => takeArtifactRally(this.state, ownerId),
+      onHostileActionStarted: (targets, attackerSpeed, log) => {
+        const mitigation = new Map<Id, number>();
+        dispatchArtifactEvent(this.state, { kind: "hostileActionStarted", targets, attackerSpeed, mitigation, token: beginArtifactEvent(this.state) }, log);
+        return mitigation;
+      },
+      onInterceptionProposed: (ally, candidates) => {
+        const event: ArtifactEvent = { kind: "interceptionProposed", ally, candidates, token: beginArtifactEvent(this.state) };
+        dispatchArtifactEvent(this.state, event);
+        return event.selection;
+      },
+      onEvadableHit: (ownerId, log, attacker, naturalDodge) => {
+        const event: ArtifactEvent = {
+          kind: "evadableHit", ownerId, evaded: false, token: beginArtifactEvent(this.state),
+          ...(attacker ? { attacker } : {}), ...(naturalDodge ? { naturalDodge: true } : {}),
+        };
+        dispatchArtifactEvent(this.state, event, log);
+        if (event.evaded) log.push({ text: t("artifact.evadedHit", { owner: this.state.party.find((member) => member.id === ownerId)?.name ?? ownerId }), kind: "info" });
+        return event.evaded;
+      },
+      onHostileHit: (ownerId, singleTarget, damage, blocked, used) => {
+        const event = { kind: "hostileHit" as const, ownerId, singleTarget, damage, blocked, used, token: beginArtifactEvent(this.state) };
+        dispatchArtifactEvent(this.state, event);
+        return event.blocked;
+      },
+      onOrdinaryFear: (target, amount, hostile, log, spent) => applyArtifactFearGain(this.state, target, amount, hostile, log, spent),
+      onHostileStatus: (owner, log, attackId) => {
+        const event: ArtifactEvent = { kind: "harmfulStatusLanding", ownerId: owner.id, attackId, canceled: false, token: beginArtifactEvent(this.state) };
+        dispatchArtifactEvent(this.state, event, log);
+        if (event.canceled) log.push({ text: t("artifact.harmfulStatusCanceled", { owner: owner.name }), kind: "buff" });
+        return event.canceled;
+      },
+      onSkillRelievedFear: (event, log) => { dispatchArtifactEvent(this.state, event, log); },
+      summonMultiplier: (ownerId, departingId) => artifactSummonMultiplier(this.state, this.ctx.summons, ownerId, departingId),
+      onSummonEnd: (ownerId, enemies, log, cause) => {
+        dispatchArtifactEvent(this.state, { kind: "summonEnded", ownerId, enemies, cause, token: beginArtifactEvent(this.state) }, log);
+      },
+      onCharacterDied: (ownerId) => endArtifactLinkForCharacter(this.state, ownerId),
+      splitIncomingHit: (attackId, target, rawDamage) => {
+        const portions = splitHostileDamage(this.state, attackId, [{ targetId: target.id, damageBeforeDefense: rawDamage }], true, "enemy");
+        if (portions.length < 2) return undefined;
+        return portions.map(({ targetId, damageBeforeDefense }) => ({
+          recipient: this.state.party.find((member) => member.id === targetId)!, rawDamage: damageBeforeDefense,
+        }));
+      },
+      onEnemyDeath: (enemy, enemies, log, deathBy, deathStatusEffectId, artifactTerminalDeath) => {
+        dispatchArtifactEvent(this.state, { kind: "enemyDied", enemy, enemies, draw: () => this.ctx.rng.next(), deathBy, deathStatusEffectId, artifactTerminalDeath: artifactTerminalDeath ? true : undefined, token: beginArtifactEvent(this.state) }, log);
+      },
+      onHostileDamage: (targets, direct, log, attacker, enemies, detail) => {
+        dispatchArtifactEvent(this.state, { kind: "hostileDamage", targets, direct, attacker, enemies, ...detail, draw: () => this.ctx.rng.next(), token: beginArtifactEvent(this.state) }, log);
+      },
+    });
     // A round can summon monsters the fight did not start with.
     this.noteSeenMonsters();
     if (this.state.combat.phase === "over") {
@@ -637,6 +757,8 @@ export class Game {
   }
 
   advanceToNextFloor(): void {
+    const continuation = activePostBoss(this.state);
+    if (continuation && continuation.stage !== "complete") return;
     // Depth is still the cleared floor's here. `continuedPastCheckpoint` stops this refiring on the call pickEndingChoice("continue") makes.
     if (this.state.floor.depth === ENDING_CHECKPOINT_FLOOR_DEPTH && !this.state.continuedPastCheckpoint) {
       this.state.pendingEndingCheckpoint = true;
@@ -652,6 +774,8 @@ export class Game {
     const { floor, monsters } = createFloor(derivedRng(this.state.runSeed, "floor", nextDepth), nextDepth);
     this.ctx.monsters = monsters;
     this.state.floor = floor;
+    delete this.state.artifactRuntime;
+    this.state.postBoss = null;
     this.state.currentRoomId = floor.entryRoomId;
     this.state.roomPath = [floor.entryRoomId];
     drainFaithOnFirstEntry(this.state, getRoom(floor, floor.entryRoomId), true);
@@ -718,11 +842,74 @@ export class Game {
       this.grantJournalFind({ kind: "omen", omenId: omen.id });
     }
     if (wasBossRoomVictory) {
+      const room = getRoom(this.state.floor, this.state.combat.roomId);
+      const actualBoss = room.monsterIds.some((id) => this.ctx.monsters.some((monster) => monster.id === id && monster.tier === "boss" && monster.hp <= 0));
+      beginPostBoss(this.state, room.id, actualBoss);
       drainAtFloorClear(this.journal, this.state);
       this.saveJournal();
     }
     this.endCombat();
     return wasBossRoomVictory;
+  }
+
+  nextPostBossStage(): void {
+    nextPostBossStage(this.state, !!this.journalNoticeView() || this.memoryIntroPending);
+  }
+
+  acknowledgePostBossRewards(): void {
+    if (activePostBoss(this.state)) this.state.lastRoomDrops = null;
+  }
+
+  completePostBossCamp(useKit: boolean): PartyActionError | null {
+    const postBoss = activePostBoss(this.state);
+    if (postBoss?.stage !== "camp") return { reason: t("errors.nothingToDecide") };
+    const error = useKit ? this.camp() : null;
+    if (!error) continueAfterPostBossCamp(postBoss);
+    return error;
+  }
+
+  advancePostBoss(): void {
+    const postBoss = activePostBoss(this.state);
+    if (postBoss?.stage !== "advance") return;
+    postBoss.stage = "complete";
+    this.advanceToNextFloor();
+  }
+
+  forgeArtifact(request: ForgeRequest): PartyActionError | null {
+    return commitForge(this.state, request, () => {
+      if (!saveRun(this)) throw new Error("Forge requires an active save slot");
+    });
+  }
+
+  skipForge(): PartyActionError | null {
+    const forge = activePostBoss(this.state);
+    if (forge?.stage !== "forge" || forge.forgeReceipt) return { reason: t("errors.nothingToDecide") };
+    return this.finishForge();
+  }
+
+  acknowledgeForgeResult(): PartyActionError | null {
+    const forge = activePostBoss(this.state);
+    if (forge?.stage !== "forge" || !forge.forgeReceipt || forge.forgeReceipt.acknowledged) return { reason: t("errors.nothingToDecide") };
+    return this.finishForge();
+  }
+
+  private finishForge(): PartyActionError | null {
+    const forge = activePostBoss(this.state)!;
+    const runtime = structuredClone(this.state.artifactRuntime);
+    const previousHp = this.state.party.map((member) => member.hp);
+    try {
+      artifactRoomCompletionDrain(this.state, 0);
+      forge.stage = "advance";
+      if (forge.forgeReceipt) forge.forgeReceipt.acknowledged = true;
+      saveRun(this);
+      return null;
+    } catch {
+      this.state.artifactRuntime = runtime;
+      this.state.party.forEach((member, index) => { member.hp = previousHp[index]!; });
+      forge.stage = "forge";
+      if (forge.forgeReceipt) forge.forgeReceipt.acknowledged = false;
+      return { reason: t("errors.forgeSaveFailed") };
+    }
   }
 
   dismissFloorMilestoneMessage(): void {

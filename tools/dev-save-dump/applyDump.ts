@@ -42,6 +42,7 @@ export function applyDump(game: Game, opts: DumpOptions): Room {
   const { floor, monsters } = createFloorFor(game, floorDepth, opts.roomArg === "temple");
   game.ctx.monsters = monsters;
   game.state.floor = floor;
+  delete game.state.artifactRuntime;
   // Clears the constructor's floor-1 entry ambush, stale now that the floor is replaced.
   game.state.combat = null;
   // A dump lands mid-run, past the gate: the Gatekeeper scene never shows and counts as refused.

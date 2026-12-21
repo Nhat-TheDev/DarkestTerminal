@@ -115,9 +115,9 @@ function conditionHolds(c: PersonalityCondition, who: Character, state: GameStat
     case "depthAtLeast":
       return state.floor.depth >= c.value;
     case "mostArtifacts":
-      return who.equippedArtifactIds.length > 0 && others.every((x) => x.equippedArtifactIds.length < who.equippedArtifactIds.length);
+      return who.equippedArtifacts.length > 0 && others.every((x) => x.equippedArtifacts.length < who.equippedArtifacts.length);
     case "wearsCursedArtifact":
-      return who.equippedArtifactIds.some((id) => getArtifact(id).isCursed === true);
+      return who.equippedArtifacts.some(({ artifactId }) => getArtifact(artifactId).isCursed === true);
   }
 }
 
