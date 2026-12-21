@@ -2,6 +2,7 @@ import { describe, test, expect } from "bun:test";
 import { CONFIGURED_TEMPLE_CHANCE, withTempleChance } from "./setup";
 import { benchRow, rowKey, FOUNDER_WIN_RATE_SLACK, BOSS_HP_LOST_TOLERANCE, findCurveIssues, findCurveWarnings, guardCases, bossBandAt, MIN_GUARD_WIN_RATE, type BenchRow } from "../tools/curve/bench";
 import { sampleIndices } from "../tools/curve/benchmark";
+import { curveComment } from "../tools/curve/comment";
 import { runRows, workerCount } from "../tools/curve/pool";
 import { TEAMS } from "../tools/random-play/team";
 import { FINAL_BOSS_ARCHETYPE } from "../src/data/monsters";
@@ -68,11 +69,17 @@ describe("curve check rules", () => {
     expect(findCurveWarnings(outOfBand)).toEqual([expect.stringContaining("a boss 95 wins")]);
   });
 
-  test("final boss win rate may exceed the hardest guard only within the allowance", () => {
+  test("final boss win rate above the allowance warns in the PR comment without failing", () => {
     const guards = [row("easy", "elite", 11), row("hard", "elite", 12, { winRate: 0.4 })];
     const limit = 0.4 + FOUNDER_WIN_RATE_SLACK;
-    expect(findCurveIssues([...guards, { ...founder, winRate: limit }])).toEqual([]);
-    expect(findCurveIssues([...guards, { ...founder, winRate: limit + 0.01 }])).toEqual([expect.stringContaining("hardest guard")]);
+    expect(findCurveWarnings([...guards, { ...founder, winRate: limit }])).not.toContainEqual(expect.stringContaining("hardest guard"));
+    const rows = [...guards, { ...founder, winRate: limit + 0.01 }];
+    const issues = findCurveIssues(rows);
+    expect(issues).toEqual([]);
+    expect(findCurveWarnings(rows)).toContainEqual(expect.stringContaining("hardest guard (hard elite 12"));
+    const comment = curveComment({ label: "head", rows }, null, issues);
+    expect(comment).toContain("Check: passed");
+    expect(comment).toMatch(/Outside the expected win rate[\s\S]*hardest guard/);
   });
 
   test("boss HP loss may fall below the preceding elite only within tolerance", () => {

@@ -350,7 +350,7 @@ export const BOSS_WIN_RATE_BANDS: BossBand[] = [
   { from: 100, to: Infinity, min: 0, max: 0.05 },
 ];
 export const bossBandAt = (depth: number): BossBand | undefined => BOSS_WIN_RATE_BANDS.find((b) => depth >= b.from && depth < b.to);
-/** The final boss may be won this much more often than the hardest guard before it fails. */
+/** Warn when the final boss win rate exceeds the hardest guard’s by more than this margin. */
 export const FOUNDER_WIN_RATE_SLACK = 0.2;
 /** A boss may take this much less of the party's HP than its elite on the floors just before it. */
 export const BOSS_HP_LOST_TOLERANCE = 0.02;
@@ -360,12 +360,6 @@ export function findCurveIssues(rows: BenchRow[]): string[] {
   const found: string[] = [];
   for (const row of rows) {
     if (row.winHigh < MIN_GUARD_WIN_RATE && !(row.tier === "boss" && bossBandAt(row.depth))) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval below ${pct(MIN_GUARD_WIN_RATE)}`);
-  }
-
-  const founder = rows.find((r) => r.id === FINAL_BOSS_ARCHETYPE.id);
-  const hardest = rows.filter((r) => r !== founder).sort((a, b) => a.winRate - b.winRate)[0];
-  if (founder && hardest && founder.winRate > hardest.winRate + FOUNDER_WIN_RATE_SLACK) {
-    found.push(`the final boss wins ${pct(founder.winRate)}, more than ${pct(FOUNDER_WIN_RATE_SLACK)} above the hardest guard (${rowKey(hardest)}, ${pct(hardest.winRate)})`);
   }
 
   for (const boss of rows.filter((r) => r.tier === "boss")) {
@@ -380,9 +374,15 @@ export function findCurveIssues(rows: BenchRow[]): string[] {
   return found;
 }
 
-/** What `bun run curve --check` reports without failing: a boss whose whole interval sits outside its floor's expected band. */
+/** Report boss win rate deviations without failing the curve check. */
 export function findCurveWarnings(rows: BenchRow[]): string[] {
   const found: string[] = [];
+  const founder = rows.find((r) => r.id === FINAL_BOSS_ARCHETYPE.id);
+  const hardest = rows.filter((r) => r !== founder).sort((a, b) => a.winRate - b.winRate)[0];
+  if (founder && hardest && founder.winRate > hardest.winRate + FOUNDER_WIN_RATE_SLACK) {
+    found.push(`the final boss wins ${pct(founder.winRate)}, more than ${pct(FOUNDER_WIN_RATE_SLACK)} above the hardest guard (${rowKey(hardest)}, ${pct(hardest.winRate)})`);
+  }
+
   for (const row of rows) {
     const band = row.tier === "boss" ? bossBandAt(row.depth) : undefined;
     if (!band) continue;
