@@ -40,8 +40,7 @@ describe("new skill mechanics", () => {
 
   test("Prayer lowers the ally's fear, fortifies them for 2 rounds, and goes on cooldown", () => {
     const { ctx } = makeCtx();
-    const acolyte = createCharacter("prayer-test", "Acolyte Test", getClass("acolyte"), 1);
-    ctx.party.push(acolyte);
+    const acolyte = ctx.party.find((p) => p.classId === "acolyte")!;
     const knight = ctx.party.find((p) => p.classId === "knight")!;
     knight.survival.fear = 50;
     const rat = spawnInto(ctx, "dungeon-rat");
@@ -63,8 +62,7 @@ describe("new skill mechanics", () => {
 
   test("Healing Draught heals on cast, then again at the start of each of the next 2 rounds, scaled off the caster", () => {
     const { ctx } = makeCtx();
-    const doctor = createCharacter("draught-test", "Doctor Test", getClass("plague-doctor"), 1);
-    ctx.party.push(doctor);
+    const doctor = ctx.party.find((p) => p.classId === "plague-doctor")!;
     doctor.magicPower = 50;
     const knight = ctx.party.find((p) => p.classId === "knight")!;
     knight.maxHp = 1000;
@@ -145,8 +143,8 @@ describe("new skill mechanics", () => {
 
   test("dual-relation skill (Purify) damages when aimed at an enemy, cleanses when aimed at an ally", () => {
     const { ctx } = makeCtx();
-    const acolyte = createCharacter("cp-test", "Acolyte Test", getClass("acolyte"), 10);
-    ctx.party.push(acolyte);
+    const acolyte = createCharacter("purifier", "Acolyte", getClass("acolyte"), 10);
+    ctx.party[ctx.party.findIndex((p) => p.classId === "acolyte")] = acolyte;
     const knight = ctx.party.find((p) => p.classId === "knight")!;
     knight.activeStatusEffects.push({ statusEffectId: "burning", turnsRemaining: 2 });
 
@@ -168,8 +166,8 @@ describe("new skill mechanics", () => {
 
   test("Purify strips the debuff, not an earlier-applied buff, when the ally carries both", () => {
     const { ctx } = makeCtx();
-    const acolyte = createCharacter("cp-test2", "Acolyte Test", getClass("acolyte"), 10);
-    ctx.party.push(acolyte);
+    const acolyte = createCharacter("purifier", "Acolyte", getClass("acolyte"), 10);
+    ctx.party[ctx.party.findIndex((p) => p.classId === "acolyte")] = acolyte;
     const knight = ctx.party.find((p) => p.classId === "knight")!;
     // Buff applied BEFORE the debuff, so a naive "remove index 0" would strip the wrong one.
     knight.activeStatusEffects.push({ statusEffectId: "guard", turnsRemaining: 3 });
@@ -190,8 +188,8 @@ describe("new skill mechanics", () => {
 
   test("Purify keeps an ally's buffs when it has no debuff to strip", () => {
     const { ctx } = makeCtx();
-    const acolyte = createCharacter("cp-test3", "Acolyte Test", getClass("acolyte"), 10);
-    ctx.party.push(acolyte);
+    const acolyte = createCharacter("purifier", "Acolyte", getClass("acolyte"), 10);
+    ctx.party[ctx.party.findIndex((p) => p.classId === "acolyte")] = acolyte;
     const knight = ctx.party.find((p) => p.classId === "knight")!;
     knight.activeStatusEffects.push({ statusEffectId: "guard", turnsRemaining: 3 }); // no debuff present
 
@@ -329,8 +327,7 @@ describe("queued action refund when it never executes", () => {
 
   test("skill mp is never spent when a singleAlly heal's target is already dead", () => {
     const { ctx } = makeCtx();
-    const acolyte = createCharacter("acolyte1", "Acolyte", getClass("acolyte"));
-    ctx.party.push(acolyte);
+    const acolyte = ctx.party.find((p) => p.classId === "acolyte")!;
     const knight = ctx.party.find((p) => p.classId === "knight")!;
     const knightRef: CombatantRef = { kind: "character", id: knight.id };
     const monster = spawnInto(ctx, "skeleton-guard");

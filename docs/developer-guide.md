@@ -1326,6 +1326,10 @@ test/
   randomPlay.test.ts   # the random-play tool's checks, report rendering and screen evidence, plus one short bot run
   curveBench.test.ts   # the guard bench's statistics, cases, stopping rule and comparison with another run, the curve check's rules, and the pull request comment
   character-skills.test.ts # per-class skill ranks, queued-action refund, conditionalBonus/lifesteal/accuracyPenalty effects
+  roomScript.ts        # playRoom: plays one combat room from a script (who acts on whom each round, forced rolls, log lines, what each actor holds) and throws at the first difference
+  roomScenario.test.ts # the script runner itself: a room cleared turn by turn, clones and minions, and the scripts it must refuse
+  roomCombos.test.ts   # class combos played as rooms
+  roomResources.test.ts # Focus, Gear, Toxicity, Grace, Sacred Flame and Dice over several rounds
   combat-ranks.test.ts # combat round structure (command + speed-ordered execution) and aggro-weighted targeting
   resolver.test.ts     # the shared SkillEffect resolver + status-effect cleanup when a room is cleared
   status-effect-timing.test.ts # turn-countdown timing per status category (DoT/HoT, stat modifiers, "special" effects like stuns/on-hit riders)

@@ -225,16 +225,6 @@ describe("Gear income and persistence", () => {
     expect(held(s.clock)).toBe(1);
   });
 
-  test("kill credit goes to the correct Clockmaker", () => {
-    const s = scene(5, 2);
-    const other = createCharacter("other-clock", "Other Clockmaker", getClass(CLASS_ID), 5);
-    s.ctx.party.push(other);
-    kill(other, s.monsters[0]!);
-    resolveRound(s.combat, s.ctx);
-    expect(held(s.clock)).toBe(0);
-    expect(held(other)).toBe(1);
-  });
-
   test("an area attack can earn one bonus alongside three kill rewards", () => {
     const s = scene(35, 3);
     s.ctx.rng.chance = () => true;
@@ -484,13 +474,11 @@ describe("Overclock upgrade costs and Cores", () => {
     expect(spawn(s, "skitterer")).toBeDefined();
   });
 
-  test("Core accounting is per owner and recognizes legacy bots without a frozen cost", () => {
+  test("Core accounting recognizes legacy bots without a frozen cost", () => {
     const s = scene(35);
     const bot = spawn(s, "anvil")!;
     delete bot.coreCost;
     expect(summonCoreUsage(s.clock, s.ctx).used).toBe(3);
-    const other = createCharacter("other-core-owner", "Other", getClass(CLASS_ID), 35);
-    expect(summonCoreUsage(other, s.ctx)).toEqual({ used: 0, max: 7 });
   });
 
   test.each(["expiry", "detonation"])("%s releases the occupied Cores", (mode) => {

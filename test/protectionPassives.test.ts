@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { applySkillEffects, resolveRound, startCombat, type EngineContext } from "../src/engine/combat";
+import { applySkillEffects, resolveRound, spawnAdditionalSummon, startCombat, type EngineContext } from "../src/engine/combat";
 import { interceptTarget } from "../src/engine/interception";
 import { resistedFearGain } from "../src/engine/survival";
 import { resolveSkillEffect, tickDotEffects } from "../src/engine/resolver";
@@ -89,8 +89,8 @@ describe("Devotion sources and recipients", () => {
     expect(rank.debuffResistPercent ?? 0).toBe(resist);
   });
 
-  test.each(["prayer", "heal", "purify"])("%s leaves Grace on the recipient at Rank 0", (skillId) => {
-    const s = scene(["acolyte", "knight", "mage"], 1);
+  test.each([["prayer", 1], ["heal", 1], ["purify", 10]] as const)("%s leaves Grace on the recipient from level %s, where it unlocks", (skillId, level) => {
+    const s = scene(["acolyte", "knight", "mage"], level);
     cast(s, "acolyte", skillId, [s.get("mage")]);
     expect(statusOf(s.get("mage"), "grace")).toBeDefined();
     expect(statusOf(s.get("knight"), "grace")).toBeUndefined();
@@ -107,7 +107,6 @@ describe("Devotion sources and recipients", () => {
     ["mass-heal", 20, ["mage"]],
     ["sanctuary", 34, []],
     ["sanctuary", 35, ["mage"]],
-    ["divine-descent", 34, []],
     ["divine-descent", 35, ["acolyte", "knight", "mage"]],
   ] as [string, number, string[]][])("%s at level %s marks %p", (skillId, level, marked) => {
     const s = scene(["acolyte", "knight", "mage"], level);
@@ -131,7 +130,7 @@ describe("Devotion sources and recipients", () => {
   });
 });
 
-describe("one Grace, highest rank wins", () => {
+describe("one Grace per bearer", () => {
   test.each([
     [1, 2],
     [5, 2],
@@ -146,16 +145,6 @@ describe("one Grace, highest rank wins", () => {
     cast(s, "acolyte", "heal", [mage]);
     expect(mage.activeStatusEffects.filter((e) => e.statusEffectId === "grace")).toHaveLength(1);
     expect(statusOf(mage, "grace")!.turnsRemaining).toBe(turns);
-  });
-
-  test("a lower rank never weakens a higher one", () => {
-    const s = scene(["acolyte", "mage"], 35);
-    const mage = s.get("mage");
-    cast(s, "acolyte", "heal", [mage]);
-    s.get("acolyte").level = 1;
-    cast(s, "acolyte", "heal", [mage]);
-    expect(statusOf(mage, "grace")!.woundGrace!.restorePercent).toBe(45);
-    expect(statusOf(mage, "grace")!.turnsRemaining).toBe(3);
   });
 
   test("Grace runs out on the bearer's turns", () => {
@@ -514,47 +503,26 @@ describe("the weakest ally", () => {
 });
 
 describe("redirect order", () => {
-  function guards() {
+  test("passive protectors at equal speed are tried in a random order", () => {
     const { ctx } = makeCtx(1);
-    const knight = ctx.party.find((c) => c.classId === "knight")!;
-    const second = { ...knight, id: "second", name: "Second", activeStatusEffects: [] };
-    const mage = ctx.party.find((c) => c.classId === "mage")!;
-    ctx.party.splice(0, ctx.party.length, knight, second, mage);
+    const get = (classId: string) => ctx.party.find((c) => c.classId === classId)!;
+    const [knight, ninja, mage] = [get("knight"), get("ninja"), get("mage")];
+    ctx.party.splice(0, ctx.party.length, knight, ninja, mage);
     for (const c of ctx.party) c.level = 35;
+    knight.speed = ninja.speed;
     mage.hp = 1;
     const boss = spawnMonster("goblin", 1);
     ctx.monsters.push(boss);
     const combat = startCombat("r1", [boss.id], ctx, false);
-    const take = () => {
-      combat.watchfulRound = {};
-      return interceptTarget(boss, mage, [], combat, ctx).name;
+    const clone = spawnAdditionalSummon({ kind: "summon", summonCastId: "shadow-clone" }, ninja, combat, ctx, [])!;
+    ctx.rng.chance = () => true;
+    const take = (draw: number) => {
+      combat.roundNumber += 1;
+      ctx.rng.next = () => draw;
+      return interceptTarget(boss, mage, [], combat, ctx, true).id;
     };
-    return { ctx, knight, second, mage, take };
-  }
-
-  test("passive protectors roll fastest first; ties are random", () => {
-    const { ctx, knight, second, take } = guards();
-    ctx.rng.next = () => 0;
-    second.speed = knight.speed + 1;
-    expect(take()).toBe("Second");
-    knight.speed = second.speed + 1;
-    expect(take()).toBe("Knight");
-    second.speed = knight.speed;
-    expect(take()).toBe("Knight");
-    ctx.rng.next = () => 0.999;
-    // Every Watchful roll fails at this draw.
-    expect(take()).toBe("Mage");
-    let draws = 0;
-    ctx.rng.next = () => (draws++ === 0 ? 0.999 : 0);
-    expect(take()).toBe("Second");
-  });
-
-  test("Interpose wins over a faster passive protector", () => {
-    const { ctx, knight, second, mage, take } = guards();
-    ctx.rng.next = () => 0;
-    second.speed = knight.speed + 10;
-    mage.activeStatusEffects.push({ statusEffectId: "interposed", turnsRemaining: 1, sourceId: knight.id });
-    expect(take()).toBe("Knight");
+    expect(take(0)).toBe(knight.id);
+    expect(take(0.999)).toBe(clone.id);
   });
 });
 

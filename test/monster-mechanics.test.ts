@@ -451,7 +451,7 @@ describe("a party caster felled by riposte", () => {
     hero.attack = 5000;
     hero.magicPower = 5000;
     hero.hp = 1;
-    ctx.party[0] = hero;
+    ctx.party[ctx.party.findIndex((c) => c.classId === classId)] = hero;
     const combat = startCombat("r1", [guard.id, second.id], ctx, true);
     const cast = (skillId: string) => applySkillEffects(getEffectiveSkill(getSkill(skillId), level), hero, [guard, second], combat, ctx, combat.log);
     return { hero, guard, second, combat, cast };

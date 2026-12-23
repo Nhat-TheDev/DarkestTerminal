@@ -9,7 +9,7 @@ import { applyStatusEffectToActor } from "../src/engine/resolver";
 import { renderMain } from "../src/ui/screens/combat";
 
 function scene(classId: string, level: number) {
-  const game = new Game(19, [classId, "knight", "mage", "rogue"]);
+  const game = new Game(19, [classId, ...["knight", "acolyte", "archer", "viking"].filter((id) => id !== classId).slice(0, 3)]);
   const { ctx } = game;
   ctx.party[0] = createCharacter(ctx.party[0]!.id, ctx.party[0]!.name, getClass(classId), level);
   const actor = ctx.party[0]!;
@@ -27,7 +27,7 @@ test.each([false, true])("on-hit rider only triggers when the damage requirement
   const { actor, rat, combat, ctx } = scene("rogue", 10);
   applyStatusEffectToActor(actor, "poison-coated", 3, { log: [] });
   if (hasBleeding) applyStatusEffectToActor(rat, "bleeding", 3, { log: [] });
-  const skill = getEffectiveSkill(getSkill("rending-frenzy"), 10);
+  const skill = getEffectiveSkill(getSkill("flurry-assault"), 10);
   const effect = { kind: "damage" as const, amount: 20, requiresTargetStatusId: "bleeding" };
   applySkillEffects({ ...skill, alwaysHits: true, effects: [effect] }, actor, [rat], combat, ctx, combat.log);
   expect(rat.hp < rat.maxHp).toBe(hasBleeding);
@@ -36,7 +36,7 @@ test.each([false, true])("on-hit rider only triggers when the damage requirement
 
 test("Arcane Shred applies once for every landed hit in a random hit range", () => {
   const { actor, rat, combat, ctx } = scene("mage", 35);
-  const skill = getEffectiveSkill(getSkill("shuriken-storm"), 75);
+  const skill = getEffectiveSkill(getSkill("fireball"), 35);
   const effect = { kind: "damage" as const, amount: 20, offenseMultiplierPercent: 0, hitCountRange: { min: 3, max: 3 } };
   applySkillEffects({ ...skill, alwaysHits: true, effects: [effect] }, actor, [rat], combat, ctx, combat.log);
   expect(combat.log.filter((entry) => entry.hit?.targetId === rat.id)).toHaveLength(3);

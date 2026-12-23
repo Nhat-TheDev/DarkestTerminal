@@ -91,12 +91,10 @@ export function placeWoundGrace(source: Character, recipients: Character[], log:
   if (!statusEffectId || !grace) return;
   for (const ally of recipients) {
     if (!standing(ally)) continue;
-    const held = ally.activeStatusEffects.find((s) => s.statusEffectId === statusEffectId);
-    const kept = held?.woundGrace && held.woundGrace.restorePercent > grace.restorePercent ? held : undefined;
     const { durationTurns, ...strength } = grace;
-    applyStatusEffectToActor(ally, statusEffectId, kept?.durationTurns ?? durationTurns, { log }, undefined, undefined, undefined, undefined, undefined, source.id);
+    applyStatusEffectToActor(ally, statusEffectId, durationTurns, { log }, undefined, undefined, undefined, undefined, undefined, source.id);
     const placed = ally.activeStatusEffects.find((s) => s.statusEffectId === statusEffectId);
-    if (placed) placed.woundGrace = kept?.woundGrace ?? strength;
+    if (placed) placed.woundGrace = strength;
   }
 }
 

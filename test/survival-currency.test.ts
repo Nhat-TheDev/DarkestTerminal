@@ -207,7 +207,7 @@ const classesOf = (religionIndex: number) => CLASSES.filter((c) => c.religionId 
 function restPartyGame(spread: number[]): Game {
   const game = new Game(1, ["knight", "mage", "viking", "plague-doctor"]);
   spread.forEach((religion, i) => {
-    game.state.party[i]!.classId = classesOf(religion)[0]!;
+    game.state.party[i]!.classId = classesOf(religion)[spread.slice(0, i).filter((r) => r === religion).length]!;
   });
   game.state.combat = null;
   const room = getRoom(game.state.floor, game.state.currentRoomId);

@@ -436,14 +436,15 @@ describe("thresholds and cost", () => {
 
 describe("the Summoner's boost stays its own", () => {
   test("Rank 0 and I boost only the Summoner's one minion, beside a Ninja and a Clockmaker", () => {
-    for (const [level, hp, attack] of [[4, 1.1, 1], [5, 1.2, 1.1]] as const) {
+    for (const [level, hp, attack] of [[4, 1.1, 1], [10, 1.2, 1.1]] as const) {
       const classes = ["summoner", "ninja", "clockmaker"];
+      const automaton = level >= getSkill("key-wound-automaton").ranks![0]!.unlockLevel!;
       const build = () => {
         const s = scene(classes, level);
         cast(s, "summoner", "summon-goblin", [s.get("summoner")]);
         cast(s, "ninja", "shadow-strike", [s.rats[0]!]);
         spawnAdditionalSummon({ kind: "summon", summonCastId: "shadow-clone" }, s.get("ninja"), s.combat, s.ctx, []);
-        cast(s, "clockmaker", "key-wound-automaton", [s.get("clockmaker")], 35);
+        if (automaton) cast(s, "clockmaker", "key-wound-automaton", [s.get("clockmaker")]);
         cast(s, "summoner", "summon-goblin", [s.get("summoner")]);
         return s;
       };
@@ -457,8 +458,7 @@ describe("the Summoner's boost stays its own", () => {
       for (const [key, factor] of [["maxHp", hp], ["attack", attack]] as const) {
         expect(Math.abs(mine[key] - (stat[key].base + (plainOne[key] - stat[key].base) * factor))).toBeLessThanOrEqual(1);
       }
-      // A Rank 0 Clockmaker has no Cores, so no automaton.
-      for (const other of level < 5 ? ["ninja"] : ["ninja", "clockmaker"]) {
+      for (const other of automaton ? ["ninja", "clockmaker"] : ["ninja"]) {
         expect(owned(boosted, other).length).toBeGreaterThan(0);
         expect(owned(boosted, other).map((m) => [m.maxHp, m.attack])).toEqual(owned(bare, other).map((m) => [m.maxHp, m.attack]));
       }
@@ -603,8 +603,9 @@ describe("the form cycle", () => {
 
   test.each([
     [4, 5, 2],
-    [5, 10, 4],
+    [15, 10, 4],
   ])("level %s: only the current form's +%s%% heal and shield and +%s pp crit act", (level, heal, crit) => {
+    const warded = level >= getSkill("bark-ward").ranks![0]!.unlockLevel!;
     const act = (form: string) => {
       const run = () => {
         const { s, d } = druid(level, 100);
@@ -613,18 +614,18 @@ describe("the form cycle", () => {
         d.hp = 1;
         d.magicPower = 1000;
         cast(s, "druid", "sap-of-the-old-root", [d]);
-        cast(s, "druid", "bark-ward", [d], 15);
+        if (warded) cast(s, "druid", "bark-ward", [d]);
         // A roll just under the crit chance, which lands the hit either way.
         s.ctx.rng.next = () => crit / 100 - 0.001;
         const before = s.rats[0]!.hp;
         applySkillEffects(flat(100, { alwaysHits: true }), d, [s.rats[0]!], s.combat, s.ctx, s.combat.log);
-        return { healed: d.hp - 1, shield: statusOf(d, "bark-ward")!.shieldRemaining!, dealt: before - s.rats[0]!.hp };
+        return { healed: d.hp - 1, shield: warded ? statusOf(d, "bark-ward")!.shieldRemaining! : 0, dealt: before - s.rats[0]!.hp };
       };
       const [mine, bare] = [run(), withoutPassive("druid", run)];
-      return { heal: Math.round((mine.healed / bare.healed - 1) * 100), shield: Math.round((mine.shield / bare.shield - 1) * 100), crit: mine.dealt > bare.dealt };
+      return { heal: Math.round((mine.healed / bare.healed - 1) * 100), shield: warded ? Math.round((mine.shield / bare.shield - 1) * 100) : undefined, crit: mine.dealt > bare.dealt };
     };
-    expect(act("own-shape")).toEqual({ heal, shield: heal, crit: false });
-    expect(act("bear")).toEqual({ heal: 0, shield: 0, crit: false });
-    expect(act("lynx")).toEqual({ heal: 0, shield: 0, crit: true });
+    expect(act("own-shape")).toEqual({ heal, shield: warded ? heal : undefined, crit: false });
+    expect(act("bear")).toEqual({ heal: 0, shield: warded ? 0 : undefined, crit: false });
+    expect(act("lynx")).toEqual({ heal: 0, shield: warded ? 0 : undefined, crit: true });
   });
 });
