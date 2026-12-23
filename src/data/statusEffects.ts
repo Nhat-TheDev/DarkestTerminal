@@ -1,6 +1,7 @@
-import type { AttackRange, CombatStat, Id, SkillEffect, StatusEffectDefinition } from "../types";
+import type { AttackRange, CombatStat, DamageType, Id, SkillEffect, StatusEffectDefinition } from "../types";
 import statusEffectsJson from "../../data/status-effects.json";
 import { t } from "./strings";
+import { ALL_DAMAGE_TYPES } from "./monsterRaces";
 
 export const STATUS_EFFECTS = statusEffectsJson as unknown as StatusEffectDefinition[];
 
@@ -60,18 +61,26 @@ export function validateStatusEffect(def: StatusEffectDefinition): void {
   percent("detonation.splashPercent", def.detonation?.splashPercent);
   percent("stepTrigger.splashPercent", def.stepTrigger?.splashPercent);
   percent("volleyFalloffPercent", def.volleyFalloffPercent);
+  percent("healingReceivedReductionPercent", def.healingReceivedReductionPercent);
+  for (const field of ["resistReductionPercent", "damageTakenByTypePercent"] as const) {
+    for (const [type, value] of Object.entries(def[field] ?? {})) {
+      if (!ALL_DAMAGE_TYPES.includes(type as DamageType) || !(Number.isFinite(value) && value >= 0)) {
+        throw new Error(`${where} ${field} needs damage types with numbers from 0 up (has ${type}: ${value})`);
+      }
+    }
+  }
 }
 
 for (const def of STATUS_EFFECTS) validateStatusEffect(def);
 
-const RANK_NUMERAL: Record<NonNullable<StatusEffectDefinition["rankLevel"]>, string> = { 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI" };
+const RANK_NUMERAL: Record<Exclude<NonNullable<StatusEffectDefinition["rankLevel"]>, 0>, string> = { 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI" };
 
 export function statusDisplayName(def: StatusEffectDefinition): string {
   return def.rankLevel ? `${def.name} ${RANK_NUMERAL[def.rankLevel]}` : def.name;
 }
 
 export function rankNumeral(level: number): string {
-  return level === 1 ? "I" : RANK_NUMERAL[level as NonNullable<StatusEffectDefinition["rankLevel"]>] ?? String(level);
+  return level === 1 ? "I" : RANK_NUMERAL[level as Exclude<NonNullable<StatusEffectDefinition["rankLevel"]>, 0>] ?? String(level);
 }
 
 /** A status's level within its `rankOf` family; the family's base status is level 1. */
@@ -155,7 +164,7 @@ export function statusMechanicsParts(def: StatusEffectDefinition, magnitude?: St
       else parts.push(t("item.effectStatFloor", { amount: signed(amount), stat, percent: Math.abs(floor) }));
     }
   }
-  if (def.onHitStatusEffectId) parts.push(t("item.effectOnHitRider", { status: getStatusEffect(def.onHitStatusEffectId).name }));
+  if (def.onHitStatusEffectId) parts.push(t("item.effectOnHitRider", { status: statusDisplayName(getStatusEffect(def.onHitStatusEffectId)) }));
   if (def.onHitAoeDamage) {
     const aoe = def.onHitAoeDamage;
     const splash = t(aoe.isMagic ? "item.effectOnHitAoeMagic" : "item.effectOnHitAoeAttack", { amount: aoe.amount, percent: aoe.offenseMultiplierPercent ?? 100 });
@@ -192,6 +201,9 @@ export function statusMechanicsParts(def: StatusEffectDefinition, magnitude?: St
   if (def.fearResistPercent) parts.push(t("item.effectFearResist", { percent: def.fearResistPercent }));
   if (def.debuffResistPercent) parts.push(t("item.effectDebuffResist", { percent: def.debuffResistPercent }));
   for (const [type, percent] of Object.entries(def.weakPercent ?? {})) if (percent) parts.push(t("item.effectWeakTo", { percent, type }));
+  for (const [type, percent] of Object.entries(def.resistReductionPercent ?? {})) if (percent) parts.push(t("item.effectResistDown", { percent, type }));
+  for (const [type, percent] of Object.entries(def.damageTakenByTypePercent ?? {})) if (percent) parts.push(t("item.effectWeakTo", { percent, type }));
+  if (def.healingReceivedReductionPercent) parts.push(t("item.effectHealingReduced", { percent: def.healingReceivedReductionPercent }));
   if (def.endsWithChannel) parts.push(t("item.effectEndsWithChannel"));
   if (def.onActStatus) {
     parts.push(t("item.effectOnActStatus", { percent: Math.round(def.onActStatus.chance * 100), status: getStatusEffect(def.onActStatus.statusEffectId).name, turns: def.onActStatus.durationTurns }));
@@ -203,7 +215,7 @@ export function statusMechanicsParts(def: StatusEffectDefinition, magnitude?: St
   if (def.onLandedHitSourceStatus) parts.push(t(def.onLandedHitSourceStatus.durationTurns === 1 ? "item.effectLandedHitSourceStatusOne" : "item.effectLandedHitSourceStatus", { status: getStatusEffect(def.onLandedHitSourceStatus.statusEffectId).name, turns: def.onLandedHitSourceStatus.durationTurns }));
   if (def.redirectToAlliesChance) parts.push(t("item.effectRedirectToAllies", { percent: Math.round(def.redirectToAlliesChance * 100) }));
   if (def.targetPull) parts.push(t("item.effectTargetPull", { percent: Math.round(def.targetPull * 100) }));
-  if (def.coinFlipWinChanceMultiplier) parts.push(t("item.effectCoinFlipWin", { multiplier: def.coinFlipWinChanceMultiplier }));
+  if (def.coinFlipAlwaysWins) parts.push(t("item.effectCoinFlipWin"));
   const exposure = magnitude?.artifactDirectExposurePercent ?? def.artifactDirectExposurePercent;
   if (exposure) parts.push(t("item.artifactDirectExposure", { percent: exposure }));
   if (def.damageTakenPercent) parts.push(t("item.effectDamageTaken", { percent: def.damageTakenPercent }));
@@ -239,6 +251,8 @@ export function statusMechanicsParts(def: StatusEffectDefinition, magnitude?: St
     const blast = def.shield.onAbsorb;
     if (blast) parts.push(t("item.effectDamage", { amount: `${blast.amount} + ${blast.offenseMultiplierPercent}% ${COMBAT_STAT_LABEL.attack}`, type: blast.damageType }));
   }
+  if (def.restoresAfterAttack) parts.push(t("item.effectRestoresAfterAttack"));
+  if (def.burstsOnSourceHit) parts.push(t("item.effectBurstsOnSourceHit"));
   if (def.stackable && (def.maxStacks ?? 1) > 1) parts.push(t("item.effectStacks", { max: def.maxStacks! }));
   if (def.stackable && def.perStackBonusPercent) parts.push(t("item.effectStackBonus", { percent: def.perStackBonusPercent }));
   return parts;

@@ -1,11 +1,15 @@
 import { describe, test, expect } from "bun:test";
 import { startCombat, queueAction, applySkillEffects } from "../src/engine/combat";
 import { runMonsterTurn } from "../src/engine/monsterAI";
-import { getSkill, getEffectiveSkill } from "../src/data/classes";
+import { getSkill, getEffectiveSkill, getClass } from "../src/data/classes";
 import { spawnMonster } from "../src/data/monsters";
 import type { Character, CombatState, CombatantRef, Monster } from "../src/types";
 import type { EngineContext } from "../src/engine/combat";
-import { makeCtx, sk, withFixture, withoutDamageRolls } from "./helpers";
+import { makeCtx, sk, withFixture, withoutDamageRolls, pinData } from "./helpers";
+
+pinData(
+  [getClass("knight").passiveSkill, { ranks: { 0: { interceptWeakestChancePercent: 15 } } }],
+);
 
 withoutDamageRolls();
 
@@ -60,7 +64,8 @@ describe("Interpose", () => {
 
   test("the redirected hit is rolled against the Knight's defense", () => {
     let mageTakes = 0;
-    fight([], { basicAttack: 100 }, false, ({ mage, turn }) => {
+    fight([], { basicAttack: 100 }, false, ({ knight, mage, combat, turn }) => {
+      combat.watchfulRound = { [knight.id]: combat.roundNumber };
       turn();
       mageTakes = lost(mage);
     });
@@ -223,12 +228,14 @@ describe("Watchful", () => {
     });
   });
 
-  test("does nothing below level 5", () => {
+  test("rolls at Rank 0's chance below level 5", () => {
     fight([], { basicAttack: 100 }, false, ({ ctx, knight, mage, turn }) => {
       knight.level = 4;
       weaken(mage);
-      ctx.rng.chance = () => true;
+      const rolls: number[] = [];
+      ctx.rng.chance = (chance) => (rolls.push(chance), false);
       turn();
+      expect(rolls).toContain(0.15);
       expect(mage.hp).toBeLessThan(5e8);
       expect(lost(knight)).toBe(0);
     });

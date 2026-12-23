@@ -7,6 +7,13 @@ import { createTestRenderer } from "@opentui/core/testing";
 import { App } from "../src/ui/app";
 import { clearSlot, gameFromSave, loadSave } from "../src/engine/save";
 import { getRoom } from "../src/engine/dungeon";
+import { BALANCE } from "../src/data/balanceConfig";
+import { pinData } from "./helpers";
+
+pinData(
+  [getArtifact("pendant-of-calm"), { rules: { 0: { operations: { 0: { amount: 5 } } } } }],
+  [BALANCE.artifacts, { forgeCoinFees: { common: 25 }, forgeDestructionPercent: 5, forgeSuccessPercent: 50 }],
+);
 
 test("Forge preview names the payment, exact fields, and risk before confirmation", () => {
   const game = new Game(1, ["knight", "mage", "rogue", "acolyte"]);

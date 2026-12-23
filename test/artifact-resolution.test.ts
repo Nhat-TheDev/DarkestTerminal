@@ -1,12 +1,19 @@
 import { expect, test } from "bun:test";
 import { grantArtifactShield, totalArtifactShield, type ArtifactObservation } from "../src/engine/artifactEffects";
 import { resolveSkillEffect, removeStatusStacks, tickDotEffects } from "../src/engine/resolver";
-import { makeCtx, spawnInto } from "./helpers";
+import { makeCtx, spawnInto, pinData } from "./helpers";
 import { startCombat } from "../src/engine/combat";
 import { createArtifactInstance } from "../src/engine/artifactInstances";
 import { Game } from "../src/engine/game";
 import { clearSlot, loadSave, saveRun } from "../src/engine/save";
 import { spawnMonster } from "../src/data/monsters";
+import { BALANCE } from "../src/data/balanceConfig";
+import { getStatusEffect } from "../src/data/statusEffects";
+
+pinData(
+  [BALANCE.artifacts, { shieldCeilingBaseHpPercent: 30, shieldCeilingCurrentMaxHpPercent: 50 }],
+  [getStatusEffect("bleeding"), { perStackBonusPercent: 100 }],
+);
 
 const hit = { kind: "damage", amount: 20, offenseMultiplierPercent: 0 } as const;
 

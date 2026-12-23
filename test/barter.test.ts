@@ -16,7 +16,14 @@ import { ITEMS } from "../src/data/items";
 import { getStatusEffect } from "../src/data/statusEffects";
 import { statusRole } from "../src/engine/resolver";
 import type { ItemTier } from "../src/types";
-import { makeCtx } from "./helpers";
+import { makeCtx, pinData } from "./helpers";
+import { getForm } from "../src/data/forms";
+
+pinData(
+  [BALANCE.barter, { inventoryHalfSaturation: 5, inventoryMaxWeight: 5 }],
+  [getForm("own-shape"), { statPercent: { defense: 100 } }],
+  [getForm("on-foot"), { statPercent: { defense: 100 } }],
+);
 
 const TIERS: ItemTier[] = ["common", "uncommon", "rare", "unique", "epic", "legendary"];
 const BARTER_STATUS_IDS = [...Object.values(BALANCE.barter.statStatusIds), ...Object.values(BALANCE.barter.regenStatusIdByTier)];

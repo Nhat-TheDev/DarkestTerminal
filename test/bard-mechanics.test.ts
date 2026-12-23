@@ -10,7 +10,15 @@ import { recomputeCharacterStats } from "../src/engine/party";
 import { fearGainForHit, fearGainForRound, resistedFearGain, roundFear } from "../src/engine/survival";
 import { BALANCE } from "../src/data/balanceConfig";
 import type { Character, CharacterClass, CombatantRef, Monster, PartyResourceDefinition, SkillDefinition } from "../src/types";
-import { makeCtx, spawnInto, withoutDamageRolls } from "./helpers";
+import { makeCtx, spawnInto, withoutDamageRolls, pinData } from "./helpers";
+import { getItem } from "../src/data/items";
+import { getRace } from "../src/data/monsterRaces";
+
+pinData(
+  [BALANCE.combat, { resistance: { maxPercent: 100 } }],
+  [getItem("small-health-potion"), { effects: { 0: { amount: 60 } } }],
+  [getRace("shadow-creature"), { subRaces: { 0: { profile: { resistPercent: { poison: 100 } } } } }],
+);
 
 const clone = (): CharacterClass => structuredClone(getClass("knight"));
 
@@ -66,7 +74,7 @@ describe("Fervor, the party resource", () => {
   withoutDamageRolls();
 
   const passive = getClass("paladin").passiveSkill;
-  const original = { partyResource: passive.partyResource, power: passive.ranks[0]!.partyResourcePowerPercentPerPoint };
+  const original = { partyResource: passive.partyResource, power: passive.ranks[1]!.partyResourcePowerPercentPerPoint };
   const ref = (c: Character): CombatantRef => ({ kind: "character", id: c.id });
   const tank = (m: Monster): Monster => {
     m.maxHp = 100000;
@@ -77,15 +85,15 @@ describe("Fervor, the party resource", () => {
 
   function useResource(patch: Partial<PartyResourceDefinition> = {}): void {
     passive.partyResource = { ...resource, ...patch };
-    passive.ranks[0]!.partyResourcePowerPercentPerPoint = 2;
+    passive.ranks[1]!.partyResourcePowerPercentPerPoint = 2;
   }
 
   beforeEach(() => useResource());
   afterAll(() => {
     passive.partyResource = original.partyResource;
-    passive.ranks[0]!.partyResourcePowerPercentPerPoint = original.power;
+    passive.ranks[1]!.partyResourcePowerPercentPerPoint = original.power;
     if (original.partyResource === undefined) delete passive.partyResource;
-    if (original.power === undefined) delete passive.ranks[0]!.partyResourcePowerPercentPerPoint;
+    if (original.power === undefined) delete passive.ranks[1]!.partyResourcePowerPercentPerPoint;
   });
 
   function fight(level = 25) {
@@ -122,10 +130,10 @@ describe("Fervor, the party resource", () => {
     expect(combat.partyResource!.value).toBe(0);
   });
 
-  test("starts each fight at start and only with the passive unlocked", () => {
+  test("starts each fight at the start value of the owner's rank", () => {
     const { owner, combat } = fight();
     expect(combat.partyResource).toEqual({ ownerId: owner.id, value: 10 });
-    expect(fight(1).combat.partyResource).toBeUndefined();
+    expect(fight(1).combat.partyResource!.value).toBe(10);
   });
 
   test("a monster hit drains it; a DoT tick does not", () => {

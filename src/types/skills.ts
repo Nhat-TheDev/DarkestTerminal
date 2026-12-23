@@ -1,4 +1,5 @@
 import type { Id, SurvivalStats, CoinFlip } from "./base";
+import type { FaceStat } from "./characters";
 import type { MonsterAiPredicate, MonsterAiRule, AttackRange } from "./monsters";
 
 export type SkillEffectKind =
@@ -64,6 +65,15 @@ export interface SkillEffect {
   /** Once the status lands, picks the level of its `rankOf` family by these weights; index 0 is `statusEffectId` itself, index 1 its `rankLevel` 2, and so on. */
   rankWeights?: number[];
   chance?: number;
+  /** What this effect takes on against a target its skill's `toxicity` reaction fires on. */
+  onReaction?: {
+    chance?: number;
+    rankWeights?: number[];
+    /** A status the target gets right before the effect. */
+    precededBy?: { statusEffectId: Id; durationTurns: number };
+    /** Added to both ends of `hitCountRange`. */
+    extraHits?: number;
+  };
   /** Skips this effect unless the target carries this status when it resolves. */
   requiresTargetStatusId?: Id;
   requiresTargetControl?: boolean;
@@ -115,7 +125,7 @@ export interface SkillEffect {
   count?: number;
   /** For a `damage` effect: adds `percentPerDebuff` to its offense multiplier for each harmful status the target carries when the hit lands (a stackable status counts once). */
   scalesWithDebuffCount?: { percentPerDebuff: number };
-  /** One die's faces, as percents of the offense multiplier. On a `damage` effect one face is rolled per target; on a `throwDice` effect one face is rolled per die thrown. */
+  /** One die's faces, as percents of the effect's damage. On a `damage` effect one face is rolled per cast; on a `throwDice` effect one face is rolled per die thrown. */
   damageRollFaces?: number[];
   /** For `throwDice`: every second die scales off magic power (`damageType: "magic"`) instead of attack. */
   alternatesWithMagic?: boolean;
@@ -230,13 +240,26 @@ export interface SkillDefinition {
   isMagic?: boolean;
   ranks?: SkillRankDefinition[];
   upgradeEffects?: SkillEffect[];
+  /** Toxicity each cast builds on a monster it hits, or spends on one that was full, with the reaction that goes with it. */
+  toxicity?: { build: number; spend: number; reaction: { name: string; procChanceBonusPercent?: number } };
   conditionalBonus?: { requiresStatusId: Id; ignoreDefensePercentBonus: number; consumesStatus?: boolean };
   /** Bonus damage while the target's HP is below `hpPercentThreshold` of its maxHp; unrelated to the Boss execute charge. */
   executeBonus?: { hpPercentThreshold: number; bonusDamagePercent?: number; bonusDamageFlat?: number };
   /** While the caster's HP is below `hpPercentThreshold` (of its own maxHp) when the skill resolves, every `damage` effect gains `offenseMultiplierPercentBonus` and heals the caster for `lifestealPercent` of what it deals. */
   casterHpBelowBonus?: { hpPercentThreshold: number; offenseMultiplierPercentBonus: number; lifestealPercent?: number };
-  /** One roll per cast: on a win every `damage` effect uses `winOffenseMultiplierPercent`, on a loss `loseOffenseMultiplierPercent`, and a loss also puts `loseSelfStatusEffectId` on the caster. A loss is a lost gamble (`PassiveSkillDefinition.gambleStatusEffectId`). */
+  /** The cast rolls one die: `winFromFace` or higher resolves the skill; lower deals no damage and applies `loseSelfStatuses`. */
   coinFlip?: CoinFlip;
+  /** The face Switch Faces forces and the die's face bonus reads; absent = either face. */
+  preferredFace?: FaceStat;
+  /** What the cast's one die does besides scaling damage (`damageRollFaces`), one entry per face. */
+  die?: {
+    /** Percentage points added to that status's chance, kept within 0-100%. */
+    chanceShift?: { statusEffectId: Id; points: number[] };
+    /** Percent of each applied status's strength. */
+    potencyPercents?: number[];
+    /** Points added to either of the above when the cast's face is `preferredFace`. */
+    preferredFaceBonus?: number;
+  };
   /** Dice added to the caster's hand once the skill is cast (`CharacterClass.dice`), up to the hand's limit. */
   grantsDice?: number;
   /** While this skill is queued, every other character of the party gets this much speed for this round's turn order. */
@@ -314,7 +337,7 @@ export interface StatusEffectDefinition {
   inert?: boolean;
   vulnerableTo?: { statusEffectId: Id; multiplier: number };
   rankOf?: Id;
-  rankLevel?: 2 | 3 | 4 | 5 | 6;
+  rankLevel?: 0 | 2 | 3 | 4 | 5 | 6; // 0 is weaker than the family's base
   /** On a family's base status: its levels sit side by side on one target instead of the higher replacing the lower. */
   levelsStack?: boolean;
   /** Overrides the countdown schedule inferred from `perTurnEffects`' shape. */
@@ -396,12 +419,22 @@ export interface StatusEffectDefinition {
   channelSkillId?: Id;
   /** Taken off the bearer when its fight ends, whatever turns it has left (a status that only means something inside a fight). */
   endsWithCombat?: boolean;
-  /** Multiplies the bearer's `coinFlip` win chance. */
-  coinFlipWinChanceMultiplier?: number;
+  /** The bearer's `coinFlip` cannot lose. */
+  coinFlipAlwaysWins?: boolean;
   /** Added to a monster bearer's race `weakPercent` for these damage types, the same way a trait's is. */
   weakPercent?: Partial<Record<DamageType, number>>;
+  /** Points taken off the bearer's resistance to these damage types; reductions from every status add up. */
+  resistReductionPercent?: Partial<Record<DamageType, number>>;
+  /** Share of all healing the bearer loses. */
+  healingReceivedReductionPercent?: number;
+  /** Percent more damage the bearer takes from these damage types, whatever the source. */
+  damageTakenByTypePercent?: Partial<Record<DamageType, number>>;
   /** Taken off the bearer as soon as whoever applied it is no longer channeling. */
   endsWithChannel?: boolean;
+  /** The first monster attack that costs the bearer HP and leaves them alive is partly restored, ending the status. */
+  restoresAfterAttack?: boolean;
+  /** A hit by whoever applied it sets off every tick left, ending the status. */
+  burstsOnSourceHit?: boolean;
 }
 
 export interface ActiveStatusEffect {
@@ -412,6 +445,8 @@ export interface ActiveStatusEffect {
   turnsRemaining?: number;
   /** The caster's attack or magic power when a detonating or stepping status was placed. */
   sourceOffense?: number;
+  /** For a `restoresAfterAttack` status: the strongest rank that has placed it. */
+  woundGrace?: { restorePercent: number; capMaxHpPercent: number; fearRelief: number };
   /** For a shield status: the damage it can still absorb. */
   shieldRemaining?: number;
   /** For a shield status: the size it had when it landed, the most `shieldRemaining` has been. */

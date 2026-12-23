@@ -1,4 +1,4 @@
-import { artifactFixtures } from "./helpers";
+import { artifactFixtures, pinData } from "./helpers";
 import { wearOverlay } from "../src/engine/forms";
 import { describe, test, expect } from "bun:test";
 import { createTestRenderer } from "@opentui/core/testing";
@@ -19,6 +19,23 @@ import { renderMain as renderEvent, renderFooter as eventFooter } from "../src/u
 import { renderMain as renderArtifactDecision } from "../src/ui/screens/artifactDecision";
 import { renderDonors, renderDonorsFooter } from "../src/ui/screens/temple";
 import { religionOf } from "../src/data/religions";
+import { getForm } from "../src/data/forms";
+import { getStatusEffect } from "../src/data/statusEffects";
+
+pinData(
+  [getClass("clockmaker").passiveSkill, { rankTokens: { upgradeCostsBySlot: { 0: 1, 1: 3, 2: 3, 3: 4, 4: 4, 5: 5, 6: 7 } }, ranks: { 3: { bonusRankTokenChancePercent: 40, emergencyRepair: { belowHpPercent: 20, perRoom: 2, restorePercent: 30, tokenCost: 2 } } } }],
+  [getSkill("limpet-charge"), { ranks: { 0: { mpCost: 7 } } }],
+  [getSkill("underfoot-mines"), { ranks: { 0: { effects: { 0: { durationTurns: 3 } } } } }],
+  [getForm("brass-shell-iii"), { basicAttack: { offenseMultiplierPercent: 90, upgrade: { cooldownTurns: 2, offenseMultiplierPercent: 130 } } }],
+  [getStatusEffect("limpet"), { detonation: { amount: 10, offenseMultiplierPercent: 60 } }],
+  [getStatusEffect("limpet-ii"), { detonation: { amount: 14, offenseMultiplierPercent: 70 } }],
+  [getStatusEffect("limpet-iii"), { detonation: { amount: 18, offenseMultiplierPercent: 80 } }],
+  [getStatusEffect("limpet-iiii"), { detonation: { amount: 22, offenseMultiplierPercent: 95 } }],
+  [getStatusEffect("underfoot-mine"), { stepTrigger: { chance: 0.6 } }],
+  [getStatusEffect("gear"), { maxStacks: 10 }],
+  [getSummonCast("cog-brawler"), { coreCost: 2 }],
+  [getSummonCast("anvil"), { coreCost: 3 }],
+);
 
 const SUMMONING_SKILL = "key-wound-automaton";
 
@@ -187,16 +204,10 @@ describe("skill info screen: Gear upgrade", () => {
 });
 
 describe("Key-Wound Automaton on the skill info screen", () => {
-  test("Reassembly is described by the passive and excluded from ally and event pickers", async () => {
+  test("a saved Reassembly is excluded from ally and event pickers", async () => {
     const fight = await clockFight(35, 10);
     try {
       applyStatusEffectToActor(fight.clock, "reassembly", 2, { log: [] });
-      const passive = getClass("clockmaker").passiveSkill;
-      const text = formatPassiveEffect(passive, passive.ranks[2]!);
-      expect(text).toContain("Reassembly");
-      expect(text).toContain("Requires another living party member");
-      expect(text).toContain("new buffs, debuffs or HP healing");
-      expect(text).toContain("all player-side casts");
       expect(fight.game.livingAllyRefs()).not.toContainEqual({ kind: "character", id: fight.clock.id });
       const picker = renderEvent(fight.game, { kind: "eventHpGamblePickPayer", gamble: "hpGamble" });
       expect(picker).not.toContain(fight.clock.name);
@@ -288,16 +299,16 @@ describe("Key-Wound Automaton on the skill info screen", () => {
     } finally { fight.renderer.destroy(); }
   });
 
-  test("passive text includes Gear income, costs, Cores and recovery without minion stat buffs", () => {
+  test("passive text includes Gear income, costs, Cores and Emergency Repair without minion stat buffs", () => {
     const passive = getClass("clockmaker").passiveSkill;
-    const text = formatPassiveEffect(passive, passive.ranks[2]!);
+    const text = formatPassiveEffect(passive, passive.ranks[3]!);
     expect(text).toContain("40% chance");
     expect(text).toContain("per enemy killed");
     expect(text).toContain("kept between battles");
     expect(text).toContain("1 / 1 / 1 / 2 / 2 / 3 / 5");
     expect(text).toContain("7 Cores");
-    expect(text).toContain("75% max HP");
-    expect(text).toContain("Cannot act or use items");
+    expect(text).toContain("below 20% Max HP, 2 Gear restore 30% Max HP");
+    expect(text).toContain("Per room: 2.");
     expect(text).not.toContain("minion HP");
   });
 

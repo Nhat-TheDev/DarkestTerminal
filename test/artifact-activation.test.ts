@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { getArtifact, getArtifactAtGrade } from "../src/data/artifacts";
-import { getSkill } from "../src/data/classes";
+import { getSkill, getClass } from "../src/data/classes";
 import { grantArtifactShield, totalArtifactShield } from "../src/engine/artifactEffects";
 import { advanceArtifactOwnerTurn, applyArtifactFearGain, expirePreparedArtifacts, initializeArtifactRoom, splitHostileDamage, beginArtifactEvent, dispatchArtifactEvent, prepareArtifactOffense } from "../src/engine/artifactRuntime";
 import { applySkillEffects, spawnAdditionalSummon, startCombat } from "../src/engine/combat";
@@ -8,7 +8,49 @@ import { Game } from "../src/engine/game";
 import { characterBaseStats, recomputeCharacterStats } from "../src/engine/party";
 import { resolveSkillEffect } from "../src/engine/resolver";
 import type { ArtifactAttackProfile, ArtifactEvent, Character, Id, LogEntry, Monster } from "../src/types";
-import { artifactFixtures, spawnInto } from "./helpers";
+import { artifactFixtures, spawnInto, pinData } from "./helpers";
+import { BALANCE } from "../src/data/balanceConfig";
+
+pinData(
+  [getArtifact("warriors-necklace"), { rules: { 0: { conditions: { 0: { turns: 2 } }, operations: { 0: { flatDamage: 10 } } } } }],
+  [getArtifact("ancient-sword"), { rules: { 0: { operations: { 0: { percent: 20, threshold: 75 } } } } }],
+  [getArtifact("eternal-vial"), { rules: { 0: { conditions: { 0: { threshold: 35 } }, operations: { 0: { percent: 15 } } } } }],
+  [getArtifact("spiked-cloak"), { rules: { 0: { operations: { 0: { percent: 50 } } } } }],
+  [getArtifact("thunder-totem"), { rules: { 0: { operations: { 0: { percent: 60 } } } } }],
+  [getArtifact("armor-of-wholeness"), { rules: { 0: { operations: { 0: { percent: 25 } } } } }],
+  [getArtifact("bloodthirsty-blade"), { rules: { 0: { operations: { 0: { percent: 10 } } } } }],
+  [getArtifact("phantom-step"), { rules: { 0: { operations: { 0: { turns: 2 } } } } }],
+  [getArtifact("immortal-heart"), { rules: { 0: { conditions: { 0: { threshold: 40 } }, operations: { 0: { shieldPercent: 25 } } }, 1: { operations: { 0: { percent: 25 } } } } }],
+  [getArtifact("blackened-locket"), { rules: { 0: { operations: { 0: { percent: 40, threshold: 40 } } } } }],
+  [getArtifact("shackle-of-hunger"), { rules: { 0: { operations: { 0: { paidPenalty: 15, percent: 50 } } } } }],
+  [getArtifact("bundle-of-undelivered-letters"), { rules: { 0: { operations: { 0: { percent: 30 } } } } }],
+  [getArtifact("snapped-ritual-blade"), { rules: { 1: { operations: { 0: { percent: 40 } } } } }],
+  [getArtifact("fused-twin-coins"), { rules: { 0: { operations: { 0: { percent: 50 } } } } }],
+  [getArtifact("torn-lock-plate"), { rules: { 0: { operations: { 0: { basePercent: 1 } } } } }],
+  [getArtifact("resonant-tuning-fork"), { rules: { 0: { operations: { 0: { percent: 25 } } } } }],
+  [getArtifact("bitter-root-charm"), { rules: { 0: { operations: { 0: { percent: 6 } } } } }],
+  [getArtifact("hunters-tally-stick"), { rules: { 0: { operations: { 0: { percent: 30, threshold: 35 } } } } }],
+  [getArtifact("censer-of-ash"), { rules: { 0: { operations: { 0: { percent: 15 } } } } }],
+  [getArtifact("oathkeepers-buckle"), { rules: { 0: { operations: { 0: { percent: 20 } } } } }],
+  [getArtifact("linen-wrist-wrap"), { rules: { 0: { operations: { 0: { maxPercent: 5 } } } } }],
+  [getArtifact("hollow-reed"), { rules: { 0: { operations: { 0: { percent: 6 } } } } }],
+  [getArtifact("mourners-bell"), { rules: { 0: { operations: { 0: { amount: 10 } } } } }],
+  [getArtifact("padded-bracer"), { rules: { 0: { operations: { 0: { percent: 30 } } } } }],
+  [getArtifact("iron-heel"), { rules: { 0: { operations: { 0: { percent: 25 } } } } }],
+  [getArtifact("copper-prayer-bead"), { rules: { 0: { operations: { 0: { amount: 12 } } } } }],
+  [getArtifact("soot-stained-lens"), { rules: { 0: { operations: { 0: { percent: 25 } } } } }],
+  [getArtifact("covenant-of-ashes"), { rules: { 0: { operations: { 0: { healingPercent: 35, percent: 35, threshold: 40 } } } } }],
+  [getArtifact("ashbound-brooch"), { rules: { 0: { operations: { 0: { percent: 35 } } } } }],
+  [getArtifact("heart-of-the-furnace"), { rules: { 0: { operations: { 0: { threshold: 15 } } } } }],
+  [getArtifact("loom-of-last-breaths"), { rules: { 0: { operations: { 0: { percent: 12, shieldPercent: 10 } } } } }],
+  [getArtifact("ember-wick"), { rules: { 0: { operations: { 0: { faithCost: 1, turns: 2 } } } } }],
+  [getArtifact("sealed-retort"), { rules: { 0: { operations: { 0: { maxPercent: 8 } } } } }],
+  [getArtifact("leaden-mantle"), { rules: { 0: { operations: { 0: { percent: 35 } } } } }],
+  [getArtifact("crown-of-the-unburied"), { rules: { 0: { operations: { 0: { percent: 90, shieldPercent: 12 } } } } }],
+  [BALANCE.artifacts, { shieldCeilingBaseHpPercent: 30 }],
+  [getClass("knight"), { baseMaxMp: 30 }],
+  [getClass("mage"), { baseAttack: 3, baseMagicPower: 16, baseMaxHp: 75, baseMaxMp: 60 }],
+);
 
 type EventInput = { [K in ArtifactEvent["kind"]]: Omit<Extract<ArtifactEvent, { kind: K }>, "token"> }[ArtifactEvent["kind"]];
 type EventFields<K extends ArtifactEvent["kind"]> = Partial<Omit<Extract<ArtifactEvent, { kind: K }>, "kind" | "token">>;

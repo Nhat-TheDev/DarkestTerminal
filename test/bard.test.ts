@@ -12,7 +12,14 @@ import { absorbFearGain, initPartyResource } from "../src/engine/partyResource";
 import { tickDotEffects } from "../src/engine/resolver";
 import { createCharacter } from "../src/engine/party";
 import type { Character, CombatantRef } from "../src/types";
-import { makeCtx, spawnInto, withoutDamageRolls } from "./helpers";
+import { makeCtx, spawnInto, withoutDamageRolls, pinData } from "./helpers";
+import { BALANCE } from "../src/data/balanceConfig";
+
+pinData(
+  [BALANCE.combat, { ultimateMultiplierByFearTier: { 0: 1 } }],
+  [getClass("bard").passiveSkill, { ranks: { 3: { partyResourcePowerPercentPerPoint: 2 } } }],
+  [getSkill("last-encore"), { ranks: { 0: { effects: { 0: { amount: 12, summonedMonsterDamagePercent: 200 } } } } }],
+);
 
 function setup(level: number) {
   const { ctx } = makeCtx();
@@ -83,7 +90,7 @@ describe("Hearthside Refrain", () => {
     const hot = status.perTurnEffects!.find((e) => e.kind === "heal")!;
     const passive = getClass("bard").passiveSkill;
     const rank = getUnlockedPassiveRank(passive, level);
-    const fervorPerPoint = (rank > 0 ? passive.ranks[rank - 1]?.partyResourcePowerPercentPerPoint : 0) ?? 0;
+    const fervorPerPoint = passive.ranks.find((r) => r.rank === rank)?.partyResourcePowerPercentPerPoint ?? 0;
     return Math.round(((hot.amount ?? 0) + magicPower * (hot.offenseMultiplierPercent ?? 0) / 100) * (1 + fervor * fervorPerPoint / 100));
   }
 
@@ -153,7 +160,7 @@ describe("Hearthside Refrain", () => {
 describe("Fervor", () => {
   test("a Bard with Kindled Hearts starts a fight with its authored Fervor", () => {
     const passive = getClass("bard").passiveSkill;
-    const { bard, combat } = setup(passive.ranks[0]!.unlockLevel);
+    const { bard, combat } = setup(passive.ranks[1]!.unlockLevel);
     expect(combat.partyResource).toEqual({ ownerId: bard.id, value: passive.partyResource!.start });
   });
 
@@ -201,8 +208,8 @@ describe("Fervor", () => {
     expect(currentDefense(true)).toBe(currentDefense(false));
   });
 
-  test("a Bard below level 5 has no Fervor", () => {
-    expect(setup(1).combat.partyResource).toBeUndefined();
+  test("a Bard below level 5 starts a fight with Rank 0 Fervor", () => {
+    expect(setup(1).combat.partyResource!.value).toBe(5);
   });
 });
 
@@ -282,7 +289,7 @@ describe("Last Encore", () => {
     const normal = 100000 - rat.hp;
     const doubled = 100000 - summoned.hp;
     expect(normal).toBeGreaterThan(0);
-    // Each hit is rounded up or down at random, and the doubled rounding of the first adds to that of the second.
-    expect(Math.abs(doubled - normal * 2)).toBeLessThanOrEqual(2);
+    // Each hit is rounded up or down at random, and doubling the first counts its rounding twice.
+    expect(Math.abs(doubled - normal * 2)).toBeLessThanOrEqual(3);
   });
 });

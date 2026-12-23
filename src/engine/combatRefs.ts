@@ -140,6 +140,8 @@ export function snapshotCombatants(combat: CombatState, ctx: EngineContext): Com
       shell: c.ref.kind === "monster" && (actor as Monster).shell ? { ...(actor as Monster).shell! } : undefined,
       telegraphMeter: c.ref.kind === "monster" ? (actor as Monster).telegraphMeter : undefined,
       barIndex: c.ref.kind === "monster" ? (actor as Monster).barIndex : undefined,
+      toxicity: c.ref.kind === "monster" ? (actor as Monster).toxicity?.value ?? 0 : undefined,
+      actionsLeft: c.ref.kind === "summon" ? (actor as Summon).maxActions - (actor as Summon).actionsTaken : undefined,
     };
   });
   const field: CombatantSnapshot = { id: FIELD_SNAPSHOT_ID, hp: 0, maxHp: 0, isAlive: true, activeStatusEffects: (combat.field ?? []).map((s) => ({ ...s })) };

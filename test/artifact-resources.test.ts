@@ -1,9 +1,14 @@
 import { expect, test } from "bun:test";
-import { getArtifact, getArtifactAtGrade } from "../src/data/artifacts";
+import { getArtifact } from "../src/data/artifacts";
 import { artifactStatBoostSum } from "../src/engine/artifacts";
 import { characterBaseStats, recomputeCharacterStats } from "../src/engine/party";
 import type { ArtifactStatPackage } from "../src/types";
-import { artifactFixtures, makeCtx } from "./helpers";
+import { artifactFixtures, makeCtx, pinData } from "./helpers";
+import { BALANCE } from "../src/data/balanceConfig";
+
+pinData(
+  [BALANCE.artifacts, { permanentSpeedBonusCap: 6 }],
+);
 
 function withPackage(packageStats: ArtifactStatPackage, check: () => void): void {
   const artifact = getArtifact("iron-gauntlet");
@@ -57,11 +62,4 @@ test("positive Artifact speed is capped before penalties and max-HP growth does 
     if (original) slower.statPackage = original;
     else delete slower.statPackage;
   }
-});
-
-test("reviewed defensive grades retain their approved literal values", () => {
-  expect(getArtifact("heart-of-stone").statPackage?.defense).toEqual({ flat: 10, percent: 22.5 });
-  expect(getArtifactAtGrade("heart-of-stone", 1).statPackage?.defense).toEqual({ flat: 13, percent: 27.5 });
-  expect(getArtifact("torn-lock-plate").rules![0]!.operations[0]).toMatchObject({ growthPercent: 20, capacityPercent: 50 });
-  expect(getArtifactAtGrade("torn-lock-plate", 1).rules![0]!.operations[0]).toMatchObject({ growthPercent: 22.5, capacityPercent: 60 });
 });

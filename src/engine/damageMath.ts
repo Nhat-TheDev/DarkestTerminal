@@ -4,7 +4,7 @@ import { COMBAT_FX } from "../data/combatFx";
 import { getStatusEffect, statusSatisfiesRequirement } from "../data/statusEffects";
 import { BALANCE } from "../data/balanceConfig";
 import { resolveRaceProfile } from "../data/monsterRaces";
-import { isPlayerSide, type Actor, isCharacter, isSummon, isMonster, getFearAccuracyPenalty, getFearDamagePenalty, combatFearTier, type ResolveContext, clamp } from "./actors";
+import { isPlayerSide, type Actor, isCharacter, isSummon, isMonster, getFearAccuracyPenalty, getFearDamagePenalty, getFearTier, type ResolveContext, clamp } from "./actors";
 import { isHelpfulStatusEffect } from "./statusRoles";
 
 function statusAccuracyPenaltyPercent(source: Actor): number {
@@ -17,14 +17,14 @@ function statusAccuracyPenaltyPercent(source: Actor): number {
 }
 
 export function rollHits(source: Actor, roll: () => number): boolean {
-  const fearPenalty = isCharacter(source) ? getFearAccuracyPenalty(combatFearTier(source)) : 0;
+  const fearPenalty = isCharacter(source) ? getFearAccuracyPenalty(getFearTier(source.survival.fear)) : 0;
   const penalty = Math.min(1, fearPenalty + statusAccuracyPenaltyPercent(source) / 100);
   return roll() >= penalty;
 }
 
 export function damageMultiplierFor(source: Actor): number {
   if (!isCharacter(source)) return 1;
-  return 1 - getFearDamagePenalty(combatFearTier(source));
+  return 1 - getFearDamagePenalty(getFearTier(source.survival.fear));
 }
 
 export function damageTakenMultiplier(target: Actor): number {
@@ -78,13 +78,34 @@ export function statusDamageAfterDefense(actor: Actor, amount: number, ignoreDef
   return mitigatedOffense(amount, (defense * BALANCE.combat.statusDamageDefensePercentByTier[actor.tier]) / 100);
 }
 
+function statusPercentOfType(actor: Actor, field: "weakPercent" | "resistReductionPercent" | "damageTakenByTypePercent", damageType: DamageType): number {
+  return actor.activeStatusEffects.reduce((sum, s) => sum + (getStatusEffect(s.statusEffectId)[field]?.[damageType] ?? 0), 0);
+}
+
+function raceProfileOf(actor: Actor) {
+  return isMonster(actor) ? resolveRaceProfile(actor.race, actor.subRace, actor.traitIds ?? []) : undefined;
+}
+
+/** Resistance after every reduction. A source that ignores resistance gets no protection from it, only what a cut below zero adds. */
+export function effectiveResistPercent(target: Actor, damageType: DamageType, ignoreResistance = false): number {
+  const { maxReductionPercent, minPercent, maxPercent } = BALANCE.combat.resistance;
+  const reduction = Math.min(maxReductionPercent, statusPercentOfType(target, "resistReductionPercent", damageType));
+  const resist = clamp((raceProfileOf(target)?.resistPercent[damageType] ?? 0) - reduction, minPercent, maxPercent);
+  return ignoreResistance ? Math.min(0, resist) : resist;
+}
+
+/** Everything `damageType` itself multiplies a hit on `target` by: resistance, then weakness, then status vulnerability. */
 export function raceMultiplierFor(target: Actor, damageType: DamageType, ignoreResistance = false): number {
-  if (!isMonster(target)) return 1;
-  const profile = resolveRaceProfile(target.race, target.subRace, target.traitIds ?? []);
-  const resist = ignoreResistance ? 0 : profile.resistPercent[damageType];
-  const statusWeak = target.activeStatusEffects.reduce((sum, s) => sum + (getStatusEffect(s.statusEffectId).weakPercent?.[damageType] ?? 0), 0);
-  const weak = clamp(profile.weakPercent[damageType] + statusWeak, 0, 100);
-  return (1 - resist / 100) * (1 + weak / 100);
+  const race = raceProfileOf(target);
+  const weak = race ? clamp(race.weakPercent[damageType] + statusPercentOfType(target, "weakPercent", damageType), 0, 100) : 0;
+  const taken = 1 + statusPercentOfType(target, "damageTakenByTypePercent", damageType) / 100;
+  return (1 - effectiveResistPercent(target, damageType, ignoreResistance) / 100) * (1 + weak / 100) * taken;
+}
+
+/** What statuses leave of any healing `actor` receives. Revival and a new HP bar are not healing. */
+export function healingReceivedMultiplier(actor: Actor): number {
+  const cut = actor.activeStatusEffects.reduce((sum, s) => sum + (getStatusEffect(s.statusEffectId).healingReceivedReductionPercent ?? 0), 0);
+  return 1 - Math.min(100, cut) / 100;
 }
 
 export function outcome(actor: Actor, kind: keyof typeof COMBAT_FX.outcomes, sourceId?: Id, visual: string | null = COMBAT_FX.outcomes[kind]): Pick<LogEntry, "effect"> {

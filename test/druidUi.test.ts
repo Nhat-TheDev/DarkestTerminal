@@ -15,6 +15,11 @@ import { applyStatusEffectToActor } from "../src/engine/resolver";
 import { renderMain } from "../src/ui/screens/combat";
 import { previewSkills } from "../src/ui/partySelect";
 import type { Character, Monster, SkillDefinition } from "../src/types";
+import { pinData } from "./helpers";
+
+pinData(
+  [getSkill("trampling-charge"), { ranks: { 0: { effects: { 0: { scalesWithStatusStacks: { percentPerStack: 20 } } } } } }],
+);
 
 async function druidFight(form?: "bear" | "lynx", height = 45, extraMonsters: Monster[] = []) {
   const harness = await createTestRenderer({ width: 150, height });
@@ -223,7 +228,7 @@ describe("shape durations on the status line", () => {
 
 describe("a shield on the status line", () => {
   test("the Party and Monsters panels and the character info show what is left", async () => {
-    const { frame, press, druid, rat, renderer } = await druidFight(undefined, 80);
+    const { frame, press, druid, rat, renderer } = await druidFight(undefined, 90);
     applyStatusEffectToActor(druid, "bark-ward", 2, { log: [] });
     const ward = druid.activeStatusEffects.find((s) => s.statusEffectId === "bark-ward")!;
     ward.shieldRemaining = 30;

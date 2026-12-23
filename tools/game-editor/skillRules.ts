@@ -1,10 +1,10 @@
 export const SKILL_RULES = {
   targets: ["self", "singleAlly", "allAllies", "singleEnemy", "allEnemies", "singleAllyOrEnemy", "allAlliesAndEnemies"],
   effectTargets: ["self", "allAllies", "allEnemies", "allAlliesAndEnemies", "randomOtherEnemy"],
-  probabilityFields: ["chance", "critChance", "extraHitChance", "winChance"],
-  percentChanceFields: ["interceptWeakestChancePercent", "procChancePercent", "critChancePercent", "dodgePercent", "secondCloneChancePercent"],
+  probabilityFields: ["chance", "critChance", "extraHitChance"],
+  percentChanceFields: ["interceptWeakestChancePercent", "procChancePercent", "critChancePercent", "focusCritChancePercent", "dodgePercent", "secondCloneChancePercent", "substitutionSelfPercent", "substitutionAllyPercent", "chancePercent"],
   integerFieldMinimums: { unlockLevel: 1, procRolls: 1, mpCost: 0, cooldownTurns: 0, usesPerCombat: 0, durationTurns: 0 } as Record<string, number>,
-  lockedGroups: ["rankWeights", "debuffPool", "growthSwapStatusIds"],
+  lockedGroups: ["rankWeights", "debuffPool", "faceStatusIds", "onReaction", "toxicity"],
   effectFields: {
     damage: ["amount", "chance", "target", "offenseMultiplierPercent", "minPercent", "damageType", "ignoreDefensePercent", "lifestealPercent", "maxHpPercent"],
     heal: ["amount", "chance", "target", "offenseMultiplierPercent", "maxHpPercent"],

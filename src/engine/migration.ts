@@ -1,3 +1,4 @@
+import { reserveRankTokens } from "./combatQueue";
 import { randomUUID } from "node:crypto";
 import type { ActiveStatusEffect, ArtifactInstance, CombatantSnapshot, CombatState, GameState, Id, LogSession, Monster, Summon } from "../types";
 import { MAX_EQUIPPED_ARTIFACTS, characterBaseStats } from "./party";
@@ -15,6 +16,7 @@ import { BALANCE } from "../data/balanceConfig";
 import { getArchetype, getBossTelegraph } from "../data/monsters";
 import { getFloorMilestoneOmen, pickFloorMilestoneOmen } from "../data/floorMilestones";
 import { getJournalEcho, getJournalFragment, getJournalLine } from "../data/journal";
+import { diceHandOf } from "./dice";
 import { applyShellState } from "./monsterShell";
 import { MAX_LEVEL } from "../data/levelGrowth";
 
@@ -220,8 +222,8 @@ const SESSION_ID_LISTS = [
 ] as const satisfies readonly (keyof LogSession)[];
 
 /**
- * Dropping a queued action with an unknown id is safe: a skill commits nothing until it executes,
- * and an item's stock left the inventory with its id. The character is asked for a new action.
+ * A queued action with an unknown id is dropped: an item's stock left the inventory with its id.
+ * An upgraded skill's `reservedTokens` go with it, so removing such a skill needs a remap. The character is asked for a new action.
  */
 function migrateCombat(combat: CombatState): void {
   combat.queuedActions = combat.queuedActions.filter(({ source, targets }) => {
@@ -251,6 +253,16 @@ function reconstructRoomPath(state: GameState): Id[] {
   }
   if (path[path.length - 1] !== state.currentRoomId) path.push(state.currentRoomId);
   return path;
+}
+
+/** An upgrade queued by a save that held no tokens for it reserves them now; it stays unreserved when they are short. */
+function reserveQueuedUpgrades(state: GameState): void {
+  for (const queued of state.combat!.queuedActions) {
+    if (!queued.upgraded || queued.reservedTokens !== undefined || queued.source.kind !== "skill") continue;
+    const actor = state.party.find((c) => c.id === queued.actor.id);
+    const reserved = actor && reserveRankTokens(actor, getSkill(queued.source.skillId));
+    if (reserved) queued.reservedTokens = reserved;
+  }
 }
 
 /** Without `saveVersion`, no `VERSION_MIGRATIONS` step runs. */
@@ -362,6 +374,7 @@ export function migrateGameState(raw: unknown, saveVersion?: string): GameState 
   for (const character of state.party) {
     dropUnknownStatuses(character);
     migrateStackDurations(character);
+    if (!diceHandOf(character)) delete character.dice;
   }
 
   for (const character of state.party) {
@@ -370,6 +383,7 @@ export function migrateGameState(raw: unknown, saveVersion?: string): GameState 
     }
   }
 
+  if (state.combat?.phase === "command") reserveQueuedUpgrades(state);
   return state;
 }
 

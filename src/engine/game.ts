@@ -2,7 +2,7 @@ import { saveRun } from "./save";
 import { commitForge } from "./forge";
 import { advanceArtifactOwnerTurn, advanceArtifactRoomRound, applyArtifactFearGain, artifactFearFrozen, artifactRoomCompletionDrain, artifactSummonMultiplier, beginArtifactEvent, dispatchArtifactEvent, endArtifactLinkForCharacter, expireArtifactRallies, expirePreparedArtifacts, initializeArtifactRoom, prepareArtifactOffense, prepareArtifactRecovery, previewArtifactPayment, splitHostileDamage, takeArtifactRally } from "./artifactRuntime";
 import { activePostBoss, beginPostBoss, continueAfterPostBossCamp, nextPostBossStage } from "./postBoss";
-import type { ArtifactEvent, Character, ForgeRequest, CombatantRef, CommandOrder, DroppedJournal, GameState, SkillTarget, Id, Monster, Summon, SlotJournal, ReflectionOutcome } from "../types";
+import type { ArtifactEvent, Character, ForgeRequest, CombatantRef, CommandOrder, DroppedJournal, GameState, SkillTarget, Id, Monster, Summon, SlotJournal, ReflectionOutcome, DiceCommand } from "../types";
 import { getClass } from "../data/classes";
 import { createFloor } from "../data/floor";
 import {
@@ -482,7 +482,7 @@ export class Game {
     if (this.state.combat && character) breakChannel(character, this.state.combat, this.ctx, this.state.combat.log);
   }
 
-  queue(actorRef: CombatantRef, skillId: string, targets: CombatantRef[], options?: { upgraded?: boolean; formId?: Id; summonCastId?: Id }): QueueActionError | null {
+  queue(actorRef: CombatantRef, skillId: string, targets: CombatantRef[], options?: { upgraded?: boolean; formId?: Id; summonCastId?: Id; diceCommand?: DiceCommand }): QueueActionError | null {
     if (!this.state.combat) return { reason: t("errors.notInCombat") };
     return queueAction(this.state.combat, actorRef, skillId, targets, this.ctx, options);
   }
@@ -765,7 +765,10 @@ export class Game {
       return;
     }
     const nextDepth = this.state.floor.depth + 1;
-    for (const c of this.state.party) delete c.deathSaveUsed;
+    for (const c of this.state.party) {
+      delete c.emergencyRepair;
+      delete c.diceBreak;
+    }
     this.state.boon = null;
     recomputeAllPartyStats(this.state);
     this.state.pendingBarterBuffs = []; // a buff bartered for this floor's elite/boss room is lost if the floor ends without it

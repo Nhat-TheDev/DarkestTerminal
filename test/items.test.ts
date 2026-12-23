@@ -8,19 +8,27 @@ import { t } from "../src/data/strings";
 import { BALANCE } from "../src/data/balanceConfig";
 import { getArchetype } from "../src/data/monsters";
 import type { CombatantRef, ItemDefinition, StatusEffectDefinition } from "../src/types";
-import { makeCtx, pinCombatBalance, spawnInto } from "./helpers";
+import { makeCtx, pinCombatBalance, spawnInto, pinData } from "./helpers";
 import { STATUS_EFFECTS, getStatusEffect, COMBAT_STAT_LABEL, formatStatusEffectMechanics, statusMechanicsParts } from "../src/data/statusEffects";
+import { getClass } from "../src/data/classes";
+
+pinData(
+  [getClass("knight"), { baseMaxHp: 130 }],
+  [getItem("spark-salt"), { effects: { 0: { durationTurns: 2 } } }],
+  [getStatusEffect("poisoned"), { perTurnEffects: { 0: { amount: 4, maxHpPercent: 2.5 } } }],
+  [getStatusEffect("regeneration"), { perTurnEffects: { 0: { amount: 10 } } }],
+  [getStatusEffect("poison-vulnerable"), { damageTakenByTypePercent: { poison: 30 }, resistReductionPercent: { poison: 20 } }],
+);
 
 describe("items", () => {
-  test("rollItemDrop fires close to the configured 90% of the time", () => {
+  test("rollItemDrop fires close to the configured rate", () => {
     const rng = new Rng(42);
     let drops = 0;
     const total = 4000;
     for (let i = 0; i < total; i++) {
       if (rollItemDrop("dungeon-rat", rng)) drops++;
     }
-    expect(drops / total).toBeGreaterThan(0.86);
-    expect(drops / total).toBeLessThan(0.94);
+    expect(Math.abs(drops / total - BALANCE.items.itemDropChance)).toBeLessThan(0.04);
   });
 
   test("every item has a known tier, and a trophy (an item with archetypeIds) has no effects", () => {
@@ -60,8 +68,9 @@ describe("items", () => {
   });
 
   test("an archetype with 3 trophies (Zombie Knight) splits its trophy share by tier weight, not evenly", () => {
-    // rotten-flesh (common 1), broken-blade-fragment (uncommon 0.8), warped-vambrace (epic 0.1) share
-    // the 40% trophy bucket roughly 1 : 0.8 : 0.1.
+    const { tierWeights, trophyDropShare } = BALANCE.items;
+    const weights = { "rotten-flesh": tierWeights.common, "broken-blade-fragment": tierWeights.uncommon, "warped-vambrace": tierWeights.epic };
+    const totalWeight = Object.values(weights).reduce((sum, w) => sum + w, 0);
     const rng = new Rng(11);
     const counts: Record<string, number> = {};
     let totalDrops = 0;
@@ -71,11 +80,9 @@ describe("items", () => {
       totalDrops++;
       counts[id] = (counts[id] ?? 0) + 1;
     }
-    expect((counts["rotten-flesh"] ?? 0) / totalDrops).toBeGreaterThan(0.18);
-    expect((counts["rotten-flesh"] ?? 0) / totalDrops).toBeLessThan(0.24);
-    expect((counts["broken-blade-fragment"] ?? 0) / totalDrops).toBeGreaterThan(0.14);
-    expect((counts["broken-blade-fragment"] ?? 0) / totalDrops).toBeLessThan(0.2);
-    expect((counts["warped-vambrace"] ?? 0) / totalDrops).toBeLessThan(0.05);
+    for (const [id, weight] of Object.entries(weights)) {
+      expect(Math.abs((counts[id] ?? 0) / totalDrops - (trophyDropShare * weight) / totalWeight), id).toBeLessThan(0.03);
+    }
   });
 
   test("the general pool rolls a tier by generalTierShare, then splits it evenly among that tier's items", () => {
@@ -171,14 +178,14 @@ describe("items", () => {
     expect(target.activeStatusEffects.filter((s) => s.statusEffectId === "regeneration")).toHaveLength(1);
   });
 
-  test("poison-vulnerable increases the bearer's own Poisoned DoT tick by 60%", () => {
+  test("poison-vulnerable deepens a character's Poisoned DoT tick by its resistance cut and damage share", () => {
     const { ctx } = makeCtx();
     const target = ctx.party[0]!;
     target.activeStatusEffects.push({ statusEffectId: "poisoned", turnsRemaining: 3 });
     target.activeStatusEffects.push({ statusEffectId: "poison-vulnerable", turnsRemaining: 2 });
     const before = target.hp;
     tickDotEffects(target, { log: [] });
-    const expectedTick = Math.max(1, Math.round((4 + target.maxHp * 0.025) * 1.6));
+    const expectedTick = Math.max(1, Math.round((4 + target.maxHp * 0.025) * 1.2 * 1.3));
     expect(before - target.hp).toBe(expectedTick);
   });
 
@@ -327,7 +334,7 @@ describe("consumable catalog data", () => {
 describe("status effect mechanics text", () => {
   // What formatStatusEffectMechanics reads, and the fields that are only bookkeeping. A status that
   // gains a field in neither list fails the first test until someone decides which it is.
-  const SHOWN = ["inert", "perTurnEffects", "volleyFalloffPercent", "uncleansable", "onHitStatusEffectId", "onHitAoeDamage", "accuracyPenaltyPercent", "vulnerableTo", "stuns", "untargetable", "breakBonus", "dodgePercent", "critChancePercent", "triggersOverwatch", "interruptChance", "overwatchShot", "stackable", "maxStacks", "perStackBonusPercent", "reflectDamagePercent", "counterAttack", "fearResistPercent", "debuffResistPercent", "onActStatus", "silences", "eliteBossMaxTurns", "forcesTargetOnSource", "interceptsForSource", "onLandedHitSourceStatus", "redirectToAlliesChance", "targetPull", "coinFlipWinChanceMultiplier", "endsWithCombat", "debuffsAttackerOnHit", "damageTakenPercent", "artifactDirectExposurePercent", "woundOnHit", "buffsAttackerOnHit", "reviveHpPercent", "healOnHitPercent", "channelSkillId", "basicAttackOverride", "onMaxStacks", "weakPercent", "endsWithChannel", "removeOnDirectHit", "selfHarmOnAct", "outlastsChannelBreak", "detonation", "stepTrigger", "shield"];
+  const SHOWN = ["inert", "perTurnEffects", "volleyFalloffPercent", "uncleansable", "onHitStatusEffectId", "onHitAoeDamage", "accuracyPenaltyPercent", "vulnerableTo", "stuns", "untargetable", "breakBonus", "dodgePercent", "critChancePercent", "triggersOverwatch", "interruptChance", "overwatchShot", "stackable", "maxStacks", "perStackBonusPercent", "reflectDamagePercent", "counterAttack", "fearResistPercent", "debuffResistPercent", "onActStatus", "silences", "eliteBossMaxTurns", "forcesTargetOnSource", "interceptsForSource", "onLandedHitSourceStatus", "redirectToAlliesChance", "targetPull", "coinFlipAlwaysWins", "endsWithCombat", "debuffsAttackerOnHit", "damageTakenPercent", "artifactDirectExposurePercent", "woundOnHit", "buffsAttackerOnHit", "reviveHpPercent", "healOnHitPercent", "channelSkillId", "basicAttackOverride", "onMaxStacks", "weakPercent", "resistReductionPercent", "damageTakenByTypePercent", "endsWithChannel", "removeOnDirectHit", "selfHarmOnAct", "outlastsChannelBreak", "detonation", "stepTrigger", "shield", "restoresAfterAttack", "burstsOnSourceHit", "healingReceivedReductionPercent"];
   // `harmful` only decides whether the status reads as a debuff and is cleansable; it carries no number or rule of its own.
   const BOOKKEEPING = ["id", "name", "description", "durationGroup", "rankOf", "rankLevel", "levelsStack", "separateInstances", "tickCategory", "dotCategory", "trackStackSources", "harmful"];
   const IN_DESCRIPTION = ["ignoreStatusResistance"];

@@ -7,9 +7,22 @@ import { spawnMonster } from "../src/data/monsters";
 import { applySkillEffects, deployedDeviceCounts, previewTempoCrossings, queueAction, resolveRound, spawnAdditionalSummon, startCombat } from "../src/engine/combat";
 import { applyStatusEffectToActor } from "../src/engine/resolver";
 import { renderMain } from "../src/ui/screens/combat";
+import { getStatusEffect } from "../src/data/statusEffects";
+import { getSummonCast } from "../src/data/summons";
+import { pinData } from "./helpers";
+
+pinData(
+  [getSkill("shuriken-storm"), { ranks: { 0: { effects: { 0: { onHitStatus: { chance: 0.6 } } } }, 1: { effects: { 0: { onHitStatus: { chance: 0.7 } } } }, 2: { effects: { 0: { onHitStatus: { chance: 0.8, durationTurns: 3 } } } } } }],
+  [getSkill("reel-of-stamping-boots"), { ranks: { 0: { effects: { 0: { durationTurns: 2 } } } } }],
+  [getSkill("rending-frenzy"), { ranks: { 0: { effects: { 0: { onHitStatus: { chance: 0.4, durationTurns: 3 } }, 1: { onHitStatus: { chance: 0.4 } } } } } }],
+  [getSkill("stalkers-poise"), { ranks: { 0: { effects: { 0: { durationTurns: 2 } } } } }],
+  [getStatusEffect("shredded-iii"), { maxStacks: 3 }],
+  [getStatusEffect("quickstep"), { perTurnEffects: { 0: { amount: 5 } } }],
+  [getSummonCast("summon-spirit"), { healTriage: { criticalHpPercent: 35, groupMinAllies: 2, groupMissingHpPercent: 15 } }],
+);
 
 function scene(classId: string, level: number) {
-  const game = new Game(19, [classId, "knight", "mage", "rogue"]);
+  const game = new Game(19, [classId, ...["knight", "acolyte", "archer", "viking"].filter((id) => id !== classId).slice(0, 3)]);
   const { ctx } = game;
   ctx.party[0] = createCharacter(ctx.party[0]!.id, ctx.party[0]!.name, getClass(classId), level);
   const actor = ctx.party[0]!;
@@ -27,7 +40,7 @@ test.each([false, true])("on-hit rider only triggers when the damage requirement
   const { actor, rat, combat, ctx } = scene("rogue", 10);
   applyStatusEffectToActor(actor, "poison-coated", 3, { log: [] });
   if (hasBleeding) applyStatusEffectToActor(rat, "bleeding", 3, { log: [] });
-  const skill = getEffectiveSkill(getSkill("rending-frenzy"), 10);
+  const skill = getEffectiveSkill(getSkill("flurry-assault"), 10);
   const effect = { kind: "damage" as const, amount: 20, requiresTargetStatusId: "bleeding" };
   applySkillEffects({ ...skill, alwaysHits: true, effects: [effect] }, actor, [rat], combat, ctx, combat.log);
   expect(rat.hp < rat.maxHp).toBe(hasBleeding);
@@ -36,7 +49,7 @@ test.each([false, true])("on-hit rider only triggers when the damage requirement
 
 test("Arcane Shred applies once for every landed hit in a random hit range", () => {
   const { actor, rat, combat, ctx } = scene("mage", 35);
-  const skill = getEffectiveSkill(getSkill("shuriken-storm"), 75);
+  const skill = getEffectiveSkill(getSkill("fireball"), 35);
   const effect = { kind: "damage" as const, amount: 20, offenseMultiplierPercent: 0, hitCountRange: { min: 3, max: 3 } };
   applySkillEffects({ ...skill, alwaysHits: true, effects: [effect] }, actor, [rat], combat, ctx, combat.log);
   expect(combat.log.filter((entry) => entry.hit?.targetId === rat.id)).toHaveLength(3);
@@ -209,11 +222,6 @@ describe("Druid rank choices", () => {
     expect(detail).toContain("(2 hits)");
     expect(detail).toContain("40%");
     expect(detail).toContain("per hit");
-  });
-  test("Bramble only grows its late damage coefficient", () => {
-    const ranks = getSkill("bramble-bolt").ranks!;
-    expect(ranks.map((r) => [r.unlockLevel, r.mpCost, r.effects![0]!.offenseMultiplierPercent])).toEqual([[10, 22, 80], [25, 32, 95], [45, 40, 110]]);
-    for (const { effects } of ranks) expect(effects![1]).toMatchObject({ statusEffectId: "slowed", durationTurns: 2 });
   });
 
   test("Poise applies its defensive stance to the Lynx", () => {

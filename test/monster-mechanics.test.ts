@@ -10,18 +10,32 @@ import {
   dismissOrphanedMonsterSummons,
   applySkillEffects,
 } from "../src/engine/combat";
-import { STATUS_EFFECTS } from "../src/data/statusEffects";
+import { STATUS_EFFECTS, getStatusEffect } from "../src/data/statusEffects";
 import { resolveSkillEffect, tickDotEffects } from "../src/engine/resolver";
 import { applyArtifactReflectDamage } from "../src/engine/combatHooks";
 import type { CombatantRef } from "../src/types";
-import { MONSTER_SKILLS, spawnMonster } from "../src/data/monsters";
+import { MONSTER_SKILLS, spawnMonster, getArchetype, getMonsterSkill } from "../src/data/monsters";
 import { BALANCE } from "../src/data/balanceConfig";
 import { advanceShellAfterOwnTurn } from "../src/engine/monsterShell";
 import { detonateMine, detonateStatus } from "../src/engine/combatDevices";
 import { runMonsterTurn } from "../src/engine/monsterAI";
-import { artifactFixtures, makeCtx, pickAnyAction, spawnInto, sk, withFixture } from "./helpers";
+import { artifactFixtures, makeCtx, pickAnyAction, spawnInto, sk, withFixture, pinData } from "./helpers";
 import { CLASSES, getSkill, getEffectiveSkill } from "../src/data/classes";
 import { createCharacter } from "../src/engine/party";
+import { GROWTH_WEIGHTS } from "../src/data/growthWeights";
+import { getRace } from "../src/data/monsterRaces";
+
+pinData(
+  [BALANCE.combat, { resistance: { maxPercent: 100 } }],
+  [GROWTH_WEIGHTS, { monsterGrowthWeights: { sentinel: { defense: 1.1 } } }],
+  [getRace("golem"), { profile: { statBuff: { defensePercent: 7 } }, subRaces: { 0: { profile: { resistPercent: { bleed: 100 } } } } }],
+  [getMonsterSkill("undying"), { cooldownTurns: 8, effects: { 0: { durationTurns: 3 } } }],
+  [getMonsterSkill("grave-communion"), { effects: { 0: { maxHpPercent: 45 } } }],
+  [getArchetype("ancient-golem"), { baseDefense: 2 }],
+  [getStatusEffect("riposte"), { reflectDamagePercent: 40 }],
+  [getStatusEffect("stone-shell"), { perTurnEffects: { 0: { minPercent: 20 } }, shield: { percent: 250 } }],
+  [getStatusEffect("exposed-stone"), { perTurnEffects: { 0: { minPercent: -50 } } }],
+);
 
 function bossFight(seed = 1) {
   const { ctx } = makeCtx(seed);
@@ -380,29 +394,31 @@ describe("breakable shell", () => {
     });
   });
 
-  for (const remaining of [360, 5, 3]) {
-    test(`Retribution hits Stone Shell before HP with ${remaining} shield left`, () => {
+  for (const remaining of [360, 40, 3]) {
+    test(`a reflect hits Stone Shell before HP with ${remaining} shield left`, () => {
       const { ctx } = makeCtx();
       const boss = spawnMonster("ancient-golem", 90, { tier: "boss" });
+      boss.defense = 144;
       ctx.monsters.push(boss);
       const { log } = startCombat("r1", [boss.id], ctx, true);
       const paladin = createCharacter("paladin", "Paladin", CLASSES.find(c => c.id === "paladin")!, 5);
       const shield = boss.activeStatusEffects.find(s => s.shieldRemaining)!;
       expect(shield.shieldRemaining).toBe(360);
       shield.shieldRemaining = remaining;
+      paladin.activeStatusEffects.push({ statusEffectId: "riposte", turnsRemaining: 2 });
       const hp = boss.hp;
       const hit = () => resolveSkillEffect({ kind: "damage", amount: 100, offenseMultiplierPercent: 0, ignoreDefensePercent: 100 }, boss, paladin, { log });
       hit();
-      expect(shield.shieldRemaining).toBe(Math.max(0, remaining - 5));
-      expect(hp - boss.hp).toBe(Math.max(0, 5 - remaining));
-      expect(boss.shell?.state).toBe(remaining > 5 ? "intact" : "broken");
-      if (remaining <= 5) {
+      expect(shield.shieldRemaining).toBe(Math.max(0, remaining - 40));
+      expect(hp - boss.hp).toBe(Math.max(0, 40 - remaining));
+      expect(boss.shell?.state).toBe(remaining > 40 ? "intact" : "broken");
+      if (remaining <= 40) {
         expect(boss.defense).toBe(72);
         expect(boss.activeStatusEffects.some(s => s.statusEffectId === "stunned")).toBe(true);
         const before = boss.hp;
         paladin.hp = paladin.maxHp;
         hit();
-        expect(before - boss.hp).toBe(5);
+        expect(before - boss.hp).toBe(40);
       }
     });
   }
@@ -450,7 +466,7 @@ describe("a party caster felled by riposte", () => {
     hero.attack = 5000;
     hero.magicPower = 5000;
     hero.hp = 1;
-    ctx.party[0] = hero;
+    ctx.party[ctx.party.findIndex((c) => c.classId === classId)] = hero;
     const combat = startCombat("r1", [guard.id, second.id], ctx, true);
     const cast = (skillId: string) => applySkillEffects(getEffectiveSkill(getSkill(skillId), level), hero, [guard, second], combat, ctx, combat.log);
     return { hero, guard, second, combat, cast };

@@ -5,12 +5,13 @@ import { getForm } from "../../src/data/forms";
 import { tickOverlay, wearOverlay, wearShape } from "../../src/engine/forms";
 import { activeFormId, getClass, getEffectiveSkill, getSkill, skillInForm, ownPassiveRank, passiveFormBonus, effectiveCombatRole } from "../../src/data/classes";
 import { bloodGift, templeActionsAvailable } from "../../src/engine/temple";
-import { forecastDamage, resolveSkillEffect, combatFearTier, getFearAccuracyPenalty, isCharacter, openWounds, placedOffense, tickDotEffects, tickStatModEffects, tickSpecialEffects, specialStatusSnapshot, expireStatusEffect, type Actor } from "../../src/engine/resolver";
+import { forecastDamage, resolveSkillEffect, getFearTier, getFearAccuracyPenalty, isCharacter, openWounds, placedOffense, tickDotEffects, tickStatModEffects, tickSpecialEffects, specialStatusSnapshot, expireStatusEffect, type Actor } from "../../src/engine/resolver";
 import { getArchetype, getMonsterSkill } from "../../src/data/monsters";
 import { barsOf } from "../../src/engine/monsterBars";
 import type { Rng } from "../../src/engine/rng";
 import { pendingReflectionOptions } from "../../src/ui/screens/events";
 import { getRoom } from "../../src/engine/dungeon";
+import { focusDraw } from "../../src/engine/focus";
 import { forgeTargetError } from "../../src/engine/forge";
 import { forgePaymentOptions } from "../../src/ui/screens/forge";
 import { getArtifact } from "../../src/data/artifacts";
@@ -136,7 +137,7 @@ const hitsAll = (skill: SkillDefinition) => skill.target === "allEnemies" || ski
 function accuracy(skill: SkillDefinition, actor: Character): number {
   if (skill.isUltimate || skill.alwaysHits) return 1;
   const penalty = actor.activeStatusEffects.reduce((sum, s) => sum + (getStatusEffect(s.statusEffectId).accuracyPenaltyPercent ?? 0), 0) / 100;
-  return Math.max(0, 1 - getFearAccuracyPenalty(combatFearTier(actor)) - penalty);
+  return Math.max(0, 1 - getFearAccuracyPenalty(getFearTier(actor.survival.fear)) - penalty);
 }
 
 function effectShare(effect: SkillEffect, skill: SkillDefinition, index: number, enemies: number): number {
@@ -158,12 +159,12 @@ function damagePower(skill: SkillDefinition, actor: Character, target: Actor, en
   }
   const hitChance = accuracy(skill, actor);
   if (minimum && hitChance < 1) return 0;
-  const passive = ownPassiveRank(actor);
   const statuses = actor.activeStatusEffects.map((s) => getStatusEffect(s.statusEffectId));
-  const critBonus = ((passive?.critChancePercent ?? 0) + (passive ? passiveFormBonus(actor)?.critChancePercent ?? 0 : 0) + statuses.reduce((sum, s) => sum + (s.critChancePercent ?? 0), 0)) / 100;
+  const focus = focusDraw(actor, skill);
+  const critBonus = ((focus?.critChancePercent ?? 0) + (passiveFormBonus(actor)?.critChancePercent ?? 0) + statuses.reduce((sum, s) => sum + (s.critChancePercent ?? 0), 0)) / 100;
   const breakBonus = statuses.find((s) => s.breakBonus)?.breakBonus;
   const conditional = skill.conditionalBonus && actor.activeStatusEffects.some((s) => statusSatisfiesRequirement(s.statusEffectId, skill.conditionalBonus!.requiresStatusId));
-  const ultimate = skill.isUltimate ? BALANCE.combat.ultimateMultiplierByFearTier[combatFearTier(actor) - 1]! : 1;
+  const ultimate = skill.isUltimate ? BALANCE.combat.ultimateMultiplierByFearTier[getFearTier(actor.survival.fear) - 1]! : 1;
   const scaled = (e: SkillEffect, factor: number): SkillEffect => factor === 1 ? e : { ...e, ...(e.amount !== undefined ? { amount: Math.round(e.amount * factor) } : {}), ...(e.offenseMultiplierPercent !== undefined ? { offenseMultiplierPercent: Math.round(e.offenseMultiplierPercent * factor) } : {}) };
   let total = 0;
   for (const effect of skill.effects ?? []) {
@@ -175,14 +176,14 @@ function damagePower(skill: SkillDefinition, actor: Character, target: Actor, en
     const diceCount = dice ? Math.min(actor.dice ?? 0, (getClass(actor.classId).dice?.maxPerTarget ?? 0) * enemies) : 0;
     const hits = dice ? diceCount / enemies : (effect.hitCount ?? (effect.hitCountRange ? minimum ? effect.hitCountRange.min : (effect.hitCountRange.min + effect.hitCountRange.max) / 2 : 1)) * (1 + (minimum ? effect.extraHitChance === 1 ? 1 : 0 : effect.extraHitChance ?? 0));
     const critChance = skill.fromItem ? 0 : !dice && skill.slot === 0 && breakBonus?.basicAttackGuaranteedCrit ? 1 : Math.max(0, Math.min(1, (dice ? 0 : effect.critChance ?? 0) + critBonus + BALANCE.combat.baseCritChancePercent / 100));
-    const critMultiplierPercent = Math.max((dice ? undefined : effect.critMultiplierPercent) ?? BALANCE.combat.defaultCritMultiplierPercent, passive?.critMultiplierPercent ?? BALANCE.combat.defaultCritMultiplierPercent);
+    const critMultiplierPercent = Math.max((dice ? undefined : effect.critMultiplierPercent) ?? BALANCE.combat.defaultCritMultiplierPercent, focus?.critMultiplierPercent ?? BALANCE.combat.defaultCritMultiplierPercent);
     const faces = effect.damageRollFaces?.length ? effect.damageRollFaces : [100];
     const outcomes: number[] = [];
     for (const face of faces) {
       let hit: SkillEffect = dice ? { kind: "damage", amount: effect.amount, offenseMultiplierPercent: effect.offenseMultiplierPercent, damageType: effect.damageType } : effect;
       let offense = Math.round((hit.offenseMultiplierPercent ?? 100) * face / 100);
       if (!dice && skill.casterHpBelowBonus && actor.hp / actor.maxHp < skill.casterHpBelowBonus.hpPercentThreshold / 100) offense += skill.casterHpBelowBonus.offenseMultiplierPercentBonus;
-      hit = { ...hit, kind: "damage", offenseMultiplierPercent: offense, critMultiplierPercent };
+      hit = { ...hit, kind: "damage", offenseMultiplierPercent: offense, critMultiplierPercent, ...(hit.amount !== undefined ? { amount: Math.round(hit.amount * face / 100) } : {}) };
       if (!dice) {
         const population = 1 + Math.min(effect.scalesWithEnemyCount?.maxPercent ?? 0, (effect.scalesWithEnemyCount?.percentPerExtraEnemy ?? 0) * Math.max(0, enemies - 1)) / 100;
         const summoned = "summonerId" in target && target.summonerId && effect.summonedMonsterDamagePercent !== undefined ? effect.summonedMonsterDamagePercent / 100 : 1;
@@ -190,7 +191,7 @@ function damagePower(skill: SkillDefinition, actor: Character, target: Actor, en
         if (conditional) hit.ignoreDefensePercent = (hit.ignoreDefensePercent ?? 0) + skill.conditionalBonus!.ignoreDefensePercentBonus;
       }
       const probe = (critical: boolean, magic = skill.isMagic) => {
-        return forecastDamage(dice && effect.alternatesWithMagic && magic ? { ...hit, damageType: "magic" } : hit, actor, target, { isCrit: critical, isMagic: magic, executeBonus: skill.executeBonus, bonusDamagePercent: !dice && skill.slot !== 0 ? breakBonus?.skillDamageBonusPercent : undefined, ...(minimum ? { rollDamage: () => 0 } : {}) });
+        return forecastDamage(dice && effect.alternatesWithMagic && magic ? { ...hit, damageType: "magic" } : hit, actor, target, { isCrit: critical, isMagic: magic, executeBonus: skill.executeBonus, bonusDamagePercent: !dice && skill.slot !== 0 ? (breakBonus?.skillDamageBonusPercent ?? 0) + (focus?.damagePercent ?? 0) || undefined : undefined, ...(minimum ? { rollDamage: () => 0 } : {}) });
       };
       const value = (magic = skill.isMagic) => minimum ? probe(critChance >= 1, magic) : probe(false, magic) * (1 - critChance) + probe(true, magic) * critChance;
       outcomes.push(dice && effect.alternatesWithMagic && diceCount > 0 ? (value(false) * Math.ceil(diceCount / 2) + value(true) * Math.floor(diceCount / 2)) / diceCount : value());
@@ -371,7 +372,7 @@ function statusSequence(applications: StatusApplication[], actor: Actor, target:
     if (effect.kind === "overlayForm") return true;
     return [effect.statusEffectId!, ...(effect.alsoApplyStatusEffectIds ?? [])].some((id) => {
       const def = getStatusEffect(id);
-      return def.perTurnEffects.some((e) => e.kind !== "damage") || !!(def.stuns || def.inert || def.silences || def.accuracyPenaltyPercent || def.dodgePercent || def.critChancePercent || def.damageTakenPercent || def.weakPercent || def.reflectDamagePercent || def.woundOnHit || def.onHitStatusEffectId || def.onMaxStacks || def.basicAttackOverride || def.shield || def.reviveHpPercent);
+      return def.perTurnEffects.some((e) => e.kind !== "damage") || !!(def.stuns || def.inert || def.silences || def.accuracyPenaltyPercent || def.dodgePercent || def.critChancePercent || def.damageTakenPercent || def.weakPercent || def.resistReductionPercent || def.damageTakenByTypePercent || def.reflectDamagePercent || def.woundOnHit || def.onHitStatusEffectId || def.onMaxStacks || def.basicAttackOverride || def.shield || def.reviveHpPercent);
     });
   });
   const cached = pass?.baselines.find(b => b.target === target && b.opponents === opponents && b.friendly === friendly &&

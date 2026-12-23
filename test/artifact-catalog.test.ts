@@ -3,6 +3,17 @@ import { validateArtifactCatalog } from "../src/data/artifactRules";
 import { ARTIFACTS, formatArtifactEffect, getArtifact, getArtifactAtGrade } from "../src/data/artifacts";
 import { findLongDecimals } from "../tools/random-play/checks";
 import type { ArtifactDefinition } from "../src/types";
+import { pinData } from "./helpers";
+
+pinData(
+  [getArtifact("pendant-of-calm"), { rules: { 0: { operations: { 0: { amount: 5 } } } } }],
+  [getArtifact("quickcharge-rune"), { rules: { 0: { conditions: { 0: { turns: 3 } }, limit: { turns: 4 } } }, upgradeProfile: { conditions: { "debuff-cooldown": { 0: { turns: 2 } } } } }],
+  [getArtifact("spiked-cloak"), { rules: { 0: { operations: { 0: { percent: 50 } } } }, upgradeProfile: { rules: { "spike-reflection": { percent: 60 } } } }],
+  [getArtifact("snapped-ritual-blade"), { upgradeProfile: { rules: { "marked-strike": { percent: 50 } } } }],
+  [getArtifact("guardians-unburnt-ember"), { upgradeProfile: { rules: { "emergency-interception": { basePercent: 2.75 } } } }],
+  [getArtifact("signal-whistle"), { rules: { 0: { limit: { turns: 3 } } }, upgradeProfile: { limits: { "inspire-attacker": { turns: 4 } }, rules: { "inspire-attacker": { percent: 37.9, turns: 1 } } } }],
+  [getArtifact("red-glass-ampoule"), { upgradeProfile: { rules: { "finishing-bleed": { stacksToConsume: 2 } } } }],
+);
 
 const pendant: ArtifactDefinition = {
   id: "test-pendant", name: "Pendant", description: "", rarity: "common", effects: [],
@@ -74,24 +85,6 @@ test("reviewed effect summaries describe the changed mechanics", () => {
   expect(formatArtifactEffect(getArtifactAtGrade("red-glass-ampoule", 1))).toContain("Spend 2 Bleeding stacks");
   expect(formatArtifactEffect(getArtifact("unstable-core"))).toContain("HP equal to the max MP it granted");
   expect(formatArtifactEffect(getArtifact("clock-without-hands"))).toContain("If another ordinary skill is on cooldown");
-});
-
-test("reviewed grade values preserve the explicitly approved limits and ranks", () => {
-  const base = (id: string) => getArtifact(id).rules![0]!;
-  const grade = (id: string) => getArtifactAtGrade(id, 1).rules![0]!;
-  expect(base("worn-wedding-band").operations[0]).toMatchObject({ durationTurns: 2 });
-  expect(getArtifact("worn-wedding-band").statPackage?.maxMp).toEqual({ flat: 15, percent: 20 });
-  expect(getArtifactAtGrade("worn-wedding-band", 1).statPackage?.maxMp).toEqual({ flat: 18, percent: 24 });
-  expect(base("heavy-guilt").limit).toEqual({ kind: "room", uses: 3, oncePerRound: true });
-  expect(base("sleepless-watch").operations[0]).toMatchObject({ freezeFearGainTurns: 1 });
-  expect(grade("sleepless-watch").operations[0]).toMatchObject({ freezeFearGainTurns: 2 });
-  expect(grade("thunder-totem").operations[0]).toMatchObject({ percent: 75, stunChance: 12 });
-  expect(grade("red-glass-ampoule").operations[0]).toMatchObject({ percent: 55, stacksToConsume: 2 });
-  expect(grade("venomous-dagger-relic").operations[0]).toMatchObject({ statusEffectId: "magic-poison-ii", turns: 3 });
-  expect(grade("eternal-scholars-tome").operations[0]).toMatchObject({ teamMpPercent: 2.5, wearerMpPercent: 3.75 });
-  expect(base("reapers-covenant").operations[0]).toMatchObject({ storeExcessHeal: true });
-  expect(getArtifact("unstable-core").skillCostIncreasePercent).toBe(25);
-  expect(base("unstable-core").operations[0]).toMatchObject({ percent: 0, damageBonus: 40 });
 });
 
 test("a continuous MP surcharge must be positive and a rule surcharge cannot be negative", () => {

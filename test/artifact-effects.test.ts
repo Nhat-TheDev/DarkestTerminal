@@ -21,10 +21,35 @@ import {
   alwaysHitChance,
   debuffResistPercent,
 } from "../src/engine/artifacts";
-import { fearGainForRound, fearGainForHit, applyRoundFear, applyHitFear, adjustFear, formatFear, applyVictoryFearRelief, drainSatiety, SATIETY_DRAIN_COMBAT, SATIETY_DRAIN_EVENT, isPartyExhausted, isPartyDying } from "../src/engine/survival";
+import { fearGainForRound, fearGainForHit, applyRoundFear, applyHitFear, adjustFear, formatFear, applyVictoryFearRelief, drainSatiety, SATIETY_DRAIN_COMBAT, SATIETY_DRAIN_EVENT, isPartyExhausted, isPartyDying, roundFear } from "../src/engine/survival";
 import { Game } from "../src/engine/game";
-import type { CombatantRef, SkillDefinition } from "../src/types";
-import { artifactFixtureId, artifactFixtures, makeCtx, spawnInto, pickAnyAction, NEUTRAL_FAITH } from "./helpers";
+import type { Character, CombatantRef, SkillDefinition } from "../src/types";
+import { artifactFixtureId, artifactFixtures, makeCtx, spawnInto, pickAnyAction, NEUTRAL_FAITH, pinData } from "./helpers";
+import { getAbility } from "../src/data/abilities";
+
+pinData(
+  [getAbility("warded-flesh"), { effects: { 0: { percent: 16 } } }],
+  [getAbility("thunderous-aura"), { effects: { 0: { amount: 20 } } }],
+  [getAbility("phantom-reflexes"), { effects: { 0: { chance: 12 } } }],
+  [getAbility("battle-scholar"), { effects: { 0: { percent: 15 } } }],
+  [getAbility("thornhide"), { effects: { 0: { percent: 15 } } }],
+  [getAbility("reapers-instinct"), { effects: { 0: { amount: 25 }, 1: { percent: 8 } } }],
+  [getAbility("grandmasters-focus"), { effects: { 0: { turns: 1 }, 1: { percent: 20 } } }],
+  [getAbility("unerring-will"), { effects: { 0: { chance: 20 }, 1: { percent: 12 } } }],
+  [getArtifact("iron-gauntlet"), { statPackage: { attack: { flat: 8, percent: 20 } } }],
+  [getArtifact("cracked-scrying-glass"), { statPackage: { magicPower: { flat: 8, percent: 20 } } }],
+  [getArtifact("runners-ankle-cord"), { statPackage: { speed: 2 } }],
+  [getArtifact("heart-of-the-furnace"), { statPackage: { attack: { flat: 18, percent: 28 }, defense: { flat: 10, percent: 16 } } }],
+  [BALANCE.artifacts, { maxStepsFromAnchor: 10, tilt: 2.5 }],
+  [getClass("knight"), { baseAttack: 12 }],
+  [getSkill("poison-coat"), { cooldownTurns: 4 }],
+);
+
+const SURVIVAL = BALANCE.survival;
+/** HP low enough for the larger fear gain. */
+const belowFearLine = (c: Character) => Math.floor(c.maxHp * (SURVIVAL.fearLowHpThresholdFraction - 0.01));
+/** What Unerring Will lets through. */
+const FEAR_KEPT = 0.88;
 
 describe("artifacts", () => {
   test("artifactRarityWeights: the anchor step returns the configured anchor, every step sums to 100", () => {
@@ -202,54 +227,54 @@ describe("artifacts", () => {
   test("fearGainForRound: base amount at depth 1, no fearResist", () => {
     const { ctx } = makeCtx();
     const c = ctx.party[0]!;
-    expect(fearGainForRound(c, 1, NEUTRAL_FAITH)).toBe(2);
+    expect(fearGainForRound(c, 1, NEUTRAL_FAITH)).toBe(SURVIVAL.fearPerRoundBase);
   });
 
   test("fearGainForRound: low-HP amount replaces (not adds to) the base amount", () => {
     const { ctx } = makeCtx();
     const c = ctx.party[0]!;
-    c.hp = Math.floor(c.maxHp * 0.59);
-    expect(fearGainForRound(c, 1, NEUTRAL_FAITH)).toBe(4);
+    c.hp = belowFearLine(c);
+    expect(fearGainForRound(c, 1, NEUTRAL_FAITH)).toBe(SURVIVAL.fearPerRoundLowHp);
   });
 
-  test("fearGainForRound: scales +5%/floor depth, capped separately for base vs low-HP", () => {
+  test("fearGainForRound: scales with floor depth, capped separately for base vs low-HP", () => {
     const { ctx } = makeCtx();
     const c = ctx.party[0]!;
-    expect(fearGainForRound(c, 11, NEUTRAL_FAITH)).toBe(3);
-    expect(fearGainForRound(c, 100, NEUTRAL_FAITH)).toBe(5);
-    c.hp = Math.floor(c.maxHp * 0.59);
-    expect(fearGainForRound(c, 100, NEUTRAL_FAITH)).toBe(10);
+    expect(fearGainForRound(c, 3, NEUTRAL_FAITH)).toBe(roundFear(SURVIVAL.fearPerRoundBase * (1 + 2 * SURVIVAL.fearPerRoundDepthGrowth)));
+    expect(fearGainForRound(c, 1000, NEUTRAL_FAITH)).toBe(SURVIVAL.fearPerRoundBaseCap);
+    c.hp = belowFearLine(c);
+    expect(fearGainForRound(c, 1000, NEUTRAL_FAITH)).toBe(SURVIVAL.fearPerRoundLowHpCap);
   });
 
   test("fearGainForRound: reduced by fearResist artifacts", () => {
     const { ctx } = makeCtx();
     const c = ctx.party[0]!;
-    c.hp = Math.floor(c.maxHp * 0.59);
+    c.hp = belowFearLine(c);
     c.equippedAbilityId = "unerring-will";
-    expect(fearGainForRound(c, 1, NEUTRAL_FAITH)).toBe(3.5);
+    expect(fearGainForRound(c, 1, NEUTRAL_FAITH)).toBe(roundFear(SURVIVAL.fearPerRoundLowHp * FEAR_KEPT));
   });
 
   test("applyRoundFear adds the gain and skips dead characters", () => {
     const { ctx } = makeCtx();
     const c = ctx.party[0]!;
     c.survival.fear = 10;
-    expect(applyRoundFear(c, 1, NEUTRAL_FAITH)).toBe(2);
-    expect(c.survival.fear).toBe(12);
+    expect(applyRoundFear(c, 1, NEUTRAL_FAITH)).toBe(SURVIVAL.fearPerRoundBase);
+    expect(c.survival.fear).toBe(10 + SURVIVAL.fearPerRoundBase);
 
     c.isAlive = false;
     expect(applyRoundFear(c, 1, NEUTRAL_FAITH)).toBe(0);
-    expect(c.survival.fear).toBe(12);
+    expect(c.survival.fear).toBe(10 + SURVIVAL.fearPerRoundBase);
   });
 
-  test("fearGainForHit: 1 per hit at depth 1, scaled by depth up to its cap, reduced by fearResist", () => {
+  test("fearGainForHit: a base amount per hit at depth 1, scaled by depth up to its cap, reduced by fearResist", () => {
     const { ctx } = makeCtx();
     const c = ctx.party[0]!;
-    expect(fearGainForHit(c, 1, NEUTRAL_FAITH)).toBe(1);
-    expect(fearGainForHit(c, 11, NEUTRAL_FAITH)).toBe(1.5);
-    expect(fearGainForHit(c, 100, NEUTRAL_FAITH)).toBe(3);
+    expect(fearGainForHit(c, 1, NEUTRAL_FAITH)).toBe(SURVIVAL.fearPerHitTaken);
+    expect(fearGainForHit(c, 3, NEUTRAL_FAITH)).toBe(roundFear(SURVIVAL.fearPerHitTaken * (1 + 2 * SURVIVAL.fearPerRoundDepthGrowth)));
+    expect(fearGainForHit(c, 1000, NEUTRAL_FAITH)).toBe(SURVIVAL.fearPerHitTakenCap);
     c.equippedAbilityId = "unerring-will";
-    expect(fearGainForHit(c, 1, NEUTRAL_FAITH)).toBe(0.9);
-    expect(fearGainForHit(c, 100, NEUTRAL_FAITH)).toBe(2.6);
+    expect(fearGainForHit(c, 1, NEUTRAL_FAITH)).toBe(roundFear(SURVIVAL.fearPerHitTaken * FEAR_KEPT));
+    expect(fearGainForHit(c, 1000, NEUTRAL_FAITH)).toBe(roundFear(SURVIVAL.fearPerHitTakenCap * FEAR_KEPT));
   });
 
   test("adjustFear keeps one decimal place with no float drift, clamps to 0-100 and returns the real change", () => {
@@ -281,9 +306,9 @@ describe("artifacts", () => {
     b!.survival.fear = 0;
     c!.survival.fear = 30;
     c!.isAlive = false;
-    const calmed = applyVictoryFearRelief(ctx.party, false, 10);
+    const calmed = applyVictoryFearRelief(ctx.party, false, SURVIVAL.fearQuickVictoryRoundThreshold);
     expect(calmed).toEqual([a!]);
-    expect(a!.survival.fear).toBe(15.4);
+    expect(a!.survival.fear).toBe(roundFear(20.4 - SURVIVAL.fearVictoryRelief));
     expect(c!.survival.fear).toBe(30);
   });
 
@@ -303,20 +328,20 @@ describe("artifacts", () => {
   test("applyVictoryFearRelief: regular vs elite/boss, quick-win vs normal, never stacked", () => {
     const { ctx } = makeCtx();
     for (const c of ctx.party) c.survival.fear = 50;
-    applyVictoryFearRelief(ctx.party, false, 5); // not a quick win
-    expect(ctx.party.every((c) => c.survival.fear === 45)).toBe(true);
+    applyVictoryFearRelief(ctx.party, false, SURVIVAL.fearQuickVictoryRoundThreshold);
+    expect(ctx.party.every((c) => c.survival.fear === 50 - SURVIVAL.fearVictoryRelief)).toBe(true);
 
     for (const c of ctx.party) c.survival.fear = 50;
-    applyVictoryFearRelief(ctx.party, false, 2); // quick win (round < 3)
-    expect(ctx.party.every((c) => c.survival.fear === 40)).toBe(true);
+    applyVictoryFearRelief(ctx.party, false, SURVIVAL.fearQuickVictoryRoundThreshold - 1);
+    expect(ctx.party.every((c) => c.survival.fear === 50 - SURVIVAL.fearVictoryReliefQuick)).toBe(true);
 
     for (const c of ctx.party) c.survival.fear = 50;
-    applyVictoryFearRelief(ctx.party, true, 5); // not a quick win
-    expect(ctx.party.every((c) => c.survival.fear === 42)).toBe(true);
+    applyVictoryFearRelief(ctx.party, true, SURVIVAL.fearEliteOrBossQuickVictoryRoundThreshold);
+    expect(ctx.party.every((c) => c.survival.fear === 50 - SURVIVAL.fearEliteOrBossVictoryRelief)).toBe(true);
 
     for (const c of ctx.party) c.survival.fear = 50;
-    applyVictoryFearRelief(ctx.party, true, 4); // quick win (round < 5)
-    expect(ctx.party.every((c) => c.survival.fear === 38)).toBe(true);
+    applyVictoryFearRelief(ctx.party, true, SURVIVAL.fearEliteOrBossQuickVictoryRoundThreshold - 1);
+    expect(ctx.party.every((c) => c.survival.fear === 50 - SURVIVAL.fearEliteOrBossVictoryReliefQuick)).toBe(true);
   });
 
   test("beating an Elite in round 1 gets the quick elite/boss relief", () => {
@@ -333,34 +358,34 @@ describe("artifacts", () => {
     }
     resolveRound(combat, ctx, 1);
     expect(combat.outcome).toBe("victory");
-    expect(ctx.party.every((c) => c.survival.fear === 38)).toBe(true);
+    expect(ctx.party.every((c) => c.survival.fear === 50 - SURVIVAL.fearEliteOrBossVictoryReliefQuick)).toBe(true);
   });
 
   test("satiety: drain by room type, Exhausted and Dying thresholds", () => {
     const { state } = new Game(1, ["knight", "mage", "rogue", "acolyte"]);
     drainSatiety(state, SATIETY_DRAIN_COMBAT, []);
-    expect(state.satiety).toBe(90);
+    expect(state.satiety).toBe(100 - SATIETY_DRAIN_COMBAT);
     drainSatiety(state, SATIETY_DRAIN_EVENT, []);
-    expect(state.satiety).toBe(85);
+    expect(state.satiety).toBe(100 - SATIETY_DRAIN_COMBAT - SATIETY_DRAIN_EVENT);
     drainSatiety(state, 0, []); // Rest room
-    expect(state.satiety).toBe(85);
+    expect(state.satiety).toBe(100 - SATIETY_DRAIN_COMBAT - SATIETY_DRAIN_EVENT);
     expect(isPartyExhausted(state.satiety)).toBe(false);
     expect(isPartyDying(state.satiety)).toBe(false);
 
-    state.satiety = 30;
+    state.satiety = SURVIVAL.exhaustedThreshold;
     expect(isPartyExhausted(state.satiety)).toBe(false);
-    state.satiety = 29;
+    state.satiety = SURVIVAL.exhaustedThreshold - 1;
     expect(isPartyExhausted(state.satiety)).toBe(true);
     expect(isPartyDying(state.satiety)).toBe(false);
 
-    state.satiety = 10;
+    state.satiety = SURVIVAL.dyingThreshold;
     expect(isPartyDying(state.satiety)).toBe(false);
-    state.satiety = 9;
+    state.satiety = SURVIVAL.dyingThreshold - 1;
     expect(isPartyExhausted(state.satiety)).toBe(true);
     expect(isPartyDying(state.satiety)).toBe(true);
   });
 
-  test("Exhausted multiplies a character's own base stats by 2/3 but leaves artifact statBoost untouched", () => {
+  test("Exhausted multiplies a character's own base stats but leaves artifact statBoost untouched", () => {
     const { ctx } = makeCtx();
     const c = ctx.party[0]!;
     c.equippedArtifacts.push(...artifactFixtures("iron-gauntlet")); // +3 attack
@@ -369,8 +394,8 @@ describe("artifacts", () => {
     recomputeCharacterStats(c, 100, null);
     expect(c.attack).toBe(baseAttack + Math.max(8, Math.round(baseAttack * 0.2)));
 
-    recomputeCharacterStats(c, 29, null); // Exhausted threshold
-    expect(c.attack).toBe(Math.round(baseAttack * (2 / 3)) + Math.max(8, Math.round(baseAttack * 0.2)));
+    recomputeCharacterStats(c, SURVIVAL.exhaustedThreshold - 1, null);
+    expect(c.attack).toBe(Math.round(baseAttack * SURVIVAL.exhaustedStatMultiplier) + Math.max(8, Math.round(baseAttack * 0.2)));
     expect(c.maxHp).toBe(statsForLevel(getClass(c.classId), c.level).maxHp);
   });
 
@@ -517,9 +542,9 @@ describe("artifacts", () => {
     expect(c.magicPower).toBe(baseMagic + Math.max(8, Math.round(baseMagic * 0.2)));
     expect(c.speed).toBe(cls.baseSpeed + 2);
 
-    recomputeCharacterStats(c, 29, null);
-    expect(c.magicPower).toBe(Math.round(baseMagic * (2 / 3)) + Math.max(8, Math.round(baseMagic * 0.2)));
-    expect(c.speed).toBe(Math.round(cls.baseSpeed * (2 / 3)) + 2);
+    recomputeCharacterStats(c, SURVIVAL.exhaustedThreshold - 1, null);
+    expect(c.magicPower).toBe(Math.round(baseMagic * SURVIVAL.exhaustedStatMultiplier) + Math.max(8, Math.round(baseMagic * 0.2)));
+    expect(c.speed).toBe(Math.round(cls.baseSpeed * SURVIVAL.exhaustedStatMultiplier) + 2);
   });
 
   test("alwaysHit and debuffResist combine as independent chances across artifacts and the Ability", () => {

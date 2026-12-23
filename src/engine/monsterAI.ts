@@ -30,6 +30,7 @@ import { noteAffected, noteBasicAttack, noteLostTurn, noteMiss } from "./logSess
 import { predicateHolds, scoreWeight, type AiView } from "./monsterAiRules";
 import { advanceShellAfterOwnTurn } from "./monsterShell";
 import { interceptTarget } from "./interception";
+import { planDamageShare } from "./protection";
 
 type Targetable = Character | Summon;
 
@@ -515,7 +516,7 @@ function takeMonsterTurn(actor: Monster, combat: CombatState, ctx: EngineContext
   }
   combat.log.push({ text: t("combat.basicAttack", { actor: actor.name, target: target.name }), kind: "attack" });
   const absorbed = { total: 0 };
-  const damageDealt = resolveSkillEffect({ kind: "damage", amount: 0 }, actor, target, { log: combat.log, party: ctx.party, ...ctx.monsterArtifactObservation, rollDamage: () => ctx.rng.next(), shieldAbsorbed: absorbed });
+  const damageDealt = resolveSkillEffect({ kind: "damage", amount: 0 }, actor, target, { log: combat.log, party: ctx.party, ...ctx.monsterArtifactObservation, shareIncomingHit: planDamageShare(actor, [target], ctx.party, combat, ctx.rng).share, rollDamage: () => ctx.rng.next(), shieldAbsorbed: absorbed });
   if (damageDealt > 0 && isCharacter(target)) applyArtifactReflectDamage(target, actor, damageDealt - absorbed.total, combat.log);
   if (damageDealt > 0) applyMonsterHitFear(actor, target, combat, ctx);
   if (damageDealt > 0) onStruckByMonster(target, actor, combat, ctx);

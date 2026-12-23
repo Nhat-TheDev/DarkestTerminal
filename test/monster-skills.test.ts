@@ -1,6 +1,6 @@
 import type { SkillEffect } from "../src/types";
 import { describe, test, expect } from "bun:test";
-import { startCombat, queueAction, resolveRound, livingCharacterRefs, type EngineContext } from "../src/engine/combat";
+import { startCombat, queueAction, resolveRound, livingCharacterRefs, applySkillEffects, type EngineContext } from "../src/engine/combat";
 import { spawnMonster, getMonsterSkill, getArchetype, assertMonsterDataConsistent, assertMonsterKitConsistent, MONSTER_ARCHETYPES, MONSTER_SKILLS } from "../src/data/monsters";
 import { assertSummonDataConsistent, SUMMON_ARCHETYPES, SUMMON_CASTS } from "../src/data/summons";
 import { runMonsterTurn, targetingWeight } from "../src/engine/monsterAI";
@@ -10,10 +10,26 @@ import type { AttackRange, Character, MonsterArchetype, Summon } from "../src/ty
 import { BALANCE, targetingConfigError, type TargetingConfig } from "../src/data/balanceConfig";
 import { createFloor } from "../src/data/floor";
 import { Rng } from "../src/engine/rng";
-import { makeCtx, spawnInto, pickAnyAction, sk, withFixture } from "./helpers";
+import { makeCtx, spawnInto, pickAnyAction, sk, withFixture, withoutNumbers, pinData } from "./helpers";
 import { getClass } from "../src/data/classes";
+import { getForm } from "../src/data/forms";
 
-const gameplayEffects = (effects: SkillEffect[] | undefined) => effects?.map(({ animation, ...effect }) => effect);
+pinData(
+  [BALANCE.combat, { defensiveLowHpThresholdFraction: 0.4 }],
+  [getClass("knight"), { baseMaxHp: 130 }],
+  [getClass("mage"), { baseMaxHp: 75 }],
+  [getForm("own-shape"), { statPercent: { maxHp: 100 } }],
+  [getForm("on-foot"), { statPercent: { maxHp: 100 } }],
+  [getMonsterSkill("acid-spit"), { effects: { 0: { amount: 10 }, 1: { chance: 0.5, durationTurns: 2 } } }],
+  [getMonsterSkill("water-regeneration"), { aiCondition: { selfHpBelowPercent: 60 }, cooldownTurns: 2, effects: { 0: { maxHpPercent: 20 } } }],
+  [getMonsterSkill("web-spit"), { effects: { 0: { amount: 13 }, 1: { chance: 0.5, durationTurns: 2 } } }],
+  [getMonsterSkill("guard-stance"), { effects: { 0: { durationTurns: 2 } } }],
+  [getMonsterSkill("diseased-blade"), { effects: { 0: { offenseMultiplierPercent: 170 }, 1: { durationTurns: 2 } } }],
+  [getArchetype("zombie-knight"), { baseAttack: 25 }],
+);
+
+/** What effects do, without the tuned numbers. */
+const effectShapes = (effects: SkillEffect[] | undefined): unknown => effects?.map(({ animation, ...effect }) => withoutNumbers(effect));
 
 describe("elite/boss skill kit", () => {
   function queueTrivialActions(ctx: EngineContext, combat: ReturnType<typeof startCombat>) {
@@ -80,20 +96,15 @@ describe("elite/boss skill kit", () => {
   });
 
   test("a boss skill's status lands on the target it names", () => {
-    let found = false;
-    for (let seed = 0; seed < 50 && !found; seed++) {
-      const { ctx } = makeCtx(seed);
-      const boss = spawnMonster("zombie-knight", 1, { tier: "boss" });
-      boss.maxHp = boss.hp = 5000;
-      ctx.monsters.push(boss);
-      const combat = startCombat("r1", [boss.id], ctx, false);
-      queueTrivialActions(ctx, combat);
-      resolveRound(combat, ctx);
-      if (!combat.log.some((l) => l.text.includes("gains the Enfeebled effect"))) continue;
-      found = true;
-      expect(ctx.party.some((c) => c.activeStatusEffects.some((s) => s.statusEffectId === "enfeebled"))).toBe(true);
-    }
-    expect(found).toBe(true);
+    const { ctx } = makeCtx();
+    const boss = spawnMonster("zombie-knight", 1, { tier: "boss" });
+    ctx.monsters.push(boss);
+    const combat = startCombat("r1", [boss.id], ctx, false);
+    const [named, other] = ctx.party;
+    named!.maxHp = named!.hp = 100000;
+    applySkillEffects({ ...getMonsterSkill("diseased-blade"), alwaysHits: true }, boss, [named!], combat, ctx, combat.log);
+    expect(named!.activeStatusEffects.map((s) => s.statusEffectId)).toContain("enfeebled");
+    expect(other!.activeStatusEffects.map((s) => s.statusEffectId)).not.toContain("enfeebled");
   });
 
   test("every monster skill log line derives from the skill's own target, not from which weight key rolled it", () => {
@@ -145,6 +156,7 @@ describe("elite/boss skill kit", () => {
       const { ctx } = makeCtx(seed);
       const monster = spawnMonster("the-founder", 1, { tier: "boss" });
       ctx.monsters.push(monster);
+      monster.defense = 25; // the 15-strong test party would otherwise end the fight before the second bar
       const combat = startCombat("r1", [monster.id], ctx, false);
       for (let round = 0; round < 6 && seen.size < 2; round++) {
         // Execute runs on its own cycle outside the weighted pool; hold it off.
@@ -173,50 +185,53 @@ describe("elite/boss skill kit", () => {
 
 
 describe("regular monster skills", () => {
-  test("Black Bat's Blood Drain has lifestealPercent 50", () => {
-    expect(gameplayEffects(getMonsterSkill("blood-drain").effects)).toEqual([{ kind: "damage", amount: 12, lifestealPercent: 50 }]);
+  test("Black Bat's Blood Drain steals life", () => {
+    expect(getMonsterSkill("blood-drain").effects![0]!.lifestealPercent).toBeGreaterThan(0);
   });
 
-  test("Zombie's Regeneration is a self-heal that floors at 20% of its own maxHp", () => {
+  test("Zombie's Regeneration is a self-heal", () => {
     const skill = getMonsterSkill("regeneration");
     expect(skill.target).toBe("self");
-    expect(gameplayEffects(skill.effects)).toEqual([{ kind: "heal", amount: 15, maxHpPercent: 20 }]);
+    expect(effectShapes(skill.effects)).toEqual([{ kind: "heal" }]);
   });
 
   test("Slime's Acid Spit procs acid-burn and corroded together, Spider's Web Spit procs webbed", () => {
-    expect(gameplayEffects(getMonsterSkill("acid-spit").effects)).toEqual([
-      { kind: "damage", amount: 10 },
-      { kind: "applyStatusEffect", statusEffectId: "acid-burn", alsoApplyStatusEffectIds: ["corroded"], chance: 0.5, durationTurns: 2 },
+    expect(effectShapes(getMonsterSkill("acid-spit").effects)).toEqual([
+      { kind: "damage" },
+      { kind: "applyStatusEffect", statusEffectId: "acid-burn", alsoApplyStatusEffectIds: ["corroded"] },
     ]);
-    expect(gameplayEffects(getMonsterSkill("web-spit").effects)).toEqual([
-      { kind: "damage", amount: 13 },
-      { kind: "applyStatusEffect", statusEffectId: "webbed", chance: 0.5, durationTurns: 2 },
+    expect(effectShapes(getMonsterSkill("web-spit").effects)).toEqual([
+      { kind: "damage" },
+      { kind: "applyStatusEffect", statusEffectId: "webbed" },
     ]);
   });
 
   test("Skeleton Warrior's Guard Stance applies the shared guard status", () => {
     const skill = getMonsterSkill("guard-stance");
     expect(skill.target).toBe("self");
-    expect(gameplayEffects(skill.effects)).toEqual([{ kind: "applyStatusEffect", statusEffectId: "guard", durationTurns: 2 }]);
+    expect(effectShapes(skill.effects)).toEqual([{ kind: "applyStatusEffect", statusEffectId: "guard" }]);
   });
 
-  test("actionWeights.normal is 70/30 for random archetypes, 100/0 for Zombie/Skeleton Warrior", () => {
+  test("random archetypes weigh their skill against the basic attack, Zombie and Skeleton Warrior never roll it", () => {
     for (const id of ["dungeon-rat", "black-bat", "slime", "skeleton", "snake", "lizard", "spider", "skeleton-archer"]) {
       const a = getArchetype(id);
       expect(a.skillIds.length).toBe(1);
-      expect(a.actionWeights?.normal).toEqual({ basicAttack: 70, [a.skillIds[0]!]: 30 });
+      const weights = a.actionWeights!.normal!;
+      expect(Object.keys(weights).sort()).toEqual(["basicAttack", a.skillIds[0]!].sort());
+      expect(Math.min(...Object.values(weights))).toBeGreaterThan(0);
     }
     // Weight 0: the skill fires only from the low-HP branch. The key stays because the rebalance editor's PATCH only accepts existing keys.
     for (const id of ["zombie", "skeleton-warrior"]) {
       const a = getArchetype(id);
       expect(a.skillIds.length).toBe(1);
-      expect(a.actionWeights?.normal).toEqual({ basicAttack: 100, [a.skillIds[0]!]: 0 });
+      expect(a.actionWeights!.normal![a.skillIds[0]!]).toBe(0);
+      expect(a.actionWeights!.normal!.basicAttack).toBeGreaterThan(0);
     }
   });
 
   test("Skeleton Guard does nothing but a basic attack at normal tier, and has its full kit above it", () => {
     const guard = getArchetype("skeleton-guard");
-    expect(guard.actionWeights?.normal).toEqual({ basicAttack: 100 });
+    expect(Object.keys(guard.actionWeights!.normal!)).toEqual(["basicAttack"]);
     expect(guard.skillIds).toEqual(["hold-the-line", "shield-bash", "riposte-stance", "overhead-cut"]);
     expect(getMonsterSkill("overhead-cut").telegraph).toBe(true);
   });

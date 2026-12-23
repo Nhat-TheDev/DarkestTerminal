@@ -8,6 +8,9 @@ import { MONSTER_ARCHETYPES, getArchetype, getBossTelegraph, getMonsterSkill } f
 import { getRace, getSubRace, getTrait, resolveRaceProfile } from "../../data/monsterRaces";
 import { getStatusEffect, formatStatusEffectMechanics } from "../../data/statusEffects";
 import { getActorByRef } from "../../engine/combat";
+import { effectiveResistPercent } from "../../engine/damageMath";
+import { toxicityCap } from "../../engine/formula";
+import { toxicityChunks } from "../panels";
 import { activeStatusCombatStatSum } from "../../engine/party";
 import { PALETTE, boldColorChunk, colorChunk, hpColorFor, joinLines, plainChunk } from "../theme";
 import { digitHint } from "../keyHints";
@@ -87,7 +90,7 @@ function skillsFor(archetype: MonsterArchetype, tier: MonsterTier | null): Skill
 
 function percentList(values: Record<DamageType, number>): string | null {
   const parts = (Object.keys(DAMAGE_TYPE_LABEL) as DamageType[])
-    .filter((type) => values[type] > 0)
+    .filter((type) => values[type] !== 0)
     .sort((a, b) => values[b] - values[a])
     .map((type) => t("ui.monsterDamagePercent", { type: DAMAGE_TYPE_LABEL[type], percent: values[type] }));
   return parts.length > 0 ? parts.join(", ") : null;
@@ -104,13 +107,15 @@ function natureText(source: { race: Id; subRace?: Id }, archetype: MonsterArchet
 }
 
 /** Traits and the damage it takes more or less of, highest first. */
-function natureRows(source: { race: Id; subRace?: Id; traitIds?: Id[] }): TextChunk[][] {
+function natureRows(source: { race: Id; subRace?: Id; traitIds?: Id[] }, live?: Monster): TextChunk[][] {
   const lines: TextChunk[][] = [];
   const traitIds = source.traitIds ?? [];
   if (traitIds.length > 0) lines.push(row(t("ui.monsterTraitsLabel"), traitIds.map((id) => getTrait(id).name).join(", "), PALETTE.text));
   const profile = resolveRaceProfile(source.race, source.subRace, traitIds);
   const weak = percentList(profile.weakPercent);
-  const resist = percentList(profile.resistPercent);
+  const resist = percentList(live
+    ? Object.fromEntries(Object.keys(DAMAGE_TYPE_LABEL).map((type) => [type, effectiveResistPercent(live, type as DamageType)])) as Record<DamageType, number>
+    : profile.resistPercent);
   if (weak) lines.push(row(t("ui.monsterWeakLabel"), weak, PALETTE.hpHigh));
   if (resist) lines.push(row(t("ui.monsterResistLabel"), resist, PALETTE.hpLow));
   return lines;
@@ -188,12 +193,16 @@ export function renderMain(game: Game, ui: MonsterInfoUiState, width: number): S
   const lines: TextChunk[][] = [
     picker,
     [boldColorChunk(t("ui.monsterInfoHeading", { name: archetype.name, tier: TIER_LABEL[monster.tier], nature: natureText(monster, archetype) }), PALETTE.title)],
-    ...natureRows(monster),
+    ...natureRows(monster, monster),
   ];
   if (monster.hp <= 0) {
     lines.push([colorChunk(t("ui.monsterFallenLine"), PALETTE.dead)]);
   } else {
     lines.push(...liveStatRows(monster));
+    const toxicityMax = toxicityCap(game.state.party);
+    if (toxicityMax !== undefined) {
+      lines.push(toxicityChunks(monster.toxicity?.value ?? 0, toxicityMax), ...detail(t("ui.toxicityDescription"), width));
+    }
     const bars = monster.tier === "boss" ? archetype.bars : undefined;
     const barIndex = monster.barIndex ?? 0;
     if (bars) lines.push([colorChunk(t("ui.monsterBarPhase", { n: barIndex + 1, total: bars.length }), PALETTE.dim)]);

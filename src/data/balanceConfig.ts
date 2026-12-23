@@ -22,6 +22,13 @@ export interface TargetingConfig {
   profiles: Record<string, Record<TargetingFactor, number>>;
 }
 
+export interface ResistanceConfig {
+  /** Ceiling on the summed reductions of one damage type, in points. */
+  maxReductionPercent: number;
+  minPercent: number;
+  maxPercent: number;
+}
+
 interface BalanceConfig {
   temple: {
     /** Chance a floor opens with a temple room in front of its entrance fight; 0 disables and draws nothing from the rng. */
@@ -86,6 +93,7 @@ interface BalanceConfig {
     lowerRankStatusExtendDefaultCapTurns: number;
     /** Share of a monster's defense, by tier, that blunts damage from a status: DoT ticks and `woundOnHit`. */
     statusDamageDefensePercentByTier: Record<MonsterTier, number>;
+    resistance: ResistanceConfig;
     /** Fear values at which tiers 2, 3 and 4 begin. */
     fearTierThresholds: [number, number, number];
     /** Indexed by fear tier - 1. */
@@ -365,6 +373,20 @@ for (const [key, length] of Object.entries(FEAR_TIER_ARRAYS)) {
 if (BALANCE.combat.fearTierThresholds.some((v, i, all) => i > 0 && v <= all[i - 1]!)) {
   throw new Error("balance-config combat.fearTierThresholds must be strictly ascending");
 }
+
+/** Why `config` is not a usable `combat.resistance` section, or `null` when it is. */
+export function resistanceConfigError(config: ResistanceConfig): string | null {
+  for (const key of ["maxReductionPercent", "minPercent", "maxPercent"] as const) {
+    if (!Number.isFinite(config?.[key])) return `combat.resistance.${key} must be a finite number`;
+  }
+  if (config.maxReductionPercent < 0) return "combat.resistance.maxReductionPercent must not be negative";
+  if (config.minPercent > 0 || config.maxPercent < 0) return "combat.resistance needs minPercent <= 0 <= maxPercent";
+  if (config.maxPercent > 100) return "combat.resistance.maxPercent must not exceed 100";
+  return null;
+}
+
+const resistanceError = resistanceConfigError(BALANCE.combat.resistance);
+if (resistanceError) throw new Error(`balance-config ${resistanceError}`);
 
 /** Why `config` is not a usable `targeting` section, or `null` when it is. Shared with the game editor's save path. */
 export function targetingConfigError(config: TargetingConfig): string | null {

@@ -5,7 +5,13 @@ import { applyArtifactReflectDamage } from "../src/engine/combatHooks";
 import { resolveSkillEffect } from "../src/engine/resolver";
 import { getArchetype, getBossTelegraph, getMonsterSkill, spawnMonster } from "../src/data/monsters";
 import type { Character, Monster } from "../src/types";
-import { artifactFixtures, makeCtx, withoutDamageRolls } from "./helpers";
+import { artifactFixtures, makeCtx, withoutDamageRolls, pinData } from "./helpers";
+import { getForm } from "../src/data/forms";
+
+pinData(
+  [getForm("own-shape"), { statPercent: { maxHp: 100 } }],
+  [getForm("on-foot"), { statPercent: { maxHp: 100 } }],
+);
 
 withoutDamageRolls();
 

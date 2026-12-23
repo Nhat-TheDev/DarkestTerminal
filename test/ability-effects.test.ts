@@ -12,11 +12,22 @@ import { getArtifact } from "../src/data/artifacts";
 import { loadProfile, saveProfile, unlockAbility, lockAbility, isAbilityUnlocked, type Profile } from "../src/engine/profile";
 import { Game } from "../src/engine/game";
 import { BALANCE } from "../src/data/balanceConfig";
-import { artifactFixtures, makeCtx, spawnInto, withoutDamageRolls } from "./helpers";
+import { artifactFixtures, makeCtx, spawnInto, withoutDamageRolls, pinData } from "./helpers";
 import { migrateGameState } from "../src/engine/migration";
 import { CLASSES } from "../src/data/classes";
 import { buildRewardEntries } from "../src/ui/state";
 import type { LogEntry, SkillDefinition } from "../src/types";
+
+pinData(
+  [getAbility("stubborn-blood"), { effects: { 0: { percent: 10 } } }],
+  [getAbility("thornhide"), { effects: { 0: { percent: 15 } } }],
+  [getAbility("reapers-instinct"), { effects: { 1: { percent: 8 } } }],
+  [getAbility("grandmasters-focus"), { effects: { 0: { turns: 1 } } }],
+  [getAbility("unerring-will"), { effects: { 0: { chance: 20 } } }],
+  [getArtifact("iron-gauntlet"), { statPackage: { attack: { percent: 20 } } }],
+  [BALANCE.abilities, { dropChance: { boss: 1 }, dropMinDepth: { elite: 5 } }],
+  [BALANCE.combat, { fearAccuracyPenaltyByTier: { 3: 0.2 } }],
+);
 
 function expectedAbilityStatBoost(abilityId: string, stat: string, base: number): number {
   const effect = getAbility(abilityId).effects.find((e) => e.kind === "statBoost" && "stat" in e && e.stat === stat) as

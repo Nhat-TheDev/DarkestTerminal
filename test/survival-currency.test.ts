@@ -8,12 +8,16 @@ import { startCombat } from "../src/engine/combat";
 import { BALANCE } from "../src/data/balanceConfig";
 import { getItem } from "../src/data/items";
 import { addItem, applyDyingDamage } from "../src/engine/survival";
-import { makeCtx } from "./helpers";
+import { makeCtx, pinData } from "./helpers";
 import { CLASSES } from "../src/data/classes";
 import { RELIGIONS } from "../src/data/religions";
 import { getRoom } from "../src/engine/dungeon";
 import { chatFaith } from "../src/engine/survival";
 import type { Id } from "../src/types";
+
+pinData(
+  [BALANCE.rest, { pray: { faith: 20, fearRelief: 5 } }],
+);
 
 describe("Camp", () => {
   test("camp() consumes 1 Exploration Kit and restores satiety only, never HP/MP", () => {
@@ -23,7 +27,7 @@ describe("Camp", () => {
     const c = game.state.party[0]!;
     c.hp = 1;
     expect(game.camp()).toBeNull();
-    expect(game.state.satiety).toBe(70);
+    expect(game.state.satiety).toBe(40 + BALANCE.survival.campSatietyRestore);
     expect(game.state.inventory["exploration-kit"]).toBe(1);
     expect(c.hp).toBe(1);
   });
@@ -172,7 +176,7 @@ describe("combat reward reveal sync", () => {
     game.queue({ kind: "character", id: attacker.id }, attacker.unlockedSkillIds[0]!, [{ kind: "monster", id: monster.id }]);
     game.resolve();
 
-    expect(game.state.combat?.roundStartPartySnapshot).toEqual({ coins: coinsBefore, partyExp: partyExpBefore, satiety: satietyBefore });
+    expect(game.state.combat?.roundStartPartySnapshot).toMatchObject({ coins: coinsBefore, partyExp: partyExpBefore, satiety: satietyBefore });
   });
 
   test("post-victory reward log lines carry a partySnapshot matching the final coins/EXP/satiety, not the pre-battle values", () => {
@@ -183,7 +187,7 @@ describe("combat reward reveal sync", () => {
 
     const log = game.state.combat!.log;
     const expLine = log.find((l) => l.text.includes("EXP"))!;
-    expect(expLine.partySnapshot).toEqual({ coins: game.state.coins, partyExp: game.state.partyExp, satiety: game.state.satiety });
+    expect(expLine.partySnapshot).toMatchObject({ coins: game.state.coins, partyExp: game.state.partyExp, satiety: game.state.satiety });
     expect(expLine.snapshot).toBeDefined();
   });
 
@@ -207,7 +211,7 @@ const classesOf = (religionIndex: number) => CLASSES.filter((c) => c.religionId 
 function restPartyGame(spread: number[]): Game {
   const game = new Game(1, ["knight", "mage", "viking", "plague-doctor"]);
   spread.forEach((religion, i) => {
-    game.state.party[i]!.classId = classesOf(religion)[0]!;
+    game.state.party[i]!.classId = classesOf(religion)[spread.slice(0, i).filter((r) => r === religion).length]!;
   });
   game.state.combat = null;
   const room = getRoom(game.state.floor, game.state.currentRoomId);

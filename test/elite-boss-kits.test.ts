@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test";
+import { BALANCE } from "../src/data/balanceConfig";
 import { MONSTER_ARCHETYPES, getArchetype, getBossTelegraph, getMonsterSkill } from "../src/data/monsters";
 import type { SkillDefinition, SkillEffect } from "../src/types";
 
@@ -119,7 +120,7 @@ describe("elite/boss kits", () => {
   });
   test("Orc Chieftain's phase summon always has room under the cap", () => {
     const call = getMonsterSkill("call-the-warband");
-    expect(call.aiCondition?.alliesFewerThan).toBe(1);
+    expect(call.aiCondition!.alliesFewerThan! - 1 + call.effects![0]!.count!).toBeLessThanOrEqual(BALANCE.combat.maxSummonedMonsters);
   });
   test("no old shared-kit skill remains", () => {
     for (const a of GUARDS) for (const id of a.skillIds) expect(id).not.toMatch(/^(elite-strike|elite-cleave|boss-debuff|boss-execute)-/);

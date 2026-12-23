@@ -9,7 +9,13 @@ import { ABILITIES, getAbility } from "../src/data/abilities";
 import { ARTIFACTS } from "../src/data/artifacts";
 import { STATUS_EFFECTS, getStatusEffect } from "../src/data/statusEffects";
 import type { ArtifactEffect } from "../src/types";
-import { artifactFixtures, makeCtx } from "./helpers";
+import { artifactFixtures, makeCtx, pinData } from "./helpers";
+
+pinData(
+  [getClass("mage").passiveSkill, { ranks: { 3: { durationTurns: 3 } } }],
+  [getClass("rogue").passiveSkill, { ranks: { 0: { bonusFlat: 2, bonusPercent: 5 }, 3: { bonusFlat: 12 } } }],
+  [getStatusEffect("shredded-iii"), { perTurnEffects: { 0: { amount: -12 } } }],
+);
 
 type PoisonOnHit = Extract<ArtifactEffect, { kind: "poisonOnHit" }>;
 
@@ -33,14 +39,14 @@ describe("Rogue passive: bonus poison damage vs. poisoned targets", () => {
     const { ctx } = makeCtx();
     ctx.rng.next = () => 0.5; // no damage variance, no crit
     const rogue = ctx.party.find((p) => p.classId === "rogue")!;
-    rogue.level = 35; // rank 3: +30% + 20 flat
+    rogue.level = 35; // rank 3: +20% + 12 flat
     const target = spawnMonster("goblin", 1); // no poison resist, safe baseline
     resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: "poisoned" }, rogue, target, { log: [] });
     const before = target.hp;
     fireOnDamageDealt(rogue, target, 10, ctx);
     expect(target.hp).toBeLessThan(before);
-    // bonus = round(10 * 0.30) + 20 = 23
-    expect(before - target.hp).toBe(23);
+    // bonus = round(10 * 0.20) + 12 = 14
+    expect(before - target.hp).toBe(14);
   });
 
   test("no bonus applies when the target has no poison-family status active", () => {
@@ -53,7 +59,7 @@ describe("Rogue passive: bonus poison damage vs. poisoned targets", () => {
     expect(target.hp).toBe(before);
   });
 
-  test("no bonus applies below level 5 (rank 0)", () => {
+  test("rank 0, below level 5, already adds 5% + 2", () => {
     const { ctx } = makeCtx();
     const rogue = ctx.party.find((p) => p.classId === "rogue")!;
     rogue.level = 1;
@@ -61,7 +67,8 @@ describe("Rogue passive: bonus poison damage vs. poisoned targets", () => {
     resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: "poisoned" }, rogue, target, { log: [] });
     const before = target.hp;
     fireOnDamageDealt(rogue, target, 10, ctx);
-    expect(target.hp).toBe(before);
+    // round(10 * 0.05) + 2 = 3
+    expect(before - target.hp).toBe(3);
   });
 });
 
@@ -124,95 +131,15 @@ describe("Mage passive: stacking defense shred on hit", () => {
     expect(shred()?.stacks).toBe(2);
   });
 
-  test("no shred applies below level 5 (rank 0)", () => {
+  test("Rank 0 applies its own weaker shred below level 5", () => {
     const { ctx } = makeCtx();
     const mage = ctx.party.find((p) => p.classId === "mage")!;
     mage.level = 1;
     const target = spawnMonster("goblin", 1);
     const before = target.defense;
     fireOnDamageDealt(mage, target, 10, ctx);
-    expect(target.defense).toBe(before);
-    expect(target.activeStatusEffects.length).toBe(0);
-  });
-});
-
-const PLAGUE_DOCTOR_DEBUFF_POOL = ["poisoned", "burning", "weakened", "blinded", "slowed", "enfeebled"];
-
-describe("Plague Doctor passive: double-roll debuff proc", () => {
-  test("at rank 3 (50% per roll), across many trials, roughly 75% of hits land at least 1 debuff", () => {
-    const trials = 500;
-    let landedAtLeastOne = 0;
-    for (let i = 0; i < trials; i++) {
-      const { ctx } = makeCtx(i + 1);
-      const doctor = ctx.party.find((p) => p.classId === "plague-doctor")!;
-      doctor.level = 35; // rank 3: 50% per roll
-      const target = spawnMonster("goblin", 1);
-      fireOnDamageDealt(doctor, target, 10, ctx);
-      if (target.activeStatusEffects.some((s) => PLAGUE_DOCTOR_DEBUFF_POOL.includes(s.statusEffectId))) landedAtLeastOne++;
-    }
-    // 1 - (1-0.5)^2 = 0.75 expected.
-    const rate = landedAtLeastOne / trials;
-    expect(rate).toBeGreaterThan(0.65);
-    expect(rate).toBeLessThan(0.85);
-  });
-
-  test("the applied debuff is always one of the 6-entry pool", () => {
-    for (let i = 0; i < 100; i++) {
-      const { ctx } = makeCtx(i + 1);
-      const doctor = ctx.party.find((p) => p.classId === "plague-doctor")!;
-      doctor.level = 35;
-      const target = spawnMonster("goblin", 1);
-      fireOnDamageDealt(doctor, target, 10, ctx);
-      for (const active of target.activeStatusEffects) {
-        expect(PLAGUE_DOCTOR_DEBUFF_POOL).toContain(active.statusEffectId);
-      }
-    }
-  });
-
-  test("no proc at all below level 5 (rank 0)", () => {
-    const { ctx } = makeCtx();
-    const doctor = ctx.party.find((p) => p.classId === "plague-doctor")!;
-    doctor.level = 1;
-    const target = spawnMonster("goblin", 1);
-    fireOnDamageDealt(doctor, target, 10, ctx);
-    expect(target.activeStatusEffects.length).toBe(0);
-  });
-
-  test("a proc lasts the unlocked rank's durationTurns", () => {
-    const rank3 = getClass("plague-doctor").passiveSkill.ranks.find((r) => r.rank === 3)!;
-    withOverride(rank3, "durationTurns", 5, () => {
-      let landed = 0;
-      for (let seed = 1; seed <= 100; seed++) {
-        const { ctx } = makeCtx(seed);
-        const doctor = ctx.party.find((p) => p.classId === "plague-doctor")!;
-        doctor.level = 35;
-        const target = spawnMonster("goblin", 1);
-        fireOnDamageDealt(doctor, target, 10, ctx);
-        for (const active of target.activeStatusEffects) {
-          landed++;
-          expect(active.turnsRemaining).toBe(5);
-        }
-      }
-      expect(landed).toBeGreaterThan(0);
-    });
-  });
-  test("each hit rolls the proc as many times as the passive's procRolls", () => {
-    const passive = getClass("plague-doctor").passiveSkill;
-    const rank3 = passive.ranks.find((r) => r.rank === 3)!;
-    withOverride(rank3, "procChancePercent", 100, () =>
-      withOverride(passive, "debuffPool", ["burning", "poisoned"], () =>
-        withOverride(passive, "procRolls", 1, () => {
-          for (let seed = 1; seed <= 50; seed++) {
-            const { ctx } = makeCtx(seed);
-            const doctor = ctx.party.find((p) => p.classId === "plague-doctor")!;
-            doctor.level = 35;
-            const target = spawnMonster("goblin", 1);
-            fireOnDamageDealt(doctor, target, 10, ctx);
-            expect(target.activeStatusEffects.length).toBe(1);
-          }
-        })
-      )
-    );
+    expect(target.defense).toBeLessThan(before);
+    expect(target.activeStatusEffects.map((s) => s.statusEffectId)).toEqual(["shredded-0"]);
   });
 });
 
@@ -227,7 +154,7 @@ describe("Class passive hooks fire on the declared fields, not the class id", ()
       resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: "poisoned" }, knight, target, { log: [] });
       const before = target.hp;
       fireOnDamageDealt(knight, target, 10, ctx);
-      expect(before - target.hp).toBe(23);
+      expect(before - target.hp).toBe(14);
     });
   });
 

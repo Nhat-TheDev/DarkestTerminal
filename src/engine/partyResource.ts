@@ -1,11 +1,10 @@
-import { getClass, ownPassiveRank, passiveRankDef } from "../data/classes";
+import { getClass, ownPassiveRank, passivePartyResource } from "../data/classes";
 import type { Character, CombatState, PartyResourceDefinition, SkillDefinition } from "../types";
 import type { EngineContext } from "./combat";
 import { isCharacter, isMonster, type Actor } from "./resolver";
 
 function definitionOf(character: Character): PartyResourceDefinition | undefined {
-  const passive = getClass(character.classId).passiveSkill;
-  return passiveRankDef(passive, character.level) ? passive.partyResource : undefined;
+  return passivePartyResource(getClass(character.classId).passiveSkill, character.level);
 }
 
 function livingOwner(combat: CombatState, ctx: EngineContext): { owner: Character; definition: PartyResourceDefinition } | undefined {

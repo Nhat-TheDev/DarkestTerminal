@@ -6,12 +6,13 @@ export interface SurvivalStats {
 }
 
 /**
- * One roll per cast, at `winChance` times the caster's `coinFlipWinChanceMultiplier` statuses (at most 1).
- * A win resolves the skill as written; a loss skips every `damage` effect, puts each `loseSelfStatuses`
+ * A gamble on the cast's die (`sides` faces): `winFromFace` or higher wins, and a `coinFlipAlwaysWins`
+ * status cannot roll below it. A win resolves the skill as written; a loss skips every `damage` effect, puts each `loseSelfStatuses`
  * entry on the caster and, with `resetCooldownOnLose`, leaves the skill ready again.
  */
 export interface CoinFlip {
-  winChance: number;
+  sides: number;
+  winFromFace: number;
   loseSelfStatuses?: { statusEffectId: Id; durationTurns: number }[];
   resetCooldownOnLose?: boolean;
 }

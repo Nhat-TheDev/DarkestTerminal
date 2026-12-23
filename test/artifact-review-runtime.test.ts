@@ -12,6 +12,35 @@ import { characterBaseStats, recomputeAllPartyStats } from "../src/engine/party"
 import { applyStatusEffectToActor, tickDotEffects } from "../src/engine/resolver";
 import { adjustFaith, adjustFear } from "../src/engine/survival";
 import type { ArtifactAttackProfile, ArtifactEvent, ArtifactEventToken, Character } from "../src/types";
+import { getArtifact } from "../src/data/artifacts";
+import { pinData } from "./helpers";
+
+pinData(
+  [getArtifact("sharp-claw"), { rules: { 0: { operations: { 0: { chanceByExistingStacks: { 1: 90 }, turns: 2 } } }, 1: { limit: { turns: 3 } } }, upgradeProfile: { rules: { "bleeding-bonus": { percent: 12.5 } } } }],
+  [getArtifact("warriors-necklace"), { rules: { 0: { conditions: { 0: { turns: 2 } }, operations: { 0: { turns: 2 } } } }, upgradeProfile: { rules: { "injury-answer": { attackPercent: 30, flatDamage: 12 } } } }],
+  [getArtifact("arcane-core"), { rules: { 0: { limit: { turns: 3 } } }, upgradeProfile: { rules: { "kill-refund": { percent: 13 } } } }],
+  [getArtifact("spiked-cloak"), { rules: { 0: { operations: { 0: { statusTurns: 2 } } } }, upgradeProfile: { rules: { "spike-reflection": { percent: 60 } } } }],
+  [getArtifact("serpent-ring"), { upgradeProfile: { rules: { "poison-bonus": { percent: 30 } } } }],
+  [getArtifact("reapers-covenant"), { rules: { 0: { operations: { 0: { maxPercent: 10, percent: 12 } } } } }],
+  [getArtifact("eternal-scholars-tome"), { rules: { 0: { operations: { 0: { turns: 1 } } } }, upgradeProfile: { rules: { "paid-mp-transfer": { teamMpPercent: 2.5, wearerMpPercent: 3.75 } } } }],
+  [getArtifact("unstable-core"), { rules: { 0: { operations: { 0: { damageBonus: 40 } } }, 1: { operations: { 0: { totalDamageBonusPercent: 80 } } } }, skillCostIncreasePercent: 25 }],
+  [getArtifact("heavy-guilt"), { rules: { 0: { conditions: { 1: { threshold: 80 } } } } }],
+  [getArtifact("bundle-of-undelivered-letters"), { partyFaithLossReductionPercent: 20, rules: { 0: { operations: { 0: { turns: 1 } } } }, upgradeProfile: { rules: { "share-composure": { maxPercent: 70 } } } }],
+  [getArtifact("snapped-ritual-blade"), { upgradeProfile: { rules: { "marked-strike": { percent: 50 } } } }],
+  [getArtifact("torn-lock-plate"), { rules: { 0: { operations: { 0: { basePercent: 1 } } } }, upgradeProfile: { rules: { "follow-cleanse": { growthPercent: 22.5 } } } }],
+  [getArtifact("worn-chalk-stub"), { rules: { 0: { operations: { 0: { cooldownTurns: 1, expiresAfterRounds: 1, outputPercent: 20 } } } } }],
+  [getArtifact("cracked-scrying-glass"), { rules: { 0: { operations: { 0: { percent: 35 } } } } }],
+  [getArtifact("knotted-red-thread"), { rules: { 0: { limit: { turns: 3 } } } }],
+  [getArtifact("pallbearers-chain"), { rules: { 0: { operations: { 0: { percent: 12 } } } } }],
+  [getArtifact("dead-kings-standard"), { rules: { 0: { operations: { 0: { percent: 20, turns: 1 } } } } }],
+  [getArtifact("executioners-whetstone"), { upgradeProfile: { rules: { "killing-cooldown": { maxPercent: 54, percent: 36 } } } }],
+  [getArtifact("oathkeepers-buckle"), { rules: { 0: { operations: { 0: { durationTurns: 2, percent: 20 } } } } }],
+  [getArtifact("clock-without-hands"), { rules: { 0: { operations: { 0: { percent: 30, turns: 2 } } } } }],
+  [getArtifact("red-glass-ampoule"), { upgradeProfile: { rules: { "finishing-bleed": { percent: 55, stacksToConsume: 2 } } } }],
+  [getArtifact("vessel-of-the-black-tide"), { rules: { 0: { operations: { 0: { turns: 2 } } } } }],
+  [getArtifact("ember-wick"), { rules: { 0: { operations: { 0: { faithCost: 1, refundFaith: 2, turns: 2 } } } }, upgradeProfile: { rules: { "holy-burning": { wearerDamageBonusPercent: 30 } } } }],
+  [getClass("knight"), { baseAttack: 12 }],
+);
 
 type EventInput = ArtifactEvent extends infer Event
   ? Event extends { token: ArtifactEventToken } ? Omit<Event, "token"> : never

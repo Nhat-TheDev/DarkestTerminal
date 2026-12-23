@@ -1,4 +1,4 @@
-import type { ArtifactInstance, ForgeRequest, Character, CombatantRef, SkillDefinition, ItemDefinition, Id, CommandOrder } from "../types";
+import type { ArtifactInstance, ForgeRequest, Character, CombatantRef, SkillDefinition, ItemDefinition, Id, CommandOrder, DiceCommand } from "../types";
 import { getSkill, getEffectiveSkill, getClass, activeFormId, skillInForm, basicAttackUpgrade, rankTokenCost } from "../data/classes";
 import { getStatusEffect, statusDisplayName } from "../data/statusEffects";
 import { getItem } from "../data/items";
@@ -6,7 +6,7 @@ import { withBasicAttackOverride } from "../engine/combat";
 import { getEvent } from "../data/events";
 
 export type PickTargetSource =
-  | { kind: "skill"; skill: SkillDefinition; upgraded?: boolean; summonCastId?: Id }
+  | { kind: "skill"; skill: SkillDefinition; upgraded?: boolean; summonCastId?: Id; diceCommand?: DiceCommand }
   | { kind: "item"; item: ItemDefinition }
   /** A Command cast: `skill` is the minion skill as the caster casts it (`commandedSkill`), `commandSkillId` the Command itself. */
   | { kind: "command"; skill: SkillDefinition; commandSkillId: Id; order: CommandOrder };
@@ -32,7 +32,7 @@ export type UiState =
   | { kind: "pickSkill"; actorRef: CombatantRef }
   | { kind: "pickItemInCombat"; actorRef: CombatantRef }
   | { kind: "pickTarget"; actorRef: CombatantRef; source: PickTargetSource; candidates: CombatantRef[] }
-  | { kind: "skillDetail"; actorRef: CombatantRef; skill: SkillDefinition; upgraded?: boolean; summonCastId?: Id }
+  | { kind: "skillDetail"; actorRef: CombatantRef; skill: SkillDefinition; upgraded?: boolean; summonCastId?: Id; diceCommand?: DiceCommand }
   | { kind: "pickForm"; actorRef: CombatantRef; skill: SkillDefinition }
   | { kind: "pickCommandMinion"; actorRef: CombatantRef; skill: SkillDefinition }
   | { kind: "pickCommandSkill"; actorRef: CombatantRef; skill: SkillDefinition; summonId: Id }

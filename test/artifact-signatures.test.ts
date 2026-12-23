@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { SATIETY_DRAIN_EVENT, SATIETY_DRAIN_COMBAT } from "../src/engine/survival";
 import { grantArtifactShield, totalArtifactShield } from "../src/engine/artifactEffects";
 import { advanceArtifactOwnerTurn, advanceArtifactRoomRound, applyArtifactFearGain, artifactSummonMultiplier, artifactRoomCompletionDrain, beginArtifactEvent, dispatchArtifactEvent, expireArtifactRallies, prepareArtifactOffense, prepareArtifactRecovery, previewArtifactPayment, takeArtifactRally } from "../src/engine/artifactRuntime";
 import { getEffectiveSkill, getSkill } from "../src/data/classes";
@@ -11,7 +12,51 @@ import { closeEvent } from "../src/engine/events/shared";
 import { characterBaseStats, recomputeCharacterStats } from "../src/engine/party";
 import { isSaveStateValid, saveBody } from "../src/engine/save";
 import type { ArtifactEvent, Summon } from "../src/types";
-import { artifactFixtures, spawnInto } from "./helpers";
+import { artifactFixtures, spawnInto, pinData } from "./helpers";
+import { BALANCE } from "../src/data/balanceConfig";
+import { getStatusEffect } from "../src/data/statusEffects";
+
+pinData(
+  [getArtifact("charm-of-life"), { rules: { 0: { conditions: { 0: { threshold: 40 } }, operations: { 0: { durationTurns: 3 } } } } }],
+  [getArtifact("sharp-claw"), { rules: { 0: { operations: { 0: { turns: 2 } } } } }],
+  [getArtifact("travelers-ration"), { rules: { 0: { operations: { 0: { drainReductionPercent: 20, healPercent: 10, satietyThreshold: 50 } } } } }],
+  [getArtifact("heart-of-stone"), { rules: { 0: { operations: { 0: { durationTurns: 3, percent: 12 } } } } }],
+  [getArtifact("vampiric-fang"), { rules: { 0: { operations: { 0: { percent: 18 } } } } }],
+  [getArtifact("featherweight-boots"), { rules: { 0: { operations: { 0: { gapPercent: 1, percent: 20, slowerPenalty: 25 } } } } }],
+  [getArtifact("quickcharge-rune"), { rules: { 0: { conditions: { 0: { turns: 3 } } } } }],
+  [getArtifact("serpent-ring"), { rules: { 0: { operations: { 0: { percent: 20 } } } } }],
+  [getArtifact("reapers-covenant"), { rules: { 0: { operations: { 0: { maxPercent: 10, percent: 12 } } } } }],
+  [getArtifact("unstable-core"), { rules: { 0: { operations: { 0: { damageBonus: 40 } } } }, skillCostIncreasePercent: 25 }],
+  [getArtifact("heavy-guilt"), { rules: { 0: { conditions: { 1: { threshold: 80 } } } } }],
+  [getArtifact("worn-wedding-band"), { rules: { 0: { operations: { 0: { percent: 15 } } } } }],
+  [getArtifact("childs-whittled-horse"), { rules: { 0: { operations: { 0: { percent: 8 } } } } }],
+  [getArtifact("half-a-chalice"), { rules: { 0: { operations: { 0: { percent: 35 } } } } }],
+  [getArtifact("cracked-spiral-stone"), { rules: { 0: { operations: { 0: { percent: 35, threshold: 70 } } } } }],
+  [getArtifact("waystone-shard"), { rules: { 0: { operations: { 0: { percent: 15 } } }, 1: { operations: { 0: { amount: 15 } } } } }],
+  [getArtifact("cracked-scrying-glass"), { rules: { 0: { operations: { 0: { percent: 35 } } } } }],
+  [getArtifact("knotted-red-thread"), { rules: { 0: { limit: { turns: 3 } } } }],
+  [getArtifact("unbroken-seal"), { upgradeProfile: { rules: { "fear-seal": { amount: 31.2 } } } }],
+  [getArtifact("binding-spool"), { rules: { 0: { operations: { 0: { percent: 10 } } } } }],
+  [getArtifact("mirrored-buckle"), { rules: { 0: { conditions: { 0: { threshold: 100 } }, operations: { 0: { damagePercent: 120 } } } } }],
+  [getArtifact("wardens-key"), { rules: { 0: { operations: { 0: { percent: 25 } } } } }],
+  [getArtifact("pallbearers-chain"), { rules: { 0: { operations: { 0: { percent: 12 } } } } }],
+  [getArtifact("dead-kings-standard"), { rules: { 0: { operations: { 0: { percent: 20 } } } } }],
+  [getArtifact("tethered-needle"), { rules: { 0: { operations: { 0: { percent: 35 } } } } }],
+  [getArtifact("executioners-whetstone"), { rules: { 0: { operations: { 0: { percent: 30 } } } } }],
+  [getArtifact("cracked-bloodstone"), { rules: { 0: { operations: { 0: { shieldPerMp: 2 } } } } }],
+  [getArtifact("clock-without-hands"), { rules: { 0: { operations: { 0: { percent: 30, turns: 2 } } } } }],
+  [getArtifact("second-hand-dial"), { rules: { 0: { operations: { 0: { fasterBonus: 10, percent: 15, priorAttackerBonus: 15 } } } } }],
+  [getArtifact("famine-cup"), { rules: { 0: { operations: { 0: { percent: 40, threshold: 40 } } } } }],
+  [getArtifact("hourkeepers-eye"), { rules: { 0: { limit: { turns: 2 } } } }],
+  [getArtifact("red-glass-ampoule"), { rules: { 0: { operations: { 0: { percent: 40, stacksToConsume: 1 } } } } }],
+  [getArtifact("festering-reliquary"), { rules: { 0: { limit: { turns: 1 }, operations: { 0: { turns: 2 } } } } }],
+  [getArtifact("alchemists-stopcock"), { rules: { 0: { operations: { 0: { percent: 40 } } } } }],
+  [getArtifact("surgeons-ledger"), { rules: { 0: { operations: { 0: { percent: 40 } } } } }],
+  [getArtifact("choirmasters-baton"), { rules: { 0: { limit: { turns: 3 }, operations: { 0: { perSummon: 5, percent: 25 } } } } }],
+  [BALANCE.artifacts, { mitigationCapPercent: 40, shieldCeilingCurrentMaxHpPercent: 50 }],
+  [getSkill("fire-pillar"), { cooldownTurns: 2 }],
+  [getStatusEffect("bleeding"), { maxStacks: 5 }],
+);
 
 const PARTY = ["knight", "mage", "rogue", "acolyte"];
 
@@ -473,9 +518,10 @@ test("Traveler's Ration applies through an event exit and a different room's com
   enterRoom(game.state, event, game.ctx);
   expect(game.state.satiety).toBe(49);
   closeEvent(game.state);
-  expect(game.state.satiety).toBe(45);
+  const afterEvent = 49 - Math.round(SATIETY_DRAIN_EVENT * 0.8);
+  expect(game.state.satiety).toBe(afterEvent);
   closeEvent(game.state);
-  expect(game.state.satiety).toBe(45);
+  expect(game.state.satiety).toBe(afterEvent);
 
   const room = game.state.floor.rooms.find((candidate) => candidate.id !== event.id)!;
   Object.assign(room, { type: "combat", cleared: false });
@@ -487,7 +533,7 @@ test("Traveler's Ration applies through an event exit and a different room's com
   game.ctx.rng.next = () => 0.5;
   expect(queueAction(game.state.combat!, { kind: "character", id: owner.id }, "slash", [{ kind: "monster", id: monster.id }], game.ctx)).toBeNull();
   game.resolve();
-  expect(game.state.satiety).toBe(37);
+  expect(game.state.satiety).toBe(afterEvent - Math.round(SATIETY_DRAIN_COMBAT * 0.8));
 });
 
 test.each([[0.1, 0], [0.9, 1]])("Quickcharge uses the actual skill debuff result at roll %f", (roll, remaining) => {

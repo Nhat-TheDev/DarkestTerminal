@@ -1,12 +1,12 @@
+import { decayToxicity } from "./formula";
+import { diceCap, diceHandOf } from "./dice";
 import { isMonster, isSummon } from "./actors";
 import { artifactDirectDamageExposure } from "./damageMath";
-import type { ArtifactAttackProfile, ArtifactDamageTarget, ArtifactEvent, ArtifactEventToken, ArtifactGuardRecovery, ArtifactHealRecipient, ArtifactHostileTarget, ArtifactOffense, ArtifactRecovery, CleansedArtifactStatus, DirectArtifactAction, Id, ActiveStatusEffect, Character, Combatant, CombatantRef, CombatState, GrowthSwapStat, LogEntry, Monster, SkillDefinition } from "../types";
-import { getClass, passiveRankDef } from "../data/classes";
-import { classGrowthBonus } from "../data/levelGrowth";
-import { GROWTH_WEIGHTS } from "../data/growthWeights";
+import type { ArtifactAttackProfile, ArtifactDamageTarget, ArtifactEvent, ArtifactEventToken, ArtifactGuardRecovery, ArtifactHealRecipient, ArtifactHostileTarget, ArtifactOffense, ArtifactRecovery, CleansedArtifactStatus, DirectArtifactAction, Id, ActiveStatusEffect, Character, Combatant, CombatantRef, CombatState, LogEntry, Monster, SkillDefinition } from "../types";
+import { getClass } from "../data/classes";
 import { characterBaseStats } from "./party";
 import { leaveForm, tickOverlay, wearShape } from "./forms";
-import { COMBAT_STAT_LABEL, getStatusEffect, isInert } from "../data/statusEffects";
+import { getStatusEffect, isInert } from "../data/statusEffects";
 import { formShell } from "./monsterShell";
 import { autoDamageEntries } from "./artifacts";
 import { t } from "../data/strings";
@@ -50,6 +50,9 @@ import {
 import { syncConductedAuras, tickSummonLife } from "./combatSummons";
 import { detonateStatus, tickField } from "./combatDevices";
 import { gainRankTokens } from "./combatHits";
+import { clearDirectHits, runEmergencyRepairs } from "./emergencyRepair";
+import { resolveWoundGrace } from "./protection";
+import { releaseReservedTokens } from "./combatQueue";
 import { afterDeaths } from "./combatCast";
 import { actionDefinition, rollSummonPools } from "./combatQueue";
 import { endChannelBoundStatuses, refundQueuedAction, runCharacterTurn, runSummonTurn } from "./combatTurns";
@@ -106,10 +109,12 @@ export function startCombat(roomId: string, monsterIds: string[], ctx: EngineCon
   ctx.summons.length = 0;
   for (const c of ctx.party) {
     preserveRankTokens(c);
+    // Round numbers restart with each fight; the room count carries on.
+    if (c.emergencyRepair) c.emergencyRepair.roundUses = 0;
     c.usesRemainingThisCombat = {};
     c.cooldownsRemaining = {};
-    const hand = getClass(c.classId).dice;
-    if (hand) c.dice = hand.startCount;
+    const hand = diceHandOf(c);
+    if (hand) c.dice = Math.min(hand.startCount, diceCap(c));
     else delete c.dice;
     const shape = getClass(c.classId).defaultFormId;
     if (shape) wearShape(c, shape, []);
@@ -390,7 +395,6 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
   const combatActors = () => combat.combatants.map((c) => getActorByRef(c.ref, ctx));
   const snapshot = sessionSnapshot(combat, ctx);
   const detonate = (bearer: Actor, active: ActiveStatusEffect) => detonateStatus(bearer, active, combat, ctx, combat.log);
-  for (const c of ctx.party) rollGrowthSwap(c, combat, ctx);
 
   runTicksInSession(
     combat,
@@ -443,11 +447,13 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
       combat,
       unitId(actor),
       () => {
+        clearDirectHits(ctx.party);
         if (ref.kind === "character") {
           artifactHooks?.onCharacterTurn(ref.id, combat.log, livingTargetableMonsterRefs(combat, ctx).map((enemy) => getActorByRef(enemy, ctx) as Monster));
           afterDeaths(combat, ctx);
           syncConductedAuras(ctx);
           runCharacterTurn(ref, combat, ctx, artifactHooks);
+          releaseReservedTokens(ref, combat, ctx);
           actedRefs.push(ref);
           ctx.charactersThatActed?.add(ref.id);
         } else if (ref.kind === "summon") {
@@ -465,6 +471,9 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
             runMonsterTurn(ref, combat, ctx, artifactHooks);
           }
         }
+        if (ref.kind === "monster") decayToxicity(actor as Monster, ctx.party);
+        runEmergencyRepairs(ctx.party, combat);
+        resolveWoundGrace(ctx.party, combat);
         if (isActorAlive(actor)) {
           tickSpecialEffects(actor, eligibleSpecial, { log: combat.log, detonate });
           if (isCharacter(actor)) tickOverlay(actor, "ownTurn", overlay, combat.log);
@@ -562,6 +571,7 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
 /** Drops every combat-only resource the party carried through the fight that just ended. */
 export function clearCombatResources(ctx: EngineContext): void {
   for (const actor of [...ctx.party, ...ctx.monsters, ...ctx.summons]) delete actor.artifactShields;
+  for (const monster of ctx.monsters) delete monster.toxicity;
   for (const c of ctx.party) {
     preserveRankTokens(c);
     delete c.dice;
@@ -572,42 +582,6 @@ export function clearCombatResources(ctx: EngineContext): void {
   }
 }
 
-/**
- * Jester's passive — at the start of every round, once the party's actions are already chosen, the
- * two `growthSwapStats` trade growth weights at random: one takes the rank's `high`, the other its
- * `low`, in place of the class's own weights (`data/growth-weights.json`). Each stat's difference from
- * the class's own growth rides on a round-long status (`growthSwapStatusIds`, the `up` one for a gain,
- * the `down` one for a loss) whose magnitude is that difference, so the log names it, the party panel
- * shows it, and the base stats stay at the class's own growth. Unlocked at level 5/20/35.
- */
-function rollGrowthSwap(character: Character, combat: CombatState, ctx: EngineContext): void {
-  const passive = getClass(character.classId).passiveSkill;
-  const rankDef = passiveRankDef(passive, character.level);
-  if (!passive.growthSwapStats || !passive.growthSwapStatusIds || !rankDef?.growthSwapWeights || !character.isAlive) return;
-  const [first, second] = passive.growthSwapStats;
-  const { low, high } = rankDef.growthSwapWeights;
-  const firstHigh = ctx.rng.chance(0.5);
-  const classWeights = GROWTH_WEIGHTS.classGrowthWeights[character.classId]!;
-  const shiftOf = (stat: GrowthSwapStat, weight: number) =>
-    classGrowthBonus(stat, character.level, { ...classWeights, [stat]: weight }) - classGrowthBonus(stat, character.level, classWeights);
-  const shifts: [GrowthSwapStat, number][] = [
-    [first, shiftOf(first, firstHigh ? high : low)],
-    [second, shiftOf(second, firstHigh ? low : high)],
-  ];
-  combat.log.push({
-    text: t("combat.growthSwap", {
-      actor: character.name,
-      changes: shifts.map(([stat, shift]) => `${COMBAT_STAT_LABEL[stat]} ${shift >= 0 ? "+" : ""}${shift}`).join(", "),
-    }),
-    kind: "buff",
-  });
-  for (const [stat, shift] of shifts) {
-    if (shift === 0) continue;
-    const ids = passive.growthSwapStatusIds[stat];
-    resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: shift > 0 ? ids.up : ids.down, durationTurns: 1, amount: shift }, character, character, { log: combat.log });
-  }
-}
-
 function finalizeRound(combat: CombatState, ctx: EngineContext): void {
   if (livingCharacterRefs(combat, ctx).length === 0) {
     combat.phase = "over";
@@ -615,6 +589,8 @@ function finalizeRound(combat: CombatState, ctx: EngineContext): void {
     combat.log.push({ text: t("combat.partyWiped"), kind: "death" });
     return;
   }
+  // A character who never reached their turn gets the reserved tokens back.
+  for (const queued of combat.queuedActions) releaseReservedTokens(queued.actor, combat, ctx);
   if (livingMonsterRefs(combat, ctx).length === 0) {
     combat.phase = "over";
     combat.outcome = "victory";

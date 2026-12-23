@@ -2,7 +2,7 @@ import type { StatusEffectDefinition } from "../types";
 
 export function isHelpfulStatusEffect(def: StatusEffectDefinition): boolean {
   if (def.harmful) return false;
-  if (def.stuns || def.inert || def.vulnerableTo || def.accuracyPenaltyPercent) return false;
+  if (def.stuns || def.inert || def.vulnerableTo || def.accuracyPenaltyPercent || def.resistReductionPercent || def.damageTakenByTypePercent || def.healingReceivedReductionPercent) return false;
   if (def.perTurnEffects.some((e) => e.kind === "damage")) return false;
   if (def.perTurnEffects.some((e) => e.kind === "modifyCombatStat" && statDirection(e) < 0)) return false;
   return true;

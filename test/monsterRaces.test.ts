@@ -4,7 +4,13 @@ import { getRace, getTrait, resolveRaceProfile } from "../src/data/monsterRaces"
 import { MONSTER_ARCHETYPES, spawnMonster } from "../src/data/monsters";
 import { resolveSkillEffect, type Actor } from "../src/engine/resolver";
 import type { RaceDefinition } from "../src/types";
-import { makeCtx } from "./helpers";
+import { makeCtx, pinData } from "./helpers";
+import { BALANCE } from "../src/data/balanceConfig";
+
+pinData(
+  [BALANCE.combat, { resistance: { maxPercent: 100 } }],
+  [getRace("undead"), { subRaces: { 0: { profile: { resistPercent: { bleed: 100 } } } } }],
+);
 
 describe("monster-races.json / monster-traits.json", () => {
   const races = racesJson as unknown as RaceDefinition[];

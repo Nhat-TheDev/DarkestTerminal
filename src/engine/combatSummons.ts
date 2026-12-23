@@ -56,6 +56,19 @@ export function ownedSummons(ownerId: Id, ctx: EngineContext): Summon[] {
   return ctx.summons.filter((s) => s.ownerId === ownerId && s.hp > 0);
 }
 
+/** The owner's summons its passive counts as clones, in the order they were summoned. */
+export function ownedClones(owner: Character, ctx: EngineContext): Summon[] {
+  const castId = getClass(owner.classId).passiveSkill.cloneSummonCastId;
+  if (!castId) return [];
+  const { archetypeId } = getSummonCast(castId);
+  return ownedSummons(owner.id, ctx).filter((s) => s.archetypeId === archetypeId);
+}
+
+/** The clone with the fewest actions left; a tie goes to the first summoned. */
+export function mostSpentClone(clones: readonly Summon[]): Summon | undefined {
+  return clones.reduce<Summon | undefined>((best, s) => (!best || s.maxActions - s.actionsTaken < best.maxActions - best.actionsTaken ? s : best), undefined);
+}
+
 /** Called wherever a summon leaves combat: death, out of actions, eviction or replacement. */
 export function syncConductedAuras(ctx: EngineContext): void {
   if (!ctx.artifactSummonMultiplier) return;
@@ -190,13 +203,18 @@ export function spawnSummon(effect: SkillEffect, owner: Character, combat: Comba
   if (summonCastUnavailable(owner, castId, ctx)) return undefined;
   const cast = getSummonCast(castId);
   const archetype = getSummonArchetype(cast.archetypeId);
-  // A passive's clone sits outside both rules: a recast never replaces it and it never fills the cap.
+  // A passive's clone is outside the same-type and minion limits; only the clone cap below can replace it.
   const owned = ownedSummons(owner.id, ctx).filter((s) => !s.fromPassive);
   if (cast.coreCost !== undefined) return addSummon(effect, owner, combat, ctx, log, opts);
   const sameType = cast.stacksWithSameType ? undefined : owned.find((s) => s.archetypeId === archetype.id);
   const evicted = sameType ?? (owned.length >= maxActiveMinionsFor(owner) ? owned[0] : undefined);
   if (evicted?.burstsWhenEvicted) endSummon(evicted, combat, ctx, log);
   else if (evicted) dismissSummon(evicted, combat, ctx, log);
+  const cap = ownPassiveRank(owner)?.maxClones;
+  const clones = ownedClones(owner, ctx);
+  if (cap !== undefined && clones.length >= cap && archetype.id === getSummonCast(getClass(owner.classId).passiveSkill.cloneSummonCastId!).archetypeId) {
+    dismissSummon(mostSpentClone(clones)!, combat, ctx, log);
+  }
   return addSummon(effect, owner, combat, ctx, log, opts);
 }
 

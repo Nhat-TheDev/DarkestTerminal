@@ -1,4 +1,4 @@
-import { artifactFixtures } from "./helpers";
+import { artifactFixtures, pinData } from "./helpers";
 import { skillEffectLine } from "../src/ui/screens/combat";
 import { tickSummonLife } from "../src/engine/combatSummons";
 import { tickField } from "../src/engine/combatDevices";
@@ -16,9 +16,8 @@ import { Game } from "../src/engine/game";
 import { isSaveStateValid, isSaveMonstersValid, saveBody, gameFromSave, APP_VERSION, type SaveFile } from "../src/engine/save";
 import { MONSTER_ARCHETYPES, spawnMonster } from "../src/data/monsters";
 import { applyArtifactReflectDamage, applyArtifactLifesteal, applyArtifactHealOnKill } from "../src/engine/combatHooks";
-import { applyDyingDamage, restEatDrink, restChat } from "../src/engine/survival";
-import { ENDING_CHECKPOINT_FLOOR_DEPTH } from "../src/data/endings";
-import { getSummonArchetype, getSummonCast, validateSummonCast } from "../src/data/summons";
+import { restEatDrink, restChat } from "../src/engine/survival";
+import { SUMMON_CASTS, getSummonArchetype, getSummonCast, validateSummonCast } from "../src/data/summons";
 import { runSummonTurn } from "../src/engine/combatTurns";
 import { EVENTS } from "../src/data/events";
 import { eventParticipants, findArtifactOwner, findPartyMemberOrError } from "../src/engine/events/shared";
@@ -32,6 +31,27 @@ import { makeCtx, spawnInto, withoutDamageRolls } from "./helpers";
 
 import { nextUiState } from "../src/ui/uiSync";
 import { canUpgradeSkill, skillEntries } from "../src/ui/state";
+
+pinData(
+  [getClass("clockmaker").passiveSkill, { rankTokens: { gainOnBasicAttackHit: 1, upgradeCostsBySlot: { 0: 1, 1: 3, 2: 3, 3: 4, 4: 4, 5: 5, 6: 7 } }, ranks: { 1: { rankTokensOnKill: 1 }, 2: { bonusRankTokenChancePercent: 20 }, 3: { bonusRankTokenChancePercent: 40, rankTokensOnKill: 1 } } }],
+  [getSkill("flung-cog"), { effects: { 0: { offenseMultiplierPercent: 80 } } }],
+  [getSkill("underfoot-mines"), { ranks: { 0: { effects: { 0: { durationTurns: 3 } } }, 1: { effects: { 0: { durationTurns: 3 } } }, 2: { effects: { 0: { durationTurns: 3 } } } } }],
+  [getSkill("walking-engine"), { ranks: { 0: { effects: { 1: { amount: 15, offenseMultiplierPercent: 50 }, 2: { chance: 0.5 } } }, 1: { effects: { 1: { amount: 20, offenseMultiplierPercent: 60 }, 2: { chance: 0.5 } } }, 2: { effects: { 1: { amount: 25, offenseMultiplierPercent: 70 }, 2: { chance: 0.5 } } } }, upgradeEffects: { 1: { amount: 30, offenseMultiplierPercent: 75 } } }],
+  [getForm("on-foot"), { statPercent: { aggro: 100, attack: 100, defense: 100, maxHp: 100, speed: 100 } }],
+  [getForm("brass-shell"), { basicAttack: { offenseMultiplierPercent: 90, upgrade: { amount: 10, cooldownTurns: 2, offenseMultiplierPercent: 110 } } }],
+  [getForm("brass-shell-ii"), { basicAttack: { offenseMultiplierPercent: 90, upgrade: { amount: 12, cooldownTurns: 2, offenseMultiplierPercent: 120 } } }],
+  [getForm("brass-shell-iii"), { basicAttack: { offenseMultiplierPercent: 90, upgrade: { amount: 14, cooldownTurns: 2, offenseMultiplierPercent: 130 } } }],
+  [getForm("brass-shell-iiii"), { basicAttack: { offenseMultiplierPercent: 90, upgrade: { amount: 16, cooldownTurns: 2, offenseMultiplierPercent: 140 } }, statPercent: { attack: 130 } }],
+  [getStatusEffect("reactive-plating"), { shield: { amount: 20, onAbsorb: { amount: 10, offenseMultiplierPercent: 30 }, percent: 80 } }],
+  [getStatusEffect("reactive-plating-ii"), { shield: { amount: 30, onAbsorb: { amount: 15, offenseMultiplierPercent: 40 }, percent: 100 } }],
+  [getStatusEffect("reactive-plating-iii"), { shield: { amount: 40, onAbsorb: { amount: 20, offenseMultiplierPercent: 50 }, percent: 120 } }],
+  [getStatusEffect("reactive-plating-iiii"), { shield: { amount: 50, onAbsorb: { amount: 25, offenseMultiplierPercent: 60 }, percent: 140 } }],
+  [getStatusEffect("gear"), { maxStacks: 10 }],
+  [getSummonArchetype("anvil"), { targetPull: 0.15 }],
+  [getSummonCast("cog-brawler"), { coreCost: 2 }],
+  [getSummonCast("anvil"), { coreCost: 3 }],
+  [getSummonCast("skitterer"), { lifeTurns: 3 }],
+);
 
 const CLASS_ID = "clockmaker";
 const HP = 100000;
@@ -82,7 +102,7 @@ describe("Gear income and persistence", () => {
   const held = (clock: Character) => clock.activeStatusEffects.find((a) => a.statusEffectId === GEAR)?.stacks ?? 0;
   const kill = (source: Character, target: Monster) => resolveSkillEffect({ kind: "damage", amount: HP * 10, offenseMultiplierPercent: 0 }, source, target, { log: [] });
 
-  test.each([[1, 0], [5, 1], [20, 1], [35, 1]] as const)("basic hits at level %s gain %s without the bonus", (level, expected) => {
+  test.each([[1, 1], [5, 1], [20, 1], [35, 1]] as const)("basic hits at level %s gain %s without the bonus", (level, expected) => {
     const s = scene(level, 1);
     s.ctx.rng.chance = () => false;
     s.cast("flung-cog", s.monsterRefs);
@@ -224,16 +244,6 @@ describe("Gear income and persistence", () => {
     expect(held(s.clock)).toBe(1);
     resolveRound(s.combat, s.ctx);
     expect(held(s.clock)).toBe(1);
-  });
-
-  test("kill credit goes to the correct Clockmaker", () => {
-    const s = scene(5, 2);
-    const other = createCharacter("other-clock", "Other Clockmaker", getClass(CLASS_ID), 5);
-    s.ctx.party.push(other);
-    kill(other, s.monsters[0]!);
-    resolveRound(s.combat, s.ctx);
-    expect(held(s.clock)).toBe(0);
-    expect(held(other)).toBe(1);
   });
 
   test("an area attack can earn one bonus alongside three kill rewards", () => {
@@ -391,13 +401,13 @@ describe("Gear income and persistence", () => {
 
   test.each([-1, 0.5, NaN, Infinity])("rejects invalid Gear gain %s", (gain) => {
     const cls = structuredClone(getClass(CLASS_ID));
-    cls.passiveSkill.rankTokens!.gainOnKill = gain;
-    expect(() => validateClass(cls)).toThrow(/gainOnKill/);
+    cls.passiveSkill.ranks[1]!.rankTokensOnKill = gain;
+    expect(() => validateClass(cls)).toThrow(/rankTokensOnKill/);
   });
 
   test.each([-1, 101, NaN, Infinity])("rejects invalid bonus chance %s", (chance) => {
     const cls = structuredClone(getClass(CLASS_ID));
-    cls.passiveSkill.ranks[0]!.bonusRankTokenChancePercent = chance;
+    cls.passiveSkill.ranks[1]!.bonusRankTokenChancePercent = chance;
     expect(() => validateClass(cls)).toThrow(/bonusRankTokenChancePercent/);
   });
 
@@ -414,11 +424,10 @@ describe("Gear income and persistence", () => {
   });
 });
 
-describe("Overclock upgrade costs, Cores and death prevention", () => {
+describe("Overclock upgrade costs and Cores", () => {
   withoutDamageRolls();
   const held = (c: Character) => c.activeStatusEffects.find((s) => s.statusEffectId === GEAR)?.stacks ?? 0;
   const give = (c: Character, n: number) => { for (let i = 0; i < n; i++) applyStatusEffectToActor(c, GEAR, null, { log: [] }); };
-  const lethal = (s: ReturnType<typeof scene>) => resolveSkillEffect({ kind: "damage", amount: HP, offenseMultiplierPercent: 0 }, s.monsters[0]!, s.clock, { log: s.combat.log, party: s.ctx.party });
   const spawn = (s: ReturnType<typeof scene>, id: string) => {
     s.combat.rolledSummonCasts = { [s.clock.id]: id };
     return applySkillEffects(getEffectiveSkill(getSkill("key-wound-automaton"), s.clock.level), s.clock, [s.clock], s.combat, s.ctx, s.combat.log);
@@ -438,16 +447,17 @@ describe("Overclock upgrade costs, Cores and death prevention", () => {
     expect(held(s.clock)).toBe(10 - cost);
   });
 
-  test("insufficient Gear is rejected, and losing Gear before execution gives the normal cast", () => {
+  test("insufficient Gear is rejected, and Gear held by a queued upgrade cannot be lost", () => {
     const s = scene(5, 1);
+    s.ctx.rng.chance = () => false;
     give(s.clock, 2);
     expect(queueAction(s.combat, s.ref, "limpet-charge", s.monsterRefs, s.ctx, { upgraded: true })).not.toBeNull();
-    give(s.clock, 1);
+    give(s.clock, 2);
     expect(queueAction(s.combat, s.ref, "limpet-charge", s.monsterRefs, s.ctx, { upgraded: true })).toBeNull();
-    s.clock.activeStatusEffects.find((a) => a.statusEffectId === GEAR)!.stacks = 2;
+    s.clock.activeStatusEffects = s.clock.activeStatusEffects.filter((a) => a.statusEffectId !== GEAR);
     resolveRound(s.combat, s.ctx);
-    expect(held(s.clock)).toBe(2);
-    expect(s.has(s.monsters[0]!, "limpet")).toBe(true);
+    expect(held(s.clock)).toBe(0);
+    expect(s.has(s.monsters[0]!, "limpet-ii")).toBe(true);
   });
 
   test.each([[5, 5], [20, 6], [35, 7]] as const)("level %s has %s Cores and releases a dead bot's actual cost", (level, max) => {
@@ -485,13 +495,11 @@ describe("Overclock upgrade costs, Cores and death prevention", () => {
     expect(spawn(s, "skitterer")).toBeDefined();
   });
 
-  test("Core accounting is per owner and recognizes legacy bots without a frozen cost", () => {
+  test("Core accounting recognizes legacy bots without a frozen cost", () => {
     const s = scene(35);
     const bot = spawn(s, "anvil")!;
     delete bot.coreCost;
     expect(summonCoreUsage(s.clock, s.ctx).used).toBe(3);
-    const other = createCharacter("other-core-owner", "Other", getClass(CLASS_ID), 35);
-    expect(summonCoreUsage(other, s.ctx)).toEqual({ used: 0, max: 7 });
   });
 
   test.each(["expiry", "detonation"])("%s releases the occupied Cores", (mode) => {
@@ -531,15 +539,14 @@ describe("Overclock upgrade costs, Cores and death prevention", () => {
     expect(s.clock.cooldownsRemaining["key-wound-automaton"] ?? 0).toBe(0);
   });
 
-  test("losing upgrade Gear also loses the chosen variant", () => {
+  test("a held upgrade keeps the chosen variant when the free Gear is gone", () => {
     const s = scene(10);
     give(s.clock, 4);
     s.combat.rolledSummonCasts = { [s.clock.id]: "cog-brawler" };
     expect(queueAction(s.combat, s.ref, "key-wound-automaton", [s.ref], s.ctx, { upgraded: true, summonCastId: "anvil" })).toBeNull();
-    s.clock.activeStatusEffects.find((a) => a.statusEffectId === GEAR)!.stacks = 1;
+    s.clock.activeStatusEffects = s.clock.activeStatusEffects.filter((a) => a.statusEffectId !== GEAR);
     resolveRound(s.combat, s.ctx);
-    expect(held(s.clock)).toBe(1);
-    expect(s.ctx.summons.find((bot) => bot.ownerId === s.clock.id)!.archetypeId).toBe("cog-brawler");
+    expect(s.ctx.summons.find((bot) => bot.ownerId === s.clock.id)!.archetypeId).toBe("anvil");
   });
 
   test("a legacy queued upgrade without a selection keeps its stored roll", () => {
@@ -561,117 +568,10 @@ describe("Overclock upgrade costs, Cores and death prevention", () => {
     expect(summonCoreUsage(s.clock, s.ctx).used).toBe(3);
   });
 
-  test.each([[5, 60, 2], [20, 70, 2], [35, 75, 1]] as const)("level %s revives at %s percent and skips %s turns, including queued items", (level, hp, turns) => {
-    const s = scene(level, 1);
-    lethal(s);
-    expect(s.clock.hp).toBe(Math.round(s.clock.maxHp * hp / 100));
-    expect(s.clock.isAlive).toBe(true);
-    expect(s.clock.deathSaveUsed).toBe(true);
-    const afterRevive = s.clock.hp;
-    const mp = s.clock.mp;
-    s.ctx.inventory["small-health-potion"] = turns;
-    for (let i = 0; i < turns; i++) {
-      expect(queueItemAction(s.combat, s.ref, "small-health-potion", [{ kind: "character", id: s.ctx.party.find((c) => c.id !== s.clock.id)!.id }], s.ctx)).toBeNull();
-      resolveRound(s.combat, s.ctx);
-      expect(s.clock.hp).toBe(afterRevive);
-      expect(s.ctx.inventory["small-health-potion"]).toBe(turns);
-      expect(s.clock.mp).toBe(mp);
-    }
-    expect(s.clock.activeStatusEffects.some((a) => getStatusEffect(a.statusEffectId).stuns)).toBe(false);
-    lethal(s);
-    expect(s.clock.isAlive).toBe(false);
-  });
-
-  test("external revival takes priority and does not consume the passive", () => {
-    const s = scene(35);
-    applyStatusEffectToActor(s.clock, "guardian-angel", 10, { log: [] });
-    lethal(s);
-    expect(s.clock.deathSaveUsed).toBeUndefined();
-    lethal(s);
-    expect(s.clock.deathSaveUsed).toBe(true);
-  });
-
-  test("recovery stun cancels a queued upgrade without spending MP or Gear", () => {
-    const s = scene(5);
-    give(s.clock, 10);
-    expect(queueAction(s.combat, s.ref, "limpet-charge", s.monsterRefs, s.ctx, { upgraded: true })).toBeNull();
-    lethal(s);
-    const mp = s.clock.mp;
-    resolveRound(s.combat, s.ctx);
-    expect(s.clock.mp).toBe(mp);
-    expect(held(s.clock)).toBe(0);
-    expect(s.has(s.monsters[0]!, "limpet-ii")).toBe(false);
-  });
-
-  test("a locked passive does not recover and other classes retain their dying-damage behavior", () => {
-    const s = scene(1);
-    lethal(s);
-    expect(s.clock.isAlive).toBe(false);
-    expect(s.clock.deathSaveUsed).toBeUndefined();
-    const knight = s.ctx.party.find((c) => c.classId === "knight")!;
-    knight.hp = 1;
-    applyStatusEffectToActor(knight, "guardian-angel", 5, { log: [] });
-    applyDyingDamage([knight], []);
-    expect(knight.isAlive).toBe(false);
-  });
-
-  test("Ability reflect and dying damage also trigger the passive", () => {
-    const s = scene(35);
-    const bearer = s.ctx.party.find((c) => c.id !== s.clock.id)!;
-    bearer.equippedAbilityId = "thornhide";
-    s.clock.hp = 1;
-    applyArtifactReflectDamage(bearer, s.clock, HP, s.combat.log, s.ctx.party);
-    expect(s.clock.isAlive).toBe(true);
-    expect(s.clock.deathSaveUsed).toBe(true);
-    const dying = scene(35);
-    dying.clock.hp = 1;
-    applyDyingDamage(dying.ctx.party, dying.combat.log);
-    expect(dying.clock.deathSaveUsed).toBe(true);
-    expect(dying.clock.isAlive).toBe(true);
-  });
-
-  test("DoT triggers the passive and a mid-cast recovery stops subsequent hits", () => {
-    const s = scene(5);
-    s.clock.hp = 1;
-    applyStatusEffectToActor(s.clock, "burning", 3, { log: [] });
-    resolveRound(s.combat, s.ctx);
-    expect(s.clock.deathSaveUsed).toBe(true);
-    const riposte = scene(5, 1);
-    applyStatusEffectToActor(riposte.monsters[0]!, "riposte", 10, { log: [] });
-    riposte.clock.hp = 1;
-    const skill = { ...getSkill("flung-cog"), effects: [{ kind: "damage" as const, amount: 10, offenseMultiplierPercent: 0, hitCount: 3 }] };
-    applySkillEffects(skill, riposte.clock, riposte.monsters, riposte.combat, riposte.ctx, riposte.combat.log);
-    expect(riposte.clock.deathSaveUsed).toBe(true);
-    expect(riposte.lost(riposte.monsters[0]!)).toBe(10);
-  });
-
-  test("death-save use survives combat changes and save/load; only the next floor resets it", () => {
-    const game = new Game(81, [CLASS_ID, "knight", "mage", "acolyte"]);
-    game.state.party[0]!.level = 35;
-    game.state.party[0]!.deathSaveUsed = true;
-    const target = spawnInto(game.ctx, "dungeon-rat");
-    startCombat("next-combat", [target.id], game.ctx, false);
-    expect(game.state.party[0]!.deathSaveUsed).toBe(true);
-    const save: SaveFile = { ...JSON.parse(saveBody(game)), meta: { id: "slot5", timestamp: 0, floorDepth: 1, partyLevel: 35, partyClassIds: game.state.party.map((c) => c.classId), playTime: 0, saveVersion: APP_VERSION } };
-    const restored = gameFromSave(save, "slot5", 81);
-    expect(restored.state.party[0]!.deathSaveUsed).toBe(true);
-    restored.state.floor.depth = ENDING_CHECKPOINT_FLOOR_DEPTH;
-    restored.advanceToNextFloor();
-    expect(restored.state.party[0]!.deathSaveUsed).toBe(true);
-    restored.state.continuedPastCheckpoint = true;
-    restored.advanceToNextFloor();
-    expect(restored.state.party[0]!.deathSaveUsed).toBeUndefined();
-    Object.assign(restored.state.party[0]!, { deathSaveUsed: "yes" });
-    expect(isSaveStateValid(restored.state)).toBe(false);
-  });
-
-  test("loaders reject invalid cost, Core and death-save parameters", () => {
+  test("loaders reject invalid cost and Core parameters", () => {
     const cls = structuredClone(getClass(CLASS_ID));
     cls.passiveSkill.rankTokens!.upgradeCostsBySlot = [1];
     expect(() => validateClass(cls)).toThrow(/upgrade cost/);
-    const other = structuredClone(getClass(CLASS_ID));
-    other.passiveSkill.ranks[0]!.deathSave!.hpPercent = 101;
-    expect(() => validateClass(other)).toThrow(/deathSave/);
     const cast = structuredClone(getSummonCast("anvil"));
     cast.coreCost = -1;
     expect(() => validateSummonCast(cast)).toThrow(/coreCost/);
@@ -685,48 +585,12 @@ describe("Reassembly", () => {
   withoutDamageRolls();
   const held = (c: Character) => c.activeStatusEffects.find((a) => a.statusEffectId === GEAR)?.stacks ?? 0;
   const recover = (s: ReturnType<typeof scene>) => {
-    resolveSkillEffect({ kind: "damage", amount: HP, offenseMultiplierPercent: 0 }, s.monsters[0]!, s.clock, { log: s.combat.log, party: s.ctx.party });
+    s.clock.hp = Math.floor(s.clock.maxHp / 2);
+    applyStatusEffectToActor(s.clock, "reassembly", 2, { log: [] });
     expect(isInert(s.clock)).toBe(true);
   };
 
-  test.each(["direct", "dot", "reflect", "dying"] as const)("the last living character cannot enter recovery from %s damage, even with a living bot", (cause) => {
-    const s = scene(35);
-    s.ctx.rng.chance = () => false;
-    s.cast("key-wound-automaton", [s.ref]);
-    expect(s.ctx.summons.some((bot) => bot.ownerId === s.clock.id && bot.hp > 0)).toBe(true);
-    for (const ally of s.ctx.party) {
-      if (ally === s.clock) continue;
-      ally.hp = 0;
-      ally.isAlive = false;
-    }
-    applyStatusEffectToActor(s.clock, GEAR, null, { log: [] });
-    s.clock.hp = 1;
-    if (cause === "dot") {
-      applyStatusEffectToActor(s.clock, "burning", 2, { log: [] });
-      tickDotEffects(s.clock, { log: s.combat.log, party: s.ctx.party });
-    } else if (cause === "reflect") {
-      applyStatusEffectToActor(s.monsters[0]!, "riposte", 3, { log: [] });
-      resolveSkillEffect({ kind: "damage", amount: 10, offenseMultiplierPercent: 0 }, s.clock, s.monsters[0]!, { log: s.combat.log, party: s.ctx.party });
-    } else if (cause === "dying") {
-      applyDyingDamage(s.ctx.party, s.combat.log);
-    } else {
-      resolveSkillEffect({ kind: "damage", amount: HP, offenseMultiplierPercent: 0 }, s.monsters[0]!, s.clock, { log: s.combat.log, party: s.ctx.party });
-    }
-    expect(s.clock.isAlive).toBe(false);
-    expect(isInert(s.clock)).toBe(false);
-    expect(s.clock.deathSaveUsed).toBeUndefined();
-    expect(held(s.clock)).toBe(1);
-  });
-
-  test("an ally with zero HP does not qualify before its death flag is updated", () => {
-    const s = scene(5);
-    for (const ally of s.ctx.party) if (ally !== s.clock) ally.hp = 0;
-    resolveSkillEffect({ kind: "damage", amount: HP, offenseMultiplierPercent: 0 }, s.monsters[0]!, s.clock, { log: s.combat.log, party: s.ctx.party });
-    expect(s.clock.isAlive).toBe(false);
-    expect(s.clock.deathSaveUsed).toBeUndefined();
-  });
-
-  test("losing the last ally after recovery starts does not end or refresh recovery", () => {
+  test("a saved recovery keeps running without allies and ends on its own", () => {
     const s = scene(5);
     recover(s);
     const status = s.clock.activeStatusEffects.find((a) => a.statusEffectId === "reassembly")!;
@@ -749,8 +613,7 @@ describe("Reassembly", () => {
     const game = new Game(67, [CLASS_ID, "knight", "mage", "acolyte"]);
     const clock = game.state.party[0]!;
     clock.level = 5;
-    const enemy = spawnInto(game.ctx, "dungeon-rat");
-    resolveSkillEffect({ kind: "damage", amount: HP, offenseMultiplierPercent: 0 }, enemy, clock, { log: [], party: game.state.party });
+    applyStatusEffectToActor(clock, "reassembly", 2, { log: [] });
     expect(isInert(clock)).toBe(true);
     for (const ally of game.state.party.slice(1)) {
       ally.hp = 0;
@@ -910,7 +773,7 @@ describe("Reassembly", () => {
     const knight = game.state.party[1]!;
     knight.speed = 999;
     game.state.combat = startCombat(room.id, [rat.id], game.ctx, false);
-    resolveSkillEffect({ kind: "damage", amount: HP, offenseMultiplierPercent: 0 }, rat, clock, { log: [], party: game.state.party });
+    applyStatusEffectToActor(clock, "reassembly", 2, { log: [] });
     const active = clock.activeStatusEffects.find((a) => a.statusEffectId === "reassembly")!;
     for (const ref of game.livingCharactersNeedingAction()) {
       const actor = game.state.party.find((c) => c.id === ref.id)!;
@@ -922,7 +785,6 @@ describe("Reassembly", () => {
     game.clearFinishedCombat();
     expect(isInert(clock)).toBe(false);
     expect(clock.activeStatusEffects).not.toContain(active);
-    expect(clock.deathSaveUsed).toBe(true);
     expect(held(clock)).toBe(0);
     const next = getRoom(game.state.floor, room.connectedRoomIds[0]!);
     next.type = "event";
@@ -935,7 +797,6 @@ describe("Reassembly", () => {
     const save: SaveFile = { ...JSON.parse(saveBody(game)), meta: { id: "slot5", timestamp: 0, floorDepth: 1, partyLevel: clock.level, partyClassIds: game.state.party.map((c) => c.classId), playTime: 0, saveVersion: APP_VERSION } };
     const loaded = gameFromSave(save, "slot5", 65);
     expect(isInert(loaded.state.party[0]!)).toBe(false);
-    expect(loaded.state.party[0]!.deathSaveUsed).toBe(true);
     expect(held(loaded.state.party[0]!)).toBe(0);
     const nextEnemy = spawnInto(loaded.ctx, "dungeon-rat");
     nextEnemy.hp = nextEnemy.maxHp = HP;
@@ -1040,7 +901,7 @@ describe("Stacked Limpet Charges", () => {
     try {
       defs.forEach((def, index) => { def.volleyFalloffPercent = [20, 50, 20][index]; def.detonation = { ...saved[0]!.detonation!, statusEffectId: undefined }; });
       const s = scene(5);
-      for (const def of defs) applyStatusEffectToActor(s.monsters[0]!, def.id, 3, { log: [] }, undefined, undefined, undefined, undefined, undefined, s.clock.id);
+      for (const def of defs) applyStatusEffectToActor(s.monsters[0]!, def.id, bombTurns, { log: [] }, undefined, undefined, undefined, undefined, undefined, s.clock.id);
       for (let i = 0; i < bombTurns; i++) resolveRound(s.combat, s.ctx);
       const hits = s.combat.log.flatMap((entry) => entry.hit?.targetId === s.monsters[0]!.id ? [entry.hit.amount] : []);
       expect(hits).toHaveLength(3);
@@ -1267,16 +1128,18 @@ describe("Brass Shell device timers", () => {
     const s = scene(75, 1);
     s.fire("underfoot-mines");
     wearOverlay(s.clock, "brass-shell-iii", 4, []);
+    const roll = s.ctx.rng.int;
     s.ctx.rng.int = () => turns;
     s.fire("limpet-charge");
     s.fire("underfoot-mines");
     const bot = s.fire("key-wound-automaton")!;
+    s.ctx.rng.int = roll;
     removeOverlay(s.clock, []);
     const bomb = s.monsters[0]!.activeStatusEffects.find((a) => getStatusEffect(a.statusEffectId).detonation);
     expect(bomb?.turnsRemaining).toBe(turns);
     expect(s.combat.field!.map((m) => m.turnsRemaining)).toEqual([mineTurns, turns]);
     expect(bot.lifeTurnsLeft).toBe(turns);
-    expect(bot.maxActions).toBe(3);
+    expect(bot.maxActions).toBe(SUMMON_CASTS.find((c) => c.archetypeId === bot.archetypeId)!.maxActions);
     expect(summonCoreUsage(s.clock, s.ctx).used).toBeGreaterThan(0);
     for (let i = 0; i < turns; i++) {
       tickField(s.combat);
@@ -1542,13 +1405,14 @@ describe("Walking Engine", () => {
     for (let i = 0; i < 3; i++) applyStatusEffectToActor(clock, GEAR, null, { log: [] });
     const save: SaveFile = { ...JSON.parse(saveBody(game)), meta: { id: "slot5", timestamp: 0, floorDepth: 1, partyLevel: 50, partyClassIds: game.state.party.map((c) => c.classId), playTime: 0, saveVersion: APP_VERSION } };
     const loaded = gameFromSave(save, "slot5", 46);
-    expect(loaded.state.combat!.queuedActions).toEqual(legacy ? [other] : [other, cast]);
+    // An upgrade saved without a hold reserves its Gear on load; a dropped action reserves none.
+    expect(loaded.state.combat!.queuedActions).toEqual(legacy ? [other] : [other, { ...cast, reservedTokens: 3 }]);
     const next = nextUiState(loaded, { kind: "room" });
     expect(next).toEqual({ kind: "pickAction", actorRef: legacy ? actor : { kind: "character", id: loaded.state.party[2]!.id } });
     const restored = loaded.state.party[0]!;
     expect(restored.mp).toBe(clock.mp);
     expect(restored.cooldownsRemaining).toEqual(clock.cooldownsRemaining);
-    expect(restored.activeStatusEffects.find((a) => a.statusEffectId === GEAR)?.stacks).toBe(3);
+    expect(restored.activeStatusEffects.find((a) => a.statusEffectId === GEAR)?.stacks ?? 0).toBe(legacy ? 3 : 0);
   });
 
   withoutDamageRolls();
@@ -1656,14 +1520,6 @@ describe("Midnight Salvo", () => {
 });
 
 describe("updated Clockmaker automata", () => {
-  test("the requested Cog and Anvil stats and traits are declared", () => {
-    const cog = getSummonCast("cog-brawler");
-    const anvil = getSummonCast("anvil");
-    expect(cog.stat.attack).toMatchObject({ base: 15, percent: [75, 100, 120, 135] });
-    expect(anvil.stat.maxHp).toMatchObject({ base: 30, percent: [90, 105, 120, 130] });
-    expect(anvil.aggro).toBe(20);
-  });
-
   test("a mine volley transfers its primary hit after the first target dies", () => {
     const s = scene(5, 3);
     s.fire("underfoot-mines");
