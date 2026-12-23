@@ -287,7 +287,7 @@ function tryTriggerOverwatch(monsterRef: CombatantRef, combat: CombatState, ctx:
       }
       // Before the accuracy roll: a missed shot still marks its target.
       noteBasicAttack(combat, watcher, target);
-      if (!rollHits(watcher, () => ctx.rng.next())) {
+      if (!rollHits(watcher, target, ctx.party, () => ctx.rng.next())) {
         noteMiss(combat, target);
         expireStatusEffect(watcher, active, { log: combat.log });
         combat.log.push({ text: t("combat.overwatchMiss", { actor: watcher.name, target: target.name }), kind: "info" });

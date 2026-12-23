@@ -42,6 +42,7 @@ const COMBAT_STAT_LABEL: Record<CombatStat, string> = {
   defense: t("ui.statLabelDefense"),
   aggro: t("ui.statLabelAggro"),
   speed: t("ui.statLabelSpeed"),
+  accuracy: t("ui.statLabelAccuracy"),
   magicPower: t("ui.statLabelMagicPower"),
   maxHp: t("ui.statLabelMaxHp"),
 };

@@ -2,12 +2,15 @@ import { expect, test } from "bun:test";
 import { getArtifact } from "../src/data/artifacts";
 import { artifactStatBoostSum } from "../src/engine/artifacts";
 import { characterBaseStats, recomputeCharacterStats } from "../src/engine/party";
-import type { ArtifactStatPackage } from "../src/types";
+import { getClass } from "../src/data/classes";
+import { STATUS_EFFECTS } from "../src/data/statusEffects";
+import { applyStatusEffectToActor, expireStatusEffect } from "../src/engine/statuses";
+import type { ArtifactStatPackage, StatusEffectDefinition } from "../src/types";
 import { artifactFixtures, makeCtx, pinData } from "./helpers";
 import { BALANCE } from "../src/data/balanceConfig";
 
 pinData(
-  [BALANCE.artifacts, { permanentSpeedBonusCap: 6 }],
+  [BALANCE.artifacts, { permanentSpeedBonusCap: 6, permanentAccuracyBonusCap: 8 }],
 );
 
 function withPackage(packageStats: ArtifactStatPackage, check: () => void): void {
@@ -61,5 +64,44 @@ test("positive Artifact speed is capped before penalties and max-HP growth does 
   } finally {
     if (original) slower.statPackage = original;
     else delete slower.statPackage;
+  }
+});
+
+test("a negative artifact accuracy stays outside the cap", () => {
+  const { ctx } = makeCtx();
+  const owner = ctx.party[0]!;
+  const base = { ...characterBaseStats(owner), speed: owner.speed };
+  const dimmer = getArtifact("worn-wooden-shield");
+  const original = dimmer.statPackage;
+  dimmer.statPackage = { accuracy: -1 };
+  try {
+    owner.equippedArtifacts = artifactFixtures("iron-gauntlet", "iron-gauntlet", "worn-wooden-shield");
+    withPackage({ accuracy: 5 }, () => expect(artifactStatBoostSum(owner, base).accuracy).toBe(7));
+  } finally {
+    if (original) dimmer.statPackage = original;
+    else delete dimmer.statPackage;
+  }
+});
+
+test("artifact accuracy stops at its cap and a status adds on top", () => {
+  const { ctx } = makeCtx();
+  const owner = ctx.party[0]!;
+  const base = getClass(owner.classId).baseAccuracy;
+  const status: StatusEffectDefinition = { id: "fx-sharp-eye", name: "Fixture Sharp Eye", description: "x", perTurnEffects: [{ kind: "modifyCombatStat", combatStat: "accuracy", amount: 6 }] };
+  STATUS_EFFECTS.push(status);
+  try {
+    owner.equippedArtifacts = artifactFixtures("iron-gauntlet", "iron-gauntlet");
+    withPackage({ accuracy: 5 }, () => {
+      recomputeCharacterStats(owner, 100, null);
+      expect(owner.accuracy).toBe(base + 8);
+      applyStatusEffectToActor(owner, status.id, 2, { log: [] });
+      expect(owner.accuracy).toBe(base + 8 + 6);
+      recomputeCharacterStats(owner, 100, null);
+      expect(owner.accuracy).toBe(base + 8 + 6);
+      expireStatusEffect(owner, owner.activeStatusEffects.find((s) => s.statusEffectId === status.id)!, { log: [] });
+      expect(owner.accuracy).toBe(base + 8);
+    });
+  } finally {
+    STATUS_EFFECTS.splice(STATUS_EFFECTS.indexOf(status), 1);
   }
 });

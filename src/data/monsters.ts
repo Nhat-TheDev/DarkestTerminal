@@ -59,6 +59,9 @@ export function assertMonsterDataConsistent(archetypes: MonsterArchetype[]): voi
     if (!/^[A-Z]{3}$/.test(archetype.style?.abbr ?? "") || !/^#[0-9a-f]{6}$/i.test(archetype.style?.color ?? "")) {
       throw new Error(`data/monsters.json: "${archetype.id}" needs a "style" with a 3-letter uppercase "abbr" and a "#rrggbb" "color"`);
     }
+    if (!Number.isInteger(archetype.baseAccuracy) || archetype.baseAccuracy < 0) {
+      throw new Error(`data/monsters.json: "${archetype.id}" needs a "baseAccuracy" that is a non-negative whole number`);
+    }
     for (const role of archetype.roles) {
       if (!validTiers.includes(role)) {
         throw new Error(`data/monsters.json: "${archetype.id}" has unknown role "${role}"`);

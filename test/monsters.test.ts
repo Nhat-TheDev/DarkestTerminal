@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { spawnMonster, MONSTER_ARCHETYPES, MONSTER_SKILLS, MONSTER_TYPE_MULTIPLIER, assertMonsterKitConsistent } from "../src/data/monsters";
+import { spawnMonster, MONSTER_ARCHETYPES, MONSTER_SKILLS, MONSTER_TYPE_MULTIPLIER, assertMonsterKitConsistent, assertMonsterDataConsistent } from "../src/data/monsters";
 import { monsterGrowthBonus, monsterDepthBuffPercent, MONSTER_DEPTH_BUFF_STAT_COEFFICIENTS } from "../src/data/levelGrowth";
 import { resolveRaceProfile } from "../src/data/monsterRaces";
 
@@ -175,5 +175,17 @@ describe("assertMonsterKitConsistent", () => {
     expect(() => assertMonsterKitConsistent([kitOf() as any], [telegraph as any])).toThrow(/elite weights/);
     const onEnter = kitOf({ actionWeights: { normal: { basicAttack: 1 }, elite: { basicAttack: 1 }, boss: { "x-skill": 1 } }, phases: [{ tier: "boss", hpBelowPercent: 50, weights: { basicAttack: 1 }, onEnterSkillId: "x-skill" }] });
     expect(() => assertMonsterKitConsistent([onEnter as any], [telegraph as any])).toThrow(/onEnterSkillId/);
+  });
+});
+
+describe("base stats of every monster", () => {
+  test("a monster without a whole, non-negative baseAccuracy is refused", () => {
+    for (const baseAccuracy of [undefined, -1, 1.5, "12"]) {
+      expect(() => assertMonsterDataConsistent([{ ...structuredClone(MONSTER_ARCHETYPES[0]!), baseAccuracy } as never])).toThrow("baseAccuracy");
+    }
+  });
+
+  test("base HP of every monster is a multiple of 5", () => {
+    for (const a of MONSTER_ARCHETYPES) expect([a.id, a.baseHp % 5]).toEqual([a.id, 0]);
   });
 });

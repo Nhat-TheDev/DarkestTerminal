@@ -18,6 +18,7 @@ import {
   isActorAlive,
   resolveSkillEffect,
   rollHits,
+  missText,
   rollLosesControl,
   type Actor,
 } from "./resolver";
@@ -34,7 +35,7 @@ import {
   type EngineContext,
 } from "./combatRefs";
 import { expireSummonIfDone, pruneDeadSummons, rolledSummonCast, summonCastUnavailable } from "./combatSummons";
-import { addDice } from "./combatHits";
+import { addDice, withAccuracyBonus } from "./combatHits";
 import { hasOwnPopulation, applySkillEffects } from "./combatCast";
 import { placeFieldStatus } from "./combatDevices";
 import { actionDefinition, channelStatus, orderableSummons } from "./combatQueue";
@@ -555,15 +556,16 @@ export function runSummonTurn(ref: CombatantRef, combat: CombatState, ctx: Engin
     const target = locked.find((m) => m.id === summon.lockedTargetId) ?? (locked.length ? locked.sort((a, b) => a.hp - b.hp)[0]! : getActorByRef(ctx.rng.pick(enemies), ctx) as Monster);
     if (archetype.targetLowestHp) summon.lockedTargetId = target.id;
     noteBasicAttack(combat, summon, target);
-    if (!rollHits(summon, () => ctx.rng.next())) {
+    if (!rollHits(summon, target, ctx.party, () => ctx.rng.next())) {
       noteMiss(combat, target);
-      combat.log.push({ text: t("combat.missedFear", { source: summon.name, target: target.name }), kind: "info" });
+      combat.log.push({ text: missText(summon, target), kind: "info" });
     } else {
       combat.log.push({ text: t("combat.basicAttack", { actor: summon.name, target: target.name }), kind: "attack" });
       resolveSkillEffect({ kind: "damage", amount: 0 }, summon, target, { log: combat.log, party: ctx.party, nativeSummonMultiplier: ctx.artifactSummonMultiplier?.(summon.ownerId), rollDamage: () => ctx.rng.next() });
       const onHit = archetype.basicAttackOnHit;
-      if (onHit && isActorAlive(target) && ctx.rng.chance(onHit.chance)) {
-        resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: onHit.statusEffectId, durationTurns: onHit.durationTurns }, summon, target, { log: combat.log });
+      if (onHit && isActorAlive(target)) {
+        const rider = withAccuracyBonus({ kind: "applyStatusEffect", ...onHit }, summon, target, false, ctx);
+        if (ctx.rng.chance(rider.chance!)) resolveSkillEffect(rider, summon, target, { log: combat.log });
       }
     }
   }

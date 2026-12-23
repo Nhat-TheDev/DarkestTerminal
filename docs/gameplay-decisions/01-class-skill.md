@@ -14,7 +14,7 @@ A character who lands a basic attack recovers `combat.basicAttackMpPercent` (1%)
 
 ### Stat shape (level 1)
 
-Class stats: **attack** (`attack`), **magic power** (`magicPower` — see below), **defense** (`defense`), **HP** (`maxHp`), **mana** (`maxMp`), **aggro** (`aggro` — the weight used when a monster picks its target, see `02-monster.md` section 2), **speed** (`speed` — priority for acting first, see `docs/technical-decisions.md` §2). Level-1 values for all 12 classes: `data/classes.json`.
+Class stats: **attack** (`attack`), **magic power** (`magicPower` — see below), **defense** (`defense`), **HP** (`maxHp`), **mana** (`maxMp`), **aggro** (`aggro` — the weight used when a monster picks its target, see `02-monster.md` section 2), **speed** (`speed` — priority for acting first, see `docs/technical-decisions.md` §2), **accuracy** (`accuracy` — landing attacks on fast targets, see `04-fear-combat.md` §4.4). Level-1 values for every class: `data/classes.json`.
 
 - Knight has high `maxHp` and `defense`, `aggro` second only to the Paladin's, and low `speed` (it acts late). On top of the hits its aggro draws, Interpose, Watchful and Engage pull blows meant for others onto it; the Paladin still holds the party's top aggro.
 - Mage has the lowest `defense`, low `aggro` (only the Summoner's is lower) and decent `speed`; it has the highest `magicPower`, and its `attack` is among the lowest, alongside the other casters (Plague Doctor, Warlock, Summoner) — Mage's damage carry comes from its spell skills (section 1.3.2), not its basic attack.
@@ -28,23 +28,23 @@ Current values for every class, generated from `data/classes.json`:
 <!-- docs:begin classStats -->
 *Generated from `data/classes.json` by `bun run docs:sync`. Do not edit.*
 
-| Class | Max HP | Max MP | Attack | Defense | Magic power | Aggro | Speed |
-|---|---|---|---|---|---|---|---|
-| Knight | 130 | 30 | 12 | 12 | 0 | 20 | 8 |
-| Mage | 75 | 60 | 3 | 5 | 16 | 8 | 10 |
-| Rogue | 105 | 40 | 18 | 6 | 0 | 10 | 21 |
-| Acolyte | 95 | 50 | 0 | 10 | 12 | 11 | 10 |
-| Viking | 100 | 30 | 19 | 6 | 8 | 16 | 11 |
-| Plague Doctor | 85 | 60 | 0 | 6 | 15 | 8 | 11 |
-| Archer | 90 | 45 | 18 | 8 | 0 | 9 | 13 |
-| Ninja | 115 | 45 | 12 | 8 | 0 | 8 | 16 |
-| Summoner | 85 | 55 | 0 | 7 | 16 | 7 | 10 |
-| Jester | 100 | 40 | 10 | 6 | 10 | 10 | 18 |
-| Paladin | 125 | 30 | 9 | 10 | 8 | 22 | 5 |
-| Warlock | 80 | 55 | 3 | 6 | 15 | 8 | 10 |
-| Bard | 95 | 60 | 0 | 8 | 9 | 7 | 15 |
-| Clockmaker | 105 | 48 | 14 | 8 | 0 | 8 | 11 |
-| Druid | 95 | 55 | 7 | 7 | 7 | 8 | 10 |
+| Class | Max HP | Max MP | Attack | Defense | Magic power | Aggro | Speed | Accuracy |
+|---|---|---|---|---|---|---|---|---|
+| Knight | 135 | 30 | 12 | 12 | 0 | 20 | 8 | 8 |
+| Mage | 75 | 60 | 3 | 5 | 16 | 8 | 10 | 13 |
+| Rogue | 105 | 40 | 18 | 6 | 0 | 10 | 21 | 14 |
+| Acolyte | 95 | 50 | 0 | 10 | 12 | 11 | 10 | 11 |
+| Viking | 100 | 30 | 20 | 6 | 8 | 16 | 11 | 8 |
+| Plague Doctor | 85 | 60 | 0 | 6 | 15 | 8 | 11 | 13 |
+| Archer | 85 | 45 | 18 | 8 | 0 | 9 | 13 | 18 |
+| Ninja | 110 | 45 | 12 | 8 | 0 | 8 | 16 | 16 |
+| Summoner | 85 | 55 | 0 | 7 | 16 | 7 | 10 | 12 |
+| Jester | 105 | 40 | 10 | 6 | 10 | 10 | 18 | 8 |
+| Paladin | 130 | 30 | 9 | 10 | 8 | 22 | 5 | 7 |
+| Warlock | 80 | 55 | 3 | 6 | 15 | 8 | 10 | 13 |
+| Bard | 95 | 60 | 0 | 8 | 9 | 7 | 15 | 11 |
+| Clockmaker | 105 | 45 | 14 | 8 | 0 | 8 | 11 | 16 |
+| Druid | 95 | 55 | 7 | 7 | 7 | 8 | 10 | 12 |
 <!-- docs:end -->
 
 #### The `magicPower` stat and the `isMagic` flag
@@ -74,12 +74,12 @@ property of any `damage`-shaped effect, not something scoped to `perTurnEffects`
 
 Comparing "how much stronger/weaker is this class than that one" at base stats (level 1) can't just add up `attack + defense + maxHp + maxMp + magicPower` directly — 1 point in each stat isn't worth the same amount.
 
-**Conversion source**: use the per-level-up growth rate of the first tier from the shared growth table (`06-level-system.md` §6.3, `data/level-growth.json` → `tiers[0]`). Since this is a shared curve across every class (before multiplying by `growthWeights`), treat it as though the original design already defines its own **conversion rate**: tier-1's `attack` rate ⇔ tier-1's `defense` rate ⇔ tier-1's `maxHp` rate ⇔ tier-1's `maxMp` rate ⇔ tier-1's `magicPower` rate, all equal to **1 "balance point"**. `speed` never scales with level, so it has no `tier1` rate to derive a conversion constant from — instead it uses the same hand-picked `speedRate = 12` constant that `MonsterBalancePoints` uses (`02-monster.md` "Monster Balance Points"), so char and monster BalancePoints stay on one consistent scale.
+**Conversion source**: use the per-level-up growth rate of the first tier from the shared growth table (`06-level-system.md` §6.3, `data/level-growth.json` → `tiers[0]`). Since this is a shared curve across every class (before multiplying by `growthWeights`), treat it as though the original design already defines its own **conversion rate**: tier-1's `attack` rate ⇔ tier-1's `defense` rate ⇔ tier-1's `maxHp` rate ⇔ tier-1's `maxMp` rate ⇔ tier-1's `magicPower` rate, all equal to **1 "balance point"**. `speed` and `accuracy` never scale with level, so they have no `tier1` rate to derive a conversion constant from — instead each uses a hand-picked constant, `speedRate = 12` and `accuracyRate = 12` (accuracy uses the same hand-picked value as speed), the ones `MonsterBalancePoints` uses (`02-monster.md` "Monster Balance Points"), so char and monster BalancePoints stay on one consistent scale.
 
-**Formula shape** (divide each stat by its tier-1 rate — or `speedRate` for `speed` — then sum):
+**Formula shape** (divide each stat by its tier-1 rate — or `speedRate` for `speed` and `accuracyRate` for `accuracy` — then sum):
 
 ```
-BalancePoints = attack/tier1.attack + defense/tier1.defense + maxHp/tier1.maxHp + maxMp/tier1.maxMp + magicPower/tier1.magicPower + speed/speedRate
+BalancePoints = attack/tier1.attack + defense/tier1.defense + maxHp/tier1.maxHp + maxMp/tier1.maxMp + magicPower/tier1.magicPower + speed/speedRate + accuracy/accuracyRate
 ```
 
 `aggro` is not part of the formula.
@@ -93,22 +93,22 @@ Balance Points of each class against the roster average, scored with the formula
 
 | Class | Balance points | Against the roster average |
 |---|---|---|
-| Knight | 25.0 | −0.1% |
-| Mage | 25.0 | +0.2% |
-| Rogue | 24.9 | −0.2% |
-| Acolyte | 25.0 | −0.1% |
-| Viking | 25.1 | +0.3% |
-| Plague Doctor | 25.0 | +0.1% |
-| Archer | 25.0 | +0.1% |
-| Ninja | 25.0 | +0.3% |
-| Summoner | 24.9 | −0.3% |
-| Jester | 25.0 | +0.0% |
-| Paladin | 25.0 | +0.1% |
-| Warlock | 24.7 | −1.0% |
-| Bard | 25.0 | +0.2% |
-| Clockmaker | 25.1 | +0.4% |
-| Druid | 25.0 | −0.1% |
-| Roster average | 25.0 | — |
+| Knight | 26.0 | −0.0% |
+| Mage | 26.1 | +0.5% |
+| Rogue | 26.1 | +0.4% |
+| Acolyte | 25.9 | −0.5% |
+| Viking | 26.1 | +0.3% |
+| Plague Doctor | 26.1 | +0.3% |
+| Archer | 26.2 | +0.6% |
+| Ninja | 26.0 | +0.1% |
+| Summoner | 25.9 | −0.3% |
+| Jester | 26 | +0.0% |
+| Paladin | 26.0 | −0.1% |
+| Warlock | 25.8 | −0.7% |
+| Bard | 26.0 | −0.1% |
+| Clockmaker | 25.9 | −0.3% |
+| Druid | 26.0 | −0.1% |
+| Roster average | 26.0 | — |
 <!-- docs:end -->
 
 ## 1.2 Basic attack (every class, slot 0)
@@ -389,7 +389,7 @@ Plague Doctor's other debuffs (`burning`, `poisoned`, `weakened`) are the shared
 }
 ```
 
-`blinded` reduces the bearer's own chance to land its attacks/skills by a flat percentage for the duration, rather than weakening its `attack` stat — thematically "can't see" means "misses more", not "hits softer". The field is `StatusEffectDefinition.accuracyPenaltyPercent?: number`, read by `rollHits()` (`src/engine/damageMath.ts`) from the source's active statuses whether the source is a character or a monster, combined with the fear-based penalty when both apply and clamped to 100%. Fear only applies to characters, so a status like `blinded` is what gives a *monster* a chance to miss.
+`blinded` reduces the bearer's own chance to land its attacks/skills by a flat percentage for the duration, rather than weakening its `attack` stat — thematically "can't see" means "misses more", not "hits softer". The field is `StatusEffectDefinition.accuracyPenaltyPercent?: number`, read by `rollHits()` (`src/engine/damageMath.ts`) from the source's active statuses whether the source is a character or a monster, combined with the fear-based penalty when both apply and clamped to 100%. The combined penalty multiplies the gap chance from accuracy against speed (`04-fear-combat.md` §4.4). Fear only applies to characters, so a status like `blinded` is the only accuracy penalty a *monster* can carry.
 
 `isHelpfulStatusEffect()` (`src/engine/statusRoles.ts`) counts any status with `accuracyPenaltyPercent` set as harmful: `blinded` has none of the other harmful markers (`stuns`/`vulnerableTo`, a `damage` `perTurnEffect`, a negative `modifyCombatStat`), so without that check it would read as a buff.
 

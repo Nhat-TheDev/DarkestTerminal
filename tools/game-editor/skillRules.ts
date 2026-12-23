@@ -40,5 +40,5 @@ export const SKILL_RULES = {
     removeStatusEffect: {},
     modifyStat: { stat: "fear", amount: 0 },
   } as Record<string, Record<string, unknown>>,
-  effectSelectFields: { stat: ["fear", "satiety"], combatStat: ["attack", "defense", "aggro", "speed", "magicPower", "maxHp"] } as Record<string, string[]>,
+  effectSelectFields: { stat: ["fear", "satiety"], combatStat: ["attack", "defense", "aggro", "speed", "accuracy", "magicPower", "maxHp"] } as Record<string, string[]>,
 };

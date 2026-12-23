@@ -118,19 +118,19 @@ it can only ever help, never hurt.
 The 2 roll points it intercepts, both in
 `applySkillEffects` (`src/engine/combatCast.ts`):
 
-1. **The fear-accuracy roll** (`rollHits`, `src/engine/damageMath.ts`) —
+1. **The hit roll** (`rollHits`, `src/engine/damageMath.ts`) —
    rolled once per enemy the wearer targets (skipped entirely for
    ultimates, which already always hit — `04-fear-combat.md` §4.1 — so
    `alwaysHit` has nothing to add there). A single-target skill only ever
    has 1 enemy in its target list, so this looks like "once per skill
    use" for those, but it's the identical per-target mechanism an AoE
    skill uses to roll separately for each enemy it hits (`04-fear-combat.md`
-   §4.1) — not a coarser, once-per-activation check. This is the roll fear
-   tiers Uneasy/Panicked/Broken already impose a miss chance on
-   (`getFearAccuracyPenalty`, capped at 20% — `04-fear-combat.md` §4); at
-   Calm, this roll never misses to begin with, so `alwaysHit` adds nothing
-   there either. Its real value against this roll only shows up once the
-   wearer is already at least Uneasy.
+   §4.1) — not a coarser, once-per-activation check. The roll weighs the
+   wearer's accuracy against the target's speed, then Fear
+   (`getFearAccuracyPenalty` — `04-fear-combat.md` §4) and status accuracy
+   penalties (§4.4), so a Calm wearer can miss too and `alwaysHit` has value
+   at every Fear tier. It adds nothing only when the hit is already certain:
+   accuracy far enough above the target's speed, and no penalty.
 2. **The per-effect chance roll** (`effect.chance` on a `SkillEffect`,
    checked once per effect per target inside `applySkillEffects`) — this
    is what gates most class skills' debuff/status-application effects
@@ -138,7 +138,9 @@ The 2 roll points it intercepts, both in
    **independently for every qualifying effect on every target**, at the
    exact same per-target granularity as point 1 above — so a
    multi-target or multi-effect skill re-rolls `alwaysHit` fresh each
-   time, exactly like the underlying roll it's guarding already does.
+   time, exactly like the underlying roll it's guarding already does. For a
+   harmful status on the other side, the chance being rolled already
+   carries the accuracy bonus (`04-fear-combat.md` §4.5).
 
 **Explicitly out of scope** (not intercepted, to keep the mechanic's
 footprint to the 2 rolls actually named "hit" and "debuff chance" in the
@@ -147,7 +149,7 @@ the *target's* own `dodgeChance` roll against the wearer's attack (that's
 the target's evasion, not the wearer's accuracy); any Artifact/Ability
 `poisonOnHit`-style on-hit rider, which resolves through its own
 dedicated engine hook (`07-items-artifacts.md` §7.2), not through
-`SkillEffect.chance`; and monster accuracy (this only ever applies to a
+`SkillEffect.chance`; and monsters' rolls (this only ever applies to a
 Character wearer's own actions, mirroring how every other Group 2 effect
 in this system is scoped to "the exact character wearing it").
 

@@ -112,6 +112,7 @@ export interface MonsterArchetype {
   baseAttack: number;
   baseDefense: number;
   baseSpeed: number;
+  baseAccuracy: number;
   monsterType: MonsterType;
   aiPattern: MonsterAiPattern;
   /** How its basic attack, and any skill without its own `attackRange`, reaches a target. */

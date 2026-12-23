@@ -58,7 +58,7 @@ export interface ArtifactScaledStat {
 
 export type ArtifactStatPackage = Partial<
   Record<"attack" | "defense" | "magicPower" | "maxHp" | "maxMp", ArtifactScaledStat> &
-  Record<"speed" | "aggro", number>
+  Record<"speed" | "accuracy" | "aggro", number>
 >;
 
 export type ArtifactCondition =

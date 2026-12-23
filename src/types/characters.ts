@@ -117,12 +117,15 @@ export interface PassiveSkillDefinition {
   faceStatusIds?: Record<FaceStat, { up: Id; down: Id }>; // the statuses that carry each stat's shift for the cast, one per direction
 }
 
+/** `speed` and `accuracy` never grow: their weights only take up part of a class's total. */
 export interface GrowthWeights {
   attack: number;
   defense: number;
   maxHp: number;
   maxMp: number;
   magicPower: number;
+  speed: number;
+  accuracy: number;
 }
 
 export interface GrowthWeightsData {
@@ -162,6 +165,7 @@ export interface CharacterClass {
   baseDefense: number;
   baseAggro: number;
   baseSpeed: number;
+  baseAccuracy: number;
   baseMagicPower: number;
   attackRange: AttackRange;
   /** Its hidden personality (`data/personalities.json`): what it notices, and when its bad side shows in the journal. */
@@ -201,6 +205,7 @@ export interface Character {
   magicPower: number;
   aggro: number;
   speed: number;
+  accuracy: number;
   survival: SurvivalStats;
   unlockedSkillIds: Id[];
   activeStatusEffects: ActiveStatusEffect[];
@@ -235,7 +240,7 @@ export interface FormDefinition {
   /** A character wears one `shape` at a time; an `overlay` lies on top of it for a few turns. */
   kind: "shape" | "overlay";
   /** 100 = unchanged. A shape's percents are of the character's own stats, an overlay's of the stats in the shape beneath. Temporary statuses never count. */
-  statPercent: Record<CombatStat, number>;
+  statPercent: Record<Exclude<CombatStat, "accuracy">, number>;
   combatRole: CombatRole | null;
   attackRange: AttackRange | null;
   /** Replaces the class's basic attack (slot 0). */

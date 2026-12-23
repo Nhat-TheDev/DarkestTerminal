@@ -17,7 +17,7 @@ import { SURVIVAL_STAT_LABEL, applyCombatStatDelta, openWounds, preserveRankToke
 import { isHelpfulStatusEffect, statusCategory } from "./statusRoles";
 
 export { type Actor, isCharacter, isSummon, isMonster, isPlayerSide, isActorAlive, type FearTier, getFearTier, getFearAccuracyPenalty, getFearDamagePenalty, rollLosesControl, type ResolveContext, noteDamageTaken } from "./actors";
-export { artifactDirectDamageExposure, rollHits, damageTakenMultiplier, getCombatStatValue, mitigatedOffense, damageReaction, placedOffense, harmfulStatusCount, highFearHealBonusPercent } from "./damageMath";
+export { artifactDirectDamageExposure, rollHits, missText, damageTakenMultiplier, getCombatStatValue, mitigatedOffense, damageReaction, placedOffense, harmfulStatusCount, highFearHealBonusPercent } from "./damageMath";
 export { applyCombatStatDelta, openWounds, preserveRankTokens, applyStatusEffectToActor, removeStatusStacks, expireStatusEffect } from "./statuses";
 export { isHelpfulStatusEffect, statDirection, statusRole, statusCategory } from "./statusRoles";
 

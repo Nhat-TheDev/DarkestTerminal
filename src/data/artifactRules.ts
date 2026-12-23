@@ -2,11 +2,11 @@ import type { ArtifactDefinition, ArtifactOperation, ArtifactRule, ArtifactStatP
 import { getStatusEffect } from "./statusEffects";
 
 export const ARTIFACT_SCALED_STATS = ["attack", "defense", "maxHp", "maxMp", "magicPower"] as const;
-const STAT_NAMES = new Set<string>([...ARTIFACT_SCALED_STATS, "speed", "aggro"]);
+const STAT_NAMES = new Set<string>([...ARTIFACT_SCALED_STATS, "speed", "accuracy", "aggro"]);
 
 function validateStatPackage(stats: ArtifactStatPackage, id: string): void {
   for (const [stat, scale] of Object.entries(stats)) {
-    const valid = STAT_NAMES.has(stat) && (stat === "speed" || stat === "aggro"
+    const valid = STAT_NAMES.has(stat) && (stat === "speed" || stat === "accuracy" || stat === "aggro"
       ? Number.isInteger(scale)
       : scale && typeof scale === "object" && Number.isInteger(scale.flat) && scale.flat >= 0
         && Number.isFinite(scale.percent) && scale.percent >= 0 && (scale.penalty === undefined || scale.penalty === true));

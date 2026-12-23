@@ -53,13 +53,15 @@ This document intentionally does **not** hand-maintain the resulting character-l
 
 ### 6.8 Class-dependent growth (`growthWeights`)
 
-Each class additionally has `growthWeights: { attack, defense, maxHp, maxMp, magicPower }` in `data/classes.json` — a separate multiplier per stat, applied on top of the **same `growthBonus()` curve** from §6.3:
+Each class additionally has growth weights `{ attack, defense, maxHp, maxMp, magicPower, speed, accuracy }` in `data/growth-weights.json` (`classGrowthWeights`). The first five are a separate multiplier per stat, applied on top of the **same `growthBonus()` curve** from §6.3:
 
 ```
 classGrowthBonus(stat, level, weights) = round(growthBonus(stat, level) × weights[stat])
 ```
 
-`magicPower` is a separate offensive stat for skills flagged `isMagic` (Mage's fire/lightning/ice, Acolyte's holy heal/purge — see `01-class-skill.md` §1.1) — the resolver uses `magicPower` instead of `attack` for exactly those skills; `attack` keeps its usual role for all physical skills. The basic attacks of Mage, Acolyte, Plague Doctor, Summoner and Warlock are flagged `isMagic` and use `magicPower` (`data/classes.json`). Design intent: no class should get more total growth than another — compare the sum of all 5 weights across classes in `data/classes.json` directly rather than trusting a hand-copied total here.
+`magicPower` is a separate offensive stat for skills flagged `isMagic` (Mage's fire/lightning/ice, Acolyte's holy heal/purge — see `01-class-skill.md` §1.1) — the resolver uses `magicPower` instead of `attack` for exactly those skills; `attack` keeps its usual role for all physical skills. The basic attacks of Mage, Acolyte, Plague Doctor, Summoner and Warlock are flagged `isMagic` and use `magicPower` (`data/classes.json`). `speed` and `accuracy` do not grow, so their weights add nothing on a level-up. They take up part of the class's total: each is the class's base value divided by the rate Balance Points use for that stat (`speedRate`, `accuracyRate`, `01-class-skill.md` §1.1), rounded to a twentieth. What is left of the total is split among the five growing stats in the proportions that give the class its shape. Without this, a fast or accurate class would pay for its edge only in level-1 stats, a price that fades as every other stat grows while the edge stays.
+
+Every class has the same total over all seven weights (`test/classes.test.ts` checks it). Changing a class's `baseSpeed` or `baseAccuracy` does not move its weights: work out the share again and take the difference from the growing stats, or give it back to them. The game editor shows the total next to the seven fields.
 
 `growthWeights` applies only to characters (`party.ts`); monsters use the unweighted `growthBonus()` for the floor-depth curve itself, weighted separately afterward by `monsterType` (§6.6).
 
@@ -114,7 +116,7 @@ See §6.12 for Elite/Boss's own skillset. As with §6.7, a TTK comparison betwee
 
 ### 6.12 Elite/Boss kits — one kit per guard-room archetype
 
-Elite and real Boss monsters (not regular monsters, including a guard-room archetype when it spawns in an ordinary combat room) fight with a **kit** declared in data: a handful of skills in `data/monster-skills.json`, listed in the archetype's `skillIds`, with per-tier weights in `data/monsters.json` (`actionWeights.elite` / `actionWeights.boss`). Every guard-room archetype — Skeleton Guard, the nine guard-only archetypes and The Founder (the final boss, shown in game as "What's Left of Him") — has its own kit built around what its `description` says it does; there is no shared strike/cleave/debuff/finisher template any more. Monsters do not go through `queueAction`/MP/cooldowns like the player (they are always "free" and always hit — the invariant in `resolver.ts`); a kit is resolved on the monster's own turn by `runMonsterTurn` (`src/engine/monsterAI.ts`).
+Elite and real Boss monsters (not regular monsters, including a guard-room archetype when it spawns in an ordinary combat room) fight with a **kit** declared in data: a handful of skills in `data/monster-skills.json`, listed in the archetype's `skillIds`, with per-tier weights in `data/monsters.json` (`actionWeights.elite` / `actionWeights.boss`). Every guard-room archetype — Skeleton Guard, the nine guard-only archetypes and The Founder (the final boss, shown in game as "What's Left of Him") — has its own kit built around what its `description` says it does; there is no shared strike/cleave/debuff/finisher template any more. Monsters do not go through `queueAction`/MP/cooldowns like the player (they are always "free"), but they roll to hit as the party does (`04-fear-combat.md` §4.4); a kit is resolved on the monster's own turn by `runMonsterTurn` (`src/engine/monsterAI.ts`).
 
 Design rules the data keeps (the kit data test under `test/` enforces them):
 

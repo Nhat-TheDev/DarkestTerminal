@@ -135,7 +135,9 @@ export function statRows(label: string, shown: string, base: number, status: num
   return lines;
 }
 
-function liveStatRows(monster: Monster): TextChunk[][] {
+const accuracyRows = (accuracy: number): TextChunk[][] => statRows(t("ui.characterInfoStatAccuracy"), String(accuracy), accuracy, 0, PALETTE.text);
+
+function liveStatRows(monster: Monster, archetype: MonsterArchetype): TextChunk[][] {
   const status = (stat: CombatStat) => activeStatusCombatStatSum(monster, stat);
   const hpStatus = status("maxHp");
   return [
@@ -143,6 +145,7 @@ function liveStatRows(monster: Monster): TextChunk[][] {
     ...(["attack", "defense", "speed"] as const).flatMap((stat) =>
       statRows(t(STAT_LABEL_KEY[stat]), String(monster[stat]), monster[stat] - status(stat), status(stat), PALETTE.text)
     ),
+    ...accuracyRows(archetype.baseAccuracy),
   ];
 }
 
@@ -198,7 +201,7 @@ export function renderMain(game: Game, ui: MonsterInfoUiState, width: number): S
   if (monster.hp <= 0) {
     lines.push([colorChunk(t("ui.monsterFallenLine"), PALETTE.dead)]);
   } else {
-    lines.push(...liveStatRows(monster));
+    lines.push(...liveStatRows(monster, archetype));
     const toxicityMax = toxicityCap(game.state.party);
     if (toxicityMax !== undefined) {
       lines.push(toxicityChunks(monster.toxicity?.value ?? 0, toxicityMax), ...detail(t("ui.toxicityDescription"), width));
@@ -258,6 +261,7 @@ function renderEntry(archetype: MonsterArchetype, width: number): TextChunk[][] 
   lines.push(...statRows(t("ui.characterInfoStatAttack"), String(archetype.baseAttack), archetype.baseAttack, 0, PALETTE.text));
   lines.push(...statRows(t("ui.characterInfoStatDefense"), String(archetype.baseDefense), archetype.baseDefense, 0, PALETTE.text));
   lines.push(...statRows(t("ui.characterInfoStatSpeed"), String(archetype.baseSpeed), archetype.baseSpeed, 0, PALETTE.text));
+  lines.push(...accuracyRows(archetype.baseAccuracy));
   lines.push([colorChunk(t("ui.monsterBaseStatsNote"), PALETTE.dim)]);
   lines.push([]);
   lines.push(...skillLines(skillsFor(archetype, null), catalogSkillHead, width));

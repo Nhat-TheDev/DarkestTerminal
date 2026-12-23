@@ -368,6 +368,7 @@ export function renderMain(game: Game, ui: CharacterInfoUiState): StyledText | s
     ...statLines(t("ui.characterInfoStatDefense"), stats.defense, character.defense),
     ...statLines(t("ui.characterInfoStatMagicPower"), stats.magicPower, character.magicPower),
     ...statLines(t("ui.characterInfoStatSpeed"), stats.speed, character.speed),
+    ...statLines(t("ui.characterInfoStatAccuracy"), stats.accuracy, character.accuracy),
     ...statLines(t("ui.characterInfoStatAggro"), stats.aggro, character.aggro),
     [],
     [colorChunk(t("ui.characterInfoPassiveLabel"), PALETTE.title)],

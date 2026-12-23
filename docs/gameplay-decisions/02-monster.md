@@ -8,7 +8,7 @@
 
 ### Scaling formula by floor depth (`floorDepth`, floor 1 = depth 1)
 
-Current implementation: `monsterGrowthBonus(stat, floorDepth, typeWeight)` (`src/data/levelGrowth.ts`), which is `growthBonusForDepth(stat, floorDepth)` times the archetype's type weight below, using the same tapered curve as characters — see `06-level-system.md` **§6.3/§6.6**. `speed = baseSpeed` (does not scale with floor).
+Current implementation: `monsterGrowthBonus(stat, floorDepth, typeWeight)` (`src/data/levelGrowth.ts`), which is `growthBonusForDepth(stat, floorDepth)` times the archetype's type weight below, using the same tapered curve as characters — see `06-level-system.md` **§6.3/§6.6**. `speed = baseSpeed` (does not scale with floor). `baseAccuracy` does not scale either and is not copied onto the instance: it is read from the archetype, the same at every tier.
 
 This is the archetype → instance formula, used when spawning monsters into `Room.monsterIds`; the `attack/defense/hp/maxHp/speed` fields on a `Monster` are always the resolved values — the formula itself is never stored.
 
@@ -412,15 +412,15 @@ Skeleton Guard (triple-role, shared with regular combat) plus the archetypes wit
 
 ### Monster Balance Points
 
-Extends the char "Base stats balancing formula (Balance Points)" (`01-class-skill.md`) to monster archetypes, using the same `speed` term the char formula has — neither char nor monster `speed` scales with level/floor depth (see "Scaling formula by floor depth" above), so there's no `tier1` growth rate to derive a conversion constant from the way `attack`/`defense`/`maxHp` do; both use the same hand-picked `speedRate` instead.
+Extends the char "Base stats balancing formula (Balance Points)" (`01-class-skill.md`) to monster archetypes, using the same `speed` and `accuracy` terms the char formula has — neither scales with level/floor depth (see "Scaling formula by floor depth" above), so there's no `tier1` growth rate to derive a conversion constant from the way `attack`/`defense`/`maxHp` do; both formulas use the same hand-picked `speedRate` and `accuracyRate` instead.
 
 **Formula**:
 
 ```
-MonsterBalancePoints = baseAttack/tier1.attack + baseDefense/tier1.defense + baseHp/tier1.maxHp + baseSpeed/speedRate
+MonsterBalancePoints = baseAttack/tier1.attack + baseDefense/tier1.defense + baseHp/tier1.maxHp + baseSpeed/speedRate + baseAccuracy/accuracyRate
 ```
 
-using the same `tier1` rates as the char formula (`data/level-growth.json` → `tiers[0]`), plus `speedRate`, a hand-picked constant in `tools/game-editor/calc.ts` (not derived from any growth table; there isn't a `tier1`-equivalent for speed to derive one from). It sits a little above the pooled average `baseSpeed` across every monster archetype and character class (`data/monsters.json`, `data/classes.json`). `maxMp`/`magicPower` terms from the char formula are dropped entirely (not set to 0) since monster archetypes don't carry those stats.
+using the same `tier1` rates as the char formula (`data/level-growth.json` → `tiers[0]`), plus `speedRate`, a hand-picked constant in `tools/game-editor/calc.ts` (not derived from any growth table; there isn't a `tier1`-equivalent for speed to derive one from), and `accuracyRate`, which uses the same hand-picked value as `speedRate`. `speedRate` sits a little above the pooled average `baseSpeed` across every monster archetype and character class (`data/monsters.json`, `data/classes.json`). `maxMp`/`magicPower` terms from the char formula are dropped entirely (not set to 0) since monster archetypes don't carry those stats.
 
 This formula is computed off raw `baseAttack`/`baseDefense`/`baseHp` and deliberately ignores `monsterType` — the type multiplier only reshapes the *scaled instance* (see "Monster type" above), so it doesn't shift an archetype's base-stat BalancePoints or its tier band.
 
@@ -428,14 +428,14 @@ This formula is computed off raw `baseAttack`/`baseDefense`/`baseHp` and deliber
 
 | Tier | Target BalancePoints | Tolerance |
 |---|---|---|
-| weak | 14 | ±0.3 <!-- docs:intent --> |
-| medium | 17 | ±0.4 <!-- docs:intent --> |
-| strong | 20 | ±0.5 <!-- docs:intent --> |
-| Elite/Boss (archetypes with no `normal` role) | 24 | ±1 <!-- docs:intent --> |
+| weak | 14.9 | ±0.3 <!-- docs:intent --> |
+| medium | 17.9 | ±0.4 <!-- docs:intent --> |
+| strong | 20.9 | ±0.5 <!-- docs:intent --> |
+| Elite/Boss (archetypes with no `normal` role) | 24.9 | ±1 <!-- docs:intent --> |
 
 An archetype with the `normal` role is judged against its own `powerTier` band, so Skeleton Guard — the triple-role archetype shared with regular combat — sits in the strong band, not the Elite/Boss one; the game editor's Rebalance tab groups its tier averages the same way. The final boss (`finalBoss: true`) is outside the Elite/Boss band: its base stats sit well above it.
 
-Same caveat as "Balance verification" below: don't hand-maintain a per-archetype BalancePoints table here — `baseAttack`/`baseDefense`/`baseHp`/`baseSpeed` drift independently as tuning continues. Recompute `MonsterBalancePoints` against the current `data/monsters.json` whenever this needs re-checking (the game-editor tool, `tools/game-editor` — Rebalance tab — surfaces this number directly for both classes and monster archetypes).
+Same caveat as "Balance verification" below: don't hand-maintain a per-archetype BalancePoints table here — `baseAttack`/`baseDefense`/`baseHp`/`baseSpeed`/`baseAccuracy` drift independently as tuning continues. Recompute `MonsterBalancePoints` against the current `data/monsters.json` whenever this needs re-checking (the game-editor tool, `tools/game-editor` — Rebalance tab — surfaces this number directly for both classes and monster archetypes).
 
 ### Balance verification
 

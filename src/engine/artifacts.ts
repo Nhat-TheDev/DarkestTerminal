@@ -66,9 +66,10 @@ function sumOf<K extends ArtifactEffect["kind"]>(character: Character, kind: K, 
 
 type StatBoostStat = Extract<ArtifactEffect, { kind: "statBoost" }>["stat"];
 
-export function artifactStatBoostSum(character: Character, base: Record<StatBoostStat, number>): Record<StatBoostStat, number> {
-  const sums: Record<StatBoostStat, number> = { attack: 0, defense: 0, maxHp: 0, maxMp: 0, magicPower: 0, speed: 0 };
+export function artifactStatBoostSum(character: Character, base: Record<StatBoostStat, number>): Record<StatBoostStat | "accuracy", number> {
+  const sums: Record<StatBoostStat | "accuracy", number> = { attack: 0, defense: 0, maxHp: 0, maxMp: 0, magicPower: 0, speed: 0, accuracy: 0 };
   let positiveSpeed = 0;
+  let positiveAccuracy = 0;
   for (const { effect } of artifactEntries(character)) {
     if (effect.kind !== "statBoost") continue;
     const delta = amountWithFloor(base[effect.stat], effect);
@@ -87,8 +88,12 @@ export function artifactStatBoostSum(character: Character, base: Record<StatBoos
     const speed = stats.speed ?? 0;
     if (speed > 0) positiveSpeed += speed;
     else sums.speed += speed;
+    const accuracy = stats.accuracy ?? 0;
+    if (accuracy > 0) positiveAccuracy += accuracy;
+    else sums.accuracy += accuracy;
   }
   sums.speed += Math.min(positiveSpeed, BALANCE.artifacts.permanentSpeedBonusCap);
+  sums.accuracy += Math.min(positiveAccuracy, BALANCE.artifacts.permanentAccuracyBonusCap);
   return sums;
 }
 

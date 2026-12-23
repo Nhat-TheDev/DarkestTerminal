@@ -1,5 +1,7 @@
 import { artifactWearerDirectDamageBonus } from "./artifactEffects";
-import type { SkillEffect, CombatStat, LogEntry, DamageType, Id } from "../types";
+import type { SkillEffect, CombatStat, LogEntry, DamageType, Id, Character } from "../types";
+import { getArchetype } from "../data/monsters";
+import { t } from "../data/strings";
 import { COMBAT_FX } from "../data/combatFx";
 import { getStatusEffect, statusSatisfiesRequirement } from "../data/statusEffects";
 import { BALANCE } from "../data/balanceConfig";
@@ -16,10 +18,39 @@ function statusAccuracyPenaltyPercent(source: Actor): number {
   return total;
 }
 
-export function rollHits(source: Actor, roll: () => number): boolean {
-  const fearPenalty = isCharacter(source) ? getFearAccuracyPenalty(getFearTier(source.survival.fear)) : 0;
-  const penalty = Math.min(1, fearPenalty + statusAccuracyPenaltyPercent(source) / 100);
-  return roll() >= penalty;
+/** Hit chance, 0 to 1, for a gap of target speed minus attacker accuracy. */
+export function gapHitChance(gap: number): number {
+  const { baseHitPercent, floorHitPercent, neutralBand, floorGap, certainHitGap } = BALANCE.combat.accuracy;
+  const eased = (distance: number, limit: number) => clamp((distance - neutralBand) / (limit - neutralBand), 0, 1) ** 2;
+  const percent = gap > 0
+    ? baseHitPercent - (baseHitPercent - floorHitPercent) * eased(gap, floorGap)
+    : baseHitPercent + (100 - baseHitPercent) * eased(-gap, certainHitGap);
+  return percent / 100;
+}
+
+export function raisedDebuffChance(chance: number, accuracy: number): number {
+  const { debuffThreshold, debuffPercentPerPoint } = BALANCE.combat.accuracy;
+  return Math.min(1, chance * (1 + (Math.max(0, accuracy - debuffThreshold) * debuffPercentPerPoint) / 100));
+}
+
+/** A minion attacks with its owner's accuracy, fallen or not. */
+export function attackAccuracy(source: Actor, party: readonly Character[]): number {
+  if (isCharacter(source)) return source.accuracy;
+  if (isSummon(source)) return party.find((c) => c.id === source.ownerId)!.accuracy;
+  return getArchetype(source.archetypeId).baseAccuracy;
+}
+
+function fearAccuracyPenaltyOf(source: Actor): number {
+  return isCharacter(source) ? getFearAccuracyPenalty(getFearTier(source.survival.fear)) : 0;
+}
+
+export function rollHits(source: Actor, target: Actor, party: readonly Character[], roll: () => number): boolean {
+  const penalty = Math.min(1, fearAccuracyPenaltyOf(source) + statusAccuracyPenaltyPercent(source) / 100);
+  return roll() >= 1 - gapHitChance(target.speed - attackAccuracy(source, party)) * (1 - penalty);
+}
+
+export function missText(source: Actor, target: Actor): string {
+  return t(fearAccuracyPenaltyOf(source) > 0 ? "combat.missedFear" : "combat.missed", { source: source.name, target: target.name });
 }
 
 export function damageMultiplierFor(source: Actor): number {
@@ -39,6 +70,7 @@ export function withPercentOfCurrent(effect: SkillEffect, current: number): numb
 export function getCombatStatValue(actor: Actor, stat: CombatStat): number {
   if (stat === "aggro") return isCharacter(actor) || isSummon(actor) ? actor.aggro : 0;
   if (stat === "magicPower") return isCharacter(actor) || isSummon(actor) ? actor.magicPower : 0;
+  if (stat === "accuracy") return isCharacter(actor) ? actor.accuracy : 0;
   return actor[stat];
 }
 

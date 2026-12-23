@@ -19,6 +19,7 @@ import {
   type GrowthStat,
 } from "../../src/data/levelGrowth";
 import { statsForLevel } from "../../src/engine/party";
+import { gapHitChance } from "../../src/engine/damageMath";
 import { mitigatedOffense, getFearTier, getFearAccuracyPenalty, getFearDamagePenalty, type FearTier } from "../../src/engine/resolver";
 import { createFloor } from "../../src/data/floor";
 import { Rng } from "../../src/engine/rng";
@@ -34,26 +35,28 @@ export function badInput(message: string): { error: string } {
   return { error: message };
 }
 
-/** Hand-picked: speed has no growth curve to derive a rate from. */
+/** Hand-picked: speed and accuracy have no growth curve to derive a rate from. */
 const BALANCE_POINTS_SPEED_RATE = 12;
+const BALANCE_POINTS_ACCURACY_RATE = 12;
 
 function balancePointsRate(stat: GrowthStat): number {
   return growthBonus(stat, 2);
 }
 
-export function characterBalancePoints(base: { attack: number; defense: number; maxHp: number; maxMp: number; magicPower: number; speed: number }): number {
+export function characterBalancePoints(base: { attack: number; defense: number; maxHp: number; maxMp: number; magicPower: number; speed: number; accuracy: number }): number {
   return (
     base.attack / balancePointsRate("attack") +
     base.defense / balancePointsRate("defense") +
     base.maxHp / balancePointsRate("maxHp") +
     base.maxMp / balancePointsRate("maxMp") +
     base.magicPower / balancePointsRate("magicPower") +
-    base.speed / BALANCE_POINTS_SPEED_RATE
+    base.speed / BALANCE_POINTS_SPEED_RATE +
+    base.accuracy / BALANCE_POINTS_ACCURACY_RATE
   );
 }
 
-export function monsterBalancePoints(base: { attack: number; defense: number; hp: number; speed: number }): number {
-  return base.attack / balancePointsRate("attack") + base.defense / balancePointsRate("defense") + base.hp / balancePointsRate("maxHp") + base.speed / BALANCE_POINTS_SPEED_RATE;
+export function monsterBalancePoints(base: { attack: number; defense: number; hp: number; speed: number; accuracy: number }): number {
+  return base.attack / balancePointsRate("attack") + base.defense / balancePointsRate("defense") + base.hp / balancePointsRate("maxHp") + base.speed / BALANCE_POINTS_SPEED_RATE + base.accuracy / BALANCE_POINTS_ACCURACY_RATE;
 }
 
 export function getCatalog() {
@@ -62,7 +65,7 @@ export function getCatalog() {
       id: c.id,
       name: c.name,
       description: c.description,
-      base: { attack: c.baseAttack, defense: c.baseDefense, maxHp: c.baseMaxHp, maxMp: c.baseMaxMp, magicPower: c.baseMagicPower, aggro: c.baseAggro, speed: c.baseSpeed },
+      base: { attack: c.baseAttack, defense: c.baseDefense, maxHp: c.baseMaxHp, maxMp: c.baseMaxMp, magicPower: c.baseMagicPower, aggro: c.baseAggro, speed: c.baseSpeed, accuracy: c.baseAccuracy },
       growthWeights: GROWTH_WEIGHTS.classGrowthWeights[c.id]!,
       growthWeightTotal: Object.values(GROWTH_WEIGHTS.classGrowthWeights[c.id]!).reduce((a, b) => a + b, 0),
       skills: c.skills,
@@ -75,7 +78,7 @@ export function getCatalog() {
       powerTier: m.powerTier ?? null,
       aiPattern: m.aiPattern,
       monsterType: m.monsterType,
-      base: { hp: m.baseHp, attack: m.baseAttack, defense: m.baseDefense, speed: m.baseSpeed },
+      base: { hp: m.baseHp, attack: m.baseAttack, defense: m.baseDefense, speed: m.baseSpeed, accuracy: m.baseAccuracy },
       expReward: m.expReward,
       isGuardCapable: GUARD_ROOM_ARCHETYPES.includes(m),
       actionWeights: m.actionWeights ?? null,
@@ -86,6 +89,7 @@ export function getCatalog() {
       maxLevel: MAX_LEVEL,
       balancePointRates: Object.fromEntries(GROWTH_STATS.map((stat) => [stat, balancePointsRate(stat)])),
       balancePointSpeedRate: BALANCE_POINTS_SPEED_RATE,
+      balancePointAccuracyRate: BALANCE_POINTS_ACCURACY_RATE,
       eliteMultiplier: ELITE_MULTIPLIER,
       bossMultiplier: BOSS_MULTIPLIER,
       expRewardDepthRate: EXP_REWARD_DEPTH_RATE,
@@ -115,7 +119,7 @@ export interface CharacterComputation {
   base: Record<GrowthStat, number>;
   growthBonusUnweighted: Record<GrowthStat, number>;
   growthBonusWeighted: Record<GrowthStat, number>;
-  final: { maxHp: number; maxMp: number; attack: number; defense: number; magicPower: number; aggro: number; speed: number };
+  final: { maxHp: number; maxMp: number; attack: number; defense: number; magicPower: number; aggro: number; speed: number; accuracy: number };
   balancePoints: number;
   unlockedSkillIds: string[];
   skills: (SkillDefinition & { unlocked: boolean; rankInfo: { current: number; total: number; nextUnlockLevel: number | null } | null })[];
@@ -161,8 +165,8 @@ export function computeCharacter(classId: string, level: number): CharacterCompu
     base,
     growthBonusUnweighted,
     growthBonusWeighted,
-    final: { maxHp: stats.maxHp, maxMp: stats.maxMp, attack: stats.attack, defense: stats.defense, magicPower: stats.magicPower, aggro: cls.baseAggro, speed: cls.baseSpeed },
-    balancePoints: characterBalancePoints({ ...base, speed: cls.baseSpeed }),
+    final: { maxHp: stats.maxHp, maxMp: stats.maxMp, attack: stats.attack, defense: stats.defense, magicPower: stats.magicPower, aggro: cls.baseAggro, speed: cls.baseSpeed, accuracy: cls.baseAccuracy },
+    balancePoints: characterBalancePoints({ ...base, speed: cls.baseSpeed, accuracy: cls.baseAccuracy }),
     unlockedSkillIds: stats.unlockedSkillIds,
     skills: cls.skills.map((s) => {
       const unlocked = stats.unlockedSkillIds.includes(s.id);
@@ -176,7 +180,7 @@ export interface MonsterComputation {
   archetypeId: string;
   depth: number;
   tier: MonsterTier;
-  base: { hp: number; attack: number; defense: number; speed: number };
+  base: { hp: number; attack: number; defense: number; speed: number; accuracy: number };
   balancePoints: number;
   growthBonus: { maxHp: number; attack: number; defense: number };
   /** Added to `base` before tier, depth buff and race scale the total. */
@@ -189,7 +193,7 @@ export interface MonsterComputation {
   depthBuffStatCoefficients: { maxHp: number; attack: number; defense: number };
   /** The last multiplier spawnMonster applies, after type/tier/depth buff. */
   raceStatBuffPercent: { maxHp: number; attack: number; defense: number };
-  final: { hp: number; maxHp: number; attack: number; defense: number; speed: number; expReward: number };
+  final: { hp: number; maxHp: number; attack: number; defense: number; speed: number; accuracy: number; expReward: number };
   isBossFloor: boolean;
   skillKit: {
     basicAttack: { amount: number };
@@ -225,8 +229,8 @@ export function computeMonster(archetypeId: string, depth: number, tier: Monster
     archetypeId,
     depth,
     tier,
-    base: { hp: archetype.baseHp, attack: archetype.baseAttack, defense: archetype.baseDefense, speed: archetype.baseSpeed },
-    balancePoints: monsterBalancePoints({ attack: archetype.baseAttack, defense: archetype.baseDefense, hp: archetype.baseHp, speed: archetype.baseSpeed }),
+    base: { hp: archetype.baseHp, attack: archetype.baseAttack, defense: archetype.baseDefense, speed: archetype.baseSpeed, accuracy: archetype.baseAccuracy },
+    balancePoints: monsterBalancePoints({ attack: archetype.baseAttack, defense: archetype.baseDefense, hp: archetype.baseHp, speed: archetype.baseSpeed, accuracy: archetype.baseAccuracy }),
     growthBonus: { maxHp: growthBonusForDepth("maxHp", depth), attack: growthBonusForDepth("attack", depth), defense: growthBonusForDepth("defense", depth) },
     growthBonusWeighted: {
       maxHp: monsterGrowthBonus("maxHp", depth, MONSTER_TYPE_MULTIPLIER[archetype.monsterType].maxHp),
@@ -239,7 +243,7 @@ export function computeMonster(archetypeId: string, depth: number, tier: Monster
     depthBuffPercent: monsterDepthBuffPercent(depth),
     depthBuffStatCoefficients: MONSTER_DEPTH_BUFF_STAT_COEFFICIENTS,
     raceStatBuffPercent: { maxHp: race.statBuff.maxHpPercent, attack: race.statBuff.attackPercent, defense: race.statBuff.defensePercent },
-    final: { hp: monster.hp, maxHp: monster.maxHp, attack: monster.attack, defense: monster.defense, speed: monster.speed, expReward: monster.expReward },
+    final: { hp: monster.hp, maxHp: monster.maxHp, attack: monster.attack, defense: monster.defense, speed: monster.speed, accuracy: archetype.baseAccuracy, expReward: monster.expReward },
     isBossFloor: depth % BOSS_FLOOR_INTERVAL === 0,
     skillKit: {
       basicAttack: { amount: 0 },
@@ -280,6 +284,10 @@ export function computeDamage(opts: {
   fearTier?: FearTier;
   sourceIsCharacter?: boolean;
   targetMaxHp?: number;
+  /** With `targetSpeed`, the speed gap the hit rolls against; without both, the gap is 0. */
+  accuracy?: number;
+  targetSpeed?: number;
+  alwaysHits?: boolean;
 }): DamageBreakdown | { error: string } {
   const { offense, defense, amount } = opts;
   if (![offense, defense, amount].every(Number.isFinite)) return badInput("offense, defense, and amount must be numbers.");
@@ -296,7 +304,9 @@ export function computeDamage(opts: {
   const finalDamageMax = Math.max(1, Math.ceil(rawTotal * (1 + variance)));
   const unmitigatedTotal = (amount + offense) * fearDamageMultiplier;
   const defenseReductionPercent = unmitigatedTotal > 0 ? Math.max(0, (1 - rawTotal / unmitigatedTotal) * 100) : 0;
-  const hitChancePercent = sourceIsCharacter ? (1 - getFearAccuracyPenalty(fearTier)) * 100 : 100;
+  const gap = opts.accuracy !== undefined && opts.targetSpeed !== undefined ? opts.targetSpeed - opts.accuracy : 0;
+  const fearHitMultiplier = sourceIsCharacter ? 1 - getFearAccuracyPenalty(fearTier) : 1;
+  const hitChancePercent = opts.alwaysHits ? 100 : gapHitChance(gap) * fearHitMultiplier * 100;
   const targetMaxHp = opts.targetMaxHp;
 
   return {
@@ -337,8 +347,8 @@ export interface SkillDamagePreview {
 
 export function previewSkillDamage(
   skill: SkillDefinition,
-  source: { attack: number; magicPower?: number; maxHp?: number },
-  target: { defense: number; maxHp?: number },
+  source: { attack: number; magicPower?: number; maxHp?: number; accuracy?: number },
+  target: { defense: number; maxHp?: number; speed?: number },
   fearTier: FearTier,
   sourceIsCharacter: boolean
 ): SkillDamagePreview {
@@ -357,6 +367,9 @@ export function previewSkillDamage(
       fearTier,
       sourceIsCharacter,
       targetMaxHp: target.maxHp,
+      accuracy: source.accuracy,
+      targetSpeed: target.speed,
+      alwaysHits: skill.isUltimate || skill.alwaysHits,
     });
     if ("error" in breakdown) throw new Error(breakdown.error);
     return { ...breakdown, effectAmount: e.amount ?? 0, effectChancePercent: e.chance !== undefined ? e.chance * 100 : null, hitCount: e.hitCount ?? (e.hitCountRange ? (e.hitCountRange.min + e.hitCountRange.max) / 2 : 1), ...(e.hitCountRange ? { hitCountRange: e.hitCountRange } : {}), ...(e.extraHitChance ? { extraHitChance: e.extraHitChance } : {}), target: e.target ?? "primary" };
@@ -405,8 +418,10 @@ export function computeSkillPreview(opts: {
   sourceMagicPower?: number;
   /** Only used by self-targeting effects; omitted, their caster-hp fields are null. */
   sourceMaxHp?: number;
+  sourceAccuracy?: number;
   targetDefense: number;
   targetMaxHp?: number;
+  targetSpeed?: number;
   fearTier?: FearTier;
   sourceIsCharacter?: boolean;
   characterLevel?: number;
@@ -419,8 +434,8 @@ export function computeSkillPreview(opts: {
   }
   return previewSkillDamage(
     skill,
-    { attack: opts.sourceAttack, magicPower: opts.sourceMagicPower, maxHp: opts.sourceMaxHp },
-    { defense: opts.targetDefense, maxHp: opts.targetMaxHp },
+    { attack: opts.sourceAttack, magicPower: opts.sourceMagicPower, maxHp: opts.sourceMaxHp, accuracy: opts.sourceAccuracy },
+    { defense: opts.targetDefense, maxHp: opts.targetMaxHp, speed: opts.targetSpeed },
     opts.fearTier ?? 1,
     opts.sourceIsCharacter ?? true
   );
@@ -433,14 +448,14 @@ export function computeMatchup(opts: { classId: string; level: number; archetype
   if ("error" in monster) return monster;
   const fearTier = opts.fearTier ?? 1;
 
-  const characterOffense = { attack: character.final.attack, magicPower: character.final.magicPower, maxHp: character.final.maxHp };
-  const monsterTarget = { defense: monster.final.defense, maxHp: monster.final.maxHp };
+  const characterOffense = { attack: character.final.attack, magicPower: character.final.magicPower, maxHp: character.final.maxHp, accuracy: character.final.accuracy };
+  const monsterTarget = { defense: monster.final.defense, maxHp: monster.final.maxHp, speed: monster.final.speed };
   const outgoing = character.skills
     .filter((s) => s.unlocked && effectsOf(s).some((e) => e.kind === "damage") && (s.target === "singleEnemy" || s.target === "allEnemies" || s.target === "singleAllyOrEnemy" || s.target === "allAlliesAndEnemies"))
     .map((s) => previewSkillDamage(s, characterOffense, monsterTarget, fearTier, true));
 
-  const monsterOffense = { attack: monster.final.attack, maxHp: monster.final.maxHp };
-  const characterTarget = { defense: character.final.defense, maxHp: character.final.maxHp };
+  const monsterOffense = { attack: monster.final.attack, maxHp: monster.final.maxHp, accuracy: monster.final.accuracy };
+  const characterTarget = { defense: character.final.defense, maxHp: character.final.maxHp, speed: character.final.speed };
   const incoming: (SkillDamagePreview & { actionWeightPercent: number | null })[] = [];
 
   const weights = monster.actionWeights as Partial<Record<string, number>> | null;

@@ -56,6 +56,17 @@ describe("party select", () => {
     renderer.destroy();
   });
 
+  test("shows each class's accuracy on the speed row", async () => {
+    const { frame, press, renderer } = await openScreen();
+    const pad = (value: number) => String(value).padStart(3);
+    for (const cls of CLASSES) {
+      const row = frame().split("\n").find((r) => r.includes("SPD"));
+      expect(row, cls.id).toContain(`SPD ${pad(cls.baseSpeed)}   ACC ${pad(cls.baseAccuracy)}`);
+      await press("RIGHT");
+    }
+    renderer.destroy();
+  });
+
   test("every class's page fits at the minimum supported size", async () => {
     const { frame, press, renderer } = await openScreen();
     for (const cls of CLASSES) {

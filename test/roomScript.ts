@@ -5,10 +5,10 @@ import { getSummonSkill } from "../src/data/summons";
 import { autoResolveTargets, startCombat } from "../src/engine/combat";
 import { getRoom } from "../src/engine/dungeon";
 import { Game } from "../src/engine/game";
-import { applyPartyExp } from "../src/engine/party";
-import { applyStatusEffectToActor } from "../src/engine/resolver";
+import { applyPartyExp, recomputeCharacterStats } from "../src/engine/party";
+import { applyStatusEffectToActor, missText } from "../src/engine/resolver";
 import type { Character, CombatantRef, DiceCommand, Id, LogEntry, LogSession, Monster, MonsterTier, PassiveRankDefinition, SkillDefinition, SkillEffect, Summon } from "../src/types";
-import { mockAll, type Mock } from "./helpers";
+import { artifactFixtures, mockAll, type Mock } from "./helpers";
 
 /**
  * One actor's turn. Heroes are named by class id, monsters by their key in `RoomScript.monsters`, summons
@@ -62,6 +62,8 @@ export interface RoomScript {
   /** One to four class ids; fallen heroes fill the other places. */
   party: Id[];
   level: number;
+  /** Artifacts a hero wears in this room, by class id. */
+  artifacts?: Record<Id, Id[]>;
   /** Stats a hero or monster has in this room instead of its own. Turn order and anything decided by an amount of damage belong here. */
   stats?: Record<string, Stats>;
   /** Data this room is written for: durations, cooldowns, gains and costs its rounds count on. Put back when the room ends. */
@@ -113,6 +115,10 @@ function play(script: RoomScript): Game {
   if (script.level > 1) applyPartyExp(game.state, expCostForLevel(script.level) - game.state.partyExp);
   for (const hero of game.state.party) {
     hero.isAlive = script.party.includes(hero.classId);
+    const worn = script.artifacts?.[hero.classId];
+    if (!worn) continue;
+    hero.equippedArtifacts = artifactFixtures(...worn);
+    recomputeCharacterStats(hero, game.state.satiety, null);
   }
 
   const actors = new Map<string, Character | Monster>(game.state.party.map((hero) => [hero.classId, hero]));
@@ -258,7 +264,7 @@ function play(script: RoomScript): Game {
     const name = actor(who).name;
     const guard = landsOn ? [...before, `${actor(landsOn).name} steps in front of ${actor(on!).name}.`] : before;
     const target = landsOn ?? on;
-    const missed = misses ? [`${name} misses its attack on ${actor(target!).name}`] : [];
+    const missed = misses ? [missText(actor(who), actor(target!))] : [];
     if (uses === "attack") return misses ? [...guard, ...missed] : [...guard, `${name} attacks ${actor(target!).name}.`];
     const skill = orders ? `${actor(orders.summon).name}'s ${getSummonSkill(orders.skill).name}` : skillOf(who, uses).name;
     return [...guard, `${name} uses ${skill}${target && target !== who ? ` on ${actor(target).name}.` : ""}`, ...missed];

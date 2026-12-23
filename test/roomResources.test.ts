@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { getArtifact } from "../src/data/artifacts";
 import { getClass, getSkill } from "../src/data/classes";
 import { getStatusEffect } from "../src/data/statusEffects";
 import { passiveRank, playRoom, skillEffect, type BetweenTurns, type Mock, type TurnStep } from "./roomScript";
@@ -400,5 +401,59 @@ describe("Dice, over a room", () => {
 
   test("a command cannot spend the last die a Finale needs", () => {
     expect(() => playRoom({ ...jester, rounds: [[{ who: "jester", uses: "finale", dice: "press" }, swing]] })).toThrow("Keep at least 1 die to throw.");
+  });
+});
+
+describe("accuracy gear, over a room", () => {
+  const HAZE = { archer: { "smoke-pellets-haze": 20 } };
+  const stats = { archer: { maxHp: 5000, attack: 100, speed: 30 }, A: { speed: 10, defense: 0 }, B: { speed: 10, defense: 0 }, C: { speed: 10, defense: 0 } };
+  const monsters = { A: rat, B: rat, C: rat };
+  const rats = [attack("A", "archer"), attack("B", "archer"), attack("C", "archer")];
+  const shot = (on: string, more: Partial<TurnStep> = {}): Round => [{ who: "archer", uses: "quick-shot", on, ...more }, ...rats];
+
+  test("Split Thumb Ring adds damage on a full-HP target until its uses run out, and a miss spends none", () => {
+    const rule = getArtifact("split-thumb-ring").rules![0]!;
+    const operation = rule.operations[0]!;
+    if (operation.kind !== "targetOffense") throw new Error("Unexpected Split Thumb Ring rule");
+    const game = playRoom({
+      party: ["archer"],
+      level: LEVEL,
+      artifacts: { archer: ["split-thumb-ring"] },
+      monsters,
+      stats,
+      mocks: [[rule.limit, { uses: 2 }]],
+      statuses: HAZE,
+      rounds: [shot("A", { misses: true }), shot("A"), shot("A"), shot("B"), shot("C")],
+    });
+    const [a, b, c] = game.ctx.monsters.slice(-3).map((monster) => monster.maxHp - monster.hp) as [number, number, number];
+    const plain = c;
+    expect(Math.abs(b - plain * (1 + operation.percent / 100))).toBeLessThanOrEqual(1);
+    expect(b).toBeGreaterThan(plain);
+    expect(a).toBe(b + plain);
+  });
+
+  test("Fowler's Cord slows the first damaged survivor, a miss spends no cooldown, and the cooldown blocks the next turn", () => {
+    const rule = getArtifact("fowlers-cord").rules![0]!;
+    const operation = rule.operations[0]!;
+    if (operation.kind !== "applyStatusAfterDirectHit") throw new Error("Unexpected Fowler's Cord rule");
+    const slowed = (a: number, b: number, c: number): BetweenTurns => ({
+      state: { A: { [operation.statusEffectId]: a }, B: { [operation.statusEffectId]: b }, C: { [operation.statusEffectId]: c } },
+    });
+    playRoom({
+      party: ["archer"],
+      level: LEVEL,
+      artifacts: { archer: ["fowlers-cord"] },
+      monsters: { Weak: { kind: "dungeon-rat", hp: 1 }, ...monsters },
+      stats: { ...stats, Weak: { speed: 10, defense: 0, maxHp: 1 } },
+      mocks: [[rule.limit, { turns: 2 }], [operation, { turns: 5, chance: 100 }]],
+      statuses: HAZE,
+      rounds: [
+        [{ who: "archer", uses: "quick-shot", on: "A", misses: true }, attack("Weak", "archer"), ...rats, slowed(0, 0, 0)],
+        [{ who: "archer", uses: "volley-shot" }, ...rats, slowed(1, 0, 0)],
+        // A is slowed, so it acts last.
+        [{ who: "archer", uses: "quick-shot", on: "B" }, attack("B", "archer"), attack("C", "archer"), attack("A", "archer"), slowed(1, 0, 0)],
+        [{ who: "archer", uses: "quick-shot", on: "C" }, attack("B", "archer"), attack("C", "archer"), attack("A", "archer"), slowed(1, 0, 1)],
+      ],
+    });
   });
 });

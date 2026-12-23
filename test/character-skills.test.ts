@@ -714,31 +714,32 @@ describe("onHitAoeDamage, conditionalBonus, lifestealPercent, accuracyPenaltyPer
     expect(bat.hp).toBe(bat.maxHp);
   });
 
-  test("rollHits: a monster with no accuracyPenaltyPercent status always hits", () => {
+  test("rollHits: with no speed gap, a monster with no accuracyPenaltyPercent status always hits", () => {
     const { ctx } = makeCtx();
     const rat = spawnInto(ctx, "dungeon-rat");
-    expect(rollHits(rat, () => 0)).toBe(true);
+    expect(rollHits(rat, ctx.party[0]!, ctx.party, () => 0)).toBe(true);
   });
 
   test("rollHits: a monster carrying an accuracyPenaltyPercent status misses below the threshold, hits at/above it", () => {
     const { ctx } = makeCtx();
     const rat = spawnInto(ctx, "dungeon-rat");
     rat.activeStatusEffects.push({ statusEffectId: "test-blinded", turnsRemaining: 2 });
-    expect(rollHits(rat, () => 0.5)).toBe(false);
-    expect(rollHits(rat, () => 0.7)).toBe(true);
+    expect(rollHits(rat, ctx.party[0]!, ctx.party, () => 0.5)).toBe(false);
+    expect(rollHits(rat, ctx.party[0]!, ctx.party, () => 0.7)).toBe(true);
   });
 
   test("rollHits: a character's fear penalty and accuracyPenaltyPercent status combine, clamped at 100%", () => {
     const { ctx } = makeCtx();
     const knight = ctx.party.find((p) => p.classId === "knight")!;
+    const rat = spawnInto(ctx, "dungeon-rat");
     knight.survival.fear = 50;
     knight.activeStatusEffects.push({ statusEffectId: "test-blinded", turnsRemaining: 2 });
     expect(getFearAccuracyPenalty(getFearTier(knight.survival.fear))).toBeCloseTo(0.1);
-    expect(rollHits(knight, () => 0.65)).toBe(false);
-    expect(rollHits(knight, () => 0.75)).toBe(true);
+    expect(rollHits(knight, rat, ctx.party, () => 0.65)).toBe(false);
+    expect(rollHits(knight, rat, ctx.party, () => 0.75)).toBe(true);
 
     knight.activeStatusEffects.push({ statusEffectId: "test-blinded", turnsRemaining: 2 });
-    expect(rollHits(knight, () => 0.99)).toBe(false);
+    expect(rollHits(knight, rat, ctx.party, () => 0.99)).toBe(false);
   });
 
   test("isHelpfulStatusEffect: a status with only accuracyPenaltyPercent set is a debuff, not a buff", () => {
@@ -750,7 +751,7 @@ describe("onHitAoeDamage, conditionalBonus, lifestealPercent, accuracyPenaltyPer
     expect(isHelpfulStatusEffect(shareOnly)).toBe(false);
   });
 
-  test("a monster's basicAttack rolls rollHits: never misses without accuracyPenaltyPercent, can miss when Blinded", () => {
+  test("a monster's basicAttack rolls rollHits: with no speed gap it misses only when Blinded", () => {
     let missWithoutBlinded = 0;
     let missWithBlinded = 0;
     for (let seed = 0; seed < 40; seed++) {
@@ -758,14 +759,14 @@ describe("onHitAoeDamage, conditionalBonus, lifestealPercent, accuracyPenaltyPer
       const zombiePlain = spawnInto(plain, "zombie");
       const combatPlain = startCombat("r1", [zombiePlain.id], plain, false);
       resolveRound(combatPlain, plain);
-      if (combatPlain.log.some((l) => l.text.includes("misses its attack"))) missWithoutBlinded++;
+      if (combatPlain.log.some((l) => l.text.includes(" misses "))) missWithoutBlinded++;
 
       const blinded = makeCtx(seed).ctx;
       const zombieBlinded = spawnInto(blinded, "zombie");
       zombieBlinded.activeStatusEffects.push({ statusEffectId: "blinded", turnsRemaining: 2 });
       const combatBlinded = startCombat("r1", [zombieBlinded.id], blinded, false);
       resolveRound(combatBlinded, blinded);
-      if (combatBlinded.log.some((l) => l.text.includes("misses its attack"))) missWithBlinded++;
+      if (combatBlinded.log.some((l) => l.text.includes(" misses "))) missWithBlinded++;
     }
     expect(missWithoutBlinded).toBe(0);
     expect(missWithBlinded).toBeGreaterThan(0);
@@ -796,12 +797,12 @@ describe("Mage skill ranks", () => {
 
 /** Checks shape and range only, never tuned numbers, so a legitimate rebalance doesn't break it. */
 function expectValidCharacterBase(cls: ReturnType<typeof getClass>) {
-  for (const key of ["baseAttack", "baseDefense", "baseMaxHp", "baseMaxMp", "baseMagicPower", "baseAggro", "baseSpeed"] as const) {
+  for (const key of ["baseAttack", "baseDefense", "baseMaxHp", "baseMaxMp", "baseMagicPower", "baseAggro", "baseSpeed", "baseAccuracy"] as const) {
     expect(Number.isFinite(cls[key])).toBe(true);
     expect(cls[key]).toBeGreaterThanOrEqual(0);
   }
   const gw = GROWTH_WEIGHTS.classGrowthWeights[cls.id]!;
-  expect(Object.keys(gw).sort()).toEqual(["attack", "defense", "magicPower", "maxHp", "maxMp"]);
+  expect(Object.keys(gw).sort()).toEqual(["accuracy", "attack", "defense", "magicPower", "maxHp", "maxMp", "speed"]);
   for (const value of Object.values(gw)) {
     expect(Number.isFinite(value)).toBe(true);
     expect(value).toBeGreaterThanOrEqual(0);
@@ -884,8 +885,8 @@ describe("Rogue rebalance + Plague Doctor class base", () => {
     const { ctx } = makeCtx();
     const rat = spawnInto(ctx, "dungeon-rat");
     rat.activeStatusEffects.push({ statusEffectId: "blinded", turnsRemaining: 2 });
-    expect(rollHits(rat, () => 0.5)).toBe(false);
-    expect(rollHits(rat, () => 0.7)).toBe(true);
+    expect(rollHits(rat, ctx.party[0]!, ctx.party, () => 0.5)).toBe(false);
+    expect(rollHits(rat, ctx.party[0]!, ctx.party, () => 0.7)).toBe(true);
   });
 
   test("Total Plague heals+cures allies and damages+afflicts enemies in the same cast", () => {

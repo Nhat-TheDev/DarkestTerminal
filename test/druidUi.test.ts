@@ -212,16 +212,25 @@ describe("the combat sidebars at 150×45", () => {
 
 describe("shape durations on the status line", () => {
   test.each([["bear", "Bear"], ["lynx", "Lynx"]] as const)("%s has no countdown, while Feral does", async (form, name) => {
-    const { druid, frame, press, renderer } = await druidFight(form, 80);
+    const { druid, frame, press, renderer, renderOnce, mockInput, resize } = await druidFight(form);
     wearOverlay(druid, "feral", 3, []);
     await press("1");
-    const party = panelRows(frame(), t("ui.panelParty"));
-    expect(party).toContain(`${name}, Feral (3t)`);
+    // The Party panel drops status lines at 45 rows.
+    resize(150, 70);
+    await renderOnce();
+    expect(panelRows(frame(), t("ui.panelParty"))).toContain(`${name}, Feral (3t)`);
+    resize(150, 45);
+    await renderOnce();
 
     await press("b");
-    const details = panelRows(frame(), t("ui.panelMain"));
-    expect(details).toContain(t("ui.characterInfoListItem", { name }).trim());
-    expect(details).toContain(t("ui.characterInfoStatusItem", { name: "Feral", turns: 3 }).trim());
+    const lines = [t("ui.characterInfoListItem", { name }).trim(), t("ui.characterInfoStatusItem", { name: "Feral", turns: 3 }).trim()];
+    const seen = new Set<string>();
+    for (let i = 0; i < 100 && lines.some((line) => !seen.has(line)); i++) {
+      for (const row of panelRows(frame(), t("ui.panelMain"))) seen.add(row);
+      mockInput.pressArrow("down", { shift: true });
+      await renderOnce();
+    }
+    for (const line of lines) expect(seen).toContain(line);
     renderer.destroy();
   });
 });

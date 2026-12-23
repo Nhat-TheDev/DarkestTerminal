@@ -7,7 +7,7 @@ import { t } from "./strings";
 
 export const FORMS = formsJson as unknown as FormDefinition[];
 
-const FORM_STATS: CombatStat[] = ["maxHp", "attack", "defense", "magicPower", "speed", "aggro"];
+const FORM_STATS: Exclude<CombatStat, "accuracy">[] = ["maxHp", "attack", "defense", "magicPower", "speed", "aggro"];
 const COMBAT_ROLES = ["attack", "magic", "guard"];
 const FIELDS: (keyof FormDefinition)[] = ["id", "name", "description", "kind", "statPercent", "combatRole", "attackRange", "basicAttack", "spriteId", "targetPull", "countdown"];
 
@@ -39,7 +39,7 @@ export function validateForm(form: FormDefinition, formSprites: Record<string, u
     const percent = form.statPercent[stat];
     if (!Number.isFinite(percent) || percent < 0) throw new Error(`${where} statPercent for "${stat}" must be a number from 0 up (has ${percent})`);
   }
-  for (const stat of Object.keys(form.statPercent)) if (!FORM_STATS.includes(stat as CombatStat)) throw new Error(`${where} statPercent names an unknown stat "${stat}"`);
+  for (const stat of Object.keys(form.statPercent)) if (!FORM_STATS.includes(stat as (typeof FORM_STATS)[number])) throw new Error(`${where} statPercent names an unknown stat "${stat}"`);
   if (form.combatRole !== null && !COMBAT_ROLES.includes(form.combatRole)) throw new Error(`${where} needs a "combatRole" of ${COMBAT_ROLES.join(", ")} or null (has ${form.combatRole})`);
   if (form.attackRange !== null && !ATTACK_RANGES.includes(form.attackRange)) throw new Error(`${where} needs an "attackRange" of ${ATTACK_RANGES.join(", ")} or null (has ${form.attackRange})`);
   if (form.spriteId !== null && !Object.hasOwn(formSprites, form.spriteId)) throw new Error(`${where} names an unknown spriteId "${form.spriteId}"`);

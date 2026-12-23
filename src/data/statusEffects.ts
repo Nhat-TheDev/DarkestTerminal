@@ -28,7 +28,7 @@ export function isInert(actor: { activeStatusEffects: { statusEffectId: Id }[] }
   return latestActiveStatus(actor, (def) => def.inert === true) !== undefined;
 }
 
-const COMBAT_STATS: CombatStat[] = ["attack", "defense", "aggro", "speed", "magicPower", "maxHp"];
+const COMBAT_STATS: CombatStat[] = ["attack", "defense", "aggro", "speed", "accuracy", "magicPower", "maxHp"];
 
 /** Checks the fields that name other data or carry a probability. */
 export function validateStatusEffect(def: StatusEffectDefinition): void {
@@ -119,6 +119,7 @@ export const COMBAT_STAT_LABEL: Record<CombatStat, string> = {
   defense: t("resolver.statLabelDefense"),
   aggro: t("resolver.statLabelAggro"),
   speed: t("resolver.statLabelSpeed"),
+  accuracy: t("resolver.statLabelAccuracy"),
   magicPower: t("resolver.statLabelMagicPower"),
   maxHp: t("resolver.statLabelMaxHp"),
 };

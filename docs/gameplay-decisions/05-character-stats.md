@@ -2,7 +2,7 @@
 
 *(section 5 of `00-index.md`)*
 
-Sections 1-4 (`01-class-skill.md`, `02-monster.md`, `03-survival-stats.md`, `04-fear-combat.md`) define the effects of `fear`/satiety, of `attack`/`defense` (via the damage formula in `docs/technical-decisions.md` §3), of `aggro` (targeting, `02-monster.md` section 2), and of `speed` (turn order, `docs/technical-decisions.md` §2). This section covers **how HP/MP work**, and **how stats change when a character levels up**.
+Sections 1-4 (`01-class-skill.md`, `02-monster.md`, `03-survival-stats.md`, `04-fear-combat.md`) define the effects of `fear`/satiety, of `attack`/`defense` (via the damage formula in `docs/technical-decisions.md` §3), of `aggro` (targeting, `02-monster.md` section 2), of `speed` (turn order, `docs/technical-decisions.md` §2, and how hard a target is to hit), and of `accuracy` (`04-fear-combat.md` §4.4). This section covers **how HP/MP work**, and **how stats change when a character levels up**.
 
 ### HP
 - HP hitting 0 (from any source — combat damage, the Dying condition's per-round DOT from `03-survival-stats.md` §3, or a status effect's `perTurnEffects`) → `Character.isAlive = false` **immediately**. True permadeath (per section 1.2 of the main design doc): no effect, skill, or item can revive a character once `isAlive = false`. The one exception fires *before* death, so permadeath still holds: a character carrying a status with `reviveHpPercent` (Guardian Angel, `data/status-effects.json`) that drops to 0 HP from a hit, a status tick or a reflected hit spends that status and comes back at that share of its max HP, before `isAlive` is ever set (`reviveIfGuarded`, `src/engine/resolver.ts`). The Dying condition's per-round damage (`src/engine/survival.ts`) doesn't check for it.
@@ -15,7 +15,7 @@ Sections 1-4 (`01-class-skill.md`, `02-monster.md`, `03-survival-stats.md`, `04-
 
 ### Growth by level
 - Level is shared across the whole party (no per-character XP tracking). Source of level gain: EXP accumulated from killing monsters — see `06-level-system.md` **§6.9**, kept separate from the dungeon floor level (§6.10). Max level is capped by `maxLevel` in `data/level-growth.json` (`MAX_LEVEL`, `src/data/levelGrowth.ts`, see `06-level-system.md` §6); the full growth formula is in `06-level-system.md` §6.
-- `aggro` and `speed` **do not** grow with level — they stay at `baseAggro`/`baseSpeed` for the whole game (aside from the temporary Exhausted multiplier and Cursed-artifact `curseAggroBoost`, `03-survival-stats.md` §3 / `07-items-artifacts.md` §7.2, neither of which is level-related).
+- `aggro`, `speed` and `accuracy` **do not** grow with level: their base stays at `baseAggro`/`baseSpeed`/`baseAccuracy` for the whole game. `speed` and `accuracy` still take up part of a class's growth weights, so a fast or accurate class grows its other stats more slowly (`06-level-system.md` §6.8). The temporary Exhausted multiplier, gear, statuses and Cursed-artifact `curseAggroBoost` still move them (`03-survival-stats.md` §3 / `07-items-artifacts.md` §7.2), none of which is level-related.
 - On every level-up: current `hp`/`mp` are reset to **full (= the new maxHp/maxMp)**. Level-up trigger: "enough EXP to level up" (`06-level-system.md` §6.9) — leveling is not tied to descending a floor.
 
 ### Religion and the temple boon

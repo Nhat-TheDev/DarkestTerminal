@@ -1316,12 +1316,41 @@
   {
     "id": "etched-lens-focus",
     "name": "Etched Lens' Focus",
-    "description": "Raises magic power for the duration.",
+    "description": "Raises magic power and accuracy for the duration.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
         "combatStat": "magicPower",
-        "amount": 23
+        "amount": 21
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "accuracy",
+        "amount": 6
+      }
+    ]
+  },
+  {
+    "id": "eyebright-drops-focus",
+    "name": "Eyebright Drops' Focus",
+    "description": "Raises accuracy for the duration.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "accuracy",
+        "amount": 8
+      }
+    ]
+  },
+  {
+    "id": "range-cords-focus",
+    "name": "Range Cord's Focus",
+    "description": "Raises accuracy for the duration.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "accuracy",
+        "amount": 6
       }
     ]
   },

@@ -2307,8 +2307,9 @@
     "statPackage": {
       "attack": {
         "flat": 10,
-        "percent": 18
-      }
+        "percent": 16
+      },
+      "accuracy": 3
     },
     "rules": [
       {
@@ -2334,8 +2335,9 @@
       "statPackage": {
         "attack": {
           "flat": 12,
-          "percent": 22.5
-        }
+          "percent": 20
+        },
+        "accuracy": 4
       },
       "rules": {
         "execution-bypass": {
@@ -3282,8 +3284,9 @@
     "statPackage": {
       "magicPower": {
         "flat": 6,
-        "percent": 14
-      }
+        "percent": 12
+      },
+      "accuracy": 2
     },
     "rules": [
       {
@@ -3307,8 +3310,9 @@
       "statPackage": {
         "magicPower": {
           "flat": 8,
-          "percent": 17.5
-        }
+          "percent": 15
+        },
+        "accuracy": 3
       },
       "rules": {
         "clean-magic": {
@@ -3635,8 +3639,9 @@
     "statPackage": {
       "attack": {
         "flat": 8,
-        "percent": 14
-      }
+        "percent": 12
+      },
+      "accuracy": 4
     },
     "rules": [
       {
@@ -3659,8 +3664,9 @@
       "statPackage": {
         "attack": {
           "flat": 10,
-          "percent": 17.5
-        }
+          "percent": 15
+        },
+        "accuracy": 5
       },
       "rules": {
         "after-turn-opening": {
@@ -4183,6 +4189,83 @@
         "summon-departure": {
           "percent": 112.5,
           "shieldPercent": 15
+        }
+      }
+    }
+  },
+  {
+    "id": "split-thumb-ring",
+    "name": "Split Thumb Ring",
+    "description": "Horn, made to save the thumb from the string. It split on the first shot of a long day, and the archer wore it through the rest.",
+    "rarity": "rare",
+    "effects": [],
+    "statPackage": {
+      "accuracy": 4
+    },
+    "rules": [
+      {
+        "key": "full-health-shot",
+        "event": "outgoingAttack",
+        "conditions": [],
+        "limit": {
+          "kind": "room",
+          "uses": 2
+        },
+        "operations": [
+          {
+            "kind": "targetOffense",
+            "gate": "fullHp",
+            "percent": 30
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "accuracy": 5
+      },
+      "rules": {
+        "full-health-shot": {
+          "percent": 37.5
+        }
+      }
+    }
+  },
+  {
+    "id": "fowlers-cord",
+    "name": "Fowler's Cord",
+    "description": "The fowler who braided this took birds alive and let most of them go. One loop is still pulled tight around three grey feathers.",
+    "rarity": "unique",
+    "effects": [],
+    "statPackage": {
+      "accuracy": 6
+    },
+    "rules": [
+      {
+        "key": "snare-on-hit",
+        "event": "directActionResolved",
+        "conditions": [],
+        "limit": {
+          "kind": "ownerTurn",
+          "turns": 3
+        },
+        "operations": [
+          {
+            "kind": "applyStatusAfterDirectHit",
+            "statusEffectId": "slowed",
+            "turns": 2,
+            "chance": 100
+          }
+        ]
+      }
+    ],
+    "upgradeProfile": {
+      "statPackage": {
+        "accuracy": 7
+      },
+      "rules": {
+        "snare-on-hit": {
+          "turns": 3
         }
       }
     }

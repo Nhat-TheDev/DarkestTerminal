@@ -80,6 +80,7 @@ export function createCharacter(id: string, name: string, cls: CharacterClass, l
     magicPower: stats.magicPower,
     aggro: cls.baseAggro,
     speed: cls.baseSpeed,
+    accuracy: cls.baseAccuracy,
     survival: { ...INITIAL_SURVIVAL_STATS },
     unlockedSkillIds: stats.unlockedSkillIds,
     activeStatusEffects: [],
@@ -91,7 +92,7 @@ export function createCharacter(id: string, name: string, cls: CharacterClass, l
   };
 }
 
-export type CharacterStat = "maxHp" | "maxMp" | "attack" | "defense" | "magicPower" | "speed" | "aggro";
+export type CharacterStat = "maxHp" | "maxMp" | "attack" | "defense" | "magicPower" | "speed" | "accuracy" | "aggro";
 
 /** `total` is the sum of the parts; `base` is already scaled down while Exhausted. */
 export interface StatBreakdown {
@@ -127,7 +128,7 @@ function boonStatPercent(character: Character, stat: CharacterStat, boon: Active
 export function characterStatBreakdown(character: Character, satiety: number, boon: ActiveBoon | null): Record<CharacterStat, StatBreakdown> {
   const cls = getClass(character.classId);
   const base = statsForLevel(cls, character.level);
-  const reference: Record<CharacterStat, number> = { ...base, speed: cls.baseSpeed, aggro: cls.baseAggro };
+  const reference: Record<CharacterStat, number> = { ...base, speed: cls.baseSpeed, accuracy: cls.baseAccuracy, aggro: cls.baseAggro };
   const boost = artifactStatBoostSum(character, { ...base, speed: cls.baseSpeed });
   for (const { artifactId, grade } of character.equippedArtifacts) {
     for (const rule of getArtifactAtGrade(artifactId, grade).rules ?? []) {
@@ -148,7 +149,7 @@ export function characterStatBreakdown(character: Character, satiety: number, bo
   const build = (stat: CharacterStat): StatBreakdown => {
     const scalesWithExhausted = stat !== "maxHp" && stat !== "maxMp";
     const statBase = scalesWithExhausted ? applyExhaustedMultiplier(reference[stat], satiety) : reference[stat];
-    const ability = abilityWidenedStatBoost(character, stat, reference[stat]);
+    const ability = stat === "accuracy" ? 0 : abilityWidenedStatBoost(character, stat, reference[stat]);
     const artifact = stat === "aggro" ? curseAggroBoostSum(character) : boost[stat];
     const beforePassive = statBase + artifact + ability;
     const percent = passivePercent[stat] ?? 0;
@@ -166,6 +167,7 @@ export function characterStatBreakdown(character: Character, satiety: number, bo
     defense: build("defense"),
     magicPower: build("magicPower"),
     speed: build("speed"),
+    accuracy: build("accuracy"),
     aggro: build("aggro"),
   };
 }
@@ -180,6 +182,7 @@ export function recomputeCharacterStats(character: Character, satiety: number, b
   character.defense = stats.defense.total;
   character.magicPower = stats.magicPower.total;
   character.speed = stats.speed.total;
+  character.accuracy = stats.accuracy.total;
   character.aggro = stats.aggro.total;
   character.hp = Math.min(character.hp, character.maxHp);
   character.mp = Math.min(character.mp, character.maxMp);

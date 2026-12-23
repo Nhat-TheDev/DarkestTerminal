@@ -47,7 +47,16 @@
       0.9,
       0.75,
       0.6
-    ]
+    ],
+    "accuracy": {
+      "baseHitPercent": 99,
+      "floorHitPercent": 90,
+      "neutralBand": 3,
+      "floorGap": 20,
+      "certainHitGap": 8,
+      "debuffThreshold": 10,
+      "debuffPercentPerPoint": 0.8
+    }
   },
   "targeting": {
     "lowHpRankScores": [
@@ -449,6 +458,7 @@
   },
   "artifacts": {
     "permanentSpeedBonusCap": 6,
+    "permanentAccuracyBonusCap": 8,
     "mpRefundCapPercent": 80,
     "mpDiscountCapPercent": 45,
     "mitigationCapPercent": 40,

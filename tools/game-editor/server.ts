@@ -1,8 +1,9 @@
 import { readFile, writeFile } from "fs/promises";
 import path from "path";
 import { getCatalog, computeCharacter, computeMonster, computeDamage, computeSkillPreview, computeMatchup, simulateLevelByDepth } from "./calc";
-import type { ArtifactAnimations, FormDefinition, MonsterArchetype, MonsterTier, SkillDefinition, SkillEffect, StatusEffectDefinition, CharacterClass, ArtifactDefinition, AbilityDefinition } from "../../src/types";
+import type { ArtifactAnimations, FormDefinition, GrowthWeights, MonsterArchetype, MonsterTier, SkillDefinition, SkillEffect, StatusEffectDefinition, CharacterClass, ArtifactDefinition, AbilityDefinition } from "../../src/types";
 import { validateClass } from "../../src/data/classes";
+import { validateGrowthWeights } from "../../src/data/growthWeights";
 import { validateStatusEffect } from "../../src/data/statusEffects";
 import { MONSTER_ARCHETYPES, MONSTER_SKILLS, assertMonsterDataConsistent, assertMonsterKitConsistent } from "../../src/data/monsters";
 import { validateArtifactCatalog } from "../../src/data/artifactRules";
@@ -60,6 +61,16 @@ function toFearTier(value: unknown): FearTier {
   return (n === 1 || n === 2 || n === 3 || n === 4 ? n : 1) as FearTier;
 }
 
+/** The loader's message for data it would refuse; the check gets copies because loaders fill in defaults. */
+function loaderError(check: () => void): string | null {
+  try {
+    check();
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
 async function readJsonFile(name: string): Promise<unknown> {
   const raw = await readFile(path.join(DATA_DIR, name), "utf8");
   return JSON.parse(raw);
@@ -106,9 +117,9 @@ function applyNestedNumericPatch(target: Record<string, unknown>, patch: Record<
   return null;
 }
 
-const CLASS_BASE_FIELDS = ["baseAttack", "baseDefense", "baseMaxHp", "baseMaxMp", "baseMagicPower", "baseAggro", "baseSpeed"] as const;
-const CLASS_GROWTH_FIELDS = ["attack", "defense", "maxHp", "maxMp", "magicPower"] as const;
-const MONSTER_BASE_FIELDS = ["baseHp", "baseAttack", "baseDefense", "baseSpeed", "expReward"] as const;
+const CLASS_BASE_FIELDS = ["baseAttack", "baseDefense", "baseMaxHp", "baseMaxMp", "baseMagicPower", "baseAggro", "baseSpeed", "baseAccuracy"] as const;
+const CLASS_GROWTH_FIELDS = ["attack", "defense", "maxHp", "maxMp", "magicPower", "speed", "accuracy"] as const;
+const MONSTER_BASE_FIELDS = ["baseHp", "baseAttack", "baseDefense", "baseSpeed", "baseAccuracy", "expReward"] as const;
 const BALANCE_COMBAT_FIELDS = ["defenseMitigationX", "defenseMitigationY", "defensiveLowHpSkillChance"] as const;
 const BALANCE_SURVIVAL_FIELDS = [
   "initialFear", "initialSatiety", "satietyDrainCombat", "satietyDrainEvent", "exhaustedThreshold",
@@ -698,7 +709,9 @@ Bun.serve({
       const sourceAttack = Number(url.searchParams.get("sourceAttack") ?? "0");
       const sourceMagicPowerRaw = url.searchParams.get("sourceMagicPower");
       const sourceMaxHpRaw = url.searchParams.get("sourceMaxHp");
+      const sourceAccuracyRaw = url.searchParams.get("sourceAccuracy");
       const targetDefense = Number(url.searchParams.get("targetDefense") ?? "0");
+      const targetSpeedRaw = url.searchParams.get("targetSpeed");
       const targetMaxHpRaw = url.searchParams.get("targetMaxHp");
       const fearTier = toFearTier(url.searchParams.get("fearTier"));
       const sourceIsCharacter = url.searchParams.get("sourceIsCharacter") !== "false";
@@ -708,7 +721,9 @@ Bun.serve({
         sourceAttack,
         sourceMagicPower: sourceMagicPowerRaw !== null ? Number(sourceMagicPowerRaw) : undefined,
         sourceMaxHp: sourceMaxHpRaw !== null && sourceMaxHpRaw !== "" ? Number(sourceMaxHpRaw) : undefined,
+        sourceAccuracy: sourceAccuracyRaw !== null && sourceAccuracyRaw !== "" ? Number(sourceAccuracyRaw) : undefined,
         targetDefense,
+        targetSpeed: targetSpeedRaw !== null && targetSpeedRaw !== "" ? Number(targetSpeedRaw) : undefined,
         targetMaxHp: targetMaxHpRaw !== null && targetMaxHpRaw !== "" ? Number(targetMaxHpRaw) : undefined,
         fearTier,
         sourceIsCharacter,
@@ -798,6 +813,9 @@ Bun.serve({
           if (typeof body.base !== "object" || body.base === null) return badRequest("base must be an object.");
           const err = applyNumericPatch(cls, body.base as Record<string, unknown>, CLASS_BASE_FIELDS);
           if (err) return badRequest(err);
+          const statuses = (await readJsonFile("status-effects.json")) as StatusEffectDefinition[];
+          const refused = loaderError(() => validateClass(structuredClone(cls) as unknown as CharacterClass, statuses));
+          if (refused) return badRequest(refused);
         }
         if (body.religionId !== undefined) {
           const religions = (await readJsonFile("religions.json")) as { id: string }[];
@@ -811,6 +829,8 @@ Bun.serve({
           const clsGw = classGws[body.classId as string] as Record<string, unknown>;
           const err = applyNumericPatch(clsGw, body.growthWeights as Record<string, unknown>, CLASS_GROWTH_FIELDS);
           if (err) return badRequest(err);
+          const refused = loaderError(() => validateGrowthWeights(body.classId as string, clsGw as unknown as GrowthWeights));
+          if (refused) return badRequest(refused);
           await writeJsonFile("growth-weights.json", gwData);
         }
         await writeJsonFile("classes.json", classes);
@@ -831,6 +851,8 @@ Bun.serve({
           if (typeof body.base !== "object" || body.base === null) return badRequest("base must be an object.");
           const err = applyNumericPatch(monster, body.base as Record<string, unknown>, MONSTER_BASE_FIELDS);
           if (err) return badRequest(err);
+          const refused = loaderError(() => assertMonsterDataConsistent(structuredClone(monsters) as unknown as MonsterArchetype[]));
+          if (refused) return badRequest(refused);
         }
         if (body.actionWeights !== undefined) {
           if (typeof body.actionWeights !== "object" || body.actionWeights === null) return badRequest("actionWeights must be an object.");
