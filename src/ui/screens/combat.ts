@@ -1,10 +1,13 @@
+import { diceCommandBlocked, diceHandOf, dieSides, faceName } from "../../engine/dice";
+import { focusDraw } from "../../engine/focus";
+import { toxicityAfter } from "../../engine/formula";
 import { StyledText, type TextChunk, type KeyEvent } from "@opentui/core";
-import type { Character, CombatantRef, CombatStat, Id, SkillDefinition, SkillEffect, SkillTarget, ItemDefinition, StatusEffectDefinition } from "../../types";
+import type { Character, CombatantRef, CombatStat, Id, SkillDefinition, SkillEffect, SkillTarget, ItemDefinition, StatusEffectDefinition, DiceCommand, Monster } from "../../types";
 import type { Game } from "../../engine/game";
 import { wearOverlay } from "../../engine/forms";
 import { getActorByRef, checkSkillUsable, checkItemUsable, itemManaIsBlocked, channelStatus, commandableSummons, commandedSkill, isCommandSkill, rolledSummonCast, skillExcludesSummons, deployedDeviceCounts, previewTempoCrossings, summonCoreUsage, summonCastUnavailable } from "../../engine/combat";
 import { durationRange, formatFormMechanics, getForm } from "../../data/forms";
-import { getSkill, getClass, activeFormId, effectiveSkillRank, upgradedSkill, basicAttackUpgrade, rankTokenCost } from "../../data/classes";
+import { getSkill, getClass, activeFormId, effectiveSkillRank, upgradedSkill, basicAttackUpgrade, rankTokenCost, ownPassiveRank } from "../../data/classes";
 import { PALETTE, plainChunk, colorChunk, joinLines } from "../theme";
 import { t } from "../../data/strings";
 import { describeItemEffects, signed } from "../../data/items";
@@ -17,6 +20,7 @@ import { paginate, ITEM_PAGE_SIZE } from "../pagination";
 import { proceedAfterVictory, type ScreenContext } from "./context";
 import { digitHint } from "../keyHints";
 import { targetChoiceLines } from "../targetPicker";
+import { counterText } from "../panels";
 
 export function lastsWholeFight(turns: number): boolean {
   return turns >= BALANCE.combat.statusLastsFightFromTurns;
@@ -268,7 +272,70 @@ function summonEffectLine(castId: string, rank = 1): string {
   return lines.join("\n");
 }
 
-export function skillMechanicLines(sk: SkillDefinition): string[] {
+const DICE_COMMAND_KEYS: Record<string, DiceCommand> = { y: "press", f: "switch", d: "break" };
+
+/** The lines for what the cast's die and face change, for a skill that declares them. */
+function dieLines(sk: SkillDefinition): string[] {
+  const lines: string[] = [];
+  if (sk.preferredFace) lines.push(t("ui.skillPreferredFaceLine", { face: faceName(sk.preferredFace) }));
+  const sides = dieSides(sk);
+  const { chanceShift, potencyPercents, preferredFaceBonus } = sk.die ?? {};
+  if (chanceShift) lines.push(t("ui.skillDieChanceLine", { sides: sides!, status: statusDisplayName(getStatusEffect(chanceShift.statusEffectId)), points: chanceShift.points.map(signed).join(" / ") }));
+  if (potencyPercents) lines.push(t("ui.skillDiePotencyLine", { sides: sides!, percents: potencyPercents.map((p) => `${p}%`).join(" / ") }));
+  if (preferredFaceBonus && sk.preferredFace) lines.push(t("ui.skillDieFaceBonusLine", { face: faceName(sk.preferredFace), points: preferredFaceBonus }));
+  return lines;
+}
+
+/** What each character's passive holds going into the round: Gear and repairs, Focus, Grace and Clone actions. */
+function turnCounterLines(game: Game): string[] {
+  const { party, combat } = game.state;
+  const graceIds = party.flatMap((c) => getClass(c.classId).passiveSkill.woundGraceSources?.statusEffectId ?? []);
+  return party.filter((c) => c.isAlive).flatMap((c) => {
+    const passive = getClass(c.classId).passiveSkill;
+    const parts: string[] = [];
+    if (passive.rankTokens) {
+      parts.push(counterText(c, passive.rankTokens.statusEffectId));
+      const held = combat?.queuedActions.filter((a) => a.actor.kind === "character" && a.actor.id === c.id).reduce((sum, a) => sum + (a.reservedTokens ?? 0), 0) ?? 0;
+      if (held > 0) parts.push(t("ui.gearHeldStat", { held }));
+    }
+    const repair = ownPassiveRank(c)?.emergencyRepair;
+    if (repair) {
+      const left = Math.max(0, repair.perRoom - (c.emergencyRepair?.roomUses ?? 0));
+      parts.push(t("ui.repairStat", { left, max: repair.perRoom }));
+    }
+    if (passive.focus) parts.push(counterText(c, passive.focus.statusEffectId));
+    for (const status of c.activeStatusEffects) {
+      if (graceIds.includes(status.statusEffectId)) parts.push(`${statusLabel(getStatusEffect(status.statusEffectId), status)}${statusTurnsSuffix(status.turnsRemaining)}`);
+    }
+    for (const summon of game.ctx.summons) {
+      if (summon.ownerId !== c.id || summon.hp <= 0 || getSummonArchetype(summon.archetypeId).passive) continue;
+      parts.push(t("ui.turnStatusSummon", { name: summon.name, left: t("ui.summonActionsLeft", { left: summon.maxActions - summon.actionsTaken }) }));
+    }
+    return parts.length > 0 ? [t("ui.turnStatusLine", { name: c.name, parts: parts.join(t("ui.turnStatusGap")) })] : [];
+  });
+}
+
+/** What the cast would draw from the caster's passive as things stand: Focus, and Toxicity built or spent. */
+function castPreviewLines(game: Game, actor: Character, sk: SkillDefinition): string[] {
+  const lines: string[] = [];
+  const focus = focusDraw(actor, sk);
+  if (focus) {
+    const crit = focus.critChancePercent ? t("ui.skillFocusCrit", { chance: focus.critChancePercent }) : "";
+    lines.push(t("ui.skillFocusLine", { stacks: focus.stacks, damage: focus.damagePercent, crit }));
+  }
+  const max = ownPassiveRank(actor)?.toxicityMax;
+  if (sk.toxicity && !sk.fromItem && max !== undefined) {
+    lines.push(t("ui.skillToxicityLine", { build: sk.toxicity.build }));
+    lines.push(t("ui.skillReactionLine", { max, reaction: sk.toxicity.reaction.name, spend: sk.toxicity.spend }));
+    // A single target is previewed in the target list instead.
+    const reacting = sk.target !== "singleEnemy" && game.state.combat ? game.livingEnemyRefs().map((r) => getActorByRef(r, game.ctx) as Monster).filter((m) => toxicityAfter(actor, sk, m)?.reaction) : [];
+    if (reacting.length > 0) lines.push(t("ui.skillReactingLine", { names: reacting.map((m) => m.name).join(", ") }));
+  }
+  return lines;
+}
+
+/** `actor`, when given, hides what its rank has not opened. */
+export function skillMechanicLines(sk: SkillDefinition, actor?: Character): string[] {
   const lines: string[] = [];
   if (sk.isUltimate) lines.push(t("ui.skillUltimateLine"));
   if (sk.executeBonus) {
@@ -307,13 +374,14 @@ export function skillMechanicLines(sk: SkillDefinition): string[] {
     if (e.kind === "throwDice" && e.damageRollFaces?.length) lines.push(t("ui.skillDiceFacesLine", { faces: e.damageRollFaces.map((f) => `${f}%`).join(" / ") }));
   }
   if (sk.coinFlip) {
-    const { winChance, loseSelfStatuses, resetCooldownOnLose } = sk.coinFlip;
-    lines.push(t("ui.skillCoinFlipLine", { chance: Math.round(winChance * 100) }));
+    const { winFromFace, sides, loseSelfStatuses, resetCooldownOnLose } = sk.coinFlip;
+    lines.push(t("ui.skillCoinFlipLine", { from: winFromFace, sides }));
     const statuses = (loseSelfStatuses ?? []).map((s) => statusDisplayName(getStatusEffect(s.statusEffectId))).join(", ");
     if (statuses) lines.push(t("ui.skillCoinFlipLoseLine", { statuses }));
     if (resetCooldownOnLose) lines.push(t("ui.skillCoinFlipResetLine"));
   }
-  if (sk.grantsDice) lines.push(t("ui.skillGrantsDiceLine", { count: sk.grantsDice }));
+  lines.push(...dieLines(sk));
+  if (sk.grantsDice && (!actor || diceHandOf(actor))) lines.push(t("ui.skillGrantsDiceLine", { count: sk.grantsDice }));
   if (sk.alwaysHits) lines.push(t("ui.skillAlwaysHitsLine"));
   if (sk.hpCost) lines.push(t("ui.skillHpCostLine", { full: sk.hpCost.atFullHpPercent, low: sk.hpCost.atLowHpPercent, threshold: sk.hpCost.lowHpBelowPercent }));
   if (sk.targetsOtherAlliesOnly) lines.push(t("ui.skillOthersOnlyLine"));
@@ -363,7 +431,7 @@ function commandSkillChoices(game: Game, ui: Extract<UiState, { kind: "pickComma
   return (getSummonArchetype(summon.archetypeId).signatureSkillIds ?? []).map((id) => ({ id, skill: commandedSkill(ui.skill, summon, id), base: getSummonSkill(id) }));
 }
 
-export function trySelectSkill(ctx: ScreenContext, actorRef: CombatantRef, skill: SkillDefinition, upgraded = false, summonCastId?: Id): void {
+export function trySelectSkill(ctx: ScreenContext, actorRef: CombatantRef, skill: SkillDefinition, upgraded = false, summonCastId?: Id, diceCommand?: DiceCommand): void {
   const actor = getActorByRef(actorRef, ctx.game.ctx);
   if (upgraded && skill.effects?.some((e) => e.kind === "summon" && e.summonCastIds?.length) && summonCastId === undefined) {
     ctx.reportUnusable(t("errors.summonChoiceNeeded"));
@@ -393,14 +461,14 @@ export function trySelectSkill(ctx: ScreenContext, actorRef: CombatantRef, skill
       .filter((r) => !(skillExcludesSummons(skill) && r.kind === "summon"));
     const candidates = skill.target === "singleEnemy" ? ctx.game.livingEnemyRefs() : allies;
     if (candidates.length === 0 && skill.target === "singleEnemy" && skill.slot === 0 && !upgraded) {
-      const err = ctx.game.queue(actorRef, skill.id, []);
+      const err = ctx.game.queue(actorRef, skill.id, [], { diceCommand });
       if (err) ctx.reportUnusable(err.reason);
       ctx.syncUiToGameState();
       return;
     }
     if (candidates.length === 0) {
       if (skill.target === "singleEnemy" && skill.slot === 0 && skill.mpCost === 0) {
-        const error = ctx.game.queue(actorRef, skill.id, []);
+        const error = ctx.game.queue(actorRef, skill.id, [], { diceCommand });
         if (error) ctx.reportUnusable(error.reason);
         ctx.syncUiToGameState();
       } else {
@@ -409,16 +477,16 @@ export function trySelectSkill(ctx: ScreenContext, actorRef: CombatantRef, skill
       }
       return;
     }
-    ctx.setUi({ kind: "pickTarget", actorRef, source: { kind: "skill", skill, upgraded, summonCastId }, candidates });
+    ctx.setUi({ kind: "pickTarget", actorRef, source: { kind: "skill", skill, upgraded, summonCastId, diceCommand }, candidates });
     return;
   }
   if (skill.target === "singleAllyOrEnemy") {
     const candidates = [...ctx.game.livingAllyRefs().filter((r) => !(skillExcludesSummons(skill) && r.kind === "summon")), ...ctx.game.livingEnemyRefs()];
-    ctx.setUi({ kind: "pickTarget", actorRef, source: { kind: "skill", skill, upgraded, summonCastId }, candidates });
+    ctx.setUi({ kind: "pickTarget", actorRef, source: { kind: "skill", skill, upgraded, summonCastId, diceCommand }, candidates });
     return;
   }
   const targets = ctx.game.autoTargets(skill.target, actorRef) ?? [actorRef];
-  const err = ctx.game.queue(actorRef, skill.id, targets, { upgraded, summonCastId });
+  const err = ctx.game.queue(actorRef, skill.id, targets, { upgraded, summonCastId, diceCommand });
   if (err) {
     ctx.reportUnusable(err.reason);
     return;
@@ -485,7 +553,13 @@ export function handleKey(ctx: ScreenContext, ui: CombatUiState, key: KeyEvent, 
     }
     case "skillDetail": {
       const actor = getActorByRef(ui.actorRef, ctx.game.ctx) as Character;
-      if (key.name === "return") trySelectSkill(ctx, ui.actorRef, ui.skill, ui.upgraded === true && canUpgradeSkill(actor, ui.skill), ui.upgraded && canUpgradeSkill(actor, ui.skill) ? ui.summonCastId : undefined);
+      const command = DICE_COMMAND_KEYS[key.name];
+      if (key.name === "return") trySelectSkill(ctx, ui.actorRef, ui.skill, ui.upgraded === true && canUpgradeSkill(actor, ui.skill), ui.upgraded && canUpgradeSkill(actor, ui.skill) ? ui.summonCastId : undefined, ui.diceCommand);
+      else if (command && diceHandOf(actor)) {
+        const reason = diceCommandBlocked(actor, ui.skill, command);
+        if (reason) ctx.reportUnusable(reason);
+        else ctx.setUi({ ...ui, diceCommand: ui.diceCommand === command ? undefined : command });
+      }
       else if (key.name === "g" && canUpgradeSkill(actor, ui.skill)) ctx.setUi({ ...ui, upgraded: ui.upgraded !== true, summonCastId: undefined });
       else if (digit !== null && ui.upgraded && canUpgradeSkill(actor, ui.skill)) {
         const choice = upgradedSkill(actor, ui.skill).skill.effects?.find((e) => e.kind === "summon")?.summonCastIds?.[digit - 1];
@@ -542,7 +616,7 @@ export function handleKey(ctx: ScreenContext, ui: CombatUiState, key: KeyEvent, 
       if (!target) break;
       const err =
         ui.source.kind === "skill"
-          ? ctx.game.queue(ui.actorRef, ui.source.skill.id, [target], { upgraded: ui.source.upgraded, summonCastId: ui.source.summonCastId })
+          ? ctx.game.queue(ui.actorRef, ui.source.skill.id, [target], { upgraded: ui.source.upgraded, summonCastId: ui.source.summonCastId, diceCommand: ui.source.diceCommand })
           : ui.source.kind === "command"
             ? ctx.game.queueCommand(ui.actorRef, ui.source.commandSkillId, ui.source.order, [target])
             : ctx.game.queueItem(ui.actorRef, ui.source.item.id, [target]);
@@ -603,6 +677,8 @@ export function renderMain(game: Game, ui: CombatUiState, page = 0): string | St
         t("ui.fightOption"),
         t("ui.useItemOption", { suffix: hasItems ? "" : t("ui.noItemsSuffix") }),
       ];
+      const counters = turnCounterLines(game);
+      if (counters.length > 0) lines.push("", ...counters);
       return lines.join("\n");
     }
 
@@ -641,7 +717,8 @@ export function renderMain(game: Game, ui: CombatUiState, page = 0): string | St
         ...(shown.effects ?? [])
           .map((e) => skillEffectLine(e, shown, TARGET_SUFFIX, { caster: actor, overchargePercent, overlayTurns: actor.form?.overlay?.turnsRemaining, rank: upgrade?.rank ?? effectiveSkillRank(shown, actor.level), rolledCastId: upgrade && e.summonCastIds ? ui.summonCastId : combat?.rolledSummonCasts?.[actor.id] !== undefined ? rolledSummonCast(e, actor, combat) : undefined }))
           .filter((l): l is string => l !== null),
-        ...skillMechanicLines(shown),
+        ...skillMechanicLines(shown, actor),
+        ...castPreviewLines(game, actor, shown),
       ];
       if (combat) {
         if (shown.effects?.some((effect) => effect.kind === "detonateDevices")) {
@@ -651,6 +728,15 @@ export function renderMain(game: Game, ui: CombatUiState, page = 0): string | St
         if (crossing) {
           effectLines.push(t("ui.skillTempoNextRound"));
           if (crossing.length > 0) effectLines.push(t("ui.skillTempoCrossing", { allies: crossing.map((ally) => ally.name).join(", ") }));
+        }
+      }
+      const hand = diceHandOf(actor);
+      if (hand) {
+        lines.push("", t("ui.skillDetailEnterOption"));
+        for (const [command, { cost }] of Object.entries(hand.commands) as [DiceCommand, { cost: number }][]) {
+          const reason = diceCommandBlocked(actor, ui.skill, command);
+          const option = t(`ui.diceCommand.${command}`, { cost, loss: hand.commands.break.capLoss });
+          lines.push(`${option}${ui.diceCommand === command ? " *" : ""}${reason ? ` — ${reason}` : ""}`);
         }
       }
       if (effectLines.length > 0) lines.push("", t("ui.skillEffectsLabel"), ...effectLines);
@@ -667,7 +753,7 @@ export function renderMain(game: Game, ui: CombatUiState, page = 0): string | St
         }
       }
       lines.push("", t("ui.descriptionLabel"), shown.description);
-      lines.push("", t("ui.skillDetailEnterOption"));
+      if (!hand) lines.push("", t("ui.skillDetailEnterOption"));
       if (canUpgrade) {
         const tokens = rankTokenStacks(actor)!;
         lines.push(t(upgrade ? "ui.skillDetailDowngradeOption" : "ui.skillDetailUpgradeOption", { token: tokens.name, left: tokens.held, cost: rankTokenCost(actor, ui.skill) }));
@@ -739,7 +825,19 @@ export function renderMain(game: Game, ui: CombatUiState, page = 0): string | St
           options[index]?.push(unusable ? colorChunk(` — ${cost} · ${unusable.reason}`, PALETTE.disabled) : plainChunk(` — ${cost}`));
         });
       }
-      return joinLines([[plainChunk(t("ui.chooseTargetFor", { source: sourceName }))], ...options, ...unreachable]);
+      if (ui.source.kind === "skill") {
+        const owner = getActorByRef(ui.actorRef, game.ctx) as Character;
+        const skill = ui.source.skill;
+        candidates.forEach(({ ref, actor }, index) => {
+          const after = ref.kind === "monster" ? toxicityAfter(owner, skill, actor as Monster) : undefined;
+          if (after) options[index]?.push(colorChunk(t(after.reaction ? "ui.targetReaction" : "ui.targetToxicity", { ...after, reaction: after.reaction ?? "" }), after.reaction ? PALETTE.fearPanic : PALETTE.dim));
+        });
+      }
+      const heading: TextChunk[][] = [[plainChunk(t("ui.chooseTargetFor", { source: sourceName }))]];
+      const command = ui.source.kind === "skill" ? ui.source.diceCommand : undefined;
+      const hand = command ? diceHandOf(getActorByRef(ui.actorRef, game.ctx) as Character) : undefined;
+      if (command && hand) heading.push([plainChunk(t(`ui.targetDiceCommand.${command}`, { cost: hand.commands[command].cost, loss: hand.commands.break.capLoss }))]);
+      return joinLines([...heading, ...options, ...unreachable]);
     }
   }
 }

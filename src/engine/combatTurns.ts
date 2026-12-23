@@ -1,9 +1,10 @@
+import { diceCommandBlocked, payDiceCommand, rollFace, throwsDice } from "./dice";
 import { isHelpfulStatusEffect } from "./statusRoles";
 import { isCharacter, isMonster } from "./actors";
 import type { ArtifactRoundHooks } from "./combat";
 import type { ArtifactResolution } from "./combatHits";
 import type { ArtifactHealRecipient, CleansedArtifactStatus, Character, CombatantRef, CombatState, Id, LogEntry, LogEntryKind, Monster, QueuedAction, SkillDefinition, SkillEffect, Summon } from "../types";
-import { getClass, activeFormId, basicAttackUpgrade, getEffectiveSkill, getSkill, rankTokenCost, skillInForm, upgradedSkill } from "../data/classes";
+import { getClass, activeFormId, basicAttackUpgrade, getEffectiveSkill, getSkill, skillInForm, upgradedSkill } from "../data/classes";
 import { getItem } from "../data/items";
 import { getStatusEffect, isInert, statusDisplayName } from "../data/statusEffects";
 import { getSummonArchetype, getSummonSkill } from "../data/summons";
@@ -14,9 +15,7 @@ import { gainPartyResourceOnCast } from "./partyResource";
 import { noteBasicAttack, noteDotEffect, noteLostTurn, noteMiss, noteSummonActor, runInSession } from "./logSession";
 import {
   expireStatusEffect,
-  ignoresFearEffects,
   isActorAlive,
-  removeStatusStacks,
   resolveSkillEffect,
   rollHits,
   rollLosesControl,
@@ -38,7 +37,7 @@ import { expireSummonIfDone, pruneDeadSummons, rolledSummonCast, summonCastUnava
 import { addDice } from "./combatHits";
 import { hasOwnPopulation, applySkillEffects } from "./combatCast";
 import { placeFieldStatus } from "./combatDevices";
-import { actionDefinition, channelStatus, heldRankTokens, orderableSummons } from "./combatQueue";
+import { actionDefinition, channelStatus, orderableSummons } from "./combatQueue";
 
 /**
  * Ends `character`'s channel at once: the channel status goes, and with it every status the
@@ -96,7 +95,7 @@ function runChannelPulse(actor: Character, combat: CombatState, ctx: EngineConte
   gainPartyResourceOnCast(actor, skill, combat, ctx);
 }
 
-/** Only items are pre-committed; skills commit nothing until they execute. */
+/** Refunds a pre-committed item; an upgraded skill's held tokens are released by `releaseReservedTokens`. */
 export function refundQueuedAction(queued: QueuedAction, ctx: EngineContext): void {
   if (queued.source.kind !== "item") return;
   ctx.inventory[queued.source.itemId] = (ctx.inventory[queued.source.itemId] ?? 0) + 1;
@@ -123,7 +122,7 @@ export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: En
     return;
   }
 
-  if (!ignoresFearEffects(actor) && rollLosesControl(actor.survival.fear, () => ctx.rng.next())
+  if (rollLosesControl(actor.survival.fear, () => ctx.rng.next())
     && !artifactHooks?.onFearLossRolled(actor.id, combat.log)) {
     refundQueuedAction(queued, ctx);
     combat.log.push({ text: t("combat.fearLoseControl", { actor: actor.name }), kind: "info" });
@@ -154,7 +153,8 @@ export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: En
     combat.log.push({ text: t("combat.wastedWrongShape", { actor: actor.name, skill: baseSkill.name }), kind: "info" });
     return;
   }
-  const tokens = queued.source.kind === "skill" && queued.upgraded && !command && (baseSkill.slot !== 0 || basicAttackUpgrade(actor)) ? heldRankTokens(actor, baseSkill) : undefined;
+  const reserved = queued.upgraded && !command && (baseSkill.slot !== 0 || basicAttackUpgrade(actor)) ? queued.reservedTokens : undefined;
+  const tokens = reserved ? getClass(actor.classId).passiveSkill.rankTokens : undefined;
   const upgrade = tokens && queued.source.kind === "skill" ? upgradedSkill(actor, baseSkill) : undefined;
   const skill = upgrade?.skill ?? baseSkill;
   const summonEffect = skill.effects?.find((e) => e.kind === "summon");
@@ -181,17 +181,22 @@ export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: En
     combat.log.push({ text: t("combat.wastedAction", { actor: actor.name, skill: skill.name }), kind: "info" });
     return;
   }
+  if (queued.diceCommand && diceCommandBlocked(actor, skill, queued.diceCommand)) {
+    combat.log.push({ text: t("combat.wastedAction", { actor: actor.name, skill: skill.name }), kind: "info" });
+    return;
+  }
   const eventToken = artifactHooks?.beginAction();
   const token = isSkill ? eventToken : undefined;
   const startingHp = actor.hp;
   const recovery = eventToken && !commanded && artifactHooks?.prepareRecovery(actor, !isSkill, eventToken) || undefined;
   if (isSkill) {
     if (tokens) {
-      const cost = rankTokenCost(actor, baseSkill);
-      removeStatusStacks(actor, tokens.statusEffectId, cost, { log: [] });
+      const cost = reserved!;
+      delete queued.reservedTokens;
       combat.log.push({ text: t(cost === 1 ? "combat.rankTokenSpent" : "combat.rankTokensSpent", { amount: cost, actor: actor.name, token: statusDisplayName(getStatusEffect(tokens.statusEffectId)) }), kind: "info" });
     }
     actor.mp -= mpPaid;
+    if (queued.diceCommand) payDiceCommand(actor, queued.diceCommand, combat.log);
     if (token) payment?.commit(token, () => ctx.rng.next());
     if (payment?.hp) {
       actor.hp -= payment.hp;
@@ -236,8 +241,11 @@ export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: En
   const healing = new Map<Id, ArtifactHealRecipient>();
   const normalHp = token && skill.effects?.some((effect) => effect.kind === "heal")
     ? new Map(ctx.party.filter(isActorAlive).map((member) => [member.id, member.hp])) : undefined;
-  const throwsDice = (actor.dice ?? 0) > 0 && skill.effects?.some((effect) => effect.kind === "throwDice");
+  const throwing = (actor.dice ?? 0) > 0 && throwsDice(skill);
   const removed: CleansedArtifactStatus[] = [];
+  // A throw that alternates its dice is magic with two or more; with one, the face decides, so it turns before artifacts read the cast.
+  const alternating = !!skill.effects?.some((effect) => effect.kind === "throwDice" && effect.alternatesWithMagic);
+  const face = alternating && actor.dice === 1 ? rollFace(actor, skill, queued.diceCommand, ctx.rng) : undefined;
   const observation: ArtifactResolution | undefined = token && !commanded ? {
     artifactEventToken: token,
     ignoreFearDamagePenalty: ctx.ignoreArtifactFearPenalty?.(actor),
@@ -245,8 +253,8 @@ export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: En
     effectSource: { kind: "skill", actorId: actor.id, skillId: skill.id, mpPaid },
     artifactOffense: artifactHooks?.prepareOffense(actor, ctx.hostileDamageByOwner?.get(actor.id) ?? new Set(), token, {
       basic: skill.slot === 0, startingHp, mpPaid, skillId: skill.id, draw: () => ctx.rng.next(),
-      magic: skill.isMagic === true || ((actor.dice ?? 0) > 1 && !!skill.effects?.some((effect) => effect.kind === "throwDice" && effect.alternatesWithMagic)),
-      damaging: throwsDice || (targets.some(isMonster) && !!skill.effects?.some((effect) => effect.kind === "damage" && effect.appliesToRelation !== "ally")),
+      magic: skill.isMagic === true || (alternating && ((actor.dice ?? 0) > 1 || face === "magicPower")),
+      damaging: throwing || (targets.some(isMonster) && !!skill.effects?.some((effect) => effect.kind === "damage" && effect.appliesToRelation !== "ally")),
       healing: normalHp !== undefined,
     }),
     artifactNoncriticalHealHp: normalHp && ((id) => normalHp.get(id)),
@@ -295,7 +303,7 @@ export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: En
   } : undefined;
   const spawnedSummon = applySkillEffects(skill, actor, targets, combat, ctx, combat.log, {
     observation, recovery, commandedOwnerId: commanded?.ownerId, takeDirectDamageBonus: commanded ? undefined : artifactHooks?.takeDirectDamageBonus,
-    targetedEnemies, upgrade, formId: queued.formId, summonCastId,
+    targetedEnemies, upgrade, formId: queued.formId, summonCastId, diceCommand: queued.diceCommand, face,
   });
   recovery?.finish(combat.log);
   observation?.artifactOffense?.finish(combat.log);
@@ -504,6 +512,7 @@ function summonTriageSkill(summon: Summon, combat: CombatState, ctx: EngineConte
 
 export function runSummonTurn(ref: CombatantRef, combat: CombatState, ctx: EngineContext): void {
   const summon = getActorByRef(ref, ctx) as Summon;
+  if (summon.echoedRound === combat.roundNumber) return;
   // A minion named in a Command this round gives its turn to the caster: the order spends its action, whoever moves first.
   const order = combat.queuedActions.find((qa) => qa.source.kind === "skill" && qa.source.command?.summonId === summon.id);
   if (order) {
@@ -528,6 +537,7 @@ export function runSummonTurn(ref: CombatantRef, combat: CombatState, ctx: Engin
   applyOnActStatuses(summon, combat, ctx);
   if (!isActorAlive(summon)) return;
   const skillId = summonTriageSkill(summon, combat, ctx) ?? pickSummonAction(archetype, ctx.rng);
+  summon.attackedRound = combat.roundNumber;
   if (skillId !== null) {
     const skill = getSummonSkill(skillId);
     const targets = resolveSummonSkillTargets(skill, ref, combat, ctx).map((r) => getActorByRef(r, ctx));

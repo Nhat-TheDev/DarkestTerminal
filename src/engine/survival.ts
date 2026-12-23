@@ -6,8 +6,7 @@ import { BALANCE } from "../data/balanceConfig";
 import { CAMP_KIT_ITEM_ID } from "../data/items";
 import { getStatusEffect, isInert } from "../data/statusEffects";
 import { livingReligionCounts } from "../data/religions";
-import { reviveIfGuarded } from "./resolver";
-import { ownPassiveRank } from "../data/classes";
+import { getClass, ownPassiveRank } from "../data/classes";
 
 export const SATIETY_DRAIN_COMBAT = BALANCE.survival.satietyDrainCombat;
 export const SATIETY_DRAIN_EVENT = BALANCE.survival.satietyDrainEvent;
@@ -72,7 +71,6 @@ export function applyDyingDamage(party: Character[], log: LogEntry[]): void {
     const damage = DYING_DAMAGE_PER_ROUND + Math.round(c.maxHp * DYING_DAMAGE_MAX_HP_FRACTION);
     c.hp = Math.max(0, c.hp - damage);
     log.push({ text: t("survival.dyingTick", { name: c.name, damage }), kind: "debuff" });
-    if (c.hp <= 0 && ownPassiveRank(c)?.deathSave) reviveIfGuarded(c, { log, party });
     if (c.hp <= 0) {
       c.isAlive = false;
       log.push({ text: t("survival.collapsed", { name: c.name }), kind: "death" });
@@ -127,8 +125,18 @@ export function drainFaithOnFirstEntry(state: GameState, room: Room, firstEntry:
   adjustFaith(state, -faithDecayForRoom(state.faith, decayMultiplier));
 }
 
+/** The passive's reduction, rising as the bearer's HP falls. */
+function passiveFearMultiplier(character: Character): number {
+  const rank = ownPassiveRank(character);
+  const config = getClass(character.classId).passiveSkill.fearReduction;
+  if (!config || rank?.fearReductionPercent === undefined) return 1;
+  const factor = clamp((1 - character.hp / character.maxHp) / (1 - config.fullAtHpPercent / 100), 0, 1);
+  const min = rank.fearReductionPercent;
+  return 1 - (min + ((rank.fearReductionLowHpPercent ?? min) - min) * factor) / 100;
+}
+
 export function resistedFearGain(character: Character, amount: number, faith: number): number {
-  return roundFear(amount * fearResistMultiplier(character) * statusFearResistMultiplier(character) * faithFearMultiplier(faith));
+  return roundFear(amount * fearResistMultiplier(character) * statusFearResistMultiplier(character) * passiveFearMultiplier(character) * faithFearMultiplier(faith));
 }
 
 /** The one place fear is written. Returns the change actually made. */

@@ -60,7 +60,8 @@ describe("Interpose", () => {
 
   test("the redirected hit is rolled against the Knight's defense", () => {
     let mageTakes = 0;
-    fight([], { basicAttack: 100 }, false, ({ mage, turn }) => {
+    fight([], { basicAttack: 100 }, false, ({ knight, mage, combat, turn }) => {
+      combat.watchfulRound = { [knight.id]: combat.roundNumber };
       turn();
       mageTakes = lost(mage);
     });
@@ -223,12 +224,14 @@ describe("Watchful", () => {
     });
   });
 
-  test("does nothing below level 5", () => {
+  test("rolls at Rank 0's chance below level 5", () => {
     fight([], { basicAttack: 100 }, false, ({ ctx, knight, mage, turn }) => {
       knight.level = 4;
       weaken(mage);
-      ctx.rng.chance = () => true;
+      const rolls: number[] = [];
+      ctx.rng.chance = (chance) => (rolls.push(chance), false);
       turn();
+      expect(rolls).toContain(0.15);
       expect(mage.hp).toBeLessThan(5e8);
       expect(lost(knight)).toBe(0);
     });

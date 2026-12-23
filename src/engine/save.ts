@@ -317,6 +317,7 @@ export function isSaveMonstersValid(monsters: Monster[]): boolean {
     if (!areCounts(m.skillCooldowns) || !areCounts(m.skillUses)) return false;
     if (m.enteredPhaseIndexes !== undefined && !(Array.isArray(m.enteredPhaseIndexes) && m.enteredPhaseIndexes.every(isCount))) return false;
     if (m.telegraphMeter !== undefined && !isCount(m.telegraphMeter)) return false;
+    if (m.toxicity !== undefined && !(isRecord(m.toxicity) && isCount(m.toxicity.value) && isCount(m.toxicity.idleTurns))) return false;
     if (m.barIndex !== undefined || m.barBaseHp !== undefined || m.barEntryPending !== undefined) {
       const bars = m.tier === "boss" ? MONSTER_ARCHETYPES.find((a) => a.id === m.archetypeId)?.bars : undefined;
       if (!bars || !isCount(m.barBaseHp) || m.barBaseHp! < 1) return false;
@@ -363,7 +364,11 @@ export function isSaveStateValid(state: GameState): boolean {
   if (pending != null && (typeof pending.forceEquip !== "boolean" || !checkArtifact(pending.artifact))) return false;
   if (state.secondJackpotArtifact != null && !checkArtifact(state.secondJackpotArtifact)) return false;
   for (const c of state.party) {
-    if (c.deathSaveUsed !== undefined && typeof c.deathSaveUsed !== "boolean") return false;
+    const repairs = c.emergencyRepair;
+    if (repairs !== undefined && (!isRecord(repairs) || ![repairs.roomUses, repairs.round, repairs.roundUses].every(isCount))) return false;
+    if (c.dice !== undefined && !isCount(c.dice)) return false;
+    const broken = c.diceBreak;
+    if (broken !== undefined && (!isRecord(broken) || ![broken.capLoss, broken.roomUses].every(isCount))) return false;
     const cls = CLASSES.find((entry) => entry.id === c.classId);
     if (!cls || !areStatusNumbersValid(c.activeStatusEffects, cls)) return false;
     if (c.form !== undefined && (!cls.defaultFormId || !isFormValid(c.form))) return false;
@@ -408,6 +413,7 @@ export function isSaveStateValid(state: GameState): boolean {
       }
     }
     if (!combat.queuedActions.every((a) => a.upgraded === undefined || typeof a.upgraded === "boolean")) return false;
+    if (!combat.queuedActions.every((a) => a.reservedTokens === undefined || (a.upgraded === true && isCount(a.reservedTokens) && a.reservedTokens > 0))) return false;
     for (const action of combat.queuedActions) {
       if (action.summonCastId === undefined) continue;
       const actor = state.party.find((c) => action.actor.kind === "character" && c.id === action.actor.id);
@@ -415,6 +421,7 @@ export function isSaveStateValid(state: GameState): boolean {
       const effects = [...(skill?.effects ?? []), ...(skill?.ranks ?? []).flatMap((r) => r.effects ?? []), ...(skill?.upgradeEffects ?? [])];
       if (!action.upgraded || !effects.some((e) => e.kind === "summon" && e.summonCastIds?.includes(action.summonCastId!))) return false;
     }
+    if (!combat.queuedActions.every((a) => a.diceCommand === undefined || ["press", "switch", "break"].includes(a.diceCommand))) return false;
     if (!combat.queuedActions.every((a) => a.formId === undefined || FORMS.some((form) => form.id === a.formId && form.kind === "shape"))) return false;
   }
   return true;

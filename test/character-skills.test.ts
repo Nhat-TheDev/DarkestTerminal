@@ -1,5 +1,5 @@
 import type { SkillEffect } from "../src/types";
-import { describe, test, expect, afterAll } from "bun:test";
+import { describe, test, expect, beforeAll, afterAll } from "bun:test";
 import { CLASSES, getClass, getSkill, getEffectiveSkill, getUnlockedPassiveRank, SKILLS_PER_CLASS } from "../src/data/classes";
 import { GROWTH_WEIGHTS } from "../src/data/growthWeights";
 import { BALANCE } from "../src/data/balanceConfig";
@@ -116,6 +116,7 @@ describe("new skill mechanics", () => {
     const rogue = ctx.party.find((p) => p.classId === "rogue")!;
     // A physical-resistant monster, so it survives round 1 for round 2's Poison Coat proc.
     const tanky = spawnInto(ctx, "lesser-golem");
+    tanky.hp = tanky.maxHp = 1000;
     const combat = startCombat("r1", [tanky.id], ctx, false);
     const self: CombatantRef = { kind: "character", id: rogue.id };
 
@@ -435,6 +436,12 @@ describe("skill rank resolution", () => {
 
 describe("onHitAoeDamage, conditionalBonus, lifestealPercent, accuracyPenaltyPercent", () => {
   withoutDamageRolls();
+  beforeAll(() => {
+    STATUS_EFFECTS.push(
+      { id: "test-conditional-buff", name: "Test Conditional Buff", description: "", perTurnEffects: [] },
+      { id: "test-blinded", name: "Test Blinded", description: "", perTurnEffects: [], accuracyPenaltyPercent: 60 },
+    );
+  });
   test("onHitAoeDamage splashes once for a multi-hit cast", () => {
     const { ctx } = makeCtx();
     const knight = ctx.party.find((p) => p.classId === "knight")!;
@@ -565,12 +572,6 @@ describe("onHitAoeDamage, conditionalBonus, lifestealPercent, accuracyPenaltyPer
   });
 
   test("conditionalBonus: adds ignoreDefensePercent when the required status is active, and keeps it when consumesStatus is absent", () => {
-    STATUS_EFFECTS.push({
-      id: "test-conditional-buff",
-      name: "Test Conditional Buff",
-      description: "",
-      perTurnEffects: [],
-    });
     CLASSES[0]!.skills.push({
       id: "test-conditional-skill",
       name: "Test Conditional Skill",
@@ -690,13 +691,6 @@ describe("onHitAoeDamage, conditionalBonus, lifestealPercent, accuracyPenaltyPer
   });
 
   test("rollHits: a monster carrying an accuracyPenaltyPercent status misses below the threshold, hits at/above it", () => {
-    STATUS_EFFECTS.push({
-      id: "test-blinded",
-      name: "Test Blinded",
-      description: "",
-      perTurnEffects: [],
-      accuracyPenaltyPercent: 60,
-    });
     const { ctx } = makeCtx();
     const rat = spawnInto(ctx, "dungeon-rat");
     rat.activeStatusEffects.push({ statusEffectId: "test-blinded", turnsRemaining: 2 });
@@ -838,15 +832,15 @@ describe("Rogue rebalance + Plague Doctor class base", () => {
   test("Fire Vial ranks resolve dmg/burn% at lv1/7/15", () => {
     const skill = getSkill("fire-vial");
     expect(gameplayEffects(getEffectiveSkill(skill, 1).effects)).toEqual([
-      { kind: "damage", amount: 10, offenseMultiplierPercent: 90, damageType: "fire" },
+      { kind: "damage", amount: 10, offenseMultiplierPercent: 90, damageType: "fire", onReaction: { precededBy: { statusEffectId: "flammable", durationTurns: 3 } } },
       { kind: "applyStatusEffect", statusEffectId: "burning", chance: 0.6, durationTurns: 2 },
     ]);
     expect(gameplayEffects(getEffectiveSkill(skill, 7).effects)).toEqual([
-      { kind: "damage", amount: 12, offenseMultiplierPercent: 95, damageType: "fire" },
+      { kind: "damage", amount: 12, offenseMultiplierPercent: 95, damageType: "fire", onReaction: { precededBy: { statusEffectId: "flammable", durationTurns: 3 } } },
       { kind: "applyStatusEffect", statusEffectId: "burning", chance: 0.7, durationTurns: 2 },
     ]);
     expect(gameplayEffects(getEffectiveSkill(skill, 15).effects)).toEqual([
-      { kind: "damage", amount: 16, offenseMultiplierPercent: 105, damageType: "fire" },
+      { kind: "damage", amount: 16, offenseMultiplierPercent: 105, damageType: "fire", onReaction: { precededBy: { statusEffectId: "flammable", durationTurns: 3 } } },
       { kind: "applyStatusEffect", statusEffectId: "burning", chance: 0.8, durationTurns: 2 },
     ]);
   });
@@ -854,14 +848,14 @@ describe("Rogue rebalance + Plague Doctor class base", () => {
   test("Total Plague ranks resolve ally/enemy effects (via appliesToRelation) at lv35/100", () => {
     const skill = getSkill("total-plague");
     expect(gameplayEffects(getEffectiveSkill(skill, 35).effects)).toEqual([
-      { kind: "damage", amount: 15, offenseMultiplierPercent: 85, appliesToRelation: "enemy" },
+      { kind: "damage", amount: 15, offenseMultiplierPercent: 85, appliesToRelation: "enemy", onReaction: { precededBy: { statusEffectId: "systemic-collapse", durationTurns: 3 } } },
       { kind: "applyStatusEffect", statusEffectId: "poisoned", chance: 0.8, durationTurns: 3, appliesToRelation: "enemy" },
       { kind: "applyStatusEffect", statusEffectId: "burning", chance: 0.8, durationTurns: 2, appliesToRelation: "enemy" },
       { kind: "heal", amount: 20, offenseMultiplierPercent: 60, appliesToRelation: "ally" },
       { kind: "removeStatusEffect", appliesToRelation: "ally" },
     ]);
     expect(gameplayEffects(getEffectiveSkill(skill, 100).effects)).toEqual([
-      { kind: "damage", amount: 25, offenseMultiplierPercent: 110, appliesToRelation: "enemy" },
+      { kind: "damage", amount: 25, offenseMultiplierPercent: 110, appliesToRelation: "enemy", onReaction: { precededBy: { statusEffectId: "systemic-collapse", durationTurns: 3 } } },
       { kind: "applyStatusEffect", statusEffectId: "poisoned", chance: 0.9, durationTurns: 3, appliesToRelation: "enemy" },
       { kind: "applyStatusEffect", statusEffectId: "burning", chance: 0.9, durationTurns: 2, appliesToRelation: "enemy" },
       { kind: "heal", amount: 31, offenseMultiplierPercent: 70, appliesToRelation: "ally" },
@@ -1148,9 +1142,9 @@ describe("Rogue skill ranks + poison exclusivity", () => {
     ]);
   });
 
-  test("Poison Coat's on-hit rider always applies plain poisoned, even at rank 2/3", () => {
+  test("Poison Coat's on-hit rider applies Poison at the Coat's skill rank", () => {
     const coat = getSkill("poison-coat");
-    expect(getStatusEffect("poison-coated").onHitStatusEffectId).toBe("poisoned");
+    expect(getStatusEffect("poison-coated-iii").onHitStatusEffectId).toBe("poisoned-iii");
 
     const { ctx } = makeCtx();
     const rogue = ctx.party.find((p) => p.classId === "rogue")!;
@@ -1161,15 +1155,14 @@ describe("Rogue skill ranks + poison exclusivity", () => {
     const self: CombatantRef = { kind: "character", id: rogue.id };
     queueAction(combat, self, "poison-coat", [self], ctx);
     resolveRound(combat, ctx);
-    expect(rogue.activeStatusEffects.some((s) => s.statusEffectId === "poison-coated")).toBe(true);
+    expect(rogue.activeStatusEffects.some((s) => s.statusEffectId === "poison-coated-iii")).toBe(true);
     expect(rogue.activeStatusEffects.some((s) => s.statusEffectId === "venom-edge-ii")).toBe(true);
 
     const enemyRef = livingMonsterRefs(combat, ctx)[0]!;
     queueAction(combat, self, "knife-throw", [enemyRef], ctx);
     resolveRound(combat, ctx);
     const enemyActor = getActorByRef(enemyRef, ctx);
-    expect(enemyActor.activeStatusEffects.some((s) => s.statusEffectId === "poisoned")).toBe(true);
-    expect(enemyActor.activeStatusEffects.some((s) => s.statusEffectId === "poisoned-ii" || s.statusEffectId === "poisoned-iii")).toBe(false);
+    expect(enemyActor.activeStatusEffects.filter((s) => s.statusEffectId.startsWith("poisoned")).map((s) => s.statusEffectId)).toEqual(["poisoned-iii"]);
   });
 });
 
@@ -1288,8 +1281,8 @@ describe("Acolyte skill ranks incl. appliesToRelation", () => {
       const { acolyte, landRate } = setup();
       acolyte.level = 35;
       const rate = landRate(acolyte, "absolved-iii", "poisoned", 6000);
-      expect(rate).toBeGreaterThan(0.175 - 0.03);
-      expect(rate).toBeLessThan(0.175 + 0.03);
+      expect(rate).toBeGreaterThan(0.21 - 0.03);
+      expect(rate).toBeLessThan(0.21 + 0.03);
     });
 
     test("an enemy or a summon gets none of it, and it ends with the fight", () => {
@@ -1514,8 +1507,8 @@ describe("Summoner class", () => {
 
   function summonerPassiveBonusPercent(owner: Character, statName: "maxHp" | "attack"): number {
     const rank = getUnlockedPassiveRank(getClass("summoner").passiveSkill, owner.level);
-    const byRank = { 0: { maxHp: 0, attack: 0 }, 1: { maxHp: 20, attack: 10 }, 2: { maxHp: 25, attack: 13 }, 3: { maxHp: 30, attack: 17 } } as const;
-    return statName === "maxHp" ? byRank[rank].maxHp : byRank[rank].attack;
+    const byRank = { 0: { maxHp: 10, attack: 0 }, 1: { maxHp: 20, attack: 10 }, 2: { maxHp: 25, attack: 13 }, 3: { maxHp: 30, attack: 17 } } as const;
+    return statName === "maxHp" ? byRank[rank!].maxHp : byRank[rank!].attack;
   }
 
   function expectedStat(castId: string, statName: "maxHp" | "attack" | "defense" | "magicPower", owner: Character, rank: number): number {

@@ -1,20 +1,23 @@
 import type { StyledText, TextChunk } from "@opentui/core";
-import type { ActiveStatusEffect, Character, PartyStateSnapshot } from "../types";
+import type { ActiveStatusEffect, Character, Id, PartyStateSnapshot } from "../types";
 import type { Game } from "../engine/game";
+import { diceCap } from "../engine/dice";
 import { getRoom } from "../engine/dungeon";
 import { GATEKEEPER_EVENT_ID } from "../engine/events/gatekeeper";
+import { toxicityCap } from "../engine/formula";
 import { partyResourceOwner } from "../engine/partyResource";
 import { getFearTier, isHelpfulStatusEffect } from "../engine/resolver";
 import { isPartyDying, isPartyExhausted } from "../engine/survival";
 import { getAbility } from "../data/abilities";
 import { artifactInstanceName } from "../data/artifacts";
 import { BALANCE } from "../data/balanceConfig";
-import { getClass } from "../data/classes";
+import { getClass, ownPassiveRank, passivePartyResource } from "../data/classes";
 import { getEvent } from "../data/events";
 import { getForm } from "../data/forms";
 import { expCostForLevel, MAX_LEVEL } from "../data/levelGrowth";
 import { getArchetype, getBossTelegraph } from "../data/monsters";
-import { getStatusEffect } from "../data/statusEffects";
+import { getStatusEffect, statusDisplayName } from "../data/statusEffects";
+import { getSummonArchetype } from "../data/summons";
 import { t } from "../data/strings";
 import { shownMonstersOf, type ShownFight } from "./combatReveal";
 import { monsterStyle } from "./layout";
@@ -69,7 +72,7 @@ export function headerContent(game: Game, fight: ShownFight, partySnapshot: Part
   const partyExp = partySnapshot?.partyExp ?? s.partyExp;
   const satiety = partySnapshot?.satiety ?? s.satiety;
   const resourceOwner = fight.combat?.partyResource ? partyResourceOwner(fight.combat, game.ctx) : undefined;
-  const resource = resourceOwner ? getClass(resourceOwner.classId).passiveSkill.partyResource : undefined;
+  const resource = resourceOwner ? passivePartyResource(getClass(resourceOwner.classId).passiveSkill, resourceOwner.level) : undefined;
   const resourceValue = partySnapshot?.partyResource ?? fight.combat?.partyResource?.value ?? 0;
   const p0 = s.party[0];
   const level = (p0 && fight.snapshots?.get(p0.id)?.level) ?? p0?.level ?? 1;
@@ -100,7 +103,20 @@ export function headerContent(game: Game, fight: ShownFight, partySnapshot: Part
   ]);
 }
 
-function characterLines(game: Game, c: Character, satiety: number): SidebarGroup {
+/** The statuses the class counts as resources; shown beside Fear instead of in the status list. */
+function countedStatusIds(c: Character): Id[] {
+  const { rankTokens, focus } = getClass(c.classId).passiveSkill;
+  return [rankTokens?.statusEffectId, focus?.statusEffectId].filter((id): id is Id => id !== undefined);
+}
+
+export function counterText(c: Character, statusEffectId: Id): string {
+  const def = getStatusEffect(statusEffectId);
+  const held = c.activeStatusEffects.find((s) => s.statusEffectId === statusEffectId);
+  const max = statusEffectId === getClass(c.classId).passiveSkill.focus?.statusEffectId ? ownPassiveRank(c)?.focusMax : def.maxStacks;
+  return t("ui.partyResourceStat", { name: statusDisplayName(def), value: held ? held.stacks ?? 1 : 0, max: max ?? 1 });
+}
+
+function characterLines(game: Game, c: Character, satiety: number, snapshots: ShownFight["snapshots"]): SidebarGroup {
   const style = getClass(c.classId).style;
   if (!c.isAlive) {
     return { core: [[chip(style.abbr, PALETTE.dead), plainChunk(t("ui.fallenSuffix", { name: c.name }))]], notes: [] };
@@ -130,8 +146,9 @@ function characterLines(game: Game, c: Character, satiety: number): SidebarGroup
   if (tier >= 2) {
     fearLine.push(plainChunk(" "), colorChunk(`(${FEAR_TIER_LABEL[tier]})`, fearColorFor(tier)));
   }
-  const hand = getClass(c.classId).dice;
-  if (hand && c.dice !== undefined) fearLine.push(plainChunk("  "), colorChunk(t("ui.diceStat", { count: c.dice, max: hand.maxCount }), PALETTE.title));
+  if (c.dice !== undefined) fearLine.push(plainChunk("  "), colorChunk(t("ui.diceStat", { count: c.dice, max: diceCap(c) }), PALETTE.title));
+  const counted = countedStatusIds(c);
+  for (const id of counted) fearLine.push(plainChunk("  "), colorChunk(counterText(c, id), PALETTE.title));
 
   const abilityLines: TextChunk[][] = c.equippedAbilityId ? [[plainChunk("  "), colorChunk(`${ABILITY_ICON} ${getAbility(c.equippedAbilityId).name}`, PALETTE.title)]] : [];
   const artifactLines: TextChunk[][] = c.equippedArtifacts.map((instance) => [plainChunk("  "), colorChunk(`${ARTIFACT_ICON} ${artifactInstanceName(instance)}`, PALETTE.title)]);
@@ -139,6 +156,7 @@ function characterLines(game: Game, c: Character, satiety: number): SidebarGroup
   const debuffLines: TextChunk[][] = [];
   for (const eff of c.activeStatusEffects) {
     if (eff.statusEffectId === BALANCE.gatekeeper.blessingStatusId) continue;
+    if (counted.includes(eff.statusEffectId)) continue;
     const lines = isHelpfulStatusEffect(getStatusEffect(eff.statusEffectId)) ? buffLines : debuffLines;
     lines.push(statusLine(eff));
   }
@@ -150,11 +168,14 @@ function characterLines(game: Game, c: Character, satiety: number): SidebarGroup
 
   const summonLines: TextChunk[][] = game.ctx.summons
     .filter((s) => s.ownerId === c.id && s.hp > 0)
-    .map((s) => [
-      plainChunk("  "),
-      colorChunk(`${SUMMON_ICON} ${s.name}:`, PALETTE.title),
-      plainChunk(" "),
-      colorChunk(t("ui.statValueSuffix", { cur: s.hp, max: s.maxHp }), hpColorFor(s.hp, s.maxHp)),
+    .flatMap((s) => [
+      [
+        plainChunk("  "),
+        colorChunk(`${SUMMON_ICON} ${s.name}:`, PALETTE.title),
+        plainChunk(" "),
+        colorChunk(t("ui.statValueSuffix", { cur: s.hp, max: s.maxHp }), hpColorFor(s.hp, s.maxHp)),
+      ],
+      ...(getSummonArchetype(s.archetypeId).passive ? [] : [[plainChunk("    "), colorChunk(t("ui.summonActionsLeft", { left: snapshots?.get(s.id)?.actionsLeft ?? s.maxActions - s.actionsTaken }), PALETTE.dim)]]),
     ]);
 
   return { core: [line1, hpLine, mpLine, fearLine], notes: [...noteLines, ...summonLines] };
@@ -168,7 +189,8 @@ export function partyPanelLines(game: Game, fight: ShownFight, satiety: number, 
       view
         ? { ...c, hp: view.hp, maxHp: view.maxHp ?? c.maxHp, isAlive: view.isAlive, level: view.level ?? c.level, mp: view.mp ?? c.mp, maxMp: view.maxMp ?? c.maxMp, survival: { ...c.survival, fear: view.fear ?? c.survival.fear }, activeStatusEffects: view.activeStatusEffects ?? c.activeStatusEffects, form: view.form }
         : c,
-      satiety
+      satiety,
+      fight.snapshots
     );
   });
   return sidebarLines(groups, height, true);
@@ -183,6 +205,11 @@ export function partyPanelTitle(game: Game, fight: ShownFight): string {
     : t("ui.panelParty");
 }
 
+export function toxicityChunks(value: number, max: number): TextChunk[] {
+  const full = value >= max;
+  return [colorChunk(t("ui.toxicityStat", { value, max }), full ? PALETTE.fearPanic : PALETTE.mp), ...(full ? [colorChunk(t("ui.toxicityReactive"), PALETTE.fearPanic)] : [])];
+}
+
 export function monsterPanelLines(game: Game, fight: ShownFight, height: number): TextChunk[][] {
   const s = game.state;
   if (!fight.combat) {
@@ -192,6 +219,7 @@ export function monsterPanelLines(game: Game, fight: ShownFight, height: number)
     }
     return [[colorChunk(room.cleared ? t("ui.roomSafe") : t("ui.notEncounteredDot"), PALETTE.dim)]];
   }
+  const toxicityMax = toxicityCap(s.party);
   const groups = shownMonstersOf(game, fight).map((m): SidebarGroup => {
     const view = fight.snapshots?.get(m.id);
     const hp = view?.hp ?? m.hp;
@@ -231,6 +259,10 @@ export function monsterPanelLines(game: Game, fight: ShownFight, height: number)
         colorChunk(t("ui.telegraphMeterFilled").repeat(filled), PALETTE.fearPanic),
         colorChunk(t("ui.telegraphMeterEmpty").repeat(telegraph.meterLength - filled), PALETTE.dim),
       ]);
+    }
+    if (toxicityMax !== undefined) {
+      const value = view ? view.toxicity ?? 0 : m.toxicity?.value ?? 0;
+      core.push([plainChunk("  "), ...toxicityChunks(value, toxicityMax)]);
     }
     const notes = activeStatusEffects.map(statusLine);
     return { core, notes };

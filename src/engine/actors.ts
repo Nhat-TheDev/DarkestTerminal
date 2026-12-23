@@ -1,7 +1,6 @@
 import type { ArtifactEffectSource, ArtifactObservation } from "./artifactEffects";
 import type { ArtifactDamageTarget, ArtifactEventToken, ArtifactOffense, ArtifactRecovery, Character, Monster, Summon, ActiveStatusEffect, LogEntry, GameState, Id } from "../types";
 import { BALANCE } from "../data/balanceConfig";
-import { getClass, passiveRankDef } from "../data/classes";
 
 export type Actor = Character | Monster | Summon;
 
@@ -48,19 +47,11 @@ export function rollLosesControl(fear: number, roll: () => number): boolean {
   return getFearTier(fear) === 4 && roll() < BALANCE.combat.fearLoseControlChance;
 }
 
-/** Paladin's passive — fear still builds on the bearer, but none of its combat penalties apply. */
-export function ignoresFearEffects(actor: Actor): boolean {
-  return isCharacter(actor) && passiveRankDef(getClass(actor.classId).passiveSkill, actor.level) !== null && getClass(actor.classId).passiveSkill.ignoresFearEffects === true;
-}
-
-/** The fear tier whose combat penalties apply to `actor`: its own, or the calmest one if it ignores fear. */
-export function combatFearTier(actor: Character): FearTier {
-  return ignoresFearEffects(actor) ? 1 : getFearTier(actor.survival.fear);
-}
-
 export interface ResolveContext {
   log: LogEntry[];
   party?: readonly Character[];
+  /** Moves part of a mitigated monster hit onto another character, and returns how much left the target. */
+  shareIncomingHit?: (target: Character, damage: number, ctx: ResolveContext) => number;
   effectSource?: ArtifactEffectSource;
   artifactEventToken?: ArtifactEventToken;
   artifactStatusDamageBonus?: number;
@@ -99,6 +90,8 @@ export interface ResolveContext {
   artifactDirectDamageBonusPercent?: number;
   artifactOffense?: ArtifactOffense;
   fixedArtifactDamage?: number;
+  /** Leaves the target's direct-damage exposure out: the amount was figured from a hit that already had it. */
+  noDirectExposure?: true;
   transferred?: true;
   fromConsumable?: boolean;
   fromSkillRecovery?: boolean;

@@ -19,6 +19,11 @@
       "elite": 20,
       "boss": 40
     },
+    "resistance": {
+      "maxReductionPercent": 200,
+      "minPercent": -100,
+      "maxPercent": 100
+    },
     "fearTierThresholds": [
       40,
       70,

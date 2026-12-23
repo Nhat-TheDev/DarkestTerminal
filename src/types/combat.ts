@@ -1,6 +1,6 @@
 import type { ArtifactShieldContribution } from "./items";
 import type { Id } from "./base";
-import type { CharacterForm } from "./characters";
+import type { Character, CharacterForm, DiceCommand } from "./characters";
 import type { MonsterShellState, AttackRange } from "./monsters";
 import type { SummonHealTriage, ActiveStatusEffect } from "./skills";
 
@@ -27,8 +27,12 @@ export interface Summon {
   coreCost?: number;
   /** Rounds left before the summon ends, from `SummonCast.lifeTurns`. */
   lifeTurnsLeft?: number;
-  /** Spawned by the owner's passive: a recast never replaces it and it doesn't count toward the minion cap. */
+  /** Spawned by the owner's passive: it doesn't count toward the minion cap, and a recast replaces it only at the clone cap. */
   fromPassive?: boolean;
+  /** The round it last attacked on its own turn; it cannot echo afterwards. */
+  attackedRound?: number;
+  /** The round it last echoed; its own turn then passes without an attack. */
+  echoedRound?: number;
   /** Frozen from `SummonCast.onDeath` at spawn; `offensiveStatOverride` is the owner's stat at cast time. */
   deathBurst?: {
     amount: number;
@@ -87,9 +91,13 @@ export interface QueuedAction {
   targets: CombatantRef[];
   /** Spends a rank token: the skill resolves one rank higher. */
   upgraded?: boolean;
+  /** Rank tokens taken out of the pool for this upgrade, spent when it is performed. */
+  reservedTokens?: number;
   summonCastId?: Id;
   /** The shape picked for a `shiftForm` cast. */
   formId?: Id;
+  /** The Dice command switched on for this cast, paid when it is performed. */
+  diceCommand?: DiceCommand;
 }
 
 export type LogEntryKind = "attack" | "heal" | "buff" | "debuff" | "item" | "death" | "info";
@@ -113,6 +121,10 @@ export interface CombatantSnapshot {
   telegraphMeter?: number;
   /** Monsters only: the bar a boss with `bars` is on. */
   barIndex?: number;
+  /** Monsters only. */
+  toxicity?: number;
+  /** Summons only. */
+  actionsLeft?: number;
 }
 
 export interface PartyStateSnapshot {
@@ -215,6 +227,10 @@ export interface CombatState {
   field?: ActiveStatusEffect[];
   /** The round each Watchful bearer last took a hit for an ally; it fires at most once per round. */
   watchfulRound?: Record<Id, number>;
+  /** Hits each owner's clones took in its latest substituting round. */
+  substitutions?: Record<Id, { round: number; uses: number }>;
+  /** Blows shared by each sharer in its latest sharing round. */
+  damageShares?: Record<Id, { round: number; uses: number }>;
   phase: "command" | "resolution" | "over";
   queuedActions: QueuedAction[];
   turnQueue: CombatantRef[];

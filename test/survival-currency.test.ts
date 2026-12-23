@@ -172,7 +172,7 @@ describe("combat reward reveal sync", () => {
     game.queue({ kind: "character", id: attacker.id }, attacker.unlockedSkillIds[0]!, [{ kind: "monster", id: monster.id }]);
     game.resolve();
 
-    expect(game.state.combat?.roundStartPartySnapshot).toEqual({ coins: coinsBefore, partyExp: partyExpBefore, satiety: satietyBefore });
+    expect(game.state.combat?.roundStartPartySnapshot).toMatchObject({ coins: coinsBefore, partyExp: partyExpBefore, satiety: satietyBefore });
   });
 
   test("post-victory reward log lines carry a partySnapshot matching the final coins/EXP/satiety, not the pre-battle values", () => {
@@ -183,7 +183,7 @@ describe("combat reward reveal sync", () => {
 
     const log = game.state.combat!.log;
     const expLine = log.find((l) => l.text.includes("EXP"))!;
-    expect(expLine.partySnapshot).toEqual({ coins: game.state.coins, partyExp: game.state.partyExp, satiety: game.state.satiety });
+    expect(expLine.partySnapshot).toMatchObject({ coins: game.state.coins, partyExp: game.state.partyExp, satiety: game.state.satiety });
     expect(expLine.snapshot).toBeDefined();
   });
 

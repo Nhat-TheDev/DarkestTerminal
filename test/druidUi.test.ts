@@ -223,7 +223,7 @@ describe("shape durations on the status line", () => {
 
 describe("a shield on the status line", () => {
   test("the Party and Monsters panels and the character info show what is left", async () => {
-    const { frame, press, druid, rat, renderer } = await druidFight(undefined, 80);
+    const { frame, press, druid, rat, renderer } = await druidFight(undefined, 90);
     applyStatusEffectToActor(druid, "bark-ward", 2, { log: [] });
     const ward = druid.activeStatusEffects.find((s) => s.statusEffectId === "bark-ward")!;
     ward.shieldRemaining = 30;

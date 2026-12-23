@@ -146,6 +146,8 @@ export interface MonsterArchetype {
 export type MonsterTier = "normal" | "elite" | "boss";
 
 export interface Monster {
+  /** `idleTurns` counts its turns since a cast last built or spent it. */
+  toxicity?: { value: number; idleTurns: number };
   id: Id;
   artifactTerminalDeath?: true;
   archetypeId: Id;

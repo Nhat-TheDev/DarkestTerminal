@@ -65,16 +65,27 @@ stay inherited) and **adds** to `statBuff`; every trait's whole profile then **a
 game percent-scales speed), clamped to a minimum of 1 so a heavily-`speedFlat`-stacked archetype
 (e.g. Ancient Golem: Golem race `-5` + `massive` trait `-4`) never goes to 0 or negative.
 
-`resistPercent`/`weakPercent` apply per-hit, in `resolveSkillEffect`'s `"damage"` case
-(`raceMultiplierFor`, `src/engine/damageMath.ts`): `finalMultiplier = (1 - resist/100) * (1 + weak/100)` for the
-effect's `damageType` (defaults to `"physical"` when the effect doesn't declare one). A 100%
-resist yields **exactly 0 damage** — not the usual floor-of-1 every other damage instance gets —
-this is what makes an undead Skeletal archetype (full bleed resist) genuinely immune to bleeding
-out, instead of still losing 1 HP/turn. A damage-over-time status whose every tick the target
-fully resists (Bleeding on a Skeletal monster) is not applied at all: the log says
-`resolver.statusImmune` ("Skeleton is immune to Bleeding.") and the hit wears no ⁂. A status that
-does anything besides that damage (Agony also cuts a stat) still lands. Resist/weak never applies
-to a `Character` target, only a `Monster`.
+Resistance and weakness apply per hit, DoT tick and wound through one calculation
+(`raceMultiplierFor`, `src/engine/damageMath.ts`), for the effect's `damageType` (`"physical"` when it
+declares none; Burning is `fire`):
+
+1. Statuses that lower resistance (`resistReductionPercent`) add up in points, to at most
+   `combat.resistance.maxReductionPercent` (200).
+2. Effective resistance is the race's resistance less that total, held between
+   `combat.resistance.minPercent` (-100) and `combat.resistance.maxPercent` (100). Below 0 the damage
+   grows: at -100 it doubles.
+3. Weakness (the race's `weakPercent` plus a status's) applies after it, then a status's
+   `damageTakenByTypePercent` (Poison Vulnerable): `(1 - resist/100) * (1 + weak/100) * (1 + taken/100)`.
+
+An effective resistance of 100 yields **exactly 0 damage**, not the usual floor of 1 every other damage
+instance gets. It is not a hard immunity: any reduction lets damage through again. A damage-over-time
+status whose every tick the target resists this way (Bleeding on a Skeletal monster) is not applied at
+all: the log says `resolver.statusImmune` ("Skeleton is immune to Bleeding.") and the hit wears no ⁂. A
+status that does anything besides that damage (Agony also cuts a stat) still lands. Poison has no
+separate roll to resist the status. A source that ignores status resistance (Magic Poison) gets no
+protection from the target's resistance, and keeps the extra damage of a resistance lowered below 0.
+A `Character` has no race resistance or weakness. The monster viewer's "Resists" row shows the
+effective figure.
 
 ### Floor-depth buff
 

@@ -110,6 +110,10 @@ export function moveToRoom(state: GameState, targetRoomId: string, ctx: EngineCo
 
   const firstEntry = !state.roomPath.includes(targetRoomId);
   state.currentRoomId = targetRoomId;
+  for (const c of state.party) {
+    delete c.emergencyRepair;
+    if (c.diceBreak) c.diceBreak.roomUses = 0;
+  }
   state.roomPath.push(targetRoomId);
   const room = getRoom(state.floor, targetRoomId);
   drainFaithOnFirstEntry(state, room, firstEntry);

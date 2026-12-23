@@ -134,7 +134,8 @@ test("Afterimage only animates a successfully spawned passive clone", () => {
   const { ctx, target, combat } = fight();
   const ninja = ctx.party.find((entry) => entry.classId === "ninja")!;
   ninja.level = 35;
-  spawnAdditionalSummon({ kind: "summon", summonCastId: "shadow-clone" }, ninja, combat, ctx, combat.log);
+  // Two clones leave one slot under the rank III cap; none of them may echo and free another.
+  for (let i = 0; i < 2; i++) spawnAdditionalSummon({ kind: "summon", summonCastId: "shadow-clone" }, ninja, combat, ctx, combat.log)!.attackedRound = combat.roundNumber;
   const chance = spyOn(ctx.rng, "chance").mockReturnValue(true);
   try {
     combat.log = [];
@@ -142,6 +143,7 @@ test("Afterimage only animates a successfully spawned passive clone", () => {
     expect(ctx.summons.filter((entry) => entry.fromPassive)).toHaveLength(1);
     expect(combat.log.filter((entry) => entry.effect?.visual === "smoke").map((entry) => entry.effect!.targetId)).toEqual([ninja.id]);
     combat.log = [];
+    for (const clone of ctx.summons) clone.attackedRound = combat.roundNumber;
     applySkillEffects({ ...getSkill("kunai-strike"), alwaysHits: true }, ninja, [target], combat, ctx, combat.log);
     expect(combat.log.some((entry) => entry.effect?.visual === "smoke")).toBe(false);
   } finally { chance.mockRestore(); }

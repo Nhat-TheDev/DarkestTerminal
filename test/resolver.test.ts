@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test";
+import { getSkill } from "../src/data/classes";
 import { resolveSkillEffect, getFearTier, rollLosesControl, tickDotEffects, tickStatModEffects, mitigatedOffense, statusCategory, isHelpfulStatusEffect } from "../src/engine/resolver";
 import type { LogEntry, CombatantRef, StatusEffectDefinition, SkillDefinition, SkillEffect } from "../src/types";
 import { artifactFixtures, makeCtx, NEUTRAL_FAITH, pinCombatBalance, spawnInto } from "./helpers";
@@ -532,11 +533,11 @@ describe("Acolyte passive: own-healing-output boost", () => {
   test("healing cast by an Acolyte via their own skill is boosted", () => {
     const { ctx } = makeCtx();
     const acolyte = ctx.party.find((p) => p.classId === "acolyte")!;
-    acolyte.level = 35; // rank 3: +25%
+    acolyte.level = 35; // rank 3: +15%
     const target = ctx.party[1]!;
     target.hp = 1;
     const healed = resolveSkillEffect({ kind: "heal", amount: 20 }, acolyte, target, { log: [], castByOwnClassSkill: true });
-    expect(healed).toBe(Math.round(20 * 1.25));
+    expect(healed).toBe(Math.round(20 * 1.15));
   });
 
   test("healing from an item the Acolyte uses (not their own class skill) is unaffected", () => {
@@ -570,14 +571,14 @@ describe("Acolyte passive: own-healing-output boost", () => {
 });
 
 describe("Acolyte passive: passiveDebuffResistPercent", () => {
-  test("scales with the unlocked passive rank: 0/30/40/50 at rank 0/1/2/3", () => {
+  test("scales with the unlocked passive rank: 0/20/30/40 at rank 0/1/2/3", () => {
     const { ctx } = makeCtx();
     const acolyte = ctx.party.find((p) => p.classId === "acolyte")!;
     for (const [level, expected] of [
       [1, 0],
-      [5, 30],
-      [20, 40],
-      [35, 50],
+      [5, 20],
+      [20, 30],
+      [35, 40],
     ] as const) {
       acolyte.level = level;
       expect(passiveDebuffResistPercent(acolyte)).toBe(expected);
@@ -860,7 +861,14 @@ describe("crit and variance inside a cast", () => {
         a.level = 35;
         return a;
       };
-      expect(crits(cast(strike(), () => 0.05, archer))).toBe(1);
+      const primed = (ctx: ReturnType<typeof makeCtx>["ctx"]) => {
+        const a = archer(ctx);
+        a.activeStatusEffects.push({ statusEffectId: "archer-focus", turnsRemaining: 9, stacks: 3 });
+        return a;
+      };
+      const shot = { ...getSkill("aimed-shot"), effects: strike().effects, mpCost: 6 };
+      expect(crits(cast(shot, () => 0.05, primed))).toBe(1);
+      expect(crits(cast(shot, () => 0.05, archer))).toBe(0);
       const { ctx } = makeCtx();
       const a = archer(ctx);
       a.maxHp = 1000;

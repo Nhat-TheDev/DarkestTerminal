@@ -76,7 +76,8 @@ describe("battlefield and log stay in step", () => {
       const fearing = new Set(fight.app.debugFearBeat ? (focus?.fearChangedIds ?? []).filter((id) => (fight.app.debugFocusFearDeltas.get(id) ?? 0) > 0) : []);
       const shown = (ids: Id[]) => ids.filter((id) => !fearing.has(id));
       expect(count(frame, FOCUS_GLYPH.shield)).toBe(shown(focus?.attackedIds ?? []).length);
-      expect(count(frame, FOCUS_GLYPH.debuff)).toBe(new Set(shown([...(focus?.debuffedIds ?? []), ...(focus?.buffLostIds ?? [])])).size);
+      const aimed = (focus?.debuffedIds ?? []).filter((id) => !focus!.attackedIds.includes(id));
+      expect(count(frame, FOCUS_GLYPH.debuff)).toBe(new Set(shown([...aimed, ...(focus?.debuffLandedIds ?? []), ...(focus?.buffLostIds ?? [])])).size);
       for (const id of fearing) expect(frame).toContain(`${FOCUS_GLYPH.fear} +${fight.app.debugFocusFearDeltas.get(id)}`);
       fight.app.tickReveal();
       await fight.renderOnce();
@@ -141,7 +142,8 @@ describe("battlefield and log stay in step", () => {
   }, 30000);
 
   test("a session changes HP only at its impact, and then shows each attacked unit's drop next to its icon", async () => {
-    const fight = await openFight({ goblinAttack: 40 });
+    // Low enough that no one dies: an overkill blow shows its full amount, not the HP it took.
+    const fight = await openFight({ goblinAttack: 30 });
     await playRound(fight);
     let held = fight.app.debugDisplaySnapshot;
     let lastFocus = fight.app.debugFocus;
@@ -157,7 +159,7 @@ describe("battlefield and log stay in step", () => {
       const frame = fight.captureCharFrame();
       if (focus && fight.app.debugRevealHolding) {
         expect(fight.app.debugDisplaySnapshot).toBe(held);
-        expect(frame).not.toMatch(/⛨ -\d/);
+        expect(frame).not.toMatch(/⛨▼? -\d/);
       } else if (focus) {
         for (const id of focus.attackedIds) {
           const fearGain = fight.app.debugFocusFearDeltas.get(id) ?? 0;
@@ -169,7 +171,7 @@ describe("battlefield and log stay in step", () => {
           const delta = fight.app.debugFocusDeltas.get(id);
           if (delta !== undefined && delta < 0) {
             impacts++;
-            expect(frame).toContain(`${FOCUS_GLYPH.shield} -${-delta}`);
+            expect(frame).toContain(`${FOCUS_GLYPH.shield}${focus.debuffLandedIds.includes(id) ? FOCUS_GLYPH.debuff : ""} -${-delta}`);
           }
         }
       }

@@ -270,7 +270,7 @@ test("Ember Wick pays one Faith on a missed own cast while the Tome requires a l
   };
   cast("arcane-bolt");
   expect(game.state.faith).toBe(96.8);
-  expect(enemy.activeStatusEffects).toHaveLength(0);
+  expect(enemy.activeStatusEffects.map(({ statusEffectId }) => statusEffectId)).toEqual(["shredded-0"]);
 
   mage.survival.fear = 50;
   game.ctx.rng.next = () => 0.01;

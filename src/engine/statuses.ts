@@ -76,7 +76,7 @@ function modifyCombatStatEffects(def: StatusEffectDefinition, override: StatusMa
 }
 
 /** Only a status that does nothing but damage the race fully resists; one with any role still lands. */
-function isImmuneToStatus(actor: Actor, def: StatusEffectDefinition, ignoreResistance = false): boolean {
+export function isImmuneToStatus(actor: Actor, def: StatusEffectDefinition, ignoreResistance = false): boolean {
   if (ignoreResistance || def.ignoreStatusResistance) return false;
   const resists = (type: DamageType) => raceMultiplierFor(actor, type) === 0;
   return (

@@ -171,14 +171,14 @@ describe("items", () => {
     expect(target.activeStatusEffects.filter((s) => s.statusEffectId === "regeneration")).toHaveLength(1);
   });
 
-  test("poison-vulnerable increases the bearer's own Poisoned DoT tick by 60%", () => {
+  test("poison-vulnerable deepens a character's Poisoned DoT tick by its resistance cut and damage share", () => {
     const { ctx } = makeCtx();
     const target = ctx.party[0]!;
     target.activeStatusEffects.push({ statusEffectId: "poisoned", turnsRemaining: 3 });
     target.activeStatusEffects.push({ statusEffectId: "poison-vulnerable", turnsRemaining: 2 });
     const before = target.hp;
     tickDotEffects(target, { log: [] });
-    const expectedTick = Math.max(1, Math.round((4 + target.maxHp * 0.025) * 1.6));
+    const expectedTick = Math.max(1, Math.round((4 + target.maxHp * 0.025) * 1.2 * 1.3));
     expect(before - target.hp).toBe(expectedTick);
   });
 
@@ -327,7 +327,7 @@ describe("consumable catalog data", () => {
 describe("status effect mechanics text", () => {
   // What formatStatusEffectMechanics reads, and the fields that are only bookkeeping. A status that
   // gains a field in neither list fails the first test until someone decides which it is.
-  const SHOWN = ["inert", "perTurnEffects", "volleyFalloffPercent", "uncleansable", "onHitStatusEffectId", "onHitAoeDamage", "accuracyPenaltyPercent", "vulnerableTo", "stuns", "untargetable", "breakBonus", "dodgePercent", "critChancePercent", "triggersOverwatch", "interruptChance", "overwatchShot", "stackable", "maxStacks", "perStackBonusPercent", "reflectDamagePercent", "counterAttack", "fearResistPercent", "debuffResistPercent", "onActStatus", "silences", "eliteBossMaxTurns", "forcesTargetOnSource", "interceptsForSource", "onLandedHitSourceStatus", "redirectToAlliesChance", "targetPull", "coinFlipWinChanceMultiplier", "endsWithCombat", "debuffsAttackerOnHit", "damageTakenPercent", "artifactDirectExposurePercent", "woundOnHit", "buffsAttackerOnHit", "reviveHpPercent", "healOnHitPercent", "channelSkillId", "basicAttackOverride", "onMaxStacks", "weakPercent", "endsWithChannel", "removeOnDirectHit", "selfHarmOnAct", "outlastsChannelBreak", "detonation", "stepTrigger", "shield"];
+  const SHOWN = ["inert", "perTurnEffects", "volleyFalloffPercent", "uncleansable", "onHitStatusEffectId", "onHitAoeDamage", "accuracyPenaltyPercent", "vulnerableTo", "stuns", "untargetable", "breakBonus", "dodgePercent", "critChancePercent", "triggersOverwatch", "interruptChance", "overwatchShot", "stackable", "maxStacks", "perStackBonusPercent", "reflectDamagePercent", "counterAttack", "fearResistPercent", "debuffResistPercent", "onActStatus", "silences", "eliteBossMaxTurns", "forcesTargetOnSource", "interceptsForSource", "onLandedHitSourceStatus", "redirectToAlliesChance", "targetPull", "coinFlipAlwaysWins", "endsWithCombat", "debuffsAttackerOnHit", "damageTakenPercent", "artifactDirectExposurePercent", "woundOnHit", "buffsAttackerOnHit", "reviveHpPercent", "healOnHitPercent", "channelSkillId", "basicAttackOverride", "onMaxStacks", "weakPercent", "resistReductionPercent", "damageTakenByTypePercent", "endsWithChannel", "removeOnDirectHit", "selfHarmOnAct", "outlastsChannelBreak", "detonation", "stepTrigger", "shield", "restoresAfterAttack", "burstsOnSourceHit", "healingReceivedReductionPercent"];
   // `harmful` only decides whether the status reads as a debuff and is cleansable; it carries no number or rule of its own.
   const BOOKKEEPING = ["id", "name", "description", "durationGroup", "rankOf", "rankLevel", "levelsStack", "separateInstances", "tickCategory", "dotCategory", "trackStackSources", "harmful"];
   const IN_DESCRIPTION = ["ignoreStatusResistance"];

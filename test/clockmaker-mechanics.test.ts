@@ -821,12 +821,12 @@ describe("Gears: rankTokens", () => {
       expect(s.gears()).toBe(3);
     });
 
-    test("a character whose passive is still locked gains nothing", () => {
+    test("a Rank 0 character gains like any other", () => {
       setTokens({ gainOnBasicAttackHit: 2, gainPerRound: 2 });
       const s = gearScene("knight", 1);
       queueAction(s.combat, s.ref, "slash", [s.ratRef], s.ctx);
       resolveRound(s.combat, s.ctx);
-      expect(s.gears()).toBe(0);
+      expect(s.gears()).toBe(3);
     });
 
     test("a class without rankTokens gains nothing and the gains draw no rng", () => {
@@ -865,11 +865,11 @@ describe("Gears: rankTokens", () => {
       expect(t.combat.queuedActions[0]).not.toHaveProperty("upgraded");
     });
 
-    test("spends 1 Gear at resolve, resolves the next rank and pays the normal rank's MP", () => {
+    test("holds 1 Gear from queuing, spends it at resolve on the next rank and pays the normal rank's MP", () => {
       const s = gearScene();
       s.give(2);
       expect(queueAction(s.combat, s.ref, gearStrike.id, [s.ratRef], s.ctx, { upgraded: true })).toBeNull();
-      expect(s.gears()).toBe(2);
+      expect(s.gears()).toBe(1);
       resolveRound(s.combat, s.ctx);
       const nextRank = strike(7, false);
       expect(s.gears()).toBe(1);
@@ -947,15 +947,15 @@ describe("Gears: rankTokens", () => {
       expect(cast(true)).toMatchObject({ healed: 60, buff: 15, status: { potencyPercent: 150 } });
     });
 
-    test("with no Gear left at resolve it resolves the normal rank, silently", () => {
+    test("an empty pool after queuing does not downgrade the held upgrade", () => {
       const s = gearScene();
       s.give(1);
       queueAction(s.combat, s.ref, gearStrike.id, [s.ratRef], s.ctx, { upgraded: true });
       s.owner.activeStatusEffects = [];
       resolveRound(s.combat, s.ctx);
-      expect(s.lost()).toBe(10);
+      expect(s.lost()).toBe(20);
       expect(100 - s.owner.mp).toBe(5);
-      expect(s.spent()).toBe(0);
+      expect(s.spent()).toBe(1);
       expect(s.gears()).toBe(0);
     });
 

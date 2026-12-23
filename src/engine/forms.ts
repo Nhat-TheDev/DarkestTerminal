@@ -30,7 +30,7 @@ function formStatAmounts(character: Character, formId: Id): WornForm["statAmount
   return amounts;
 }
 
-/** A max HP change keeps the character's share of its HP. */
+/** A max HP change keeps the character's share of its HP, except that leaving a form that raised it keeps the HP held, up to the new maximum. */
 function applyFormStats(character: Character, worn: WornForm, sign: 1 | -1): void {
   for (const [stat, delta] of Object.entries(worn.statAmounts) as [CombatStat, number][]) {
     if (stat !== "maxHp") {
@@ -49,6 +49,8 @@ function applyFormStats(character: Character, worn: WornForm, sign: 1 | -1): voi
         worn.hpRemainder = remainder;
         worn.hpAtShift = character.hp;
       }
+    } else if (delta > 0) {
+      character.hp = Math.min(character.maxHp, character.hp);
     } else {
       const remainder = character.hp === worn.hpAtShift ? worn.hpRemainder ?? 0 : 0;
       const numerator = character.hp * character.maxHp + remainder;

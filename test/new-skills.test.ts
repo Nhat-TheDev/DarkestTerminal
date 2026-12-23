@@ -330,7 +330,9 @@ describe("Venom Brand (Rogue)", () => {
     tickDotEffects(branded, { log: [] });
     const plainLoss = plain.maxHp - plain.hp;
     const brandedLoss = branded.maxHp - branded.hp;
-    expect(brandedLoss).toBe(Math.round(plainLoss * getStatusEffect("poison-vulnerable").vulnerableTo!.multiplier));
+    const brand = getStatusEffect("poison-vulnerable");
+    const multiplier = (1 + brand.resistReductionPercent!.poison! / 100) * (1 + brand.damageTakenByTypePercent!.poison! / 100);
+    expect(Math.abs(brandedLoss - plainLoss * multiplier)).toBeLessThanOrEqual(1);
   });
 
   test("it always brands the target", () => {
@@ -706,21 +708,20 @@ describe("Jester", () => {
     return { ctx, jester, rats, target, combat, cast };
   }
 
-  test("a lost coin flip misses, slows the Jester, rigs the next toss and resets the cooldown", () => {
+  test("a lost die gamble misses, slows the Jester, rigs the next throw and resets the cooldown", () => {
     const { ctx, jester, cast } = jesterFight(25);
-    const realChance = ctx.rng.chance.bind(ctx.rng);
-    ctx.rng.chance = () => false;
+    // Every die shows the lowest face the roll allows.
+    ctx.rng.int = (min) => min;
     jester.cooldownsRemaining["double-or-nothing"] = 3;
     expect(cast("double-or-nothing")).toBe(0);
     for (const id of ["slowed", "rigged"]) expect(jester.activeStatusEffects.some((s) => s.statusEffectId === id)).toBe(true);
     expect(jester.cooldownsRemaining["double-or-nothing"]).toBe(0);
 
-    // Rigged doubles a 50% toss: the next one cannot lose.
-    ctx.rng.chance = realChance;
+    // Rigged leaves only winning faces: the next one cannot lose.
     expect(cast("double-or-nothing")).toBeGreaterThan(0);
   });
 
-  test("Two-Faced logs and applies a round-long face each round, leaving the base stats at 1:1 growth", () => {
+  test("Two-Faced turns a face on each cast and leaves the base stats at 1:1 growth afterwards", () => {
     const { ctx, jester, rats, combat } = jesterFight(50);
     const base = { attack: jester.attack, magicPower: jester.magicPower };
     const faceIds = ["sharp-face", "dull-face", "bright-face", "dim-face"];
@@ -729,10 +730,9 @@ describe("Jester", () => {
       const from = combat.log.length;
       queueAction(combat, ref(jester), "loaded-dice", [monsterRef(rats[0]!)], ctx);
       resolveRound(combat, ctx);
-      const line = combat.log.slice(from).find((l) => l.text.includes("turns a new face"));
+      const line = combat.log.slice(from).find((l) => l.text.includes("turns the mask"));
       expect(line).toBeDefined();
-      seen.add(line!.text.includes("attack +") ? "attack" : "magic");
-      // The face lasts the round: it is gone again once the round has ended.
+      seen.add(line!.text.includes("ATK High") ? "attack" : "magic");
       expect(jester.activeStatusEffects.some((s) => faceIds.includes(s.statusEffectId))).toBe(false);
       expect(jester.attack).toBe(base.attack);
       expect(jester.magicPower).toBe(base.magicPower);
@@ -771,11 +771,11 @@ describe("Jester", () => {
     expect(jester.magicPower).toBe(before);
   });
 
-  test("below the passive's first rank no face is turned", () => {
+  test("rank 0 already turns a face", () => {
     const { ctx, jester, rats, combat } = jesterFight(1);
     queueAction(combat, ref(jester), "loaded-dice", [monsterRef(rats[0]!)], ctx);
     resolveRound(combat, ctx);
-    expect(combat.log.some((l) => l.text.includes("turns a new face"))).toBe(false);
+    expect(combat.log.some((l) => l.text.includes("turns the mask"))).toBe(true);
   });
 
   test("Finale's dice take turns between attack and magic power", () => {
@@ -798,7 +798,11 @@ describe("Jester", () => {
     const { jester, target, cast } = jesterFight(1);
     target.defense = 0;
     const effect = getEffectiveSkill(getSkill("loaded-dice"), 1).effects![0]!;
-    const possible = new Set(effect.damageRollFaces!.map((face) => Math.round(effect.amount! + (jester.attack * Math.round((effect.offenseMultiplierPercent! * face) / 100)) / 100)));
+    // Rank 0 turns attack to x1.6 or x0.4 for the cast, and the die scales the flat part with the rest.
+    const attack = getClass("jester").baseAttack;
+    expect(jester.attack).toBe(attack);
+    const possible = new Set([1.6, 0.4].flatMap((weight) => effect.damageRollFaces!.map((face) =>
+      Math.round(Math.round((effect.amount! * face) / 100) + (Math.round(attack * weight) * Math.round((effect.offenseMultiplierPercent! * face) / 100)) / 100))));
     const seen = new Set<number>();
     for (let i = 0; i < 60; i++) seen.add(cast("loaded-dice"));
     for (const hit of seen) expect(possible.has(hit)).toBe(true);
@@ -848,6 +852,7 @@ describe("Jester", () => {
     jester.maxHp = jester.hp = 1e6;
     const others = ctx.party.filter((c) => c !== jester);
     const hpBefore = others.map((c) => c.hp);
+    ctx.rng.chance = () => false;
     for (let i = 0; i < 6; i++) runMonsterTurn(monsterRef(target), combat, ctx);
     others.forEach((c, i) => expect(c.hp).toBe(hpBefore[i]!));
     expect(jester.hp).toBeLessThan(1e6);
@@ -903,29 +908,25 @@ describe("Paladin", () => {
     return { ctx, paladin, rats, combat };
   }
 
-  test("Retribution turns its rank's share of a direct hit back on the attacker", () => {
+  test("a direct hit is no longer turned back on the attacker", () => {
     const { ctx, paladin } = paladinFight(5);
     const rat = tank(spawnInto(ctx, "dungeon-rat"));
     rat.attack = 200;
-    const dealt = resolveSkillEffect({ kind: "damage", amount: 0 }, rat, paladin, { log: [] });
-    const percent = getClass("paladin").passiveSkill.ranks[0]!.reflectPercent!;
-    expect(rat.maxHp - rat.hp).toBe(Math.round((dealt * percent) / 100));
+    resolveSkillEffect({ kind: "damage", amount: 0 }, rat, paladin, { log: [] });
+    expect(rat.hp).toBe(rat.maxHp);
   });
 
-  test("from rank 1, fear builds but its penalties never apply", () => {
+  test("max fear costs the Paladin control like anyone else", () => {
     const { ctx, paladin, rats, combat } = paladinFight(5);
     paladin.survival.fear = 100;
+    paladin.maxHp = paladin.hp = 1e9;
     const rat = rats[0]!;
     rat.defense = 0;
-    // A fearless character at max fear still hits for its full damage and never loses control.
-    const before = rat.hp;
     for (let i = 0; i < 20; i++) {
       queueAction(combat, ref(paladin), getClass("paladin").skills[0]!.id, [monsterRef(rat)], ctx);
       resolveRound(combat, ctx);
     }
-    expect(combat.log.some((l) => l.text.includes(paladin.name) && l.text.toLowerCase().includes("loses control"))).toBe(false);
-    expect(rat.hp).toBeLessThan(before);
-    expect(paladin.survival.fear).toBe(100);
+    expect(combat.log.some((l) => l.text.includes(paladin.name) && l.text.includes("freezes up"))).toBe(true);
   });
 
   test("Lay on Hands adds the Paladin's max HP share and heals more the lower the target", () => {
@@ -1223,7 +1224,7 @@ describe("Warlock", () => {
     };
     queueAction(combat, ref(warlock), "blood-pact", [ref(warlock)], ctx);
     resolveRound(combat, ctx);
-    const perStack = getClass("warlock").passiveSkill.ranks[2]!.deathSpreadChancePercentPerStack!;
+    const perStack = getClass("warlock").passiveSkill.ranks[3]!.deathSpreadChancePercentPerStack!;
     expect(asked).toContain((perStack * 3) / 100);
     expect(hexStacks(next)).toBe(1);
     expect(hexStacks(fallen)).toBe(0);

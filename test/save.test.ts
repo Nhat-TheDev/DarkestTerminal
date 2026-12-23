@@ -713,6 +713,7 @@ describe("Save slots (isolated temp dir via bunfig.toml preload)", () => {
     test("a rename that fails does not stop the game from starting", () => {
       withGame(14, (game) => {
         try {
+          cleanUp();
           game.currentSaveSlot = "slot1";
           saveRun(game);
           writeLegacy();

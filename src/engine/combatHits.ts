@@ -1,6 +1,7 @@
 import { isPlayerSide, isSummon } from "./actors";
 import type { ResolveContext } from "./actors";
-import type { Character, CombatState, Id, LogEntry, Monster, SkillDefinition, SkillEffect } from "../types";
+import type { Character, CombatState, Id, LogEntry, Monster, SkillDefinition, SkillEffect, DiceCommand, FaceStat } from "../types";
+import { diceCap, diceHandOf, gambleCannotLose, rollDie } from "./dice";
 import { getClass, ownPassiveRank, passiveFormBonus, passiveRankDef } from "../data/classes";
 import { getStatusEffect, isInert, statusAtRankLevel, statusDisplayName, statusSatisfiesRequirement } from "../data/statusEffects";
 import { alwaysHitChance, combinePercents, debuffResistPercent } from "./artifacts";
@@ -9,11 +10,12 @@ import { BALANCE } from "../data/balanceConfig";
 import { fearGainForHit, applyHitFear } from "./survival";
 import { combatHooks } from "./combatHooks";
 import { absorbFearGain, drainPartyResourceOnHit } from "./partyResource";
+import type { FocusDraw } from "./focus";
 import { noteAffected, noteBasicAttack, noteFearChange, noteSkillTarget, runInSession } from "./logSession";
 import { COMBAT_FX, getBasicAttackVisual, getDamageAttackVisual, getReactionVisual } from "../data/combatFx";
 import {
   applyStatusEffectToActor,
-  combatFearTier,
+  getFearTier,
   expireStatusEffect,
   isActorAlive,
   isCharacter,
@@ -25,10 +27,10 @@ import {
 } from "./resolver";
 import { getActorByRef, isUntargetable, livingTargetableMonsterRefs, sessionSnapshot, type EngineContext } from "./combatRefs";
 
-/** A stack per point, up to the status's cap; only for a character whose passive is unlocked. */
+/** A stack per point, up to the status's cap. */
 export function gainRankTokens(actor: Character, points: number, log: LogEntry[]): void {
   const tokens = getClass(actor.classId).passiveSkill.rankTokens;
-  if (!tokens || points <= 0 || !actor.isAlive || isInert(actor) || !ownPassiveRank(actor)) return;
+  if (!tokens || points <= 0 || !actor.isAlive || isInert(actor)) return;
   const def = getStatusEffect(tokens.statusEffectId);
   preserveRankTokens(actor);
   for (let i = 0; i < points; i++) {
@@ -89,7 +91,7 @@ function triggerCounterAttack(bearer: Actor, attacker: Monster, combat: CombatSt
 }
 
 function ultimateEffectivenessMultiplier(source: Character): number {
-  return BALANCE.combat.ultimateMultiplierByFearTier[combatFearTier(source) - 1]!;
+  return BALANCE.combat.ultimateMultiplierByFearTier[getFearTier(source.survival.fear) - 1]!;
 }
 
 export function scaleEffectForUltimate(effect: SkillEffect, source: Actor): SkillEffect {
@@ -222,7 +224,7 @@ export function withRecoveryVisual(source: Actor, log: LogEntry[], apply: () => 
  * scale the effect's own damage; with `alternatesWithMagic`, every second die scales off magic power.
  * Dice with no enemy left to take them are lost with the rest; the hand is empty afterwards. An ultimate's fear scaling applies to every die. Returns whether any die landed.
  */
-export function throwDice(effect: SkillEffect, skill: SkillDefinition, source: Character, combat: CombatState, ctx: EngineContext, log: LogEntry[], observation?: ArtifactResolution): boolean {
+export function throwDice(effect: SkillEffect, skill: SkillDefinition, source: Character, combat: CombatState, ctx: EngineContext, log: LogEntry[], observation?: ArtifactResolution, roll: { face?: FaceStat; command?: DiceCommand } = {}): boolean {
   const hand = getClass(source.classId).dice;
   const count = source.dice ?? 0;
   if (!hand || count === 0) {
@@ -240,15 +242,16 @@ export function throwDice(effect: SkillEffect, skill: SkillDefinition, source: C
     if (open.length === 0 || !isActorAlive(source)) break;
     const target = getActorByRef(ctx.rng.pick(open), ctx);
     landedOn.set(target.id, (landedOn.get(target.id) ?? 0) + 1);
-    const face = ctx.rng.pick(faces);
-    const magic = effect.alternatesWithMagic === true && die % 2 === 1;
-    const hit: SkillEffect = {
+    const percent = faces[rollDie(source, skill, faces.length, roll.command, ctx.rng, log, false) - 1]!;
+    // The first die takes the cast's High stat.
+    const magic = effect.alternatesWithMagic === true && (die % 2 === 1) !== (roll.face === "magicPower");
+    const hit = scaleDamageAndHeal({
       kind: "damage",
       animation: effect.animation,
       amount: base.amount,
-      offenseMultiplierPercent: Math.round(((base.offenseMultiplierPercent ?? 100) * face) / 100),
+      offenseMultiplierPercent: base.offenseMultiplierPercent ?? 100,
       damageType: magic ? "magic" : base.damageType,
-    };
+    }, percent / 100);
     noteSkillTarget(combat, source, target, [hit], true);
     const wasAlive = isActorAlive(target);
     const absorbed = { total: 0 };
@@ -264,17 +267,16 @@ export function throwDice(effect: SkillEffect, skill: SkillDefinition, source: C
 
 /** Puts `count` dice in the caster's hand, up to its limit — a no-op for a class without one. */
 export function addDice(source: Character, count: number, log: LogEntry[]): void {
-  const hand = getClass(source.classId).dice;
-  if (!hand) return;
+  if (!diceHandOf(source)) return;
   const before = source.dice ?? 0;
-  source.dice = Math.min(hand.maxCount, before + count);
+  source.dice = Math.min(diceCap(source), before + count);
   if (source.dice > before) log.push({ text: t("combat.diceGained", { actor: source.name, count: source.dice - before, total: source.dice }), kind: "buff" });
 }
 
-/** A `coinFlip`'s win chance for this caster: its own, times every `coinFlipWinChanceMultiplier` status the caster carries, at most 1. */
+/** A `coinFlip`'s win chance for this caster, ignoring Dice commands. */
 export function coinFlipWinChance(skill: SkillDefinition, source: Actor): number {
-  const multiplier = source.activeStatusEffects.reduce((mult, s) => mult * (getStatusEffect(s.statusEffectId).coinFlipWinChanceMultiplier ?? 1), 1);
-  return Math.min(1, skill.coinFlip!.winChance * multiplier);
+  const { sides, winFromFace } = skill.coinFlip!;
+  return isCharacter(source) && gambleCannotLose(source) ? 1 : (sides - winFromFace + 1) / sides;
 }
 
 export function findBreakBonusStatus(source: Actor) {
@@ -300,6 +302,8 @@ interface OneHitOptions {
   combat?: CombatState;
   absorbed?: { total: number };
   onEvadedHit?: () => void;
+  focus?: FocusDraw;
+  share?: ResolveContext["shareIncomingHit"];
 }
 
 export function resolveOneDamageEffect(
@@ -312,17 +316,14 @@ export function resolveOneDamageEffect(
   stealthBreak: { guaranteedCrit: boolean; damageBonusPercent: number },
   options: OneHitOptions = {}
 ): number {
-  // An item's effects never crit; a crit passive (the Archer's) lifts damage only, not a heal.
-  const critRank = effect.kind === "damage" && isCharacter(source) ? ownPassiveRank(source) : null;
-  const passiveCrit = {
-    critChancePercent: (critRank?.critChancePercent ?? 0) + (critRank && isCharacter(source) ? passiveFormBonus(source)?.critChancePercent ?? 0 : 0),
-    critMultiplierPercent: critRank?.critMultiplierPercent ?? BALANCE.combat.defaultCritMultiplierPercent,
-  };
+  // An item's effects never crit; passive crit lifts damage only, not a heal.
+  const focus = effect.kind === "damage" ? options.focus : undefined;
+  const formCrit = effect.kind === "damage" && isCharacter(source) ? passiveFormBonus(source)?.critChancePercent ?? 0 : 0;
   const baseCritChance = (effect.kind === "damage" || effect.kind === "heal") && !skill.fromItem ? BALANCE.combat.baseCritChancePercent / 100 : 0;
   const statusCrit = effect.kind === "damage" ? source.activeStatusEffects.reduce((sum, s) => sum + (getStatusEffect(s.statusEffectId).critChancePercent ?? 0), 0) / 100 : 0;
-  const totalCritChance = skill.fromItem ? 0 : (effect.critChance ?? 0) + passiveCrit.critChancePercent / 100 + statusCrit + baseCritChance;
+  const totalCritChance = skill.fromItem ? 0 : (effect.critChance ?? 0) + (formCrit + (focus?.critChancePercent ?? 0)) / 100 + statusCrit + baseCritChance;
   const isCrit = stealthBreak.guaranteedCrit || (totalCritChance > 0 && ctx.rng.chance(totalCritChance));
-  const effectiveCritMultiplierPercent = Math.max(effect.critMultiplierPercent ?? BALANCE.combat.defaultCritMultiplierPercent, passiveCrit.critMultiplierPercent);
+  const effectiveCritMultiplierPercent = Math.max(effect.critMultiplierPercent ?? BALANCE.combat.defaultCritMultiplierPercent, focus?.critMultiplierPercent ?? BALANCE.combat.defaultCritMultiplierPercent);
   const castByOwnClassSkill = isCharacter(source) && getClass(source.classId).skills.some((s) => s.id === skill.id);
   return resolveSkillEffect(
     { ...effect, critMultiplierPercent: effectiveCritMultiplierPercent },
@@ -331,6 +332,7 @@ export function resolveOneDamageEffect(
     {
       log,
       ...options.observation,
+      shareIncomingHit: options.share,
       faith: ctx.faith,
       isMagic: skill.isMagic,
       skillName: skill.name,
@@ -339,7 +341,7 @@ export function resolveOneDamageEffect(
         : getDamageAttackVisual(effect.damageType ?? (skill.isMagic ? "magic" : "physical")),
       isCrit,
       executeBonus: skill.executeBonus,
-      bonusDamagePercent: stealthBreak.damageBonusPercent || undefined,
+      bonusDamagePercent: stealthBreak.damageBonusPercent + (focus?.damagePercent ?? 0) || undefined,
       castByOwnClassSkill,
       evadeIncomingArtifactHit: skill.alwaysHits ? undefined : options.observation?.evadeIncomingArtifactHit,
       onEvadedHit: options.onEvadedHit,

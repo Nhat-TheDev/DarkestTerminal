@@ -145,6 +145,7 @@ describe("elite/boss skill kit", () => {
       const { ctx } = makeCtx(seed);
       const monster = spawnMonster("the-founder", 1, { tier: "boss" });
       ctx.monsters.push(monster);
+      monster.defense = 25; // the 15-strong test party would otherwise end the fight before the second bar
       const combat = startCombat("r1", [monster.id], ctx, false);
       for (let round = 0; round < 6 && seen.size < 2; round++) {
         // Execute runs on its own cycle outside the weighted pool; hold it off.

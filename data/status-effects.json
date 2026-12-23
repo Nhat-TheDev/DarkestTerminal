@@ -257,6 +257,24 @@
     "onHitStatusEffectId": "poisoned"
   },
   {
+    "id": "poison-coated-ii",
+    "name": "Poison-Coated",
+    "description": "No effect by itself each turn — while active, every damaging hit the bearer lands also applies Poisoned to whoever got hit.",
+    "perTurnEffects": [],
+    "onHitStatusEffectId": "poisoned-ii",
+    "rankOf": "poison-coated",
+    "rankLevel": 2
+  },
+  {
+    "id": "poison-coated-iii",
+    "name": "Poison-Coated",
+    "description": "No effect by itself each turn — while active, every damaging hit the bearer lands also applies Poisoned to whoever got hit.",
+    "perTurnEffects": [],
+    "onHitStatusEffectId": "poisoned-iii",
+    "rankOf": "poison-coated",
+    "rankLevel": 3
+  },
+  {
     "id": "venom-edge",
     "name": "Venom Edge",
     "description": "Mildly raises attack for the duration.",
@@ -508,12 +526,49 @@
   {
     "id": "poison-vulnerable",
     "name": "Poison Vulnerable",
-    "description": "While active, increases the per-turn damage of the bearer's own Poisoned tick.",
+    "description": "Lowers poison resistance and raises poison damage taken for the duration.",
     "perTurnEffects": [],
-    "vulnerableTo": {
-      "statusEffectId": "poisoned",
-      "multiplier": 1.6
+    "harmful": true,
+    "resistReductionPercent": {
+      "poison": 20
+    },
+    "damageTakenByTypePercent": {
+      "poison": 30
     }
+  },
+  {
+    "id": "venom-exposure",
+    "name": "Venom Exposure",
+    "description": "Lowers poison resistance for the duration.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "resistReductionPercent": {
+      "poison": 20
+    }
+  },
+  {
+    "id": "venom-exposure-ii",
+    "name": "Venom Exposure",
+    "description": "Lowers poison resistance for the duration.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "resistReductionPercent": {
+      "poison": 25
+    },
+    "rankOf": "venom-exposure",
+    "rankLevel": 2
+  },
+  {
+    "id": "venom-exposure-iii",
+    "name": "Venom Exposure",
+    "description": "Lowers poison resistance for the duration.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "resistReductionPercent": {
+      "poison": 30
+    },
+    "rankOf": "venom-exposure",
+    "rankLevel": 3
   },
   {
     "id": "burning-vulnerable",
@@ -906,6 +961,21 @@
     ]
   },
   {
+    "id": "bloodrage-0",
+    "name": "Bloodrage",
+    "description": "Attack sharpens as the blood runs low.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 5,
+        "minPercent": 15
+      }
+    ],
+    "rankOf": "bloodrage",
+    "rankLevel": 0
+  },
+  {
     "id": "bloodrage",
     "name": "Bloodrage",
     "description": "Attack sharpens as the blood runs low.",
@@ -947,6 +1017,23 @@
     ],
     "rankOf": "bloodrage",
     "rankLevel": 3
+  },
+  {
+    "id": "shredded-0",
+    "name": "Shredded",
+    "description": "Wards fray with every landed hit.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": -2,
+        "minPercent": -3
+      }
+    ],
+    "stackable": true,
+    "maxStacks": 1,
+    "rankOf": "shredded",
+    "rankLevel": 0
   },
   {
     "id": "shredded",
@@ -1725,14 +1812,14 @@
   {
     "id": "rigged",
     "name": "Rigged",
-    "description": "A weighted coin is ready; the next toss is far more likely to land.",
+    "description": "The next gamble on a die cannot lose.",
     "perTurnEffects": [],
-    "coinFlipWinChanceMultiplier": 2
+    "coinFlipAlwaysWins": true
   },
   {
     "id": "sharp-face",
     "name": "Sharp Face",
-    "description": "The Jester's attack has the upper hand this round.",
+    "description": "Raises attack for this cast.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -1745,7 +1832,7 @@
   {
     "id": "dull-face",
     "name": "Dull Face",
-    "description": "The Jester's attack has gone slack this round.",
+    "description": "Lowers attack for this cast.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -1758,7 +1845,7 @@
   {
     "id": "bright-face",
     "name": "Bright Face",
-    "description": "The Jester's magic burns hotter this round.",
+    "description": "Raises magic power for this cast.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -1771,7 +1858,7 @@
   {
     "id": "dim-face",
     "name": "Dim Face",
-    "description": "The Jester's magic gutters this round.",
+    "description": "Lowers magic power for this cast.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -2720,6 +2807,15 @@
     "endsWithCombat": true
   },
   {
+    "id": "archer-focus",
+    "name": "Focus",
+    "description": "Strengthens the next skill that costs MP, and is spent when it hits.",
+    "perTurnEffects": [],
+    "endsWithCombat": true,
+    "stackable": true,
+    "maxStacks": 3
+  },
+  {
     "id": "gear",
     "name": "Gear",
     "description": "Save Gears between fights or spend them to upgrade a single cast.",
@@ -3216,5 +3312,92 @@
     "description": "After the bearer dodges, its next attack against this enemy deals more damage.",
     "perTurnEffects": [],
     "harmful": true
+  },
+  {
+    "id": "grace",
+    "name": "Grace",
+    "description": "Restores some HP lost to the next monster attack survived, and eases fear.",
+    "perTurnEffects": [],
+    "restoresAfterAttack": true
+  },
+  {
+    "id": "sacred-flame",
+    "name": "Sacred Flame",
+    "description": "Drains HP each turn. The Paladin's own hit bursts what remains.",
+    "perTurnEffects": [
+      {
+        "kind": "damage",
+        "amount": 4,
+        "maxHpPercent": 2.2,
+        "damageType": "holy",
+        "animation": "holy"
+      }
+    ],
+    "harmful": true,
+    "burstsOnSourceHit": true
+  },
+  {
+    "id": "sacred-flame-ii",
+    "name": "Sacred Flame",
+    "description": "Drains HP each turn. The Paladin's own hit bursts what remains.",
+    "perTurnEffects": [
+      {
+        "kind": "damage",
+        "amount": 6,
+        "maxHpPercent": 3,
+        "damageType": "holy",
+        "animation": "holy"
+      }
+    ],
+    "harmful": true,
+    "burstsOnSourceHit": true,
+    "rankOf": "sacred-flame",
+    "rankLevel": 2
+  },
+  {
+    "id": "sacred-flame-iii",
+    "name": "Sacred Flame",
+    "description": "Drains HP each turn. The Paladin's own hit bursts what remains.",
+    "perTurnEffects": [
+      {
+        "kind": "damage",
+        "amount": 8,
+        "maxHpPercent": 3.5,
+        "damageType": "holy",
+        "animation": "holy"
+      }
+    ],
+    "harmful": true,
+    "burstsOnSourceHit": true,
+    "rankOf": "sacred-flame",
+    "rankLevel": 3
+  },
+  {
+    "id": "flammable",
+    "name": "Flammable",
+    "description": "Lowers fire resistance for the duration.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "resistReductionPercent": {
+      "fire": 40
+    }
+  },
+  {
+    "id": "toxic-saturation",
+    "name": "Toxic Saturation",
+    "description": "Lowers poison resistance for the duration.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "resistReductionPercent": {
+      "poison": 20
+    }
+  },
+  {
+    "id": "systemic-collapse",
+    "name": "Systemic Collapse",
+    "description": "Sharply cuts all healing received for the duration.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "healingReceivedReductionPercent": 80
   }
 ]

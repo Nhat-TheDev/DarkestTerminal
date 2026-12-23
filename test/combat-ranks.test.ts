@@ -90,6 +90,7 @@ describe("combat round structure", () => {
   test("a summon skill (isBuff: true, but has a summon effect) gets no +20 boost — normal speed order applies", () => {
     const { ctx } = makeCtx();
     const tanky = spawnInto(ctx, "skeleton-guard");
+    tanky.hp = tanky.maxHp = 10_000;
     const combat = startCombat("r1", [tanky.id], ctx, false);
     const summoner = ctx.party.find((p) => p.classId === "summoner")!;
     const rogue = ctx.party.find((p) => p.classId === "rogue")!;

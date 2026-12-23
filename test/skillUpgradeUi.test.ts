@@ -187,16 +187,10 @@ describe("skill info screen: Gear upgrade", () => {
 });
 
 describe("Key-Wound Automaton on the skill info screen", () => {
-  test("Reassembly is described by the passive and excluded from ally and event pickers", async () => {
+  test("a saved Reassembly is excluded from ally and event pickers", async () => {
     const fight = await clockFight(35, 10);
     try {
       applyStatusEffectToActor(fight.clock, "reassembly", 2, { log: [] });
-      const passive = getClass("clockmaker").passiveSkill;
-      const text = formatPassiveEffect(passive, passive.ranks[2]!);
-      expect(text).toContain("Reassembly");
-      expect(text).toContain("Requires another living party member");
-      expect(text).toContain("new buffs, debuffs or HP healing");
-      expect(text).toContain("all player-side casts");
       expect(fight.game.livingAllyRefs()).not.toContainEqual({ kind: "character", id: fight.clock.id });
       const picker = renderEvent(fight.game, { kind: "eventHpGamblePickPayer", gamble: "hpGamble" });
       expect(picker).not.toContain(fight.clock.name);
@@ -288,16 +282,16 @@ describe("Key-Wound Automaton on the skill info screen", () => {
     } finally { fight.renderer.destroy(); }
   });
 
-  test("passive text includes Gear income, costs, Cores and recovery without minion stat buffs", () => {
+  test("passive text includes Gear income, costs, Cores and Emergency Repair without minion stat buffs", () => {
     const passive = getClass("clockmaker").passiveSkill;
-    const text = formatPassiveEffect(passive, passive.ranks[2]!);
+    const text = formatPassiveEffect(passive, passive.ranks[3]!);
     expect(text).toContain("40% chance");
     expect(text).toContain("per enemy killed");
     expect(text).toContain("kept between battles");
     expect(text).toContain("1 / 1 / 1 / 2 / 2 / 3 / 5");
     expect(text).toContain("7 Cores");
-    expect(text).toContain("75% max HP");
-    expect(text).toContain("Cannot act or use items");
+    expect(text).toContain("below 20% Max HP, 2 Gear restore 30% Max HP");
+    expect(text).toContain("Per room: 2.");
     expect(text).not.toContain("minion HP");
   });
 

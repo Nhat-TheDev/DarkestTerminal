@@ -134,6 +134,12 @@ export function describeEffect(ranks: readonly SkillEffect[], offenseStat: Offen
     field("summonedMonsterDamagePercent", (value) => `${formatNumber(value)}% damage to summoned monsters`),
     field("damageRollFaces", (faces) => `die faces ${faces.map((face) => `${formatNumber(face)}%`).join("/")}`),
     rankOdds(),
+    field("onReaction", ({ chance, rankWeights, precededBy, extraHits }) => `on reaction: ${[
+      chance === undefined ? "" : `${percent(chance)}% chance`,
+      rankWeights ? `level odds ${rankWeights.map(formatNumber).join("/")}%` : "",
+      precededBy ? `${precededBy.statusEffectId} goes on first (${formatNumber(precededBy.durationTurns)} turns)` : "",
+      extraHits ? `${formatNumber(extraHits)} more hits` : "",
+    ].filter(Boolean).join(", ")}`),
     field("excludesCaster", (value) => (value ? "not on the caster" : "")),
     field("stackCount", ({ min, max }) => (min === max ? `${formatNumber(min)} stacks` : `${formatNumber(min)}–${formatNumber(max)} stacks`)),
     field("overflowDamage", ({ amount, offenseMultiplierPercent, maxHitsPerTarget }) => `each stack past the cap strikes another enemy for ${formatNumber(amount)} + ${formatNumber(offenseMultiplierPercent)}% ${offenseStat}, at most ${formatNumber(maxHitsPerTarget)}× each`),

@@ -306,7 +306,7 @@ describe("the Druid", () => {
       }
     });
 
-    test("shifting to the Bear and back restores every stat and the share of HP", () => {
+    test("shifting to the Bear and back restores every stat and keeps the HP held", () => {
       const s = scene();
       const before = stats(s.druid);
       s.druid.hp = Math.floor(s.druid.maxHp / 2);
@@ -316,13 +316,15 @@ describe("the Druid", () => {
       expect(wears(s.druid, "bear")).toBe(true);
       expect(s.druid.maxHp).toBeGreaterThan(before[5]!);
       expect(Math.abs(s.druid.hp - Math.round(share * s.druid.maxHp))).toBeLessThanOrEqual(1);
+      const bearHp = s.druid.hp;
+      expect(bearHp).toBeGreaterThan(hpBefore);
       expect(s.druid.speed).toBeLessThan(before[2]!);
       s.wait();
       s.shift("own-shape");
       expect(wears(s.druid, "bear")).toBe(false);
       for (const id of ["clear-mind-iii"]) expireStatusEffect(s.druid, s.druid.activeStatusEffects.find((x) => x.statusEffectId === id)!, { log: [] });
       expect(stats(s.druid)).toEqual(before);
-      expect(Math.abs(s.druid.hp - hpBefore)).toBeLessThanOrEqual(1);
+      expect(s.druid.hp).toBe(Math.min(bearHp, s.druid.maxHp));
     });
 
     test("Cave Roar then Feral Surge turns Terrified into Panic-Stricken, and Surge alone only Terrifies when status rolls succeed", () => {
@@ -419,7 +421,7 @@ describe("the Druid", () => {
 
   describe("Many Skins", () => {
     withoutDamageRolls();
-    const ranks = () => druid().passiveSkill.ranks;
+    const ranks = () => druid().passiveSkill.ranks.filter((rank) => rank.rank > 0);
     const druidAt = (level: number) => createCharacter("dru", "Druid", druid(), level);
 
     test("Many Skins reads the authored bonus for the active form and level", () => {
@@ -463,7 +465,7 @@ describe("the Druid", () => {
 
     test("the passive text names each form and its bonus at every rank", () => {
       const passive = druid().passiveSkill;
-      for (const rank of passive.ranks) {
+      for (const rank of ranks()) {
         const text = formatPassiveEffect(passive, rank);
         const [own, bear, lynx] = ["own-shape", "bear", "lynx"].map((f) => rank.formBonuses!.find((b) => b.formId === f)!);
         expect(text, `rank ${rank.rank}`).toContain(`Own shape — healing and shields +${own!.healBoostPercent}%`);

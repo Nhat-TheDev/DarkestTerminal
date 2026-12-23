@@ -377,13 +377,13 @@ describe("form stats", () => {
     expect(h.attack).toBe(60);
   });
 
-  test("HP keeps its share of max HP both ways", () => {
+  test("HP keeps its share on the way in, and the HP held on leaving a form that raised max HP", () => {
     const h = hero();
     h.hp = 100;
     wear(h, "fx-p-hp");
     expect([h.maxHp, h.hp]).toEqual([400, 200]);
     leave(h);
-    expect([h.maxHp, h.hp]).toEqual([200, 100]);
+    expect([h.maxHp, h.hp]).toEqual([200, 200]);
     Object.assign(h, { maxHp: 100, hp: 7 });
     wear(h, "fx-p-hp-most");
     expect([h.maxHp, h.hp]).toEqual([80, 6]);
@@ -1764,7 +1764,7 @@ describe("passive form bonuses", () => {
     });
     afterAll(() => shapes().forEach((p, k) => (p.maxHp = before[k]!)));
 
-    test("raises the shape's max HP percent, keeps the HP share, and expiry undoes it exactly", () => {
+    test("raises the shape's max HP percent, keeps the HP share going in, and expiry undoes the max HP", () => {
       withHero(({ hero }) => {
         hero200(hero);
         give(hero, "fx-bear");
@@ -1772,7 +1772,7 @@ describe("passive form bonuses", () => {
         expect(hero.hp).toBe(220);
         expect(hero.form!.shape.statAmounts).toEqual({ maxHp: 240 });
         leaveForm(hero, []);
-        expect([hero.maxHp, hero.hp]).toEqual([200, 100]);
+        expect([hero.maxHp, hero.hp]).toEqual([200, 200]);
       });
     });
 
@@ -1930,7 +1930,7 @@ describe("passive form bonuses", () => {
       cls.defaultFormId = "fx-own";
       cls.skills[1] = { ...cls.skills[1]!, forms: ["fx-own"] };
       cls.skills.push({ ...cls.skills[1]!, id: "fx-fb-s1-bear", forms: ["fx-bear"] });
-      cls.passiveSkill.ranks[0]!.formBonuses = formBonuses as never;
+      cls.passiveSkill.ranks[1]!.formBonuses = formBonuses as never;
       return cls;
     };
 

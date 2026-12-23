@@ -484,6 +484,11 @@
       "description": "The shield arm is hardened, and the eyes find whoever is bleeding worst. Now and then the blow meant for them lands on the Knight instead.",
       "ranks": [
         {
+          "rank": 0,
+          "unlockLevel": 1,
+          "interceptWeakestChancePercent": 15
+        },
+        {
           "rank": 1,
           "unlockLevel": 5,
           "maxHpPercent": 5,
@@ -1008,6 +1013,12 @@
       "description": "Every bolt that lands leaves the target's wards a little thinner than the last.",
       "ranks": [
         {
+          "rank": 0,
+          "unlockLevel": 1,
+          "onHitStatusEffectId": "shredded-0",
+          "durationTurns": 2
+        },
+        {
           "rank": 1,
           "unlockLevel": 5,
           "onHitStatusEffectId": "shredded",
@@ -1108,7 +1119,7 @@
             "effects": [
               {
                 "kind": "applyStatusEffect",
-                "statusEffectId": "poison-coated",
+                "statusEffectId": "poison-coated-ii",
                 "durationTurns": 3,
                 "onHitDurationTurns": 3,
                 "animation": "poison"
@@ -1128,7 +1139,7 @@
             "effects": [
               {
                 "kind": "applyStatusEffect",
-                "statusEffectId": "poison-coated",
+                "statusEffectId": "poison-coated-iii",
                 "durationTurns": 3,
                 "onHitDurationTurns": 3,
                 "animation": "poison"
@@ -1487,24 +1498,42 @@
       "description": "Knows exactly where the poison is already working, and where to add to it.",
       "ranks": [
         {
+          "rank": 0,
+          "unlockLevel": 1,
+          "bonusPercent": 5,
+          "bonusFlat": 2,
+          "swiftVenomChancePercent": 50
+        },
+        {
           "rank": 1,
           "unlockLevel": 5,
-          "bonusPercent": 15,
-          "bonusFlat": 5
+          "bonusPercent": 10,
+          "bonusFlat": 4,
+          "swiftVenomChancePercent": 60,
+          "exposureStatusEffectId": "venom-exposure"
         },
         {
           "rank": 2,
           "unlockLevel": 20,
-          "bonusPercent": 20,
-          "bonusFlat": 10
+          "bonusPercent": 15,
+          "bonusFlat": 8,
+          "swiftVenomChancePercent": 70,
+          "exposureStatusEffectId": "venom-exposure-ii"
         },
         {
           "rank": 3,
           "unlockLevel": 35,
-          "bonusPercent": 30,
-          "bonusFlat": 20
+          "bonusPercent": 20,
+          "bonusFlat": 12,
+          "swiftVenomChancePercent": 80,
+          "exposureStatusEffectId": "venom-exposure-iii"
         }
       ],
+      "swiftVenom": {
+        "statusEffectId": "poisoned",
+        "durationTurns": 2,
+        "exposureDurationTurns": 2
+      },
       "requiresTargetStatusId": "poisoned",
       "bonusDamageType": "poison",
       "bonusDamageAnimation": "poison"
@@ -2138,25 +2167,88 @@
     "passiveSkill": {
       "id": "devotion",
       "name": "Devotion",
-      "description": "Curses slide off it, and its blessings land heavier.",
+      "description": "A blessing stays on the skin after the words end, and closes the first wound that finds it.",
+      "woundGraceSources": {
+        "statusEffectId": "grace",
+        "grants": [
+          {
+            "skillId": "prayer",
+            "fromRank": 0,
+            "recipient": "target"
+          },
+          {
+            "skillId": "heal",
+            "fromRank": 0,
+            "recipient": "target"
+          },
+          {
+            "skillId": "purify",
+            "fromRank": 0,
+            "recipient": "target"
+          },
+          {
+            "skillId": "mass-heal",
+            "fromRank": 2,
+            "recipient": "weakest"
+          },
+          {
+            "skillId": "sanctuary",
+            "fromRank": 3,
+            "recipient": "weakest"
+          },
+          {
+            "skillId": "divine-descent",
+            "fromRank": 3,
+            "recipient": "party"
+          }
+        ]
+      },
       "ranks": [
+        {
+          "rank": 0,
+          "unlockLevel": 1,
+          "woundGrace": {
+            "durationTurns": 2,
+            "restorePercent": 15,
+            "capMaxHpPercent": 4,
+            "fearRelief": 0
+          }
+        },
         {
           "rank": 1,
           "unlockLevel": 5,
-          "healBoostPercent": 10,
-          "debuffResistPercent": 30
+          "healBoostPercent": 5,
+          "debuffResistPercent": 20,
+          "woundGrace": {
+            "durationTurns": 2,
+            "restorePercent": 25,
+            "capMaxHpPercent": 7,
+            "fearRelief": 3
+          }
         },
         {
           "rank": 2,
           "unlockLevel": 20,
-          "healBoostPercent": 20,
-          "debuffResistPercent": 40
+          "healBoostPercent": 10,
+          "debuffResistPercent": 30,
+          "woundGrace": {
+            "durationTurns": 3,
+            "restorePercent": 35,
+            "capMaxHpPercent": 10,
+            "fearRelief": 5
+          }
         },
         {
           "rank": 3,
           "unlockLevel": 35,
-          "healBoostPercent": 25,
-          "debuffResistPercent": 50
+          "healBoostPercent": 15,
+          "debuffResistPercent": 40,
+          "woundGrace": {
+            "durationTurns": 3,
+            "restorePercent": 45,
+            "capMaxHpPercent": 13,
+            "fearRelief": 8
+          }
         }
       ]
     }
@@ -2607,25 +2699,34 @@
       "description": "The closer death gets, the harder the swing.",
       "ranks": [
         {
+          "rank": 0,
+          "unlockLevel": 1,
+          "hpThresholdPercent": 30,
+          "thresholdStatusEffectId": "bloodrage-0",
+          "selfDamagePerHitMaxHPPercent": 1
+        },
+        {
           "rank": 1,
           "unlockLevel": 5,
           "hpThresholdPercent": 40,
-          "thresholdStatusEffectId": "bloodrage"
+          "thresholdStatusEffectId": "bloodrage",
+          "selfDamagePerHitMaxHPPercent": 3
         },
         {
           "rank": 2,
           "unlockLevel": 20,
           "hpThresholdPercent": 45,
-          "thresholdStatusEffectId": "bloodrage-ii"
+          "thresholdStatusEffectId": "bloodrage-ii",
+          "selfDamagePerHitMaxHPPercent": 3
         },
         {
           "rank": 3,
           "unlockLevel": 35,
           "hpThresholdPercent": 50,
-          "thresholdStatusEffectId": "bloodrage-iii"
+          "thresholdStatusEffectId": "bloodrage-iii",
+          "selfDamagePerHitMaxHPPercent": 3
         }
-      ],
-      "selfDamagePerHitMaxHPPercent": 3
+      ]
     }
   },
   {
@@ -2674,6 +2775,14 @@
             "animation": "flask"
           }
         ],
+        "toxicity": {
+          "build": 1,
+          "spend": 2,
+          "reaction": {
+            "name": "Catalysis",
+            "procChanceBonusPercent": 30
+          }
+        },
         "slot": 0,
         "unlockLevel": 1,
         "isMagic": true
@@ -2684,6 +2793,13 @@
         "description": "A vial of alchemist's fire, thrown with the cork still smoking.",
         "shortDescription": "Alchemical fire; may set the foe Burning.",
         "target": "singleEnemy",
+        "toxicity": {
+          "build": 2,
+          "spend": 3,
+          "reaction": {
+            "name": "Combustion"
+          }
+        },
         "slot": 1,
         "isMagic": true,
         "ranks": [
@@ -2697,6 +2813,12 @@
                 "amount": 10,
                 "offenseMultiplierPercent": 90,
                 "damageType": "fire",
+                "onReaction": {
+                  "precededBy": {
+                    "statusEffectId": "flammable",
+                    "durationTurns": 3
+                  }
+                },
                 "animation": "fire-flask"
               },
               {
@@ -2718,6 +2840,12 @@
                 "amount": 12,
                 "offenseMultiplierPercent": 95,
                 "damageType": "fire",
+                "onReaction": {
+                  "precededBy": {
+                    "statusEffectId": "flammable",
+                    "durationTurns": 3
+                  }
+                },
                 "animation": "fire-flask"
               },
               {
@@ -2739,6 +2867,12 @@
                 "amount": 16,
                 "offenseMultiplierPercent": 105,
                 "damageType": "fire",
+                "onReaction": {
+                  "precededBy": {
+                    "statusEffectId": "flammable",
+                    "durationTurns": 3
+                  }
+                },
                 "animation": "fire-flask"
               },
               {
@@ -2826,6 +2960,13 @@
         "description": "Caustic powder broken at the enemy's feet, and it rises to the eyes.",
         "shortDescription": "Caustic powder; may Blind the target.",
         "target": "singleEnemy",
+        "toxicity": {
+          "build": 2,
+          "spend": 4,
+          "reaction": {
+            "name": "Neurotoxin"
+          }
+        },
         "slot": 3,
         "cooldownTurns": 2,
         "isMagic": true,
@@ -2846,6 +2987,9 @@
                 "statusEffectId": "blinded",
                 "chance": 0.8,
                 "durationTurns": 2,
+                "onReaction": {
+                  "chance": 1
+                },
                 "animation": "blind"
               }
             ]
@@ -2866,6 +3010,9 @@
                 "statusEffectId": "blinded-ii",
                 "chance": 0.85,
                 "durationTurns": 2,
+                "onReaction": {
+                  "chance": 1
+                },
                 "animation": "blind"
               }
             ]
@@ -2886,6 +3033,9 @@
                 "statusEffectId": "blinded-iii",
                 "chance": 0.9,
                 "durationTurns": 2,
+                "onReaction": {
+                  "chance": 1
+                },
                 "animation": "blind"
               }
             ]
@@ -2898,6 +3048,13 @@
         "description": "A fog that rolls out of the flask thick and low, and finds every enemy in the group.",
         "shortDescription": "Toxic fog: may poison or weaken foes.",
         "target": "allEnemies",
+        "toxicity": {
+          "build": 2,
+          "spend": 4,
+          "reaction": {
+            "name": "Toxic Saturation"
+          }
+        },
         "slot": 4,
         "cooldownTurns": 3,
         "isMagic": true,
@@ -2924,6 +3081,18 @@
                   25,
                   5
                 ],
+                "onReaction": {
+                  "chance": 1,
+                  "rankWeights": [
+                    15,
+                    55,
+                    30
+                  ],
+                  "precededBy": {
+                    "statusEffectId": "toxic-saturation",
+                    "durationTurns": 3
+                  }
+                },
                 "animation": "poison"
               },
               {
@@ -2961,6 +3130,18 @@
                   40,
                   20
                 ],
+                "onReaction": {
+                  "chance": 1,
+                  "rankWeights": [
+                    10,
+                    50,
+                    40
+                  ],
+                  "precededBy": {
+                    "statusEffectId": "toxic-saturation",
+                    "durationTurns": 3
+                  }
+                },
                 "animation": "poison"
               },
               {
@@ -2998,6 +3179,18 @@
                   40,
                   45
                 ],
+                "onReaction": {
+                  "chance": 1,
+                  "rankWeights": [
+                    5,
+                    45,
+                    50
+                  ],
+                  "precededBy": {
+                    "statusEffectId": "toxic-saturation",
+                    "durationTurns": 3
+                  }
+                },
                 "animation": "poison"
               },
               {
@@ -3021,6 +3214,13 @@
         "description": "A flask that should never have been corked, thrown into the middle of the enemy, where it keeps going off.",
         "shortDescription": "Bursts 2-6 times on every foe, more per debuff.",
         "target": "allEnemies",
+        "toxicity": {
+          "build": 1,
+          "spend": 5,
+          "reaction": {
+            "name": "Chain Reaction"
+          }
+        },
         "slot": 5,
         "cooldownTurns": 4,
         "isMagic": true,
@@ -3041,6 +3241,9 @@
                 },
                 "scalesWithDebuffCount": {
                   "percentPerDebuff": 10
+                },
+                "onReaction": {
+                  "extraHits": 2
                 },
                 "animation": "fire-flask"
               }
@@ -3063,6 +3266,9 @@
                 "scalesWithDebuffCount": {
                   "percentPerDebuff": 12
                 },
+                "onReaction": {
+                  "extraHits": 2
+                },
                 "animation": "fire-flask"
               }
             ]
@@ -3084,6 +3290,9 @@
                 "scalesWithDebuffCount": {
                   "percentPerDebuff": 15
                 },
+                "onReaction": {
+                  "extraHits": 2
+                },
                 "animation": "fire-flask"
               }
             ]
@@ -3096,6 +3305,13 @@
         "description": "Breaks every vial at once and stands in the cloud it makes, untouched.",
         "shortDescription": "Heals allies, poisons and burns foes.",
         "target": "allAlliesAndEnemies",
+        "toxicity": {
+          "build": 3,
+          "spend": 5,
+          "reaction": {
+            "name": "Systemic Collapse"
+          }
+        },
         "slot": 6,
         "isUltimate": true,
         "cooldownTurns": 6,
@@ -3111,6 +3327,12 @@
                 "amount": 15,
                 "offenseMultiplierPercent": 85,
                 "appliesToRelation": "enemy",
+                "onReaction": {
+                  "precededBy": {
+                    "statusEffectId": "systemic-collapse",
+                    "durationTurns": 3
+                  }
+                },
                 "animation": "poison-cloud"
               },
               {
@@ -3153,6 +3375,12 @@
                 "amount": 20,
                 "offenseMultiplierPercent": 95,
                 "appliesToRelation": "enemy",
+                "onReaction": {
+                  "precededBy": {
+                    "statusEffectId": "systemic-collapse",
+                    "durationTurns": 3
+                  }
+                },
                 "animation": "poison-cloud"
               },
               {
@@ -3195,6 +3423,12 @@
                 "amount": 25,
                 "offenseMultiplierPercent": 110,
                 "appliesToRelation": "enemy",
+                "onReaction": {
+                  "precededBy": {
+                    "statusEffectId": "systemic-collapse",
+                    "durationTurns": 3
+                  }
+                },
                 "animation": "poison-cloud"
               },
               {
@@ -3231,27 +3465,40 @@
       }
     ],
     "passiveSkill": {
-      "id": "contagion",
-      "name": "Contagion",
-      "description": "Every touch leaves something behind that the body has not noticed yet.",
+      "id": "experimental-formula",
+      "name": "Experimental Formula",
+      "description": "Nothing in the satchel is labelled. The Doctor watches what each bottle leaves on the skin, then throws the next.",
       "ranks": [
+        {
+          "rank": 0,
+          "unlockLevel": 1,
+          "procRolls": 1,
+          "procChancePercent": 20,
+          "durationTurns": 2
+        },
         {
           "rank": 1,
           "unlockLevel": 5,
-          "procChancePercent": 30,
-          "durationTurns": 2
+          "procRolls": 2,
+          "procChancePercent": 25,
+          "durationTurns": 2,
+          "toxicityMax": 5
         },
         {
           "rank": 2,
           "unlockLevel": 20,
-          "procChancePercent": 40,
-          "durationTurns": 2
+          "procRolls": 2,
+          "procChancePercent": 30,
+          "durationTurns": 2,
+          "toxicityMax": 5
         },
         {
           "rank": 3,
           "unlockLevel": 35,
-          "procChancePercent": 50,
-          "durationTurns": 2
+          "procRolls": 2,
+          "procChancePercent": 35,
+          "durationTurns": 2,
+          "toxicityMax": 5
         }
       ],
       "debuffPool": [
@@ -3262,7 +3509,10 @@
         "slowed",
         "enfeebled"
       ],
-      "procRolls": 2
+      "toxicity": {
+        "holdTurns": 2,
+        "decayPerTurn": 1
+      }
     }
   },
   {
@@ -3674,24 +3924,46 @@
       "id": "deadly-precision",
       "name": "Deadly Precision",
       "description": "A breath held before every release, however small the target.",
+      "focus": {
+        "statusEffectId": "archer-focus",
+        "gainOnBasicAttackHit": 1,
+        "lostOnTotalMiss": 1,
+        "aoeDamageScalePercent": 50
+      },
       "ranks": [
+        {
+          "rank": 0,
+          "unlockLevel": 1,
+          "focusMax": 1,
+          "focusDamagePercent": 10
+        },
         {
           "rank": 1,
           "unlockLevel": 5,
-          "critChancePercent": 4,
-          "critMultiplierPercent": 160
+          "focusMax": 2,
+          "focusDamagePercent": 12,
+          "focusCritChancePercent": 7,
+          "focusCritMultiplierPercent": 160,
+          "focusPerOverwatchCast": 1
         },
         {
           "rank": 2,
           "unlockLevel": 20,
-          "critChancePercent": 7,
-          "critMultiplierPercent": 170
+          "focusMax": 3,
+          "focusDamagePercent": 15,
+          "focusCritChancePercent": 8,
+          "focusCritMultiplierPercent": 170,
+          "focusPerOverwatchCast": 1
         },
         {
           "rank": 3,
           "unlockLevel": 35,
-          "critChancePercent": 10,
-          "critMultiplierPercent": 185
+          "focusMax": 3,
+          "focusDamagePercent": 18,
+          "focusCritChancePercent": 10,
+          "focusCritMultiplierPercent": 185,
+          "focusPerOverwatchCast": 1,
+          "focusKeptOnKill": 1
         }
       ]
     }
@@ -4220,27 +4492,62 @@
       "description": "Never quite where the strike lands, and sometimes a second shadow stands up to answer for it.",
       "ranks": [
         {
+          "rank": 0,
+          "unlockLevel": 1,
+          "maxClones": 1,
+          "echoPercent": 10
+        },
+        {
           "rank": 1,
           "unlockLevel": 5,
+          "maxClones": 2,
           "dodgePercent": 5,
-          "secondCloneChancePercent": 20
+          "secondCloneChancePercent": 10,
+          "cloneOnStealthBreak": true,
+          "echoPercent": 12,
+          "substitutionSelfPercent": 20,
+          "substitutionAllyPercent": 8
         },
         {
           "rank": 2,
           "unlockLevel": 20,
+          "maxClones": 3,
           "dodgePercent": 10,
-          "secondCloneChancePercent": 25
+          "secondCloneChancePercent": 15,
+          "cloneOnStealthBreak": true,
+          "echoPercent": 16,
+          "substitutionSelfPercent": 25,
+          "substitutionAllyPercent": 12
         },
         {
           "rank": 3,
           "unlockLevel": 35,
+          "maxClones": 3,
           "dodgePercent": 15,
-          "secondCloneChancePercent": 30
+          "secondCloneChancePercent": 20,
+          "cloneOnStealthBreak": true,
+          "echoPercent": 20,
+          "substitutionSelfPercent": 30,
+          "substitutionAllyPercent": 15
         }
       ],
-      "maxClones": 2,
+      "echo": {
+        "skillIds": [
+          "kunai-strike",
+          "throwing-knives"
+        ],
+        "ignoreDefensePercent": 30,
+        "statusChanceScalePercent": 50
+      },
+      "substitution": {
+        "perRound": 1
+      },
       "cloneSummonCastId": "shadow-clone",
-      "secondCloneName": "Shadow Clone II",
+      "bonusCloneNames": [
+        "Shadow Clone II",
+        "Shadow Clone III",
+        "Shadow Clone IV"
+      ],
       "secondCloneAnimation": "smoke"
     }
   },
@@ -4747,6 +5054,12 @@
       "description": "With practice the totem holds more at once, and more of what it calls can stand at the Summoner's side.",
       "ranks": [
         {
+          "rank": 0,
+          "unlockLevel": 1,
+          "minionMaxHpPercent": 10,
+          "maxActiveMinions": 1
+        },
+        {
           "rank": 1,
           "unlockLevel": 5,
           "minionMaxHpPercent": 20,
@@ -4803,7 +5116,25 @@
     "dice": {
       "startCount": 3,
       "maxCount": 12,
-      "maxPerTarget": 6
+      "maxPerTarget": 6,
+      "commands": {
+        "press": {
+          "cost": 3,
+          "upToFace": 3,
+          "lift": 3,
+          "chancePercent": 50
+        },
+        "switch": {
+          "cost": 6
+        },
+        "break": {
+          "cost": 4,
+          "capLoss": 4,
+          "minCap": 4,
+          "lowestFace": 4,
+          "perRoom": 1
+        }
+      }
     },
     "skills": [
       {
@@ -4813,12 +5144,21 @@
         "shortDescription": "A flicked knife — basic damage.",
         "mpCost": 0,
         "target": "singleEnemy",
+        "preferredFace": "attack",
         "effects": [
           {
             "kind": "damage",
             "amount": 0,
             "offenseMultiplierPercent": 85,
-            "animation": "knife"
+            "animation": "knife",
+            "damageRollFaces": [
+              80,
+              90,
+              95,
+              105,
+              110,
+              120
+            ]
           }
         ],
         "slot": 0,
@@ -4830,6 +5170,7 @@
         "description": "Rolls the bones before the strike, and the strike goes however they land.",
         "shortDescription": "Rolls a die: damage from weak to brutal.",
         "target": "singleEnemy",
+        "preferredFace": "attack",
         "slot": 1,
         "grantsDice": 1,
         "ranks": [
@@ -4904,8 +5245,23 @@
         "description": "A mocking bow and a word about its mother, and the enemy forgets everyone else in the room.",
         "shortDescription": "Lowers defense; may force the foe to attack the Jester.",
         "target": "singleEnemy",
+        "preferredFace": "magicPower",
         "slot": 2,
         "grantsDice": 1,
+        "die": {
+          "chanceShift": {
+            "statusEffectId": "confused",
+            "points": [
+              -15,
+              -10,
+              -5,
+              5,
+              10,
+              15
+            ]
+          },
+          "preferredFaceBonus": 10
+        },
         "ranks": [
           {
             "rank": 1,
@@ -4996,10 +5352,22 @@
         "description": "A quick, ugly song with a marching beat. The rest of the party moves to it before the enemy does.",
         "shortDescription": "The rest of the party acts first and hits harder.",
         "target": "allAllies",
+        "preferredFace": "magicPower",
         "slot": 3,
         "isBuff": true,
         "cooldownTurns": 2,
         "allyTurnOrderBonus": 10,
+        "die": {
+          "potencyPercents": [
+            75,
+            85,
+            95,
+            105,
+            115,
+            125
+          ],
+          "preferredFaceBonus": 10
+        },
         "ranks": [
           {
             "rank": 1,
@@ -5054,10 +5422,24 @@
         "description": "Cards thrown into the enemy line, each one marked, and the marks set them at each other's throats.",
         "shortDescription": "Hits all foes; may turn them on each other.",
         "target": "allEnemies",
+        "preferredFace": "magicPower",
         "slot": 4,
         "cooldownTurns": 3,
         "grantsDice": 1,
         "isMagic": true,
+        "die": {
+          "chanceShift": {
+            "statusEffectId": "confused",
+            "points": [
+              -15,
+              -10,
+              -5,
+              5,
+              10,
+              15
+            ]
+          }
+        },
         "ranks": [
           {
             "rank": 1,
@@ -5130,13 +5512,15 @@
       {
         "id": "double-or-nothing",
         "name": "Double or Nothing",
-        "description": "Calls the coin in the air, and either the blade goes in to the hilt or the Jester stumbles past and palms a better coin.",
-        "shortDescription": "Flip: heavy hit, or miss and rig the next.",
+        "description": "Calls the number while the die is still falling, and either the blade goes in to the hilt or the Jester stumbles past and palms a heavier die.",
+        "shortDescription": "Die: heavy hit, or miss and rig the next.",
         "target": "singleEnemy",
+        "preferredFace": "attack",
         "slot": 5,
         "cooldownTurns": 3,
         "coinFlip": {
-          "winChance": 0.5,
+          "sides": 6,
+          "winFromFace": 4,
           "loseSelfStatuses": [
             {
               "statusEffectId": "slowed",
@@ -5277,12 +5661,12 @@
     "passiveSkill": {
       "id": "two-faced",
       "name": "Two-Faced",
-      "description": "The Jester turns the mask over before each fight and does not look at which face comes up.",
-      "growthSwapStats": [
+      "description": "The mask turns over as the hand moves, and the Jester does not look at which face comes up.",
+      "faceStats": [
         "attack",
         "magicPower"
       ],
-      "growthSwapStatusIds": {
+      "faceStatusIds": {
         "attack": {
           "up": "sharp-face",
           "down": "dull-face"
@@ -5294,28 +5678,39 @@
       },
       "ranks": [
         {
+          "rank": 0,
+          "unlockLevel": 1,
+          "faceWeights": {
+            "low": 0.4,
+            "high": 1.6
+          }
+        },
+        {
           "rank": 1,
           "unlockLevel": 5,
-          "growthSwapWeights": {
-            "low": 0.6,
-            "high": 1.4
-          }
+          "faceWeights": {
+            "low": 0.45,
+            "high": 1.65
+          },
+          "unlocksDice": true
         },
         {
           "rank": 2,
           "unlockLevel": 20,
-          "growthSwapWeights": {
-            "low": 0.55,
-            "high": 1.5
-          }
+          "faceWeights": {
+            "low": 0.5,
+            "high": 1.7
+          },
+          "unlocksDice": true
         },
         {
           "rank": 3,
           "unlockLevel": 35,
-          "growthSwapWeights": {
-            "low": 0.5,
-            "high": 1.6
-          }
+          "faceWeights": {
+            "low": 0.6,
+            "high": 1.8
+          },
+          "unlocksDice": true
         }
       ]
     }
@@ -5884,25 +6279,57 @@
       }
     ],
     "passiveSkill": {
-      "id": "retribution",
-      "name": "Retribution",
-      "description": "Every blow struck against the Paladin is owed, and fear finds nothing in it to take hold of.",
-      "ignoresFearEffects": true,
+      "id": "sacred-burden",
+      "name": "Sacred Burden",
+      "description": "Steps into what is meant for the worst hurt, and keeps the count in a small flame.",
+      "damageShare": {
+        "allyBelowHpPercent": 50,
+        "fullAtHpPercent": 20,
+        "perRound": 1
+      },
+      "fearReduction": {
+        "fullAtHpPercent": 20
+      },
       "ranks": [
+        {
+          "rank": 0,
+          "unlockLevel": 1,
+          "sharePercent": 10,
+          "shareLowHpPercent": 10,
+          "shareCapMaxHpPercent": 5
+        },
         {
           "rank": 1,
           "unlockLevel": 5,
-          "reflectPercent": 5
+          "sharePercent": 15,
+          "shareLowHpPercent": 30,
+          "shareCapMaxHpPercent": 8,
+          "fearReductionPercent": 10,
+          "fearReductionLowHpPercent": 45,
+          "shareAttackerStatusId": "sacred-flame",
+          "shareAttackerStatusTurns": 2
         },
         {
           "rank": 2,
           "unlockLevel": 20,
-          "reflectPercent": 7
+          "sharePercent": 20,
+          "shareLowHpPercent": 40,
+          "shareCapMaxHpPercent": 12,
+          "fearReductionPercent": 15,
+          "fearReductionLowHpPercent": 60,
+          "shareAttackerStatusId": "sacred-flame-ii",
+          "shareAttackerStatusTurns": 2
         },
         {
           "rank": 3,
           "unlockLevel": 35,
-          "reflectPercent": 9
+          "sharePercent": 25,
+          "shareLowHpPercent": 50,
+          "shareCapMaxHpPercent": 15,
+          "fearReductionPercent": 20,
+          "fearReductionLowHpPercent": 80,
+          "shareAttackerStatusId": "sacred-flame-iii",
+          "shareAttackerStatusTurns": 2
         }
       ]
     }
@@ -6506,6 +6933,11 @@
       },
       "ranks": [
         {
+          "rank": 0,
+          "unlockLevel": 1,
+          "stackBurstPowerPercent": 40
+        },
+        {
           "rank": 1,
           "unlockLevel": 5,
           "stackBurstPowerPercent": 70,
@@ -6570,6 +7002,17 @@
         "gainPerCast": 3
       },
       "ranks": [
+        {
+          "rank": 0,
+          "unlockLevel": 1,
+          "partyResource": {
+            "start": 5,
+            "max": 15,
+            "gainPerCast": 2,
+            "absorbedFearPercent": 0
+          },
+          "partyResourcePowerPercentPerPoint": 0.5
+        },
         {
           "rank": 1,
           "unlockLevel": 5,
@@ -7211,7 +7654,6 @@
         "statusEffectId": "gear",
         "gainOnBasicAttackHit": 1,
         "gainPerRound": 0,
-        "gainOnKill": 1,
         "persistsBetweenCombats": true,
         "upgradeCostsBySlot": [
           1,
@@ -7226,40 +7668,55 @@
       },
       "ranks": [
         {
+          "rank": 0,
+          "unlockLevel": 1,
+          "rankTokenCostReduction": 0,
+          "maxSummonCores": 0
+        },
+        {
           "rank": 1,
           "unlockLevel": 5,
           "rankTokenCostReduction": 0,
           "maxSummonCores": 5,
-          "deathSave": {
-            "hpPercent": 60,
-            "stunStatusId": "reassembly",
-            "stunTurns": 2
-          },
-          "bonusRankTokenChancePercent": 0
+          "bonusRankTokenChancePercent": 0,
+          "rankTokensOnKill": 1,
+          "emergencyRepair": {
+            "belowHpPercent": 20,
+            "restorePercent": 30,
+            "tokenCost": 2,
+            "perRound": 1,
+            "perRoom": 1
+          }
         },
         {
           "rank": 2,
           "unlockLevel": 20,
           "rankTokenCostReduction": 1,
           "maxSummonCores": 6,
-          "deathSave": {
-            "hpPercent": 70,
-            "stunStatusId": "reassembly",
-            "stunTurns": 2
-          },
-          "bonusRankTokenChancePercent": 20
+          "bonusRankTokenChancePercent": 20,
+          "rankTokensOnKill": 1,
+          "emergencyRepair": {
+            "belowHpPercent": 20,
+            "restorePercent": 30,
+            "tokenCost": 2,
+            "perRound": 1,
+            "perRoom": 2
+          }
         },
         {
           "rank": 3,
           "unlockLevel": 35,
           "rankTokenCostReduction": 2,
           "maxSummonCores": 7,
-          "deathSave": {
-            "hpPercent": 75,
-            "stunStatusId": "reassembly",
-            "stunTurns": 1
-          },
-          "bonusRankTokenChancePercent": 40
+          "bonusRankTokenChancePercent": 40,
+          "rankTokensOnKill": 1,
+          "emergencyRepair": {
+            "belowHpPercent": 20,
+            "restorePercent": 30,
+            "tokenCost": 2,
+            "perRound": 1,
+            "perRoom": 2
+          }
         }
       ]
     },
@@ -8855,6 +9312,27 @@
       "name": "Many Skins",
       "description": "In the Druid's own shape, healing and wards grow stronger. The bear can take more wounds. The lynx finds the gap between ribs.",
       "ranks": [
+        {
+          "rank": 0,
+          "unlockLevel": 1,
+          "formBonuses": [
+            {
+              "formId": "own-shape",
+              "name": "Own shape",
+              "healBoostPercent": 5
+            },
+            {
+              "formId": "bear",
+              "name": "Bear",
+              "maxHpPercent": 7
+            },
+            {
+              "formId": "lynx",
+              "name": "Lynx",
+              "critChancePercent": 2
+            }
+          ]
+        },
         {
           "rank": 1,
           "unlockLevel": 5,

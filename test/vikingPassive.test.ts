@@ -101,7 +101,7 @@ describe("Viking passive: low-HP damage buff with self-cost", () => {
 });
 
 describe("Viking passive: the status carries the magnitude, the passive only names it", () => {
-  const ranks = getClass("viking").passiveSkill.ranks;
+  const ranks = getClass("viking").passiveSkill.ranks.filter((r) => r.rank > 0);
   const lowHpViking = (level: number) => {
     const { ctx } = makeCtx();
     const viking = ctx.party.find((p) => p.classId === "viking")!;

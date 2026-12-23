@@ -83,7 +83,7 @@ describe("Hearthside Refrain", () => {
     const hot = status.perTurnEffects!.find((e) => e.kind === "heal")!;
     const passive = getClass("bard").passiveSkill;
     const rank = getUnlockedPassiveRank(passive, level);
-    const fervorPerPoint = (rank > 0 ? passive.ranks[rank - 1]?.partyResourcePowerPercentPerPoint : 0) ?? 0;
+    const fervorPerPoint = passive.ranks.find((r) => r.rank === rank)?.partyResourcePowerPercentPerPoint ?? 0;
     return Math.round(((hot.amount ?? 0) + magicPower * (hot.offenseMultiplierPercent ?? 0) / 100) * (1 + fervor * fervorPerPoint / 100));
   }
 
@@ -153,7 +153,7 @@ describe("Hearthside Refrain", () => {
 describe("Fervor", () => {
   test("a Bard with Kindled Hearts starts a fight with its authored Fervor", () => {
     const passive = getClass("bard").passiveSkill;
-    const { bard, combat } = setup(passive.ranks[0]!.unlockLevel);
+    const { bard, combat } = setup(passive.ranks[1]!.unlockLevel);
     expect(combat.partyResource).toEqual({ ownerId: bard.id, value: passive.partyResource!.start });
   });
 
@@ -201,8 +201,8 @@ describe("Fervor", () => {
     expect(currentDefense(true)).toBe(currentDefense(false));
   });
 
-  test("a Bard below level 5 has no Fervor", () => {
-    expect(setup(1).combat.partyResource).toBeUndefined();
+  test("a Bard below level 5 starts a fight with Rank 0 Fervor", () => {
+    expect(setup(1).combat.partyResource!.value).toBe(5);
   });
 });
 

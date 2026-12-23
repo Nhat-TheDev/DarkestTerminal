@@ -22,7 +22,7 @@ describe("formatPassiveEffect", () => {
     }
   });
 
-  test("the Clockmaker's rank-3 text names Gear gains, Cores and death prevention", () => {
+  test("the Clockmaker's rank-3 text names Gear gains, Cores and Emergency Repair", () => {
     const clockmaker = CLASSES.find((c) => c.id === "clockmaker")!;
     const tokens = clockmaker.passiveSkill.rankTokens!;
     const rank3 = clockmaker.passiveSkill.ranks.find((r) => r.rank === 3)!;
@@ -34,8 +34,8 @@ describe("formatPassiveEffect", () => {
     expect(text).toContain(`Each skill has a ${rank3.bonusRankTokenChancePercent}% chance`);
     expect(text).toContain("Basic attacks must hit. Only one chance per cast.");
     expect(text).toContain(`${rank3.maxSummonCores} Cores`);
-    expect(text).toContain(`${rank3.deathSave!.hpPercent}% max HP`);
-    expect(text).toContain("Once per floor");
+    expect(text).toContain(`restore ${rank3.emergencyRepair!.restorePercent}% Max HP`);
+    expect(text).toContain(`Per room: ${rank3.emergencyRepair!.perRoom}.`);
   });
 
   test("mechanic text reflects the rank's actual fields, not placeholders", () => {
@@ -50,12 +50,12 @@ describe("formatPassiveEffect", () => {
   test("Viking and Ninja text reflects the passive's own top-level fields, not a hand-typed number", () => {
     const viking = CLASSES.find((c) => c.id === "viking")!;
     const vikingRank1 = viking.passiveSkill.ranks.find((r) => r.rank === 1)!;
-    expect(formatPassiveEffect(viking.passiveSkill, vikingRank1)).toContain(`costs ${viking.passiveSkill.selfDamagePerHitMaxHPPercent}%`);
+    expect(formatPassiveEffect(viking.passiveSkill, vikingRank1)).toContain(`costs ${vikingRank1.selfDamagePerHitMaxHPPercent}%`);
     expect(formatPassiveEffect(viking.passiveSkill, vikingRank1)).toContain(formatStatusEffectMechanics(getStatusEffect(vikingRank1.thresholdStatusEffectId!)));
 
     const ninja = CLASSES.find((c) => c.id === "ninja")!;
     const ninjaRank1 = ninja.passiveSkill.ranks.find((r) => r.rank === 1)!;
-    expect(formatPassiveEffect(ninja.passiveSkill, ninjaRank1)).toContain(`max ${ninja.passiveSkill.maxClones}`);
+    expect(formatPassiveEffect(ninja.passiveSkill, ninjaRank1)).toContain(`Up to ${ninjaRank1.maxClones} Shadow Clones`);
   });
 
   test("only fires the template for fields the rank actually has, not every class's template", () => {

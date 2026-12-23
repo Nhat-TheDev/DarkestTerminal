@@ -126,12 +126,12 @@ describe("status effect turn-countdown timing, per category", () => {
 
     queueAction(combat, self, "poison-coat", [self], ctx);
     resolveRound(combat, ctx);
-    expect(rogue.activeStatusEffects.find((s) => s.statusEffectId === "poison-coated")?.turnsRemaining).toBe(3);
+    expect(rogue.activeStatusEffects.find((s) => s.statusEffectId === "poison-coated-ii")?.turnsRemaining).toBe(3);
     expect(rogue.activeStatusEffects.find((s) => s.statusEffectId === "venom-edge")?.turnsRemaining).toBe(3);
 
     queueAction(combat, self, "stab", [ratRef], ctx);
     resolveRound(combat, ctx);
-    expect(rogue.activeStatusEffects.find((s) => s.statusEffectId === "poison-coated")?.turnsRemaining).toBe(2);
+    expect(rogue.activeStatusEffects.find((s) => s.statusEffectId === "poison-coated-ii")?.turnsRemaining).toBe(2);
     expect(rogue.activeStatusEffects.find((s) => s.statusEffectId === "venom-edge")?.turnsRemaining).toBe(2);
   });
 

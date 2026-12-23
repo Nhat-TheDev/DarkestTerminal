@@ -21,7 +21,7 @@ async function fight(classIds: string[], level: number, inCombat = true, resourc
   game.ctx.monsters.push(rat);
   room.monsterIds = [rat.id];
   room.cleared = false;
-  if (inCombat) game.state.combat = startCombat(room.id, [rat.id], game.ctx, false);
+  game.state.combat = inCombat ? startCombat(room.id, [rat.id], game.ctx, false) : null;
   if (resource !== undefined) game.state.combat!.partyResource!.value = resource;
   const app = new App(harness.renderer, game, { autoReveal: false });
   await harness.renderOnce();

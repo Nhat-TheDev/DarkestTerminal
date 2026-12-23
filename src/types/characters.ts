@@ -4,7 +4,7 @@ import type { AttackRange, MonsterType } from "./monsters";
 import type { DamageType, CombatStat, CombatRole, PartyResourceDefinition, SkillDefinition, ActiveStatusEffect } from "./skills";
 
 export interface PassiveRankDefinition {
-  rank: 1 | 2 | 3;
+  rank: 0 | 1 | 2 | 3;
   partyResourcePowerPercentPerPoint?: number;
   unlockLevel: number;
   maxHpPercent?: number;
@@ -14,6 +14,10 @@ export interface PassiveRankDefinition {
   durationTurns?: number;
   bonusPercent?: number;
   bonusFlat?: number;
+  /** Chance to poison a slower target on the first hit of a cast that lands on it. */
+  swiftVenomChancePercent?: number;
+  /** Put on the target ahead of that poison. */
+  exposureStatusEffectId?: Id;
   healBoostPercent?: number;
   /** Standing bonuses that apply only while `formId` is the owner's active form; `name` is that form's display name in the passive's text. `healBoostPercent` also scales the size of a shield the owner places. */
   formBonuses?: { formId: Id; name: string; maxHpPercent?: number; healBoostPercent?: number; critChancePercent?: number }[];
@@ -21,49 +25,96 @@ export interface PassiveRankDefinition {
   hpThresholdPercent?: number;
   thresholdStatusEffectId?: Id; // kept applied while HP is below hpThresholdPercent
   procChancePercent?: number;
-  critChancePercent?: number;
-  critMultiplierPercent?: number;
+  /** Times `procChancePercent` is rolled for a `debuffPool` status on each monster a cast hits; 1 if absent. */
+  procRolls?: number;
+  /** Toxicity that makes a monster reactive; absent means the rank builds none. */
+  toxicityMax?: number;
+  /** The `focus` fields below are per stack held, except `focusMax`, `focusPerOverwatchCast` and `focusKeptOnKill`. */
+  focusMax?: number;
+  focusDamagePercent?: number;
+  focusCritChancePercent?: number;
+  /** A floor on the crit multiplier of an attack drawing on focus. */
+  focusCritMultiplierPercent?: number;
+  focusPerOverwatchCast?: number;
+  focusKeptOnKill?: number;
+  /** The status the owner's `woundGraceSources` skills leave, sized by the rank that placed it. */
+  woundGrace?: { durationTurns: number; restorePercent: number; capMaxHpPercent: number; fearRelief: number };
+  /** Share of a monster's blow on a hurt ally the owner takes instead; `shareLowHpPercent` applies at `damageShare.fullAtHpPercent`. */
+  sharePercent?: number;
+  shareLowHpPercent?: number;
+  shareCapMaxHpPercent?: number;
+  /** Put on the monster whose blow was shared. */
+  shareAttackerStatusId?: Id;
+  shareAttackerStatusTurns?: number;
+  /** Fear gain reduction at full HP, and at or below `fearReduction.fullAtHpPercent`. */
+  fearReductionPercent?: number;
+  fearReductionLowHpPercent?: number;
   dodgePercent?: number;
+  /** Clones the owner may have at once, cast and passive ones alike. */
+  maxClones?: number;
+  /** Chance per landing cast to add a clone while one stands. */
   secondCloneChancePercent?: number;
+  /** Breaking stealth while a clone stands adds one without that roll. */
+  cloneOnStealthBreak?: boolean;
+  /** Each echoed hit, as a percent of the owner's hit before DEF. */
+  echoPercent?: number;
+  /** Chance for a clone to take a single-target hit aimed at the owner, or at an ally. */
+  substitutionSelfPercent?: number;
+  substitutionAllyPercent?: number;
   bonusRankTokenChancePercent?: number;
   rankTokenCostReduction?: number;
   maxSummonCores?: number;
-  deathSave?: { hpPercent: number; stunStatusId: Id; stunTurns: number };
+  /** Stacks of the `rankTokens` status for each enemy the owner kills. */
+  rankTokensOnKill?: number;
+  /** Spends `rankTokens` to restore a share of Max HP when an attack leaves the owner below the threshold. */
+  emergencyRepair?: { belowHpPercent: number; restorePercent: number; tokenCost: number; perRound: number; perRoom: number };
   minionMaxHpPercent?: number;
   minionAttackPercent?: number;
   maxActiveMinions?: number;
-  growthSwapWeights?: { low: number; high: number }; // the two growth weights `growthSwapStats` trade between each round
-  reflectPercent?: number;
+  faceWeights?: { low: number; high: number }; // multipliers the cast's face puts on the two `faceStats`
+  unlocksDice?: boolean; // the class's `dice` hand and its commands are open
   stackBurstPowerPercent?: number; // the free cast's power, as a percent of the skill's own damage
   deathSpreadChancePercentPerStack?: number; // chance per stack the fallen enemy carried that `deathSpread` lands
+  selfDamagePerHitMaxHPPercent?: number; // paid per damaging cast while the threshold status is active
+  partyResource?: Partial<PartyResourceDefinition>; // overrides of the passive's pool at this rank
 }
 
-/** A stat a class passive can shift the level growth of mid-fight (`PassiveSkillDefinition.growthSwapStats`). */
-export type GrowthSwapStat = "attack" | "magicPower";
+/** A stat a cast's face can raise or lower (`PassiveSkillDefinition.faceStats`). */
+export type FaceStat = "attack" | "magicPower";
+
+export type DiceCommand = "press" | "switch" | "break";
 
 export interface PassiveSkillDefinition {
   id: Id;
   partyResource?: PartyResourceDefinition;
   /** A stackable resource spent to raise a cast's rank or overcharge it. */
-  rankTokens?: { statusEffectId: Id; gainOnBasicAttackHit: number; gainPerRound: number; gainOnKill?: number; persistsBetweenCombats?: boolean; upgradeCostsBySlot?: number[]; overchargePercent: number };
+  rankTokens?: { statusEffectId: Id; gainOnBasicAttackHit: number; gainPerRound: number; persistsBetweenCombats?: boolean; upgradeCostsBySlot?: number[]; overchargePercent: number };
   name: string;
   description: string;
-  ranks: PassiveRankDefinition[]; // exactly 3
+  ranks: PassiveRankDefinition[]; // exactly ranks 0 to 3
+  /** A stack built by basic hits and drawn on by the next skill that costs MP; the ranks' `focus*` fields size it. */
+  focus?: { statusEffectId: Id; gainOnBasicAttackHit: number; lostOnTotalMiss: number; aoeDamageScalePercent: number };
+  damageShare?: { allyBelowHpPercent: number; fullAtHpPercent: number; perRound: number };
+  fearReduction?: { fullAtHpPercent: number };
+  woundGraceSources?: { statusEffectId: Id; grants: { skillId: Id; fromRank: number; recipient: "target" | "weakest" | "party" }[] };
   requiresTargetStatusId?: Id; // also matches a rankOf variant of this status
+  /** The poison the ranks' `swiftVenomChancePercent` applies; an on-hit rider of the same family makes it certain. */
+  swiftVenom?: { statusEffectId: Id; durationTurns: number; exposureDurationTurns: number };
   bonusDamageType?: DamageType;
   bonusDamageAnimation?: string | null;
-  selfDamagePerHitMaxHPPercent?: number;
-  maxClones?: number;
-  cloneSummonCastId?: Id; // the cast the second-clone proc spawns; maxClones counts its archetype
-  secondCloneName?: string;
+  cloneSummonCastId?: Id; // the cast the passive spawns; summons of its archetype are the owner's clones
+  bonusCloneNames?: string[]; // the first one no standing clone holds names the next
+  /** The skills each clone repeats, for one of its actions; `statusChanceScalePercent` scales the skill's status chance. */
+  echo?: { skillIds: Id[]; ignoreDefensePercent: number; statusChanceScalePercent: number };
+  substitution?: { perRound: number };
   secondCloneAnimation?: string | null;
   debuffPool?: Id[];
-  procRolls?: number; // times per hit `procChancePercent` is rolled for a debuff from `debuffPool`; 1 if absent
-  ignoresFearEffects?: boolean; // fear still builds, but none of its combat penalties apply
+  /** How Toxicity fades: held for `holdTurns` of the monster's turns after a cast touches it, then down by `decayPerTurn` each turn. */
+  toxicity?: { holdTurns: number; decayPerTurn: number };
   stackBurst?: { statusEffectId: Id; atStacks: number; removeStacks: number; skillId: Id }; // a target reaching `atStacks` of the status loses `removeStacks` of them and takes a free cast of `skillId`
   deathSpread?: { statusEffectId: Id; stacks: number; durationTurns: number }; // when an enemy carrying the status falls, `stacks` of it may pass to another random enemy
-  growthSwapStats?: [GrowthSwapStat, GrowthSwapStat]; // the two stats whose growth weights trade places at random each round
-  growthSwapStatusIds?: Record<GrowthSwapStat, { up: Id; down: Id }>; // the round-long statuses that carry each stat's shift, one per direction
+  faceStats?: [FaceStat, FaceStat]; // each cast of an own skill turns one of the two High and the other Low
+  faceStatusIds?: Record<FaceStat, { up: Id; down: Id }>; // the statuses that carry each stat's shift for the cast, one per direction
 }
 
 export interface GrowthWeights {
@@ -124,7 +175,16 @@ export interface CharacterClass {
   defaultFormId?: Id;
   passiveSkill: PassiveSkillDefinition;
   /** A hand of dice the class carries through a fight: `startCount` at the start of every combat, at most `maxCount`; a `throwDice` effect lands at most `maxPerTarget` of them on one enemy. */
-  dice?: { startCount: number; maxCount: number; maxPerTarget: number };
+  dice?: {
+    startCount: number;
+    maxCount: number;
+    maxPerTarget: number;
+    commands: {
+      press: { cost: number; upToFace: number; lift: number; chancePercent: number };
+      switch: { cost: number };
+      break: { cost: number; capLoss: number; minCap: number; lowestFace: number; perRoom: number };
+    };
+  };
 }
 
 export interface Character {
@@ -151,7 +211,10 @@ export interface Character {
   cooldownsRemaining: Record<Id, number>;
   /** Dice in hand during a fight, for a class with `CharacterClass.dice`; absent outside combat. */
   dice?: number;
-  deathSaveUsed?: boolean;
+  /** Break the Dice: the cap stays `capLoss` lower until the floor ends, and `roomUses` holds the die to its high faces in this room. */
+  diceBreak?: { capLoss: number; roomUses: number };
+  /** Repairs used in this room, and in round `round` of its fight. */
+  emergencyRepair?: { roomUses: number; round: number; roundUses: number };
   equippedArtifacts: ArtifactInstance[];
   artifactShields?: ArtifactShieldContribution[];
   /** Fixed at character select for the whole run; `null`/absent = none. */

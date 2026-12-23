@@ -380,8 +380,8 @@ describe("breakable shell", () => {
     });
   });
 
-  for (const remaining of [360, 5, 3]) {
-    test(`Retribution hits Stone Shell before HP with ${remaining} shield left`, () => {
+  for (const remaining of [360, 40, 3]) {
+    test(`a reflect hits Stone Shell before HP with ${remaining} shield left`, () => {
       const { ctx } = makeCtx();
       const boss = spawnMonster("ancient-golem", 90, { tier: "boss" });
       ctx.monsters.push(boss);
@@ -390,19 +390,20 @@ describe("breakable shell", () => {
       const shield = boss.activeStatusEffects.find(s => s.shieldRemaining)!;
       expect(shield.shieldRemaining).toBe(360);
       shield.shieldRemaining = remaining;
+      paladin.activeStatusEffects.push({ statusEffectId: "riposte", turnsRemaining: 2 });
       const hp = boss.hp;
       const hit = () => resolveSkillEffect({ kind: "damage", amount: 100, offenseMultiplierPercent: 0, ignoreDefensePercent: 100 }, boss, paladin, { log });
       hit();
-      expect(shield.shieldRemaining).toBe(Math.max(0, remaining - 5));
-      expect(hp - boss.hp).toBe(Math.max(0, 5 - remaining));
-      expect(boss.shell?.state).toBe(remaining > 5 ? "intact" : "broken");
-      if (remaining <= 5) {
+      expect(shield.shieldRemaining).toBe(Math.max(0, remaining - 40));
+      expect(hp - boss.hp).toBe(Math.max(0, 40 - remaining));
+      expect(boss.shell?.state).toBe(remaining > 40 ? "intact" : "broken");
+      if (remaining <= 40) {
         expect(boss.defense).toBe(72);
         expect(boss.activeStatusEffects.some(s => s.statusEffectId === "stunned")).toBe(true);
         const before = boss.hp;
         paladin.hp = paladin.maxHp;
         hit();
-        expect(before - boss.hp).toBe(5);
+        expect(before - boss.hp).toBe(40);
       }
     });
   }

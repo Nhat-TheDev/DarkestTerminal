@@ -6,6 +6,7 @@ import type {
   CombatantRef,
   CombatState,
   CommandOrder,
+  DiceCommand,
   Id,
   PassiveSkillDefinition,
   SkillDefinition,
@@ -18,7 +19,9 @@ import { getStatusEffect, isInert } from "../data/statusEffects";
 import { getSummonArchetype, getSummonSkill } from "../data/summons";
 import { t } from "../data/strings";
 import { getDamageAttackVisual } from "../data/combatFx";
-import { isCharacter, type Actor } from "./resolver";
+import { applyStatusEffectToActor, isCharacter, preserveRankTokens, removeStatusStacks, type Actor } from "./resolver";
+import { BALANCE } from "../data/balanceConfig";
+import { diceCommandBlocked, throwsDice } from "./dice";
 import { getActorByRef, hasStunningStatus, livingCharacterRefs, livingPlayerSideRefs, refEquals, type EngineContext } from "./combatRefs";
 import { ownedSummons, rolledSummonCast, summonCastUnavailable } from "./combatSummons";
 
@@ -112,6 +115,7 @@ export function checkSkillUsable(actor: Actor, skill: SkillDefinition, ctx?: Eng
   if (!isCharacter(actor)) return { reason: t("errors.characterPhaseOnly") };
   if (!actor.unlockedSkillIds.includes(skill.id)) return { reason: t("errors.skillLocked") };
   if (!skillInForm(skill, activeFormId(actor))) return { reason: t("errors.skillWrongForm") };
+  if (getClass(actor.classId).dice && throwsDice(skill) && (actor.dice ?? 0) < 1) return { reason: t("errors.noDiceToThrow") };
   const payment = ctx?.artifactPayment?.(actor, skill, true, hasHostileTarget);
   if (actor.mp < (payment?.mp ?? skill.mpCost)) return { reason: t("errors.notEnoughMp") };
   if (payment?.hp && actor.hp <= payment.hp) return { reason: t("errors.notEnoughHpToPay") };
@@ -133,7 +137,7 @@ export function queueAction(
   skillId: string,
   chosenTargets: CombatantRef[],
   ctx: EngineContext,
-  options: { upgraded?: boolean; formId?: Id; summonCastId?: Id } = {}
+  options: { upgraded?: boolean; formId?: Id; summonCastId?: Id; diceCommand?: DiceCommand } = {}
 ): QueueActionError | null {
   const actor = getActorByRef(actorRef, ctx);
   const normal = isCharacter(actor) ? getEffectiveSkill(getSkill(skillId), actor.level) : getSkill(skillId);
@@ -141,6 +145,8 @@ export function queueAction(
   const upgradedBasic = options.upgraded && skill.slot === 0 && isCharacter(actor) && basicAttackUpgrade(actor);
   const err = checkSkillUsable(actor, upgradedBasic ? upgradedSkill(actor, skill).skill : skill, ctx, chosenTargets.some((target) => target?.kind === "monster"));
   if (err) return err;
+  const refused = options.diceCommand && isCharacter(actor) ? diceCommandBlocked(actor, skill, options.diceCommand) : null;
+  if (refused) return { reason: refused };
   if (skill.targetsOtherAlliesOnly && chosenTargets.some((t) => refEquals(t, actorRef))) return { reason: t("errors.cannotTargetSelf") };
   if (skillExcludesSummons(skill) && chosenTargets.some((t) => t.kind === "summon")) return { reason: t("errors.cannotTargetSummon") };
   if (skill.target.startsWith("single") && chosenTargets.some((ref) => ref && livingPlayerSideRefs(combat, ctx).some((target) => refEquals(target, ref)) && isInert(getActorByRef(ref, ctx)))) return { reason: t("errors.inertTarget") };
@@ -162,7 +168,8 @@ export function queueAction(
 
   // MP, uses and cooldown are committed when the skill executes (runCharacterTurn), so they don't
   // look spent before the character's turn comes up during the round's reveal.
-  combat.queuedActions.push({ actor: actorRef, source: { kind: "skill", skillId }, targets: chosenTargets, ...(options.upgraded ? { upgraded: true } : {}), ...(options.formId !== undefined ? { formId: options.formId } : {}), ...(options.summonCastId !== undefined ? { summonCastId: options.summonCastId } : {}) });
+  const reservedTokens = options.upgraded && isCharacter(actor) ? reserveRankTokens(actor, skill) : undefined;
+  combat.queuedActions.push({ actor: actorRef, source: { kind: "skill", skillId }, targets: chosenTargets, ...(options.upgraded ? { upgraded: true } : {}), ...(reservedTokens ? { reservedTokens } : {}), ...(options.formId !== undefined ? { formId: options.formId } : {}), ...(options.summonCastId !== undefined ? { summonCastId: options.summonCastId } : {}), ...(options.diceCommand ? { diceCommand: options.diceCommand } : {}) });
   return null;
 }
 
@@ -175,7 +182,29 @@ function checkFormPick(actor: Character, skill: SkillDefinition, pick: Id | unde
   return pick === activeFormId(actor) ? { reason: t("errors.formSameShape") } : null;
 }
 
-/** The actor's class tokens, when enough are held to pay for this upgrade. */
+/** Takes an upgrade's cost out of the free tokens and returns it, to be held on the queued action. */
+export function reserveRankTokens(actor: Character, skill: SkillDefinition): number | undefined {
+  const tokens = heldRankTokens(actor, skill);
+  if (!tokens) return undefined;
+  const cost = rankTokenCost(actor, skill);
+  preserveRankTokens(actor);
+  removeStatusStacks(actor, tokens.statusEffectId, cost, { log: [] });
+  return cost;
+}
+
+/** Gives back what a queued action still holds; one that was performed holds nothing. */
+export function releaseReservedTokens(ref: CombatantRef, combat: CombatState, ctx: EngineContext): void {
+  for (const queued of combat.queuedActions) {
+    if (!queued.reservedTokens || queued.actor.kind !== ref.kind || queued.actor.id !== ref.id) continue;
+    const actor = getActorByRef(ref, ctx) as Character;
+    const tokens = getClass(actor.classId).passiveSkill.rankTokens;
+    preserveRankTokens(actor);
+    for (let i = 0; tokens && i < queued.reservedTokens; i++) applyStatusEffectToActor(actor, tokens.statusEffectId, tokens.persistsBetweenCombats ? null : BALANCE.combat.statusLastsFightFromTurns, { log: [] });
+    delete queued.reservedTokens;
+  }
+}
+
+/** The actor's class tokens, when enough are free to pay for this upgrade. */
 export function heldRankTokens(actor: Character, skill: SkillDefinition): NonNullable<PassiveSkillDefinition["rankTokens"]> | undefined {
   const tokens = getClass(actor.classId).passiveSkill.rankTokens;
   return tokens && actor.activeStatusEffects.some((s) => s.statusEffectId === tokens.statusEffectId && (s.stacks ?? 1) >= rankTokenCost(actor, skill)) ? tokens : undefined;
