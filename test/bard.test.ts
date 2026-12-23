@@ -12,7 +12,14 @@ import { absorbFearGain, initPartyResource } from "../src/engine/partyResource";
 import { tickDotEffects } from "../src/engine/resolver";
 import { createCharacter } from "../src/engine/party";
 import type { Character, CombatantRef } from "../src/types";
-import { makeCtx, spawnInto, withoutDamageRolls } from "./helpers";
+import { makeCtx, spawnInto, withoutDamageRolls, pinData } from "./helpers";
+import { BALANCE } from "../src/data/balanceConfig";
+
+pinData(
+  [BALANCE.combat, { ultimateMultiplierByFearTier: { 0: 1 } }],
+  [getClass("bard").passiveSkill, { ranks: { 3: { partyResourcePowerPercentPerPoint: 2 } } }],
+  [getSkill("last-encore"), { ranks: { 0: { effects: { 0: { amount: 12, summonedMonsterDamagePercent: 200 } } } } }],
+);
 
 function setup(level: number) {
   const { ctx } = makeCtx();
@@ -282,7 +289,7 @@ describe("Last Encore", () => {
     const normal = 100000 - rat.hp;
     const doubled = 100000 - summoned.hp;
     expect(normal).toBeGreaterThan(0);
-    // Each hit is rounded up or down at random, and the doubled rounding of the first adds to that of the second.
-    expect(Math.abs(doubled - normal * 2)).toBeLessThanOrEqual(2);
+    // Each hit is rounded up or down at random, and doubling the first counts its rounding twice.
+    expect(Math.abs(doubled - normal * 2)).toBeLessThanOrEqual(3);
   });
 });

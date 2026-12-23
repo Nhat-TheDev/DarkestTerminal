@@ -8,12 +8,16 @@ import { startCombat } from "../src/engine/combat";
 import { BALANCE } from "../src/data/balanceConfig";
 import { getItem } from "../src/data/items";
 import { addItem, applyDyingDamage } from "../src/engine/survival";
-import { makeCtx } from "./helpers";
+import { makeCtx, pinData } from "./helpers";
 import { CLASSES } from "../src/data/classes";
 import { RELIGIONS } from "../src/data/religions";
 import { getRoom } from "../src/engine/dungeon";
 import { chatFaith } from "../src/engine/survival";
 import type { Id } from "../src/types";
+
+pinData(
+  [BALANCE.rest, { pray: { faith: 20, fearRelief: 5 } }],
+);
 
 describe("Camp", () => {
   test("camp() consumes 1 Exploration Kit and restores satiety only, never HP/MP", () => {
@@ -23,7 +27,7 @@ describe("Camp", () => {
     const c = game.state.party[0]!;
     c.hp = 1;
     expect(game.camp()).toBeNull();
-    expect(game.state.satiety).toBe(70);
+    expect(game.state.satiety).toBe(40 + BALANCE.survival.campSatietyRestore);
     expect(game.state.inventory["exploration-kit"]).toBe(1);
     expect(c.hp).toBe(1);
   });

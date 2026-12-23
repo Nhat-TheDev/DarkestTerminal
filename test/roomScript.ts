@@ -1,4 +1,4 @@
-import { CLASSES, getSkill } from "../src/data/classes";
+import { CLASSES, getClass, getEffectiveSkill, getSkill, passiveRankDef } from "../src/data/classes";
 import { expCostForLevel } from "../src/data/levelGrowth";
 import { getMonsterSkill, spawnMonster } from "../src/data/monsters";
 import { getSummonSkill } from "../src/data/summons";
@@ -7,7 +7,8 @@ import { getRoom } from "../src/engine/dungeon";
 import { Game } from "../src/engine/game";
 import { applyPartyExp } from "../src/engine/party";
 import { applyStatusEffectToActor } from "../src/engine/resolver";
-import type { Character, CombatantRef, DiceCommand, Id, LogEntry, LogSession, Monster, MonsterTier, SkillDefinition, Summon } from "../src/types";
+import type { Character, CombatantRef, DiceCommand, Id, LogEntry, LogSession, Monster, MonsterTier, PassiveRankDefinition, SkillDefinition, SkillEffect, Summon } from "../src/types";
+import { mockAll, type Mock } from "./helpers";
 
 /**
  * One actor's turn. Heroes are named by class id, monsters by their key in `RoomScript.monsters`, summons
@@ -53,16 +54,23 @@ export interface BetweenTurns {
   turnsLeft?: Record<string, Record<Id, number>>;
 }
 
+export type Stats = Partial<Pick<Character, "maxHp" | "attack" | "defense" | "magicPower" | "speed">>;
+
+export type { Mock } from "./helpers";
+
 export interface RoomScript {
   /** One to four class ids; fallen heroes fill the other places. */
   party: Id[];
   level: number;
+  /** Stats a hero or monster has in this room instead of its own. Turn order and anything decided by an amount of damage belong here. */
+  stats?: Record<string, Stats>;
+  /** Data this room is written for: durations, cooldowns, gains and costs its rounds count on. Put back when the room ends. */
+  mocks?: Mock[];
   /** Starting HP as a percent of the maximum. Heroes left out start full. */
   hpPercent?: Record<Id, number>;
   /** Statuses an actor walks in with, by id, and the turns they last. */
   statuses?: Record<string, Record<Id, number>>;
-  /** `depth` is the floor whose stats they take, 1 when left out. */
-  monsters: Record<string, { kind: Id; tier?: MonsterTier; depth?: number; hp?: number }>;
+  monsters: Record<string, { kind: Id; tier?: MonsterTier; hp?: number }>;
   /** Rounds in order; each lists its turns in the order they must happen. */
   rounds: (TurnStep | BetweenTurns)[][];
   ends?: "victory" | "defeat";
@@ -76,21 +84,41 @@ interface Segment {
 const isTurn = (step: TurnStep | BetweenTurns): step is TurnStep => "who" in step;
 const sameChance = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 
+/** The rank a hero of this class has reached in its passive. */
+export const passiveRank = (classId: Id, level: number): PassiveRankDefinition => passiveRankDef(getClass(classId).passiveSkill, level)!;
+
+/** The effect of a skill, at the rank a level gives, that applies `statusEffectId`; its damage effect when that is left out. */
+export function skillEffect(skillId: Id, level: number, statusEffectId?: Id): SkillEffect {
+  const found = getEffectiveSkill(getSkill(skillId), level).effects!.find((e) => (statusEffectId ? e.statusEffectId === statusEffectId : e.kind === "damage"));
+  if (!found) throw new Error(`"${skillId}" has no ${statusEffectId ?? "damage"} effect at level ${level}`);
+  return found;
+}
+
 /** Plays one room exactly as scripted and throws on the first difference. */
 export function playRoom(script: RoomScript): Game {
+  const restore = mockAll(script.mocks ?? []);
+  try {
+    return play(script);
+  } finally {
+    restore();
+  }
+}
+
+/** Enough MP for any script: what a skill costs is not what a room checks. */
+const PLENTY_OF_MP = 100_000;
+
+function play(script: RoomScript): Game {
   const fillers = CLASSES.map((cls) => cls.id).filter((id) => !script.party.includes(id)).slice(0, 4 - script.party.length);
   const game = new Game(1, [...script.party, ...fillers]);
   if (script.level > 1) applyPartyExp(game.state, expCostForLevel(script.level) - game.state.partyExp);
   for (const hero of game.state.party) {
     hero.isAlive = script.party.includes(hero.classId);
-    hero.hp = hero.isAlive ? Math.round((hero.maxHp * (script.hpPercent?.[hero.classId] ?? 100)) / 100) : 0;
-    hero.mp = hero.maxMp;
   }
 
   const actors = new Map<string, Character | Monster>(game.state.party.map((hero) => [hero.classId, hero]));
   const room = getRoom(game.state.floor, game.state.currentRoomId);
-  room.monsterIds = Object.entries(script.monsters).map(([key, { kind, tier, depth, hp }]) => {
-    const monster = spawnMonster(kind, depth ?? 1, { tier });
+  room.monsterIds = Object.entries(script.monsters).map(([key, { kind, tier, hp }]) => {
+    const monster = spawnMonster(kind, 1, { tier });
     monster.name = key;
     if (hp !== undefined) monster.maxHp = Math.max(monster.maxHp, (monster.hp = hp));
     game.ctx.monsters.push(monster);
@@ -99,6 +127,15 @@ export function playRoom(script: RoomScript): Game {
   });
   room.cleared = false;
   const combat = (game.state.combat = startCombat(room.id, room.monsterIds, game.ctx, false));
+  for (const [who, stats] of Object.entries(script.stats ?? {})) {
+    const found = actors.get(who);
+    if (!found) throw new Error(`"${who}" has stats but is not in this room`);
+    Object.assign(found, stats);
+  }
+  for (const hero of game.state.party) {
+    hero.hp = hero.isAlive ? Math.round((hero.maxHp * (script.hpPercent?.[hero.classId] ?? 100)) / 100) : 0;
+    hero.mp = hero.maxMp = PLENTY_OF_MP;
+  }
 
   for (const [who, held] of Object.entries(script.statuses ?? {})) {
     for (const [statusId, turns] of Object.entries(held)) applyStatusEffectToActor(actors.get(who)!, statusId, turns, { log: [] });

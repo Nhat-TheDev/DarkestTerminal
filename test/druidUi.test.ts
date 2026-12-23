@@ -15,6 +15,11 @@ import { applyStatusEffectToActor } from "../src/engine/resolver";
 import { renderMain } from "../src/ui/screens/combat";
 import { previewSkills } from "../src/ui/partySelect";
 import type { Character, Monster, SkillDefinition } from "../src/types";
+import { pinData } from "./helpers";
+
+pinData(
+  [getSkill("trampling-charge"), { ranks: { 0: { effects: { 0: { scalesWithStatusStacks: { percentPerStack: 20 } } } } } }],
+);
 
 async function druidFight(form?: "bear" | "lynx", height = 45, extraMonsters: Monster[] = []) {
   const harness = await createTestRenderer({ width: 150, height });

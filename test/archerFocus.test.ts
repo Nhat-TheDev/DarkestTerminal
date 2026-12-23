@@ -5,8 +5,14 @@ import { spawnMonster } from "../src/data/monsters";
 import { STATUS_EFFECTS } from "../src/data/statusEffects";
 import { formatPassiveEffect } from "../src/ui/screens/characterInfo";
 import { getClass, passiveRankDef } from "../src/data/classes";
-import { makeCtx, spawnInto, withoutDamageRolls } from "./helpers";
+import { makeCtx, spawnInto, withoutDamageRolls, pinData } from "./helpers";
 import type { Character, SkillDefinition, SkillEffect } from "../src/types";
+import { BALANCE } from "../src/data/balanceConfig";
+
+pinData(
+  [BALANCE.combat, { defaultCritMultiplierPercent: 150 }],
+  [getClass("archer").passiveSkill, { focus: { aoeDamageScalePercent: 50, gainOnBasicAttackHit: 1, lostOnTotalMiss: 1 }, ranks: { 0: { focusDamagePercent: 10, focusMax: 1 }, 1: { focusDamagePercent: 12, focusMax: 2, focusPerOverwatchCast: 1 }, 2: { focusCritChancePercent: 8, focusCritMultiplierPercent: 170, focusDamagePercent: 15, focusMax: 3 }, 3: { focusCritChancePercent: 10, focusCritMultiplierPercent: 185, focusDamagePercent: 18, focusKeptOnKill: 1, focusMax: 3, focusPerOverwatchCast: 1 } } }],
+);
 
 const FOCUS = "archer-focus";
 const BLIND = "fx-blind";

@@ -3,7 +3,7 @@ import { CLASSES, activeFormId, effectiveCombatRole, getClass, getSkill, passive
 import { FORMS, activeSpriteId, getForm, validateForm } from "../src/data/forms";
 import { leaveForm, removeOverlay, tickOverlay, wearOverlay, wearShape } from "../src/engine/forms";
 import { effectiveAttackRange } from "../src/engine/monsterAI";
-import { STATUS_EFFECTS, validateStatusEffect } from "../src/data/statusEffects";
+import { STATUS_EFFECTS, validateStatusEffect, getStatusEffect } from "../src/data/statusEffects";
 import { applySkillEffects, queueAction, resolveRound, spawnAdditionalSummon, startCombat, withBasicAttackOverride } from "../src/engine/combat";
 import { recomputeCharacterStats } from "../src/engine/party";
 import { migrateMonsters } from "../src/engine/migration";
@@ -14,10 +14,22 @@ import { BALANCE } from "../src/data/balanceConfig";
 import { skillEntries } from "../src/ui/state";
 import { getAbility } from "../src/data/abilities";
 import { spawnMonster } from "../src/data/monsters";
-import { makeCtx, pickAnyAction, spawnInto, withoutDamageRolls } from "./helpers";
+import { makeCtx, pickAnyAction, spawnInto, withoutDamageRolls, pinData } from "./helpers";
 import { livingCharacterRefs } from "../src/engine/combat";
 import { formatPassiveEffect } from "../src/ui/screens/characterInfo";
 import type { Character, CharacterClass, FormDefinition, PassiveRankDefinition, SkillDefinition, StatusEffectDefinition } from "../src/types";
+
+pinData(
+  [getAbility("thornhide"), { effects: { 0: { percent: 15 } } }],
+  [BALANCE.floorGeneration, { crossMergeChance: 0.35, eventRoomWeight: 0.25 }],
+  [getClass("mage"), { baseDefense: 5 }],
+  [getForm("own-shape"), { statPercent: { maxHp: 100 } }],
+  [getForm("on-foot"), { statPercent: { maxHp: 100 } }],
+  [getStatusEffect("riposte"), { reflectDamagePercent: 40 }],
+  [getStatusEffect("engaged"), { counterAttack: { maxCounters: 2 } }],
+  [getStatusEffect("defiance"), { debuffsAttackerOnHit: { durationTurns: 2 } }],
+  [getStatusEffect("martyrs-grace"), { healOnHitPercent: 90 }],
+);
 
 const status = (id: string): StatusEffectDefinition => ({ id, name: id, description: "", perTurnEffects: [], endsWithCombat: true });
 const form = (id: string, statPercent: Partial<FormDefinition["statPercent"]> = {}, over: Partial<FormDefinition> = {}): FormDefinition => ({
@@ -1166,6 +1178,7 @@ describe("shields", () => {
       jester.equippedAbilityId = cloak.id;
       const combat = startCombat("r1", [rat.id], ctx, false);
       jester.dice = 1;
+      rat.defense = 0;
       place("fx-ward", caster, rat);
       const die = skill("fx-sh-die", 1, { effects: [{ kind: "throwDice", amount: 40, offenseMultiplierPercent: 0, damageRollFaces: [100] }] });
       applySkillEffects(die, jester, [rat], combat, ctx, []);

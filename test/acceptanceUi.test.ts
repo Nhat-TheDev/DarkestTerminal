@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createTestRenderer } from "@opentui/core/testing";
 import type { StyledText, TextChunk } from "@opentui/core";
 import { App } from "../src/ui/app";
-import { CLASSES, getSkill, ownPassiveRank } from "../src/data/classes";
+import { CLASSES, getSkill, ownPassiveRank, getClass } from "../src/data/classes";
 import { expCostForLevel } from "../src/data/levelGrowth";
 import { spawnMonster } from "../src/data/monsters";
 import { getStatusEffect, statusDisplayName } from "../src/data/statusEffects";
@@ -18,7 +18,15 @@ import { renderMain as renderProfile } from "../src/ui/screens/characterInfo";
 import { renderMain as renderCombat } from "../src/ui/screens/combat";
 import { skillEntries } from "../src/ui/state";
 import { MONSTER_HP, scene, statusOf } from "./acceptanceScene";
-import { withoutDamageRolls } from "./helpers";
+import { withoutDamageRolls, pinData } from "./helpers";
+import { getSummonCast } from "../src/data/summons";
+
+pinData(
+  [getClass("mage"), { baseDefense: 5, baseMaxHp: 75 }],
+  [getClass("archer").passiveSkill, { ranks: { 1: { focusMax: 2 } } }],
+  [getClass("paladin").passiveSkill, { damageShare: { allyBelowHpPercent: 50 }, ranks: { 1: { shareLowHpPercent: 30 } } }],
+  [getSummonCast("shadow-clone"), { maxActions: 2 }],
+);
 
 withoutDamageRolls();
 
@@ -150,7 +158,8 @@ describe("counters, statuses, lock reasons and expiry", () => {
   test("a Grace heal and a shared blow are each logged once, with source, target and amount", () => {
     const s = scene(["acolyte", "paladin", "mage"], 5);
     const [paladin, mage] = [s.get("paladin"), s.get("mage")];
-    mage.hp = Math.floor(mage.maxHp * 0.3);
+    mage.maxHp = 400;
+    mage.hp = 120;
     applyStatusEffectToActor(mage, "grace", 3, { log: [] });
     statusOf(mage, "grace")!.woundGrace = { restorePercent: 25, capMaxHpPercent: 7, fearRelief: 3 };
     const rat = s.rats[0]!;

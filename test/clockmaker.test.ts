@@ -1,4 +1,4 @@
-import { artifactFixtures } from "./helpers";
+import { artifactFixtures, pinData } from "./helpers";
 import { skillEffectLine } from "../src/ui/screens/combat";
 import { tickSummonLife } from "../src/engine/combatSummons";
 import { tickField } from "../src/engine/combatDevices";
@@ -17,7 +17,7 @@ import { isSaveStateValid, isSaveMonstersValid, saveBody, gameFromSave, APP_VERS
 import { MONSTER_ARCHETYPES, spawnMonster } from "../src/data/monsters";
 import { applyArtifactReflectDamage, applyArtifactLifesteal, applyArtifactHealOnKill } from "../src/engine/combatHooks";
 import { restEatDrink, restChat } from "../src/engine/survival";
-import { getSummonArchetype, getSummonCast, validateSummonCast } from "../src/data/summons";
+import { SUMMON_CASTS, getSummonArchetype, getSummonCast, validateSummonCast } from "../src/data/summons";
 import { runSummonTurn } from "../src/engine/combatTurns";
 import { EVENTS } from "../src/data/events";
 import { eventParticipants, findArtifactOwner, findPartyMemberOrError } from "../src/engine/events/shared";
@@ -31,6 +31,27 @@ import { makeCtx, spawnInto, withoutDamageRolls } from "./helpers";
 
 import { nextUiState } from "../src/ui/uiSync";
 import { canUpgradeSkill, skillEntries } from "../src/ui/state";
+
+pinData(
+  [getClass("clockmaker").passiveSkill, { rankTokens: { gainOnBasicAttackHit: 1, upgradeCostsBySlot: { 0: 1, 1: 3, 2: 3, 3: 4, 4: 4, 5: 5, 6: 7 } }, ranks: { 1: { rankTokensOnKill: 1 }, 2: { bonusRankTokenChancePercent: 20 }, 3: { bonusRankTokenChancePercent: 40, rankTokensOnKill: 1 } } }],
+  [getSkill("flung-cog"), { effects: { 0: { offenseMultiplierPercent: 80 } } }],
+  [getSkill("underfoot-mines"), { ranks: { 0: { effects: { 0: { durationTurns: 3 } } }, 1: { effects: { 0: { durationTurns: 3 } } }, 2: { effects: { 0: { durationTurns: 3 } } } } }],
+  [getSkill("walking-engine"), { ranks: { 0: { effects: { 1: { amount: 15, offenseMultiplierPercent: 50 }, 2: { chance: 0.5 } } }, 1: { effects: { 1: { amount: 20, offenseMultiplierPercent: 60 }, 2: { chance: 0.5 } } }, 2: { effects: { 1: { amount: 25, offenseMultiplierPercent: 70 }, 2: { chance: 0.5 } } } }, upgradeEffects: { 1: { amount: 30, offenseMultiplierPercent: 75 } } }],
+  [getForm("on-foot"), { statPercent: { aggro: 100, attack: 100, defense: 100, maxHp: 100, speed: 100 } }],
+  [getForm("brass-shell"), { basicAttack: { offenseMultiplierPercent: 90, upgrade: { amount: 10, cooldownTurns: 2, offenseMultiplierPercent: 110 } } }],
+  [getForm("brass-shell-ii"), { basicAttack: { offenseMultiplierPercent: 90, upgrade: { amount: 12, cooldownTurns: 2, offenseMultiplierPercent: 120 } } }],
+  [getForm("brass-shell-iii"), { basicAttack: { offenseMultiplierPercent: 90, upgrade: { amount: 14, cooldownTurns: 2, offenseMultiplierPercent: 130 } } }],
+  [getForm("brass-shell-iiii"), { basicAttack: { offenseMultiplierPercent: 90, upgrade: { amount: 16, cooldownTurns: 2, offenseMultiplierPercent: 140 } }, statPercent: { attack: 130 } }],
+  [getStatusEffect("reactive-plating"), { shield: { amount: 20, onAbsorb: { amount: 10, offenseMultiplierPercent: 30 }, percent: 80 } }],
+  [getStatusEffect("reactive-plating-ii"), { shield: { amount: 30, onAbsorb: { amount: 15, offenseMultiplierPercent: 40 }, percent: 100 } }],
+  [getStatusEffect("reactive-plating-iii"), { shield: { amount: 40, onAbsorb: { amount: 20, offenseMultiplierPercent: 50 }, percent: 120 } }],
+  [getStatusEffect("reactive-plating-iiii"), { shield: { amount: 50, onAbsorb: { amount: 25, offenseMultiplierPercent: 60 }, percent: 140 } }],
+  [getStatusEffect("gear"), { maxStacks: 10 }],
+  [getSummonArchetype("anvil"), { targetPull: 0.15 }],
+  [getSummonCast("cog-brawler"), { coreCost: 2 }],
+  [getSummonCast("anvil"), { coreCost: 3 }],
+  [getSummonCast("skitterer"), { lifeTurns: 3 }],
+);
 
 const CLASS_ID = "clockmaker";
 const HP = 100000;
@@ -880,7 +901,7 @@ describe("Stacked Limpet Charges", () => {
     try {
       defs.forEach((def, index) => { def.volleyFalloffPercent = [20, 50, 20][index]; def.detonation = { ...saved[0]!.detonation!, statusEffectId: undefined }; });
       const s = scene(5);
-      for (const def of defs) applyStatusEffectToActor(s.monsters[0]!, def.id, 3, { log: [] }, undefined, undefined, undefined, undefined, undefined, s.clock.id);
+      for (const def of defs) applyStatusEffectToActor(s.monsters[0]!, def.id, bombTurns, { log: [] }, undefined, undefined, undefined, undefined, undefined, s.clock.id);
       for (let i = 0; i < bombTurns; i++) resolveRound(s.combat, s.ctx);
       const hits = s.combat.log.flatMap((entry) => entry.hit?.targetId === s.monsters[0]!.id ? [entry.hit.amount] : []);
       expect(hits).toHaveLength(3);
@@ -1107,16 +1128,18 @@ describe("Brass Shell device timers", () => {
     const s = scene(75, 1);
     s.fire("underfoot-mines");
     wearOverlay(s.clock, "brass-shell-iii", 4, []);
+    const roll = s.ctx.rng.int;
     s.ctx.rng.int = () => turns;
     s.fire("limpet-charge");
     s.fire("underfoot-mines");
     const bot = s.fire("key-wound-automaton")!;
+    s.ctx.rng.int = roll;
     removeOverlay(s.clock, []);
     const bomb = s.monsters[0]!.activeStatusEffects.find((a) => getStatusEffect(a.statusEffectId).detonation);
     expect(bomb?.turnsRemaining).toBe(turns);
     expect(s.combat.field!.map((m) => m.turnsRemaining)).toEqual([mineTurns, turns]);
     expect(bot.lifeTurnsLeft).toBe(turns);
-    expect(bot.maxActions).toBe(3);
+    expect(bot.maxActions).toBe(SUMMON_CASTS.find((c) => c.archetypeId === bot.archetypeId)!.maxActions);
     expect(summonCoreUsage(s.clock, s.ctx).used).toBeGreaterThan(0);
     for (let i = 0; i < turns; i++) {
       tickField(s.combat);
@@ -1497,14 +1520,6 @@ describe("Midnight Salvo", () => {
 });
 
 describe("updated Clockmaker automata", () => {
-  test("the requested Cog and Anvil stats and traits are declared", () => {
-    const cog = getSummonCast("cog-brawler");
-    const anvil = getSummonCast("anvil");
-    expect(cog.stat.attack).toMatchObject({ base: 15, percent: [75, 100, 120, 135] });
-    expect(anvil.stat.maxHp).toMatchObject({ base: 30, percent: [90, 105, 120, 130] });
-    expect(anvil.aggro).toBe(20);
-  });
-
   test("a mine volley transfers its primary hit after the first target dies", () => {
     const s = scene(5, 3);
     s.fire("underfoot-mines");

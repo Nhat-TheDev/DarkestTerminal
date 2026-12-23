@@ -1,12 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { getClass, getEffectiveSkill, getSkill } from "../src/data/classes";
+import { BALANCE } from "../src/data/balanceConfig";
+import { getClass, getSkill } from "../src/data/classes";
+import { getSubRace } from "../src/data/monsterRaces";
+import { getSummonCast } from "../src/data/summons";
 import type { Game } from "../src/engine/game";
-import { playRoom, type BetweenTurns, type TurnStep } from "./roomScript";
+import { passiveRank, playRoom, skillEffect, type BetweenTurns, type Mock, type TurnStep } from "./roomScript";
 
 const LEVEL = 35;
-const rank = (classId: string) => getClass(classId).passiveSkill.ranks.filter((r) => r.unlockLevel <= LEVEL).at(-1)!;
-const effects = (skillId: string) => getEffectiveSkill(getSkill(skillId), LEVEL).effects!;
-const statusChance = (skillId: string, statusEffectId: string) => effects(skillId).find((e) => e.statusEffectId === statusEffectId)!.chance!;
+const rank = (classId: string) => passiveRank(classId, LEVEL);
+const effect = (skillId: string, statusEffectId?: string) => skillEffect(skillId, LEVEL, statusEffectId);
+const statusChance = (skillId: string, statusEffectId: string) => effect(skillId, statusEffectId).chance!;
 
 const SWIFT = rank("rogue").swiftVenomChancePercent! / 100;
 const FORMULA = rank("plague-doctor").procChancePercent! / 100;
@@ -17,11 +20,13 @@ const PRESS = getClass("jester").dice!.commands.press.chancePercent / 100;
 const FACE = 0.5;
 
 const rat = { kind: "dungeon-rat", hp: 5000 };
-/** Strong enough for a shared blow to be more than a rounding error. */
-const deepRat = { ...rat, depth: 20 };
 const lines = (game: Game) => game.state.combat!.log.filter((entry) => !entry.hidden).map((entry) => entry.text);
 const attack = (who: string, on: string, more: Partial<TurnStep> = {}): TurnStep => ({ who, uses: "attack", on, ...more });
 type Round = (TurnStep | BetweenTurns)[];
+
+const venomTurns: Mock = [getClass("rogue").passiveSkill, { swiftVenom: { durationTurns: 2, exposureDurationTurns: 2 } }];
+/** A minion that lasts exactly two actions. */
+const twoCloneActions: Mock = [getSummonCast("shadow-clone"), { maxActions: 2 }];
 
 describe("class combos, played as rooms", () => {
   test("Flurry without Poison Coat: Swift Venom opens on the first hit, and every hit after feeds on it", () => {
@@ -58,7 +63,7 @@ describe("class combos, played as rooms", () => {
         attack("Rat", "rogue"),
       ],
     ];
-    const log = lines(playRoom({ party: ["rogue"], level: LEVEL, monsters: { Rat: rat }, rounds }));
+    const log = lines(playRoom({ party: ["rogue"], level: LEVEL, stats: { rogue: { speed: 20 }, Rat: { speed: 10 } }, mocks: [venomTurns], monsters: { Rat: rat }, rounds }));
     expect(log.filter((line) => line.includes("quick edge"))).toHaveLength(1);
     expect(log.filter((line) => line.endsWith("damage from Rogue."))).toHaveLength(4);
   });
@@ -67,6 +72,8 @@ describe("class combos, played as rooms", () => {
     playRoom({
       party: ["rogue"],
       level: LEVEL,
+      stats: { rogue: { speed: 20 }, Rat: { speed: 10 } },
+      mocks: [venomTurns, [effect("poison-coat", "poison-coated-iii"), { durationTurns: 3, onHitDurationTurns: 3 }]],
       monsters: { Rat: rat },
       rounds: [
         [{ who: "rogue", uses: "poison-coat", log: ["Poison-Coated III", "Venom Edge II"] }, attack("Rat", "rogue")],
@@ -92,6 +99,15 @@ describe("class combos, played as rooms", () => {
     const log = lines(playRoom({
       party: ["plague-doctor"],
       level: LEVEL,
+      stats: { "plague-doctor": { maxHp: 1000, speed: 10 }, "Rat A": { speed: 20 }, "Rat B": { speed: 20 } },
+      mocks: [
+        [getSkill("spreading-toxic-fog"), { toxicity: { build: 2 } }],
+        [getSkill("total-plague"), { toxicity: { build: 3 } }],
+        [getSkill("volatile-flask"), { toxicity: { spend: 5 } }],
+        [rank("plague-doctor"), { toxicityMax: 5 }],
+        [effect("spreading-toxic-fog", "poisoned"), { durationTurns: 3 }],
+        [effect("spreading-toxic-fog", "weakened"), { durationTurns: 2 }],
+      ],
       monsters: { "Rat A": rat, "Rat B": rat },
       rounds: [
         [
@@ -131,6 +147,15 @@ describe("class combos, played as rooms", () => {
     playRoom({
       party: ["plague-doctor", "rogue"],
       level: LEVEL,
+      stats: { rogue: { maxHp: 5000, speed: 30 }, Fire: { speed: 20 }, "plague-doctor": { speed: 15 }, Swamp: { speed: 10 }, Lava: { speed: 5 } },
+      mocks: [
+        venomTurns,
+        [BALANCE.combat.resistance, { maxPercent: 100 }],
+        [getSubRace("elemental", "fire"), { profile: { resistPercent: { fire: 100 } } }],
+        [getSubRace("slime", "toxic-ooze"), { profile: { resistPercent: { poison: 100 } } }],
+        [getSkill("fire-vial"), { toxicity: { build: 2 } }],
+        [effect("poison-coat", "poison-coated-iii"), { durationTurns: 3, onHitDurationTurns: 3 }],
+      ],
       monsters: { Fire: { kind: "fire-elemental", hp: 5000 }, Swamp: { kind: "swamp-slime", hp: 5000 }, Lava: { kind: "lava-slime", hp: 5000 } },
       rounds: [
         [
@@ -169,11 +194,13 @@ describe("class combos, played as rooms", () => {
 
   test("Echo against high defense: the Clone repeats the Ninja's hits, spends its last action and bursts", () => {
     const BLEED = statusChance("throwing-knives", "bleeding");
-    const EXTRA_KNIFE = effects("throwing-knives").find((e) => e.extraHitChance)!.extraHitChance!;
+    const EXTRA_KNIFE = effect("throwing-knives").extraHitChance!;
     const CLONE_BLEED = (BLEED * getClass("ninja").passiveSkill.echo!.statusChanceScalePercent) / 100;
     const log = lines(playRoom({
       party: ["ninja"],
       level: LEVEL,
+      stats: { ninja: { maxHp: 5000, speed: 20 }, Beetle: { speed: 10 } },
+      mocks: [twoCloneActions, [effect("throwing-knives", "bleeding"), { durationTurns: 3 }]],
       monsters: { Beetle: { kind: "armored-beetle", hp: 5000 } },
       rounds: [
         [
@@ -204,7 +231,23 @@ describe("class combos, played as rooms", () => {
       party: ["knight", "paladin", "ninja", "acolyte"],
       level: LEVEL,
       hpPercent: { ninja: 30 },
-      monsters: { "Rat A": deepRat, "Rat B": deepRat, "Rat C": deepRat },
+      stats: {
+        knight: { maxHp: 5000, speed: 8 },
+        paladin: { maxHp: 5000, speed: 5 },
+        ninja: { maxHp: 5000, speed: 16 },
+        acolyte: { maxHp: 5000, speed: 10 },
+        "Rat A": { attack: 200, speed: 20 },
+        "Rat B": { attack: 200, speed: 20 },
+        "Rat C": { attack: 200, speed: 20 },
+      },
+      mocks: [
+        twoCloneActions,
+        [getSkill("interpose"), { cooldownTurns: 3 }],
+        [effect("interpose", "interposed"), { durationTurns: 4 }],
+        [rank("paladin"), { shareAttackerStatusTurns: 2 }],
+        [rank("acolyte"), { woundGrace: { durationTurns: 3 } }],
+      ],
+      monsters: { "Rat A": rat, "Rat B": rat, "Rat C": rat },
       rounds: [
         [
           { who: "knight", uses: "interpose", on: "acolyte" },
@@ -260,6 +303,13 @@ describe("class combos, played as rooms", () => {
     const play = (riggedFace: number) => playRoom({
       party: ["jester"],
       level: LEVEL,
+      stats: { jester: { maxHp: 5000, speed: 12 }, "Rat A": { speed: 11 }, "Rat B": { speed: 11 } },
+      mocks: [
+        [getClass("jester").dice!, { startCount: 3, commands: { press: { cost: 3, upToFace: 3, lift: 3 } } }],
+        [getSkill("loaded-dice"), { grantsDice: 1 }],
+        [getSkill("double-or-nothing"), { grantsDice: 2, cooldownTurns: 3, coinFlip: { loseSelfStatuses: { 0: { durationTurns: 2 }, 1: { durationTurns: 1 } } } }],
+        [getSkill("rigged-game"), { grantsDice: 1 }],
+      ],
       monsters: { "Rat A": rat, "Rat B": rat },
       rounds: [
         [

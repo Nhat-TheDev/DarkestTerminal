@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createTestRenderer } from "@opentui/core/testing";
-import { makeCtx, spawnInto, withoutDamageRolls } from "./helpers";
+import { makeCtx, spawnInto, withoutDamageRolls, pinData } from "./helpers";
 import { App } from "../src/ui/app";
 import { Game } from "../src/engine/game";
 import { getRoom, moveToRoom } from "../src/engine/dungeon";
@@ -19,6 +19,20 @@ import { validateDice } from "../src/data/classes";
 import { artifactFixtures } from "./helpers";
 import { SKILL_RULES } from "../tools/game-editor/skillRules";
 import type { Character, CombatantRef, DiceCommand, LogEntry, Monster, SkillDefinition } from "../src/types";
+import { getStatusEffect } from "../src/data/statusEffects";
+
+pinData(
+  [getClass("jester"), { dice: { commands: { break: { capLoss: 4, cost: 4, minCap: 4, perRoom: 1 }, press: { chancePercent: 50, cost: 3 }, switch: { cost: 6 } }, maxCount: 12, maxPerTarget: 6, startCount: 3 } }],
+  [getClass("jester").passiveSkill, { ranks: { 0: { faceWeights: { high: 1.6, low: 0.4 } }, 1: { faceWeights: { high: 1.65, low: 0.45 } }, 2: { faceWeights: { high: 1.7, low: 0.5 } }, 3: { faceWeights: { high: 1.8, low: 0.6 } } } }],
+  [getSkill("knife-flick"), { effects: { 0: { offenseMultiplierPercent: 85 } } }],
+  [getSkill("loaded-dice"), { grantsDice: 1 }],
+  [getSkill("jeer"), { die: { preferredFaceBonus: 10 }, grantsDice: 1, ranks: { 0: { effects: { 1: { chance: 0.75 }, 2: { chance: 0.4 } } } } }],
+  [getSkill("battle-ballad"), { allyTurnOrderBonus: 10, die: { potencyPercents: { 0: 75, 1: 85, 2: 95, 3: 105, 4: 115, 5: 125 }, preferredFaceBonus: 10 }, ranks: { 0: { effects: { 0: { durationTurns: 1 } } } } }],
+  [getSkill("rigged-game"), { ranks: { 0: { effects: { 1: { chance: 0.65 } } } } }],
+  [getSkill("double-or-nothing"), { grantsDice: 2 }],
+  [getSkill("finale"), { ranks: { 0: { effects: { 0: { amount: 12, offenseMultiplierPercent: 50 } } } } }],
+  [getStatusEffect("ballad"), { perTurnEffects: { 0: { amount: 8, minPercent: 9 } } }],
+);
 
 const ref = (c: Character): CombatantRef => ({ kind: "character", id: c.id });
 const foe = (m: Monster): CombatantRef => ({ kind: "monster", id: m.id });

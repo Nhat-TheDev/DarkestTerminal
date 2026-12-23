@@ -10,7 +10,20 @@ import { resolveSkillEffect, tickSpecialEffects, specialStatusSnapshot } from ".
 import { applyStatusEffectToActor } from "../src/engine/statuses";
 import { formatPassiveEffect } from "../src/ui/screens/characterInfo";
 import type { LogEntry, Monster, SkillDefinition, StatusEffectDefinition } from "../src/types";
-import { makeCtx, withoutDamageRolls } from "./helpers";
+import { makeCtx, withoutDamageRolls, pinData } from "./helpers";
+import { BALANCE } from "../src/data/balanceConfig";
+import { getRace } from "../src/data/monsterRaces";
+
+pinData(
+  [BALANCE.combat, { damageVariancePercent: 3, resistance: { maxPercent: 100, minPercent: -100 } }],
+  [getClass("rogue").passiveSkill, { ranks: { 0: { bonusFlat: 2, bonusPercent: 5, swiftVenomChancePercent: 50 }, 1: { bonusFlat: 4, bonusPercent: 10, swiftVenomChancePercent: 60 }, 2: { bonusFlat: 8, bonusPercent: 15, swiftVenomChancePercent: 70 }, 3: { bonusFlat: 12, bonusPercent: 20, swiftVenomChancePercent: 80 } }, swiftVenom: { durationTurns: 2, exposureDurationTurns: 2 } }],
+  [getSkill("poison-bomb"), { ranks: { 0: { effects: { 1: { durationTurns: 3 } } }, 1: { effects: { 1: { durationTurns: 3 } } }, 2: { effects: { 1: { durationTurns: 3 } } } } }],
+  [getRace("shadow-creature"), { subRaces: { 0: { profile: { resistPercent: { poison: 100 } } } } }],
+  [getStatusEffect("poison-vulnerable"), { damageTakenByTypePercent: { poison: 30 }, resistReductionPercent: { poison: 20 } }],
+  [getStatusEffect("venom-exposure"), { resistReductionPercent: { poison: 20 } }],
+  [getStatusEffect("venom-exposure-ii"), { resistReductionPercent: { poison: 25 } }],
+  [getStatusEffect("venom-exposure-iii"), { resistReductionPercent: { poison: 30 } }],
+);
 
 withoutDamageRolls();
 
@@ -61,13 +74,6 @@ const exposureOn = (m: Monster) => m.activeStatusEffects.filter((s) => getStatus
 const landed = (log: LogEntry[], m: Monster) => log.filter((e) => e.hit?.targetId === m.id).map((e) => e.hit!.amount);
 
 describe("Swift Venom", () => {
-  test("the data holds the rank table", () => {
-    const ranks = getClass("rogue").passiveSkill.ranks;
-    expect(ranks.map((r) => r.swiftVenomChancePercent)).toEqual([50, 60, 70, 80]);
-    expect(ranks.map((r) => (r.exposureStatusEffectId ? getStatusEffect(r.exposureStatusEffectId).resistReductionPercent!.poison : 0))).toEqual([0, 20, 25, 30]);
-    expect(ranks.map((r) => [r.bonusPercent, r.bonusFlat])).toEqual([[5, 2], [10, 4], [15, 8], [20, 12]]);
-  });
-
   test("needs the Rogue strictly faster", () => {
     for (const speed of [21, 22]) {
       const s = scene(35, 21, speed);

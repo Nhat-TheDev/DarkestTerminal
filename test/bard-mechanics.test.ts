@@ -10,7 +10,15 @@ import { recomputeCharacterStats } from "../src/engine/party";
 import { fearGainForHit, fearGainForRound, resistedFearGain, roundFear } from "../src/engine/survival";
 import { BALANCE } from "../src/data/balanceConfig";
 import type { Character, CharacterClass, CombatantRef, Monster, PartyResourceDefinition, SkillDefinition } from "../src/types";
-import { makeCtx, spawnInto, withoutDamageRolls } from "./helpers";
+import { makeCtx, spawnInto, withoutDamageRolls, pinData } from "./helpers";
+import { getItem } from "../src/data/items";
+import { getRace } from "../src/data/monsterRaces";
+
+pinData(
+  [BALANCE.combat, { resistance: { maxPercent: 100 } }],
+  [getItem("small-health-potion"), { effects: { 0: { amount: 60 } } }],
+  [getRace("shadow-creature"), { subRaces: { 0: { profile: { resistPercent: { poison: 100 } } } } }],
+);
 
 const clone = (): CharacterClass => structuredClone(getClass("knight"));
 

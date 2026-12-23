@@ -6,6 +6,12 @@ import { Game } from "../src/engine/game";
 import { clearSlot, gameFromSave, loadSave } from "../src/engine/save";
 import { derivedRng } from "../src/engine/rng";
 import type { ForgeOutcome, ForgeRequest } from "../src/types";
+import { BALANCE } from "../src/data/balanceConfig";
+import { pinData } from "./helpers";
+
+pinData(
+  [BALANCE.artifacts, { forgeCoinFees: { common: 25 }, forgeDestructionPercent: 5, forgeSuccessPercent: 50 }],
+);
 
 const PARTY = ["knight", "mage", "rogue", "acolyte"];
 

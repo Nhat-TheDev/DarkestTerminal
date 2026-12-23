@@ -2,7 +2,16 @@ import { describe, test, expect } from "bun:test";
 import { recomputeCharacterStats } from "../src/engine/party";
 import { startCombat, queueAction, resolveRound } from "../src/engine/combat";
 import type { CombatantRef } from "../src/types";
-import { makeCtx, spawnInto } from "./helpers";
+import { makeCtx, spawnInto, pinData } from "./helpers";
+import { getSkill } from "../src/data/classes";
+import { getStatusEffect } from "../src/data/statusEffects";
+
+pinData(
+  [getSkill("engage"), { ranks: { 0: { effects: { 1: { durationTurns: 1 } } } } }],
+  [getSkill("fireball"), { ranks: { 0: { effects: { 1: { durationTurns: 2 } } } } }],
+  [getSkill("poison-coat"), { ranks: { 0: { effects: { 0: { durationTurns: 3 } } }, 1: { effects: { 0: { durationTurns: 3 }, 1: { durationTurns: 3 } } } } }],
+  [getStatusEffect("burning"), { perTurnEffects: { 0: { amount: 6, maxHpPercent: 3 } } }],
+);
 
 describe("status effect turn-countdown timing, per category", () => {
   test("DoT/HoT: casting round deals no damage; the tick lands at the start of the following round", () => {

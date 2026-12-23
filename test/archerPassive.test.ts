@@ -1,10 +1,19 @@
 import { describe, test, expect } from "bun:test";
 import { applySkillEffects, startCombat } from "../src/engine/combat";
-import { getSkill, getEffectiveSkill, ownPassiveRank } from "../src/data/classes";
+import { getSkill, getEffectiveSkill, ownPassiveRank, getClass } from "../src/data/classes";
 import { mitigatedOffense } from "../src/engine/resolver";
-import { spawnMonster } from "../src/data/monsters";
-import { makeCtx, withoutDamageRolls } from "./helpers";
+import { spawnMonster, getArchetype } from "../src/data/monsters";
+import { makeCtx, withoutDamageRolls, pinData } from "./helpers";
 import type { Character } from "../src/types";
+import { BALANCE } from "../src/data/balanceConfig";
+
+pinData(
+  [BALANCE.combat, { defenseMitigationX: 60, defenseMitigationY: 10, ultimateMultiplierByFearTier: { 0: 1 } }],
+  [getClass("knight"), { baseAttack: 12 }],
+  [getSkill("slash"), { effects: { 0: { offenseMultiplierPercent: 95 } } }],
+  [getSkill("aimed-shot"), { ranks: { 2: { effects: { 0: { critChance: 0.4 } } } } }],
+  [getArchetype("goblin"), { baseDefense: 3 }],
+);
 
 /** Inflated hp, so no trial one-shots and clamps `dealt` to the same value whatever the crit roll (the clamp reads `hp`, not `maxHp`). */
 function tankyTarget() {

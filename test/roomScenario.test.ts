@@ -1,27 +1,48 @@
 import { describe, expect, test } from "bun:test";
-import { getClass, getEffectiveSkill, getSkill } from "../src/data/classes";
+import { BALANCE } from "../src/data/balanceConfig";
+import { getSkill } from "../src/data/classes";
+import { getStatusEffect } from "../src/data/statusEffects";
+import { getSubRace } from "../src/data/monsterRaces";
 import { getMonsterSkill } from "../src/data/monsters";
 import { getSummonArchetype, getSummonCast } from "../src/data/summons";
 import { getRoom } from "../src/engine/dungeon";
-import { playRoom, type RoomScript, type TurnStep } from "./roomScript";
-import type { SkillDefinition } from "../src/types";
+import { passiveRank, playRoom, skillEffect, type RoomScript, type TurnStep } from "./roomScript";
 
 const PARTY = ["knight", "rogue", "mage", "acolyte"];
 
 const LEVEL = 5;
 
-const statusChance = (skill: SkillDefinition, statusEffectId: string) => skill.effects!.find((e) => e.statusEffectId === statusEffectId)!.chance!;
-const BURN = statusChance(getEffectiveSkill(getSkill("fireball"), LEVEL), "burning");
-const STUN = statusChance(getEffectiveSkill(getSkill("lightning-bolt"), LEVEL), "stunned");
-const ENFEEBLE = statusChance(getMonsterSkill("shield-bash"), "enfeebled");
-const WATCHFUL = getClass("knight").passiveSkill.ranks.find((r) => r.unlockLevel === LEVEL)!.interceptWeakestChancePercent! / 100;
+const BURN = skillEffect("fireball", LEVEL, "burning").chance!;
+const STUN = skillEffect("lightning-bolt", LEVEL, "stunned").chance!;
+const ENFEEBLE = getMonsterSkill("shield-bash").effects!.find((e) => e.statusEffectId === "enfeebled")!.chance!;
+const WATCHFUL = passiveRank("knight", LEVEL).interceptWeakestChancePercent! / 100;
+
+const HP = 5000;
+/** More than anything in these rooms can survive. */
+const DEADLY = 100_000;
 
 const guardRoom: RoomScript = {
   party: PARTY,
   level: LEVEL,
+  hpPercent: { mage: 50 },
+  stats: {
+    rogue: { maxHp: HP, speed: 25 },
+    Rat: { speed: 20 },
+    mage: { maxHp: HP, speed: 15 },
+    acolyte: { maxHp: HP, speed: 10 },
+    knight: { maxHp: HP, speed: 8 },
+    Guard: { speed: 4 },
+  },
+  mocks: [
+    [skillEffect("interpose", LEVEL, "interposed"), { durationTurns: 2 }],
+    [skillEffect("poison-coat", LEVEL, "poison-coated"), { durationTurns: 3, onHitDurationTurns: 3 }],
+    [skillEffect("lightning-bolt", LEVEL, "stunned"), { durationTurns: 1 }],
+    [getStatusEffect("burning"), { perTurnEffects: { 0: { amount: DEADLY } } }],
+    [skillEffect("knife-throw", LEVEL), { amount: DEADLY }],
+  ],
   monsters: {
-    Rat: { kind: "dungeon-rat" },
-    Guard: { kind: "skeleton-guard", tier: "elite", hp: 260 },
+    Rat: { kind: "dungeon-rat", hp: HP },
+    Guard: { kind: "skeleton-guard", tier: "elite", hp: HP },
   },
   rounds: [
     [
@@ -34,7 +55,7 @@ const guardRoom: RoomScript = {
     ],
     [
       { log: ["from Burning.", "Rat is defeated."] },
-      { who: "rogue", uses: "knife-throw", on: "Guard", log: ["Guard takes", "Rogue's quick edge leaves venom in Guard.", "Guard gains the Poisoned effect."] },
+      { who: "rogue", uses: "stab", on: "Guard", log: ["Guard takes", "Rogue's quick edge leaves venom in Guard.", "Guard gains the Poisoned effect."] },
       { who: "mage", uses: "lightning-bolt", on: "Guard", rolls: [[STUN, true]], log: ["Guard takes", "Guard gains the Stunned effect."] },
       { who: "acolyte", uses: "prayer", on: "mage", log: ["Mage gains the Fortify effect."] },
       { who: "knight", uses: "slash", on: "Guard", log: ["Guard takes"] },
@@ -60,7 +81,7 @@ const guardRoom: RoomScript = {
   ends: "victory",
 };
 
-const afterimage = getClass("ninja").passiveSkill.ranks.find((r) => r.unlockLevel === LEVEL)!;
+const afterimage = passiveRank("ninja", LEVEL);
 const SECOND_CLONE = afterimage.secondCloneChancePercent! / 100;
 const SUBSTITUTION = afterimage.substitutionSelfPercent! / 100;
 const CLONE_BLEED = getSummonArchetype("shadow-clone").basicAttackOnHit!.chance;
@@ -69,9 +90,23 @@ const BURST_BLEED = [getSummonCast("shadow-clone").onDeath!.statusEffectChance].
 const cloneRoom: RoomScript = {
   party: ["ninja", "knight", "mage", "acolyte"],
   level: LEVEL,
+  stats: {
+    Rat: { speed: 20 },
+    ninja: { maxHp: HP, speed: 16 },
+    mage: { maxHp: HP, speed: 12 },
+    acolyte: { maxHp: HP, speed: 10 },
+    knight: { maxHp: HP, speed: 8 },
+    Guard: { attack: 1000, speed: 4 },
+  },
+  mocks: [
+    [afterimage, { maxClones: 2 }],
+    [getSummonCast("shadow-clone"), { maxActions: 2 }],
+    [BALANCE.combat.resistance, { maxPercent: 100 }],
+    [getSubRace("undead", "skeletal"), { profile: { resistPercent: { bleed: 100 } } }],
+  ],
   monsters: {
-    Rat: { kind: "dungeon-rat", hp: 400 },
-    Guard: { kind: "skeleton-guard", tier: "elite" },
+    Rat: { kind: "dungeon-rat", hp: HP },
+    Guard: { kind: "skeleton-guard", tier: "elite", hp: HP },
   },
   rounds: [
     [
@@ -106,9 +141,26 @@ const cloneRoom: RoomScript = {
 const minionRoom: RoomScript = {
   party: ["summoner", "clockmaker", "knight", "acolyte"],
   level: 25,
+  stats: {
+    Rat: { attack: 1, speed: 40 },
+    clockmaker: { maxHp: HP, speed: 14 },
+    summoner: { maxHp: HP, speed: 12 },
+    acolyte: { maxHp: HP, speed: 10 },
+    knight: { maxHp: HP, speed: 8 },
+    Guard: { speed: 4 },
+  },
+  mocks: [
+    [getSummonArchetype("goblin-thrower"), { speed: 18 }],
+    [getSummonArchetype("anvil"), { speed: 6 }],
+    [getSummonCast("summon-goblin"), { maxActions: 3 }],
+    [getSummonCast("anvil"), { maxActions: 3, lifeTurns: 3 }],
+    // The Summoner outruns the Clockmaker and the goblin while this lasts.
+    [getStatusEffect("skittish"), { perTurnEffects: { 0: { amount: 10 } } }],
+    [skillEffect("summon-goblin", 25, "skittish"), { durationTurns: 2 }],
+  ],
   monsters: {
-    Rat: { kind: "dungeon-rat", hp: 900 },
-    Guard: { kind: "skeleton-guard", tier: "elite" },
+    Rat: { kind: "dungeon-rat", hp: HP },
+    Guard: { kind: "skeleton-guard", tier: "elite", hp: HP },
   },
   rounds: [
     [
@@ -162,6 +214,19 @@ describe("a room played from a script", () => {
     ["a trigger that was forced to fail", "mage", { rolls: [[BURN, false]] }, 'does not show "Rat gains the Burning effect."'],
   ])("%s is refused", (_, who, change, message) => {
     expect(() => playRoom(altered(who, change))).toThrow(message);
+  });
+
+  test("mocked data is put back, after a refused script too", () => {
+    const shot = skillEffect("knife-throw", LEVEL);
+    const before = structuredClone(shot);
+    playRoom(guardRoom);
+    expect(shot).toEqual(before);
+    expect(() => playRoom(altered("mage", { rolls: [[BURN, false]] }))).toThrow();
+    expect(shot).toEqual(before);
+  });
+
+  test("a mock for a field the data does not have is refused", () => {
+    expect(() => playRoom({ ...guardRoom, mocks: [[getSkill("interpose"), { cooldown: 3 }]] })).toThrow('No "cooldown" to mock');
   });
 
   test("a clone takes the blow meant for the Ninja and bursts, and the one left echoes", () => {

@@ -5,7 +5,7 @@ import { Game } from "../src/engine/game";
 import { getRoom } from "../src/engine/dungeon";
 import { startCombat } from "../src/engine/combat";
 import { BALANCE, resistanceConfigError } from "../src/data/balanceConfig";
-import { TRAITS } from "../src/data/monsterRaces";
+import { TRAITS, getRace } from "../src/data/monsterRaces";
 import { spawnMonster } from "../src/data/monsters";
 import { STATUS_EFFECTS, getStatusEffect, statusMechanicsParts, validateStatusEffect } from "../src/data/statusEffects";
 import { t } from "../src/data/strings";
@@ -14,7 +14,15 @@ import { forecastDamage, resolveSkillEffect, specialStatusSnapshot, tickDotEffec
 import { applyStatusEffectToActor, openWounds } from "../src/engine/statuses";
 import { isHelpfulStatusEffect } from "../src/engine/statusRoles";
 import type { DamageType, Monster, StatusEffectDefinition } from "../src/types";
-import { makeCtx } from "./helpers";
+import { makeCtx, pinData } from "./helpers";
+
+pinData(
+  [BALANCE.combat, { resistance: { maxPercent: 100, maxReductionPercent: 200, minPercent: -100 } }],
+  [getRace("shadow-creature"), { subRaces: { 0: { profile: { resistPercent: { bleed: 100, poison: 100 } } } } }],
+  [getRace("slime"), { subRaces: { 1: { profile: { resistPercent: { poison: 100 } } }, 2: { profile: { resistPercent: { fire: 100 } } } } }],
+  [getRace("elemental"), { subRaces: { 0: { profile: { resistPercent: { fire: 100 } } } } }],
+  [getStatusEffect("poison-vulnerable"), { damageTakenByTypePercent: { poison: 30 } }],
+);
 
 const TYPES: DamageType[] = ["physical", "magic", "fire", "ice", "lightning", "poison", "bleed", "holy"];
 const CUTS = [20, 30, 100, 150, 200, 250];

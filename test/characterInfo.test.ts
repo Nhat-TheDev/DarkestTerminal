@@ -1,7 +1,7 @@
-import { artifactFixtures } from "./helpers";
+import { artifactFixtures, pinData } from "./helpers";
 import { describe, test, expect } from "bun:test";
 import { formatPassiveEffect, renderMain, renderFooter, handleKey } from "../src/ui/screens/characterInfo";
-import { CLASSES } from "../src/data/classes";
+import { CLASSES, getClass } from "../src/data/classes";
 import { formatStatusEffectMechanics, getStatusEffect } from "../src/data/statusEffects";
 import { Game } from "../src/engine/game";
 import type { UiState } from "../src/ui/state";
@@ -13,6 +13,10 @@ import { ARTIFACTS } from "../src/data/artifacts";
 import { ABILITIES } from "../src/data/abilities";
 import { createCharacter, recomputeCharacterStats, characterStatBreakdown } from "../src/engine/party";
 import { resolveSkillEffect, expireStatusEffect } from "../src/engine/resolver";
+
+pinData(
+  [getClass("ninja").passiveSkill, { ranks: { 1: { maxClones: 2 } } }],
+);
 
 describe("formatPassiveEffect", () => {
   test("every class's rank-3 passive has a formatter line", () => {

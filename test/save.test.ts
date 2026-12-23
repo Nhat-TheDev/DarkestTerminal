@@ -1,4 +1,4 @@
-import { artifactFixtureId, artifactFixtures } from "./helpers";
+import { artifactFixtureId, artifactFixtures, pinData } from "./helpers";
 import { createArtifactInstance } from "../src/engine/artifactInstances";
 import { grantArtifactShield } from "../src/engine/artifactEffects";
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
@@ -38,7 +38,7 @@ import { backdropIdForRoomName } from "../src/data/roomNames";
 import { FLOOR_MILESTONE_OMENS, getFloorMilestoneOmen } from "../src/data/floorMilestones";
 import type { Character, GameState, Monster, SkillDefinition, StatusEffectDefinition, Summon } from "../src/types";
 import { SUMMON_ARCHETYPES, SUMMON_CASTS } from "../src/data/summons";
-import { STATUS_EFFECTS } from "../src/data/statusEffects";
+import { STATUS_EFFECTS, getStatusEffect } from "../src/data/statusEffects";
 import { applyStatusEffectToActor, resolveSkillEffect } from "../src/engine/resolver";
 import { applySkillEffects, getActorByRef, livingTargetableMonsterRefs, queueAction, resolveRound } from "../src/engine/combat";
 import { advanceBar } from "../src/engine/monsterBars";
@@ -46,6 +46,11 @@ import { BALANCE } from "../src/data/balanceConfig";
 import { getArtifact } from "../src/data/artifacts";
 import { religionOf } from "../src/data/religions";
 import { recomputeAllPartyStats } from "../src/engine/party";
+
+pinData(
+  [getArchetype("ancient-golem"), { baseDefense: 2 }],
+  [getStatusEffect("stone-shell"), { shield: { percent: 250 } }],
+);
 
 const PARTY = ["knight", "mage", "rogue", "acolyte"];
 

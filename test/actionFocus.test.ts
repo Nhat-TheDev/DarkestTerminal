@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createTestRenderer } from "@opentui/core/testing";
 import { App } from "../src/ui/app";
 import { Game } from "../src/engine/game";
-import { CLASSES } from "../src/data/classes";
+import { CLASSES, getClass } from "../src/data/classes";
 import { getRoom } from "../src/engine/dungeon";
 import { applySkillEffects, getActorByRef, snapshotCombatants, startCombat } from "../src/engine/combat";
 import { runInSession } from "../src/engine/logSession";
@@ -13,6 +13,12 @@ import { monsterStyle } from "../src/ui/layout";
 import { t } from "../src/data/strings";
 import { gameFromSave, loadSave } from "../src/engine/save";
 import type { Id, Monster, SkillDefinition, Summon } from "../src/types";
+import { pinData } from "./helpers";
+
+pinData(
+  [getClass("mage"), { baseMaxHp: 75 }],
+  [getClass("rogue").passiveSkill, { ranks: { 0: { swiftVenomChancePercent: 50 } } }],
+);
 
 const PARTY = CLASSES.slice(0, 4).map((c) => c.id);
 const count = (frame: string, glyph: string) => frame.split(glyph).length - 1;

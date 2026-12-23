@@ -14,10 +14,18 @@ import { spawnEventGuardianMonsters } from "../src/data/floor";
 import { spawnMonster } from "../src/data/monsters";
 import { Game } from "../src/engine/game";
 import { armEventExit, pickReflectionPrompt } from "../src/engine/events/shared";
-import { artifactFixtureId, artifactFixtures, makeCtx } from "./helpers";
+import { artifactFixtureId, artifactFixtures, makeCtx, pinData } from "./helpers";
 import { BALANCE } from "../src/data/balanceConfig";
 import { getItem } from "../src/data/items";
 import { t } from "../src/data/strings";
+import { getClass } from "../src/data/classes";
+
+pinData(
+  [getArtifact("shackle-of-hunger"), { rules: { 1: { operations: { 0: { defensePenaltyPercent: 30, magicPowerPercent: 30, threshold: 50 } } } }, satietyDrain: { belowPercent: 50, percent: 20 }, statPackage: { attack: { flat: 12 } } }],
+  [getArtifact("unstable-core"), { statPackage: { maxMp: { flat: 30 } } }],
+  [BALANCE.events, { cursedArtifactChance: 0.3, gamblingDenPotMultiplier: 2 }],
+  [getClass("mage"), { baseDefense: 5, baseMagicPower: 16 }],
+);
 
 function forceEventRoom(game: Game, eventId: string) {
   const room = getRoom(game.state.floor, game.state.currentRoomId);
@@ -164,10 +172,10 @@ describe("events", () => {
     expect(monsters.length).toBeLessThanOrEqual(2);
     for (const m of monsters) {
       const base = spawnMonster(m.archetypeId, depth);
-      expect(m.maxHp).toBe(Math.round(base.maxHp * 1.7));
+      expect(m.maxHp).toBe(Math.round(base.maxHp * BALANCE.events.eventGuardianStatMultiplier.maxHp));
       expect(m.hp).toBe(m.maxHp);
-      expect(m.attack).toBe(Math.round(base.attack * 1.2));
-      expect(m.defense).toBe(Math.round(base.defense * 1.2));
+      expect(m.attack).toBe(Math.round(base.attack * BALANCE.events.eventGuardianStatMultiplier.attack));
+      expect(m.defense).toBe(Math.round(base.defense * BALANCE.events.eventGuardianStatMultiplier.defense));
       expect(m.expReward).toBe(base.expReward);
     }
   });
@@ -202,29 +210,29 @@ describe("events", () => {
     expect(game2.merchantPurchase(0)).not.toBeNull();
   });
 
-  test("merchantRefresh re-rolls offers, capped at 3 uses per visit", () => {
+  test("merchantRefresh re-rolls offers, capped per visit", () => {
     const game = new Game(6);
     forceEventRoom(game, "merchant");
     game.state.activeEvent = { eventId: "merchant", offerArtifactIds: ["iron-gauntlet", "sharp-claw", "ancient-sword", "heart-of-stone"], refreshCount: 0 };
-    game.state.coins = 100;
+    game.state.coins = 1000;
     expect(game.merchantRefresh()).toBeNull();
-    expect(game.state.coins).toBe(90);
+    expect(game.state.coins).toBe(1000 - BALANCE.events.merchantRefreshCostCoins);
     expect(game.state.activeEvent?.refreshCount).toBe(1);
     game.acknowledgeChoiceNarration();
-    expect(game.merchantRefresh()).toBeNull();
-    game.acknowledgeChoiceNarration();
-    expect(game.merchantRefresh()).toBeNull();
-    game.acknowledgeChoiceNarration();
-    expect(game.state.activeEvent?.refreshCount).toBe(3);
+    for (let used = 1; used < BALANCE.events.merchantMaxRefreshes; used++) {
+      expect(game.merchantRefresh()).toBeNull();
+      game.acknowledgeChoiceNarration();
+    }
+    expect(game.state.activeEvent?.refreshCount).toBe(BALANCE.events.merchantMaxRefreshes);
     expect(game.merchantRefresh()).not.toBeNull(); // exhausted
   });
 
-  test("bloodAltarPay costs 25% maxHP for a random artifact", () => {
+  test("bloodAltarPay costs a share of max HP for a random artifact", () => {
     const game = new Game(7);
     forceEventRoom(game, "blood-altar");
     const c = game.state.party[0]!;
     const before = c.hp;
-    const cost = Math.floor((c.maxHp * 25) / 100);
+    const cost = Math.floor((c.maxHp * BALANCE.events.bloodAltarHpPercent) / 100);
     expect(game.bloodAltarPay(c.id)).toBeNull();
     expect(c.hp).toBe(before - cost);
     expect(game.state.pendingArtifactDecision).not.toBeNull();
@@ -363,7 +371,7 @@ describe("events", () => {
     forceEventRoom(game, "wandering-hermit");
     const c = game.state.party[0]!;
     c.equippedArtifacts.push(...artifactFixtures("blackened-locket")); // isCursed
-    game.state.coins = 50;
+    game.state.coins = BALANCE.events.wanderingHermitExchangeCostCoins;
     expect(game.hermitExchangeFortune(artifactFixtureId(game.state.party, "blackened-locket"))).toBeNull();
     expect(game.state.coins).toBe(0);
     expect(c.equippedArtifacts.map((artifact) => artifact.artifactId)).not.toContain("blackened-locket");
@@ -373,7 +381,7 @@ describe("events", () => {
     forceEventRoom(game2, "wandering-hermit");
     const c2 = game2.state.party[0]!;
     c2.equippedArtifacts.push(...artifactFixtures("iron-gauntlet"));
-    game2.state.coins = 49;
+    game2.state.coins = BALANCE.events.wanderingHermitExchangeCostCoins - 1;
     expect(game2.hermitExchangeFortune(artifactFixtureId(game2.state.party, "iron-gauntlet"))).not.toBeNull(); // not enough coins
   });
 

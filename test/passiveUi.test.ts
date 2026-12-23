@@ -16,6 +16,18 @@ import { skillEntries } from "../src/ui/state";
 import { t } from "../src/data/strings";
 import type { StyledText, TextChunk } from "@opentui/core";
 import type { Character } from "../src/types";
+import { getStatusEffect } from "../src/data/statusEffects";
+import { pinData } from "./helpers";
+
+pinData(
+  [getClass("plague-doctor").passiveSkill, { ranks: { 1: { toxicityMax: 5 }, 3: { toxicityMax: 5 } } }],
+  [getSkill("vial-toss"), { toxicity: { build: 1, spend: 2 } }],
+  [getSkill("total-plague"), { toxicity: { build: 3, spend: 5 } }],
+  [getClass("archer").passiveSkill, { ranks: { 1: { focusCritChancePercent: 7, focusDamagePercent: 12, focusMax: 2 } } }],
+  [getClass("jester"), { dice: { commands: { press: { cost: 3 } }, maxCount: 12, startCount: 3 } }],
+  [getClass("clockmaker").passiveSkill, { ranks: { 2: { emergencyRepair: { perRoom: 2 } }, 3: { emergencyRepair: { perRoom: 2 } } } }],
+  [getStatusEffect("gear"), { maxStacks: 10 }],
+);
 
 const CLASS_IDS = ["knight", "mage", "rogue", "acolyte", "viking", "plague-doctor", "archer", "ninja", "summoner", "jester", "paladin", "warlock", "bard", "clockmaker", "druid"];
 

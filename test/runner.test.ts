@@ -10,6 +10,12 @@ import { getArchetype } from "../src/data/monsters";
 import { BALANCE } from "../src/data/balanceConfig";
 import { STRINGS } from "../src/data/strings";
 import type { GameState } from "../src/types";
+import { pinData } from "./helpers";
+
+pinData(
+  [BALANCE.runner, { buybackDivisor: 5 }],
+  [BALANCE.shop, { tilt: 2 }],
+);
 
 function restGame(seed = 1) {
   const game = new Game(seed);

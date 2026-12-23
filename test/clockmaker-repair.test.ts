@@ -10,8 +10,17 @@ import { getRoom } from "../src/engine/dungeon";
 import { APP_VERSION, gameFromSave, isSaveStateValid, saveBody, type SaveFile } from "../src/engine/save";
 import { ENDING_CHECKPOINT_FLOOR_DEPTH } from "../src/data/endings";
 import { formatPassiveEffect } from "../src/ui/screens/characterInfo";
-import { makeCtx, spawnInto, withoutDamageRolls } from "./helpers";
+import { makeCtx, spawnInto, withoutDamageRolls, pinData } from "./helpers";
 import type { Character, Monster } from "../src/types";
+import { getForm } from "../src/data/forms";
+import { getStatusEffect } from "../src/data/statusEffects";
+
+pinData(
+  [getClass("clockmaker").passiveSkill, { rankTokens: { gainOnBasicAttackHit: 1, overchargePercent: 35, upgradeCostsBySlot: { 1: 3, 5: 5 } }, ranks: { 1: { emergencyRepair: { belowHpPercent: 20, perRoom: 1, restorePercent: 30, tokenCost: 2 }, rankTokensOnKill: 1 }, 2: { emergencyRepair: { belowHpPercent: 20, perRoom: 2, restorePercent: 30, tokenCost: 2 } }, 3: { emergencyRepair: { belowHpPercent: 20, perRoom: 2, restorePercent: 30, tokenCost: 2 } } } }],
+  [getForm("on-foot"), { statPercent: { maxHp: 100 } }],
+  [getStatusEffect("riposte"), { reflectDamagePercent: 40 }],
+  [getStatusEffect("gear"), { maxStacks: 10 }],
+);
 
 const CLASS_ID = "clockmaker";
 const GEAR = "gear";

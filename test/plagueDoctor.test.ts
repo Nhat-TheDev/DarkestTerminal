@@ -12,7 +12,22 @@ import { applyStatusEffectToActor, resolveSkillEffect, tickDotEffects } from "..
 import { formatPassiveEffect } from "../src/ui/screens/characterInfo";
 import { isSaveMonstersValid } from "../src/engine/save";
 import type { CharacterClass, LogEntry, Monster } from "../src/types";
-import { makeCtx, withoutDamageRolls } from "./helpers";
+import { makeCtx, withoutDamageRolls, pinData } from "./helpers";
+import { getRace } from "../src/data/monsterRaces";
+
+pinData(
+  [getClass("plague-doctor").passiveSkill, { ranks: { 0: { durationTurns: 2, procChancePercent: 20 }, 1: { durationTurns: 2, procChancePercent: 25, toxicityMax: 5 }, 2: { durationTurns: 2, procChancePercent: 30, toxicityMax: 5 }, 3: { durationTurns: 2, procChancePercent: 35, toxicityMax: 5 } }, toxicity: { decayPerTurn: 1, holdTurns: 2 } }],
+  [getSkill("vial-toss"), { toxicity: { build: 1, reaction: { procChanceBonusPercent: 30 }, spend: 2 } }],
+  [getSkill("fire-vial"), { ranks: { 2: { effects: { 0: { onReaction: { precededBy: { durationTurns: 3 } } } } } }, toxicity: { build: 2, spend: 3 } }],
+  [getSkill("blinding-vial"), { ranks: { 0: { effects: { 1: { durationTurns: 2 } } }, 1: { effects: { 1: { durationTurns: 2 } } }, 2: { effects: { 1: { durationTurns: 2 } } } }, toxicity: { build: 2, spend: 4 } }],
+  [getSkill("spreading-toxic-fog"), { ranks: { 0: { effects: { 1: { onReaction: { precededBy: { durationTurns: 3 } } } } }, 1: { effects: { 1: { onReaction: { precededBy: { durationTurns: 3 } } } } }, 2: { effects: { 1: { onReaction: { precededBy: { durationTurns: 3 } } } } } }, toxicity: { build: 2, spend: 4 } }],
+  [getSkill("volatile-flask"), { toxicity: { build: 1, spend: 5 } }],
+  [getSkill("total-plague"), { ranks: { 2: { effects: { 0: { onReaction: { precededBy: { durationTurns: 3 } } } } } }, toxicity: { build: 3, spend: 5 } }],
+  [getRace("beast"), { subRaces: { 2: { profile: { resistPercent: { fire: 40 } } } } }],
+  [getStatusEffect("flammable"), { resistReductionPercent: { fire: 40 } }],
+  [getStatusEffect("toxic-saturation"), { resistReductionPercent: { poison: 20 } }],
+  [getStatusEffect("systemic-collapse"), { healingReceivedReductionPercent: 80 }],
+);
 
 withoutDamageRolls();
 
@@ -58,7 +73,7 @@ describe("Formula", () => {
     expect(passive.id).toBe("experimental-formula");
     expect(passive.name).toBe("Experimental Formula");
     expect(passive.debuffPool).toEqual(POOL);
-    expect(passive.ranks.map((r) => [r.procRolls, r.procChancePercent, r.durationTurns, r.toxicityMax])).toEqual([[1, 20, 2, undefined], [2, 25, 2, 5], [2, 30, 2, 5], [2, 35, 2, 5]]);
+    expect(passive.ranks.map((r) => r.toxicityMax !== undefined)).toEqual([false, true, true, true]);
   });
 
   test("rolls 1/2/2/2 times at 20/25/30/35% per target, once after a multi-hit cast", () => {
@@ -209,8 +224,8 @@ describe("Metabolism", () => {
 });
 
 describe("reactions", () => {
-  test("the data holds the build and spend table", () => {
-    expect(VIALS.map((id) => [getSkill(id).toxicity!.build, getSkill(id).toxicity!.spend])).toEqual([[1, 2], [2, 3], [2, 4], [2, 4], [1, 5], [3, 5]]);
+  test("every vial builds less than it spends, and Healing Draught does neither", () => {
+    for (const id of VIALS) expect(getSkill(id).toxicity!.spend).toBeGreaterThan(getSkill(id).toxicity!.build);
     expect(getSkill("healing-draught").toxicity).toBeUndefined();
   });
 

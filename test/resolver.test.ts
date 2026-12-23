@@ -1,14 +1,33 @@
 import { describe, test, expect } from "bun:test";
-import { getSkill } from "../src/data/classes";
+import { getSkill, getClass } from "../src/data/classes";
 import { resolveSkillEffect, getFearTier, rollLosesControl, tickDotEffects, tickStatModEffects, mitigatedOffense, statusCategory, isHelpfulStatusEffect } from "../src/engine/resolver";
 import type { LogEntry, CombatantRef, StatusEffectDefinition, SkillDefinition, SkillEffect } from "../src/types";
-import { artifactFixtures, makeCtx, NEUTRAL_FAITH, pinCombatBalance, spawnInto } from "./helpers";
+import { artifactFixtures, makeCtx, NEUTRAL_FAITH, pinCombatBalance, spawnInto, pinData } from "./helpers";
 import { Game } from "../src/engine/game";
 import { applySkillEffects, resolveRound, startCombat, passiveDebuffResistPercent } from "../src/engine/combat";
 import { getRoom } from "../src/engine/dungeon";
 import { spawnMonster } from "../src/data/monsters";
 import { STATUS_EFFECTS, assertRankWeights, getStatusEffect } from "../src/data/statusEffects";
 import { BALANCE } from "../src/data/balanceConfig";
+import { getRace } from "../src/data/monsterRaces";
+import { getAbility } from "../src/data/abilities";
+
+pinData(
+  [getAbility("unerring-will"), { effects: { 0: { chance: 20 }, 1: { percent: 12 } } }],
+  [BALANCE.combat, { defaultCritMultiplierPercent: 150, resistance: { maxPercent: 100 } }],
+  [BALANCE.floorGeneration, { eventRoomWeight: 0.25 }],
+  [getClass("knight"), { baseMaxHp: 130 }],
+  [getClass("acolyte").passiveSkill, { ranks: { 1: { debuffResistPercent: 20 }, 2: { debuffResistPercent: 30 }, 3: { debuffResistPercent: 40 } } }],
+  [getRace("undead"), { subRaces: { 0: { profile: { resistPercent: { bleed: 100 } } } } }],
+  [getRace("slime"), { subRaces: { 1: { profile: { resistPercent: { poison: 100 } } } } }],
+  [getRace("elemental"), { subRaces: { 0: { profile: { resistPercent: { fire: 100 } } } } }],
+  [getStatusEffect("guard"), { perTurnEffects: { 0: { amount: 6, minPercent: 10 } } }],
+  [getStatusEffect("poisoned"), { perTurnEffects: { 0: { amount: 4, maxHpPercent: 2.5 } } }],
+  [getStatusEffect("weakened"), { perTurnEffects: { 0: { amount: -6, minPercent: -10 } } }],
+  [getStatusEffect("bleeding"), { maxStacks: 5 }],
+  [getStatusEffect("deep-wound"), { woundOnHit: { amount: 4, minMaxHpPercent: 2 } }],
+  [getStatusEffect("shredded"), { maxStacks: 3, perTurnEffects: { 0: { amount: -5 } } }],
+);
 
 describe("resolver", () => {
   test("damage formula: max(1, round(amount + mitigatedOffense(attack, defense)))", () => {

@@ -4,8 +4,20 @@ import { absorbFearGain } from "../src/engine/partyResource";
 import { getClass, ownPassiveRank, passiveRankDef } from "../src/data/classes";
 import { spawnMonster } from "../src/data/monsters";
 import { formatPassiveEffect } from "../src/ui/screens/characterInfo";
-import { makeCtx, withoutDamageRolls } from "./helpers";
+import { makeCtx, withoutDamageRolls, pinData } from "./helpers";
 import type { SkillDefinition } from "../src/types";
+import { getStatusEffect } from "../src/data/statusEffects";
+
+pinData(
+  [getClass("knight").passiveSkill, { ranks: { 0: { interceptWeakestChancePercent: 15 } } }],
+  [getClass("mage").passiveSkill, { ranks: { 0: { durationTurns: 2 } } }],
+  [getClass("viking").passiveSkill, { ranks: { 0: { selfDamagePerHitMaxHPPercent: 1 }, 1: { selfDamagePerHitMaxHPPercent: 3 } } }],
+  [getClass("summoner").passiveSkill, { ranks: { 0: { minionMaxHpPercent: 10 } } }],
+  [getClass("warlock").passiveSkill, { ranks: { 0: { stackBurstPowerPercent: 40 } } }],
+  [getClass("bard").passiveSkill, { ranks: { 0: { partyResourcePowerPercentPerPoint: 0.5 } } }],
+  [getClass("druid").passiveSkill, { ranks: { 0: { formBonuses: { 0: { healBoostPercent: 5 }, 1: { maxHpPercent: 7 } } } } }],
+  [getStatusEffect("shredded-0"), { maxStacks: 1, perTurnEffects: { 0: { amount: -2 } } }],
+);
 
 const strike: SkillDefinition = { id: "test-strike", name: "Test", description: "", target: "singleEnemy", effects: [{ kind: "damage", amount: 5 }], slot: 1, unlockLevel: 1, mpCost: 0 };
 

@@ -14,8 +14,40 @@ import { applyStatusEffectToActor } from "../src/engine/resolver";
 import { gameFromSave, loadSave, saveRun } from "../src/engine/save";
 import { renderMain as renderProfile } from "../src/ui/screens/characterInfo";
 import type { Character, Monster } from "../src/types";
-import { sk, withFixture, withoutDamageRolls } from "./helpers";
+import { sk, withFixture, withoutDamageRolls, pinData } from "./helpers";
 import { cast, flat, foe, MONSTER_HP, perform, ref, rig, scene, stacksOf, statusOf, withoutPassive, type Scene } from "./acceptanceScene";
+import { getForm } from "../src/data/forms";
+import { getStatusEffect } from "../src/data/statusEffects";
+
+pinData(
+  [getClass("knight").passiveSkill, { ranks: { 0: { interceptWeakestChancePercent: 15 }, 1: { interceptWeakestChancePercent: 25, maxHpPercent: 5 } } }],
+  [getClass("mage").passiveSkill, { ranks: { 0: { durationTurns: 2 }, 1: { durationTurns: 3 } } }],
+  [getClass("rogue").passiveSkill, { ranks: { 0: { swiftVenomChancePercent: 50 }, 1: { swiftVenomChancePercent: 60 } } }],
+  [getSkill("stab"), { effects: { 0: { offenseMultiplierPercent: 90 } } }],
+  [getClass("acolyte").passiveSkill, { ranks: { 0: { woundGrace: { restorePercent: 15 } }, 1: { debuffResistPercent: 20, healBoostPercent: 5, woundGrace: { restorePercent: 25 } } } }],
+  [getClass("viking").passiveSkill, { ranks: { 0: { hpThresholdPercent: 30, selfDamagePerHitMaxHPPercent: 1 }, 1: { hpThresholdPercent: 40, selfDamagePerHitMaxHPPercent: 3 } } }],
+  [getClass("plague-doctor").passiveSkill, { ranks: { 0: { procChancePercent: 20 }, 1: { procChancePercent: 25 } } }],
+  [getSkill("vial-toss"), { toxicity: { build: 1 } }],
+  [getClass("archer").passiveSkill, { ranks: { 0: { focusMax: 1 }, 1: { focusMax: 2, focusPerOverwatchCast: 1 } } }],
+  [getClass("ninja").passiveSkill, { ranks: { 1: { dodgePercent: 5, maxClones: 2, substitutionSelfPercent: 20 } } }],
+  [getSkill("kunai-strike"), { effects: { 0: { offenseMultiplierPercent: 80 } } }],
+  [getClass("summoner").passiveSkill, { ranks: { 0: { minionMaxHpPercent: 10 }, 1: { minionAttackPercent: 10, minionMaxHpPercent: 20 } } }],
+  [getClass("jester"), { dice: { startCount: 3 } }],
+  [getClass("paladin").passiveSkill, { ranks: { 0: { shareLowHpPercent: 10 }, 1: { fearReductionPercent: 10, shareLowHpPercent: 30 } } }],
+  [getClass("warlock").passiveSkill, { ranks: { 0: { stackBurstPowerPercent: 40 }, 1: { deathSpreadChancePercentPerStack: 12, stackBurstPowerPercent: 70 } }, stackBurst: { removeStacks: 3 } }],
+  [getClass("bard").passiveSkill, { partyResource: { drainPerHit: 1 }, ranks: { 0: { partyResourcePowerPercentPerPoint: 0.5 }, 1: { partyResourcePowerPercentPerPoint: 1 }, 2: { partyResourcePowerPercentPerPoint: 1.5 }, 3: { partyResourcePowerPercentPerPoint: 2 } } }],
+  [getClass("clockmaker").passiveSkill, { rankTokens: { gainOnBasicAttackHit: 1 }, ranks: { 1: { emergencyRepair: { belowHpPercent: 20 }, rankTokensOnKill: 1 } } }],
+  [getClass("druid").passiveSkill, { ranks: { 0: { formBonuses: { 0: { healBoostPercent: 5 }, 1: { maxHpPercent: 7 } } }, 1: { formBonuses: { 0: { healBoostPercent: 10 }, 1: { maxHpPercent: 15 }, 2: { critChancePercent: 4 } } } } }],
+  [getForm("own-shape"), { statPercent: { maxHp: 100 } }],
+  [getForm("bear"), { statPercent: { maxHp: 130 } }],
+  [getForm("lynx"), { statPercent: { maxHp: 90 } }],
+  [getStatusEffect("bloodrage-0"), { perTurnEffects: { 0: { minPercent: 15 } } }],
+  [getStatusEffect("bloodrage"), { perTurnEffects: { 0: { minPercent: 20 } } }],
+  [getStatusEffect("shredded-0"), { perTurnEffects: { 0: { amount: -2, minPercent: -3 } } }],
+  [getStatusEffect("shredded"), { perTurnEffects: { 0: { amount: -5, minPercent: -5 } } }],
+  [getStatusEffect("hexed"), { maxStacks: 4 }],
+  [getSummonCast("shadow-clone"), { maxActions: 2 }],
+);
 
 withoutDamageRolls();
 
@@ -184,9 +216,11 @@ const probes: Record<string, (level: number) => Record<string, unknown>> = {
   summoner(level) {
     const s = scene(["summoner"], level);
     const owner = s.get("summoner");
-    cast(s, "summoner", "summon-goblin", [owner]);
-    cast(s, "summoner", "summon-goblin", [owner]);
     const bare = scene(["summoner"], level);
+    // Large enough that rounding cannot hide a percentage.
+    for (const hero of [owner, bare.get("summoner")]) hero.maxHp = hero.magicPower = 10000;
+    cast(s, "summoner", "summon-goblin", [owner]);
+    cast(s, "summoner", "summon-goblin", [owner]);
     withoutPassive("summoner", () => cast(bare, "summoner", "summon-goblin", [bare.get("summoner")]));
     const [mine, plainOne] = [s.ctx.summons.filter((m) => m.hp > 0), bare.ctx.summons[0]!];
     const { stat } = getSummonCast("summon-goblin");
@@ -224,7 +258,8 @@ const probes: Record<string, (level: number) => Record<string, unknown>> = {
     const s = scene(["bard", "mage"], level);
     const start = s.combat.partyResource?.value ?? null;
     perform(s, "bard", "ode-to-the-unbroken", [ref(s.get("mage"))]);
-    return { start, after: Math.round((s.combat.partyResource?.value ?? 0) * 100) / 100 || null, power: ownPassiveRank(s.get("bard"))?.partyResourcePowerPercentPerPoint };
+    // The fear of the round takes a fraction of a point off what the song gave.
+    return { start, after: Math.ceil(s.combat.partyResource?.value ?? 0) || null, power: ownPassiveRank(s.get("bard"))?.partyResourcePowerPercentPerPoint };
   },
   clockmaker(level) {
     const s = scene(["clockmaker"], level, 2);
@@ -274,7 +309,7 @@ describe("Lv.4 has only column 0, Lv.5 all of column I, against a no-passive con
     jester: [{ face: true, dice: null }, { face: true, dice: 3 }],
     paladin: [{ allyHp: 2, flame: null, fear: 0 }, { allyHp: 6, flame: "sacred-flame", fear: 10 }],
     warlock: [{ spread: [], burst: true }, { spread: [0.12], burst: true }],
-    bard: [{ start: 5, after: 7, power: 0.5 }, { start: 10, after: 12.67, power: 1 }],
+    bard: [{ start: 5, after: 7, power: 0.5 }, { start: 10, after: 13, power: 1 }],
     clockmaker: [{ gear: 1, repaired: false }, { gear: 2, repaired: true }],
     druid: [{ own: 5, bear: 7, lynx: 2 }, { own: 10, bear: 15, lynx: 4 }],
   };

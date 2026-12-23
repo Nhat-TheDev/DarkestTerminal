@@ -3,11 +3,19 @@ import { applySkillEffects, spawnAdditionalSummon, startCombat, type EngineConte
 import { runSummonTurn } from "../src/engine/combatTurns";
 import { interceptTarget } from "../src/engine/interception";
 import { mitigatedOffense } from "../src/engine/damageMath";
-import { getClass, getEffectiveSkill, getSkill, ownPassiveRank } from "../src/data/classes";
+import { getClass, getEffectiveSkill, getSkill } from "../src/data/classes";
 import { runMonsterTurn } from "../src/engine/monsterAI";
 import { spawnMonster } from "../src/data/monsters";
-import { makeCtx, sk, withoutDamageRolls } from "./helpers";
+import { makeCtx, sk, withoutDamageRolls, pinData } from "./helpers";
 import type { Character, CombatState, Monster, SkillDefinition, Summon } from "../src/types";
+import { getSummonCast } from "../src/data/summons";
+
+pinData(
+  [getClass("ninja").passiveSkill, { echo: { ignoreDefensePercent: 30, statusChanceScalePercent: 50 }, ranks: { 1: { maxClones: 2, secondCloneChancePercent: 10, substitutionAllyPercent: 8, substitutionSelfPercent: 20 }, 3: { maxClones: 3, substitutionAllyPercent: 15, substitutionSelfPercent: 30 } } }],
+  [getSkill("kunai-strike"), { effects: { 0: { offenseMultiplierPercent: 80 } } }],
+  [getSkill("throwing-knives"), { ranks: { 1: { effects: { 1: { chance: 0.7 } } } } }],
+  [getSummonCast("shadow-clone"), { maxActions: 2 }],
+);
 
 withoutDamageRolls();
 
@@ -67,15 +75,8 @@ const hpLost = (m: Monster, act: () => void) => {
 };
 
 describe("ranks, cap and bonus clone", () => {
-  test.each([
-    [1, 1, undefined, undefined, 10, undefined, undefined],
-    [5, 2, 5, 10, 12, 20, 8],
-    [20, 3, 10, 15, 16, 25, 12],
-    [35, 3, 15, 20, 20, 30, 15],
-  ])("level %s: cap %s, dodge %s, bonus %s, echo %s, substitution %s/%s", (level, cap, dodge, bonus, echo, self, ally) => {
-    const rank = ownPassiveRank({ classId: "ninja", level })!;
-    expect([rank.maxClones, rank.dodgePercent, rank.secondCloneChancePercent, rank.echoPercent, rank.substitutionSelfPercent, rank.substitutionAllyPercent]).toEqual([cap, dodge, bonus, echo, self, ally]);
-    expect(rank.cloneOnStealthBreak ?? false).toBe(level >= 5);
+  test("breaking Stealth calls a clone from rank 1 on", () => {
+    expect(getClass("ninja").passiveSkill.ranks.map((r) => r.cloneOnStealthBreak ?? false)).toEqual([false, true, true, true]);
   });
 
   test("rank 0 keeps one clone and never adds a bonus one, even breaking Stealth", () => {

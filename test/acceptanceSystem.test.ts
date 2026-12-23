@@ -15,7 +15,18 @@ import { applyStatusEffectToActor } from "../src/engine/resolver";
 import { gameFromSave, loadSave, saveRun } from "../src/engine/save";
 import type { Character, CombatantRef, Monster } from "../src/types";
 import { flat, foe, MONSTER_HP, ref, rig, scene, stacksOf, statusOf, type Scene } from "./acceptanceScene";
-import { withoutDamageRolls } from "./helpers";
+import { withoutDamageRolls, pinData } from "./helpers";
+import { BALANCE } from "../src/data/balanceConfig";
+import { GROWTH_WEIGHTS } from "../src/data/growthWeights";
+import { getForm } from "../src/data/forms";
+
+pinData(
+  [BALANCE.floorGeneration, { eventRoomWeight: 0.25 }],
+  [getClass("plague-doctor"), { baseMaxHp: 85 }],
+  [getClass("plague-doctor").passiveSkill, { ranks: { 1: { toxicityMax: 5 }, 2: { toxicityMax: 5 }, 3: { toxicityMax: 5 } } }],
+  [getForm("on-foot"), { statPercent: { aggro: 100, attack: 100, defense: 100, maxHp: 100, speed: 100 } }],
+  [GROWTH_WEIGHTS, { classGrowthWeights: { "plague-doctor": { maxHp: 1.3 } } }],
+);
 
 describe("a clone dying under a per-target hit quota", () => {
   withoutDamageRolls();
@@ -172,10 +183,10 @@ describe("load, win, next fight, room and floor", () => {
   });
 });
 
-/** What each class casts, round by round; an unusable cast falls back to the basic attack. */
-const COMBOS: { name: string; party: Record<string, string[]>; monsters: string[] }[] = [
+/** What each class casts, round by round; an unusable cast falls back to the basic attack. A `certain` combo leaves nothing to chance once crits are off. */
+const COMBOS: { name: string; party: Record<string, string[]>; monsters: string[]; certain?: true }[] = [
   { name: "Flurry without Coat", party: { rogue: ["flurry-assault"] }, monsters: ["dungeon-rat"] },
-  { name: "Flurry with Coat", party: { rogue: ["poison-coat", "flurry-assault", "flurry-assault"] }, monsters: ["dungeon-rat"] },
+  { name: "Flurry with Coat", party: { rogue: ["poison-coat", "flurry-assault", "flurry-assault"] }, monsters: ["dungeon-rat"], certain: true },
   { name: "Fog, Total Plague, Flask", party: { "plague-doctor": ["spreading-toxic-fog", "total-plague", "volatile-flask"] }, monsters: ["dungeon-rat", "dungeon-rat"] },
   { name: "high Fire and Poison RES", party: { "plague-doctor": ["fire-vial", "spreading-toxic-fog"], rogue: ["poison-coat", "stab"] }, monsters: ["fire-elemental", "swamp-slime", "lava-slime"] },
   { name: "Ninja Echo against high DEF", party: { ninja: ["shadow-strike", "kunai-strike", "throwing-knives"] }, monsters: ["armored-beetle"] },
@@ -244,12 +255,15 @@ function play(combo: (typeof COMBOS)[number], level: number, procs: boolean) {
 }
 
 describe("class combos repeat exactly and stay in range", () => {
+  withoutDamageRolls();
+
   test.each(COMBOS.flatMap((combo) => [1, 5, 20, 35, 60].map((level) => [combo.name, level, combo] as const)))("%s at Lv.%s repeats exactly and stays in range", (_name, level, combo) => {
     const [without, withProcs] = [false, true].map((procs) => {
       const first = play(combo, level, procs);
       expect(play(combo, level, procs)).toEqual(first);
       return first;
     }) as [ReturnType<typeof play>, ReturnType<typeof play>];
-    expect(withProcs.log).not.toEqual(without.log);
+    if (combo.certain) expect(withProcs.log).toEqual(without.log);
+    else expect(withProcs.log).not.toEqual(without.log);
   });
 });

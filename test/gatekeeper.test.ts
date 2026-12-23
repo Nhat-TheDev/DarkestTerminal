@@ -15,6 +15,12 @@ import { saveRun, loadSave, gameFromSave } from "../src/engine/save";
 import { CLASSES } from "../src/data/classes";
 import type { Room, RoomType } from "../src/types";
 import { withTempleChance } from "./setup";
+import { pinData } from "./helpers";
+
+pinData(
+  [BALANCE.floorGeneration, { eventRoomWeight: 0.25 }],
+  [BALANCE.gatekeeper, { tollCoins: 50 }],
+);
 
 const BLESSED = BALANCE.gatekeeper.blessingStatusId;
 const PARTY = CLASSES.slice(0, BALANCE.party.size).map((c) => c.id);

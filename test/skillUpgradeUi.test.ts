@@ -1,4 +1,4 @@
-import { artifactFixtures } from "./helpers";
+import { artifactFixtures, pinData } from "./helpers";
 import { wearOverlay } from "../src/engine/forms";
 import { describe, test, expect } from "bun:test";
 import { createTestRenderer } from "@opentui/core/testing";
@@ -19,6 +19,23 @@ import { renderMain as renderEvent, renderFooter as eventFooter } from "../src/u
 import { renderMain as renderArtifactDecision } from "../src/ui/screens/artifactDecision";
 import { renderDonors, renderDonorsFooter } from "../src/ui/screens/temple";
 import { religionOf } from "../src/data/religions";
+import { getForm } from "../src/data/forms";
+import { getStatusEffect } from "../src/data/statusEffects";
+
+pinData(
+  [getClass("clockmaker").passiveSkill, { rankTokens: { upgradeCostsBySlot: { 0: 1, 1: 3, 2: 3, 3: 4, 4: 4, 5: 5, 6: 7 } }, ranks: { 3: { bonusRankTokenChancePercent: 40, emergencyRepair: { belowHpPercent: 20, perRoom: 2, restorePercent: 30, tokenCost: 2 } } } }],
+  [getSkill("limpet-charge"), { ranks: { 0: { mpCost: 7 } } }],
+  [getSkill("underfoot-mines"), { ranks: { 0: { effects: { 0: { durationTurns: 3 } } } } }],
+  [getForm("brass-shell-iii"), { basicAttack: { offenseMultiplierPercent: 90, upgrade: { cooldownTurns: 2, offenseMultiplierPercent: 130 } } }],
+  [getStatusEffect("limpet"), { detonation: { amount: 10, offenseMultiplierPercent: 60 } }],
+  [getStatusEffect("limpet-ii"), { detonation: { amount: 14, offenseMultiplierPercent: 70 } }],
+  [getStatusEffect("limpet-iii"), { detonation: { amount: 18, offenseMultiplierPercent: 80 } }],
+  [getStatusEffect("limpet-iiii"), { detonation: { amount: 22, offenseMultiplierPercent: 95 } }],
+  [getStatusEffect("underfoot-mine"), { stepTrigger: { chance: 0.6 } }],
+  [getStatusEffect("gear"), { maxStacks: 10 }],
+  [getSummonCast("cog-brawler"), { coreCost: 2 }],
+  [getSummonCast("anvil"), { coreCost: 3 }],
+);
 
 const SUMMONING_SKILL = "key-wound-automaton";
 

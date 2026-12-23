@@ -9,7 +9,13 @@ import { ABILITIES, getAbility } from "../src/data/abilities";
 import { ARTIFACTS } from "../src/data/artifacts";
 import { STATUS_EFFECTS, getStatusEffect } from "../src/data/statusEffects";
 import type { ArtifactEffect } from "../src/types";
-import { artifactFixtures, makeCtx } from "./helpers";
+import { artifactFixtures, makeCtx, pinData } from "./helpers";
+
+pinData(
+  [getClass("mage").passiveSkill, { ranks: { 3: { durationTurns: 3 } } }],
+  [getClass("rogue").passiveSkill, { ranks: { 0: { bonusFlat: 2, bonusPercent: 5 }, 3: { bonusFlat: 12 } } }],
+  [getStatusEffect("shredded-iii"), { perTurnEffects: { 0: { amount: -12 } } }],
+);
 
 type PoisonOnHit = Extract<ArtifactEffect, { kind: "poisonOnHit" }>;
 

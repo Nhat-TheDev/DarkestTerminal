@@ -5,6 +5,11 @@ import { BALANCE } from "../src/data/balanceConfig";
 import { createFloor } from "../src/data/floor";
 import { Rng } from "../src/engine/rng";
 import type { Room } from "../src/types";
+import { pinData } from "./helpers";
+
+pinData(
+  [getSkill("rending-frenzy"), { ranks: { 0: { effects: { 0: { amount: 5, offenseMultiplierPercent: 45 }, 1: { amount: 5, offenseMultiplierPercent: 45 } } } } }],
+);
 
 test("multi-hit preview separates the primary and other enemy", () => {
   const skill = getEffectiveSkill(getSkill("rending-frenzy"), 10);

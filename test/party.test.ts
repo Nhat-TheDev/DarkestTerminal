@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { getClass } from "../src/data/classes";
 import { createCharacter, recomputeCharacterStats } from "../src/engine/party";
+import { pinData } from "./helpers";
+
+pinData(
+  [getClass("knight").passiveSkill, { ranks: { 1: { maxHpPercent: 5 }, 2: { defensePercent: 10, maxHpPercent: 10 }, 3: { defensePercent: 14, maxHpPercent: 15 } } }],
+);
 
 describe("Knight passive: permanent stat buff", () => {
   test("the passive adds no aggro at any rank", () => {

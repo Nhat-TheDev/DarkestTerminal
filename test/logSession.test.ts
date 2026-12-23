@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { resistedFearGain } from "../src/engine/survival";
 import { applySkillEffects, queueAction, resolveRound, snapshotCombatants, startCombat } from "../src/engine/combat";
 import { hpDeltas, markerReading } from "../src/ui/battlefieldFocus";
 import { RevealQueue } from "../src/ui/revealQueue";
@@ -12,7 +13,14 @@ import { noteAffected, noteBasicAttack, noteMiss, noteResisted, noteSkillTarget,
 import { expireStatusEffect, statusRole, type Actor } from "../src/engine/resolver";
 import { recomputeCharacterStats } from "../src/engine/party";
 import type { Character, CombatantRef, CombatState, SkillDefinition, SkillEffect, Summon } from "../src/types";
-import { artifactFixtures, makeCtx, NEUTRAL_FAITH, pinCombatBalance, spawnInto } from "./helpers";
+import { artifactFixtures, makeCtx, NEUTRAL_FAITH, pinCombatBalance, spawnInto, pinData } from "./helpers";
+import { BALANCE } from "../src/data/balanceConfig";
+import { getRace } from "../src/data/monsterRaces";
+
+pinData(
+  [BALANCE.combat, { resistance: { maxPercent: 100 } }],
+  [getRace("undead"), { subRaces: { 0: { profile: { resistPercent: { bleed: 100 } } } } }],
+);
 
 function setup() {
   const { ctx } = makeCtx(5);
@@ -316,7 +324,7 @@ describe("applySkillEffects notes its targets", () => {
     const bite = skill({ target: "singleEnemy", effects: [{ kind: "damage", amount: 5 }] });
     runInSession(combat, goblin.id, () => applySkillEffects(bite, goblin, [knight], combat, ctx, combat.log));
     expect(knight.hp).toBeLessThan(knight.maxHp);
-    expect(knight.survival.fear).toBe(1);
+    expect(knight.survival.fear).toBe(resistedFearGain(knight, BALANCE.survival.fearPerHitTaken, NEUTRAL_FAITH));
     expect(combat.log.at(-1)!.session!.fearChangedIds).toEqual([knight.id]);
   });
 

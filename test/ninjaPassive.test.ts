@@ -2,8 +2,13 @@ import { describe, test, expect } from "bun:test";
 import { applySkillEffects, startCombat, spawnAdditionalSummon } from "../src/engine/combat";
 import { getSkill } from "../src/data/classes";
 import { spawnMonster } from "../src/data/monsters";
-import { makeCtx, withoutDamageRolls } from "./helpers";
+import { makeCtx, withoutDamageRolls, pinData } from "./helpers";
 import type { LogEntry } from "../src/types";
+import { getSummonCast } from "../src/data/summons";
+
+pinData(
+  [getSummonCast("shadow-clone"), { maxActions: 2 }],
+);
 
 function aliveNinjaClones(ctx: ReturnType<typeof makeCtx>["ctx"], ownerId: string) {
   return ctx.summons.filter((s) => s.ownerId === ownerId && s.archetypeId === "shadow-clone" && s.hp > 0);
@@ -113,6 +118,7 @@ describe("Ninja passive: 2nd clone on hit", () => {
     procPassiveClone(ctx, ninja, combat);
     const passiveClone = ctx.summons.find((s) => s.fromPassive)!;
     const castClone = ctx.summons.find((s) => !s.fromPassive)!;
+    ctx.rng.chance = () => false;
 
     applySkillEffects(getSkill("shadow-strike"), ninja, [dummy()], combat, ctx, []);
     expect(castClone.hp).toBe(0);

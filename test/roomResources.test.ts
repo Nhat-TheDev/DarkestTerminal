@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { getClass, getSkill } from "../src/data/classes";
-import { playRoom, type BetweenTurns, type TurnStep } from "./roomScript";
+import { getStatusEffect } from "../src/data/statusEffects";
+import { passiveRank, playRoom, skillEffect, type BetweenTurns, type Mock, type TurnStep } from "./roomScript";
 
 const LEVEL = 35;
-const rank = (classId: string) => getClass(classId).passiveSkill.ranks.filter((r) => r.unlockLevel <= LEVEL).at(-1)!;
+const rank = (classId: string) => passiveRank(classId, LEVEL);
 const FORMULA = rank("plague-doctor").procChancePercent! / 100;
 const BONUS_GEAR = rank("clockmaker").bonusRankTokenChancePercent! / 100;
 
 const rat = { kind: "dungeon-rat", hp: 5000 };
-const deepRat = { ...rat, depth: 20 };
 const attack = (who: string, on: string, more: Partial<TurnStep> = {}): TurnStep => ({ who, uses: "attack", on, ...more });
 type Round = (TurnStep | BetweenTurns)[];
 
@@ -17,6 +17,10 @@ const OVERWATCH_SHOT = { before: ["Archer fires from Overwatch at Rat"] };
 
 describe("Focus, over a room", () => {
   const FOCUS = "archer-focus";
+  const rules: Mock[] = [
+    [getClass("archer").passiveSkill, { focus: { gainOnBasicAttackHit: 1, lostOnTotalMiss: 1 } }],
+    [rank("archer"), { focusMax: 3, focusPerOverwatchCast: 1, focusKeptOnKill: 1 }],
+  ];
   const swings = [attack("Rat", "archer"), attack("Small", "archer")];
   const focus = (stacks: number): BetweenTurns => ({ state: { archer: { [FOCUS]: stacks } } });
 
@@ -25,6 +29,8 @@ describe("Focus, over a room", () => {
       party: ["archer"],
       level: LEVEL,
       monsters: { Rat: rat, Small: { kind: "dungeon-rat", hp: 1 } },
+      stats: { archer: { maxHp: 5000, speed: 10 }, Rat: { speed: 20 }, Small: { speed: 20 } },
+      mocks: rules,
       statuses: { archer: { "smoke-pellets-haze": 20 } },
       rounds: [
         [...swings, { who: "archer", uses: "quick-shot", on: "Rat" }, focus(1)],
@@ -44,16 +50,31 @@ describe("Focus, over a room", () => {
 
 test("Focus stops at the rank's own cap, below what the status can hold", () => {
   const level = 5;
-  const cap = getClass("archer").passiveSkill.ranks.filter((r) => r.unlockLevel <= level).at(-1)!.focusMax!;
+  const cap = 2;
   const round = (stacks: number): Round => [
     { who: "archer", uses: "quick-shot", on: "Beetle" },
     attack("Beetle", "archer"),
     { state: { archer: { "archer-focus": stacks } } },
   ];
-  playRoom({ party: ["archer"], level, monsters: { Beetle: { kind: "armored-beetle", hp: 5000 } }, rounds: [round(1), round(cap), round(cap)] });
+  playRoom({
+    party: ["archer"],
+    level,
+    stats: { archer: { maxHp: 5000, speed: 20 }, Beetle: { speed: 10 } },
+    mocks: [
+      [getClass("archer").passiveSkill, { focus: { gainOnBasicAttackHit: 1 } }],
+      [passiveRank("archer", level), { focusMax: cap }],
+    ],
+    monsters: { Beetle: { kind: "armored-beetle", hp: 5000 } }, rounds: [round(1), round(cap), round(cap)],
+  });
 });
 
 describe("Gear, over a room", () => {
+  const rules: Mock[] = [
+    [getClass("clockmaker").passiveSkill, { rankTokens: { gainOnBasicAttackHit: 1, upgradeCostsBySlot: { 1: 3 } } }],
+    [rank("clockmaker"), { rankTokenCostReduction: 2, rankTokensOnKill: 1, emergencyRepair: { belowHpPercent: 20, restorePercent: 30, tokenCost: 2, perRound: 1, perRoom: 2 } }],
+  ];
+  const clockmaker = { maxHp: 1000, defense: 0, speed: 10 };
+  const small = { attack: 60, speed: 20 };
   const gear = (stacks: number): BetweenTurns => ({ state: { clockmaker: { gear: stacks } } });
 
   test("Emergency Repair spends 2 Gear, once a round and twice a room", () => {
@@ -62,7 +83,9 @@ describe("Gear, over a room", () => {
       party: ["clockmaker", "knight"],
       level: LEVEL,
       hpPercent: { clockmaker: 29 },
-      monsters: { "Rat A": deepRat, "Rat B": deepRat, Brute: { ...rat, depth: 125 } },
+      stats: { clockmaker, knight: { maxHp: 5000, speed: 5 }, "Rat A": small, "Rat B": small, Brute: { attack: 300, speed: 20 } },
+      mocks: rules,
+      monsters: { "Rat A": rat, "Rat B": rat, Brute: rat },
       rounds: [
         [
           attack("Rat A", "knight"), attack("Rat B", "knight"), attack("Brute", "knight"),
@@ -130,7 +153,7 @@ describe("Gear, over a room", () => {
         gear(1),
       ],
     ];
-    const log = playRoom({ party: ["clockmaker", "archer"], level: LEVEL, hpPercent: { clockmaker: 29 }, monsters: { "Rat A": deepRat, "Rat B": deepRat }, rounds })
+    const log = playRoom({ party: ["clockmaker", "archer"], level: LEVEL, hpPercent: { clockmaker: 29 }, stats: { clockmaker, archer: { maxHp: 5000, speed: 15 }, "Rat A": small, "Rat B": small }, mocks: rules, monsters: { "Rat A": rat, "Rat B": rat }, rounds })
       .state.combat!.log.map((entry) => entry.text);
     expect(log.filter((line) => line.includes("gears catch"))).toHaveLength(1);
   });
@@ -139,6 +162,8 @@ describe("Gear, over a room", () => {
     playRoom({
       party: ["clockmaker"],
       level: LEVEL,
+      stats: { clockmaker, Rat: small, Small: small },
+      mocks: rules,
       monsters: { Rat: rat, Small: { kind: "dungeon-rat", hp: 1 } },
       rounds: [[attack("Rat", "clockmaker"), attack("Small", "clockmaker"), { who: "clockmaker", uses: "flung-cog", on: "Small", rolls: [[BONUS_GEAR, false]] }, gear(2)]],
     });
@@ -147,6 +172,17 @@ describe("Gear, over a room", () => {
 
 describe("Toxicity, over a room", () => {
   const bite = attack("Rat", "plague-doctor");
+  const rules: Mock[] = [
+    [getClass("plague-doctor").passiveSkill, { toxicity: { holdTurns: 2, decayPerTurn: 1 } }],
+    [rank("plague-doctor"), { toxicityMax: 5 }],
+    [getSkill("vial-toss"), { toxicity: { build: 1, spend: 2 } }],
+    [getSkill("fire-vial"), { toxicity: { build: 2, spend: 3 } }],
+    [getSkill("blinding-vial"), { toxicity: { build: 2, spend: 4 }, cooldownTurns: 2 }],
+    [getSkill("spreading-toxic-fog"), { toxicity: { spend: 4 } }],
+    [getSkill("total-plague"), { toxicity: { spend: 5 } }],
+    [skillEffect("blinding-vial", LEVEL, "blinded-ii"), { durationTurns: 2 }],
+  ];
+  const stats = { "plague-doctor": { maxHp: 5000, speed: 10 }, Rat: { speed: 20 } };
   const toxicity = (value: number): BetweenTurns => ({ state: { Rat: { toxicity: value } } });
   const vial = (uses: string, more: Partial<TurnStep> = {}): TurnStep => ({ who: "plague-doctor", uses, on: "Rat", ...more });
   const rest: TurnStep = { who: "plague-doctor", uses: "healing-draught", on: "plague-doctor" };
@@ -155,6 +191,8 @@ describe("Toxicity, over a room", () => {
     playRoom({
       party: ["plague-doctor"],
       level: LEVEL,
+      stats,
+      mocks: rules,
       monsters: { Rat: rat },
       rounds: [
         [bite, vial("fire-vial"), toxicity(2)],
@@ -178,6 +216,8 @@ describe("Toxicity, over a room", () => {
     playRoom({
       party: ["plague-doctor"],
       level: LEVEL,
+      stats,
+      mocks: rules,
       monsters: { Rat: rat },
       rounds: [
         [bite, vial("fire-vial"), toxicity(2)],
@@ -197,6 +237,8 @@ describe("Toxicity, over a room", () => {
     playRoom({
       party: ["plague-doctor"],
       level: LEVEL,
+      stats,
+      mocks: rules,
       monsters: { Rat: rat },
       rounds: [
         [bite, vial("fire-vial"), toxicity(2)],
@@ -214,6 +256,8 @@ describe("Grace, over a room", () => {
       party: ["acolyte", "paladin"],
       level: LEVEL,
       hpPercent: { paladin: 60 },
+      stats: { acolyte: { maxHp: 5000, speed: 10 }, paladin: { maxHp: 5000, speed: 5 }, Rat: { speed: 20 } },
+      mocks: [[rank("acolyte"), { woundGrace: { durationTurns: 3 } }]],
       statuses: { paladin: { poisoned: 3 } },
       monsters: { Rat: rat },
       rounds: [
@@ -246,7 +290,13 @@ describe("Grace, over a room", () => {
     playRoom({
       party: ["acolyte", "druid"],
       level: LEVEL,
-      monsters: { Rat: rat, Brute: { ...rat, depth: 110 } },
+      stats: { acolyte: { maxHp: 5000, defense: 0, speed: 5 }, druid: { maxHp: 5000, speed: 10 }, Rat: { attack: 50, speed: 20 }, Brute: { attack: 500, speed: 15 } },
+      mocks: [
+        [getStatusEffect("bark-ward"), { shield: { amount: 100, percent: 0 } }],
+        [skillEffect("bark-ward", LEVEL, "bark-ward"), { durationTurns: 3 }],
+        [rank("acolyte"), { woundGrace: { durationTurns: 3 } }],
+      ],
+      monsters: { Rat: rat, Brute: rat },
       rounds: [
         [
           { who: "druid", uses: "bark-ward" },
@@ -277,7 +327,9 @@ describe("Sacred Flame, over a room", () => {
       party: ["paladin", "ninja"],
       level: LEVEL,
       hpPercent: { ninja: 40 },
-      monsters: { Rat: deepRat },
+      stats: { ninja: { maxHp: 5000, speed: 15 }, paladin: { maxHp: 5000, speed: 5 }, Rat: { attack: 200, speed: 20 } },
+      mocks: [[rank("paladin"), { shareAttackerStatusTurns: 2 }]],
+      monsters: { Rat: rat },
       rounds: [
         [attack("Rat", "ninja", { log: ["Paladin takes", "A white flame takes hold of Rat."] }), ninja, rest, { turnsLeft: { Rat: { [flame]: 2 } } }],
         [{ log: ["damage from Sacred Flame III."] }, attack("Rat", "paladin"), ninja, rest, { turnsLeft: { Rat: { [flame]: 1 } } }],
@@ -302,7 +354,12 @@ describe("Dice, over a room", () => {
   const swing = attack("Rat", "jester");
   const dice = (count: number): BetweenTurns => ({ state: { jester: { dice: count } } });
   const cast = (uses: string, more: Partial<TurnStep> = {}): TurnStep => ({ who: "jester", uses, on: "Rat", rolls: [[0.5, false]], draws: [6], ...more });
-  const jester = { party: ["jester"], level: LEVEL, monsters: { Rat: rat } };
+  const rules: Mock[] = [
+    [getClass("jester").dice!, { startCount: 3, maxCount: 12, commands: { press: { cost: 3 }, switch: { cost: 6 }, break: { cost: 4, capLoss: 4, minCap: 4, lowestFace: 4, perRoom: 1 } } }],
+    [getSkill("loaded-dice"), { grantsDice: 1 }],
+    [getSkill("double-or-nothing"), { grantsDice: 2, cooldownTurns: 3 }],
+  ];
+  const jester = { party: ["jester"], level: LEVEL, stats: { jester: { maxHp: 5000, speed: 20 }, Rat: { speed: 10 } }, mocks: rules, monsters: { Rat: rat } };
 
   test("Break the Dice drops the limit to 8 and leaves only high faces, once a room", () => {
     const play = (brokenFace: number, last: Partial<TurnStep> = {}) => playRoom({

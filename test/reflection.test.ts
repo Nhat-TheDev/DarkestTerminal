@@ -15,6 +15,12 @@ import { resistedFearGain } from "../src/engine/survival";
 import { clearSlot, gameFromSave, loadSave, saveRun } from "../src/engine/save";
 import { SAVE_DIR } from "../src/engine/paths";
 import type { EventDefinition, ReflectionEffect, ReflectionOption } from "../src/types";
+import { pinData } from "./helpers";
+
+pinData(
+  [BALANCE.faith, { fearGainMultiplierAtFull: 0.5 }],
+  [BALANCE.reflection, { effectSizes: { faith: { large: 10, medium: 6, small: 3 }, fear: { medium: 10, small: 5 }, hp: { large: 0.2, small: 0.05 }, mp: { medium: 0.1, small: 0.05 }, satiety: { small: 5 } } }],
+);
 
 const PARTY = ["knight", "mage", "rogue", "acolyte"];
 const SLOT = "slot1";

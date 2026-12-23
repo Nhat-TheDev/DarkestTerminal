@@ -1,5 +1,6 @@
 import { grantArtifact } from "../src/engine/party";
-import { artifactFixtures } from "./helpers";
+import { chatFaith } from "../src/engine/survival";
+import { artifactFixtures, pinData } from "./helpers";
 import { describe, test, expect } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -8,7 +9,7 @@ import { createTestRenderer } from "@opentui/core/testing";
 import { App, type RunExit } from "../src/ui/app";
 import { Game } from "../src/engine/game";
 import { saveRun, loadSave, gameFromSave, listSlots, continuableSlots, clearSlot, SLOT_IDS } from "../src/engine/save";
-import { getSkill, getEffectiveSkill } from "../src/data/classes";
+import { getSkill, getEffectiveSkill, getClass } from "../src/data/classes";
 import { ABILITIES } from "../src/data/abilities";
 import { loadProfile, saveProfile } from "../src/engine/profile";
 import type { Character, SkillDefinition, SkillEffect } from "../src/types";
@@ -53,6 +54,32 @@ import { UNIT_BLOCK_HEIGHT, BATTLEFIELD_CONTENT_WIDTH, PARTY_PANEL_WIDTH, SIDE_P
 import { PALETTE } from "../src/ui/theme";
 import { SAVE_DIR } from "../src/engine/paths";
 import { panelContentRows } from "../tools/random-play/checks";
+import { getForm } from "../src/data/forms";
+import { getBarterEntry } from "../src/data/barter";
+
+pinData(
+  [BALANCE.events, { gamblingDenPotMultiplier: 2 }],
+  [BALANCE.reflection, { effectSizes: { faith: { large: 10, medium: 6, small: 3 }, fear: { medium: 10, small: 5 }, hp: { large: 0.2, medium: 0.1 }, mp: { medium: 0.1, small: 0.05 }, satiety: { medium: 10, small: 5 } } }],
+  [BALANCE.rest, { pray: { faith: 20, fearRelief: 5 } }],
+  [BALANCE.runner, { buybackDivisor: 5 }],
+  [BALANCE.temple, { giveBlood: { matching: { faithGain: 18, hpCost: 0.5 } } }],
+  [getBarterEntry("rat-tail"), { effects: { 0: { percent: 4 }, 1: { percent: 4 }, 2: { percent: 4 } } }],
+  [getSkill("heal"), { ranks: { 0: { effects: { 0: { amount: 16, highFearHealBonus: { fullBonusAtFear: 70, maxBonusPercent: 40 }, offenseMultiplierPercent: 90 } } } } }],
+  [getSkill("purify"), { ranks: { 0: { effects: { 2: { amount: 15, offenseMultiplierPercent: 100 } } } } }],
+  [getSkill("throw-axe"), { ranks: { 1: { effects: { 0: { amount: 20, offenseMultiplierPercent: 110 } } } } }],
+  [getSkill("volley-shot"), { ranks: { 0: { effects: { 0: { amount: 10, offenseMultiplierPercent: 60 } } } } }],
+  [getSkill("ode-to-the-unbroken"), { ranks: { 0: { effects: { 0: { durationTurns: 2 } } } } }],
+  [getClass("clockmaker").passiveSkill, { rankTokens: { upgradeCostsBySlot: { 5: 5 } } }],
+  [getSkill("walking-engine"), { ranks: { 0: { effects: { 1: { amount: 15, offenseMultiplierPercent: 50 }, 2: { durationTurns: 2 } } }, 1: { effects: { 1: { amount: 20, offenseMultiplierPercent: 60 }, 2: { durationTurns: 2 } } }, 2: { effects: { 1: { amount: 25, offenseMultiplierPercent: 70 }, 2: { durationTurns: 2 } } } }, upgradeEffects: { 1: { amount: 30, offenseMultiplierPercent: 75 }, 2: { durationTurns: 2 } } }],
+  [getForm("on-foot"), { statPercent: { attack: 100 } }],
+  [getForm("brass-shell"), { statPercent: { attack: 115 } }],
+  [getForm("brass-shell-ii"), { statPercent: { attack: 120 } }],
+  [getForm("brass-shell-iii"), { statPercent: { attack: 125 } }],
+  [getForm("brass-shell-iiii"), { statPercent: { attack: 130 } }],
+  [getItem("small-health-potion"), { effects: { 0: { amount: 60 } } }],
+  [getStatusEffect("stone-shell"), { shield: { percent: 250 } }],
+  [getSummonCast("shadow-clone"), { maxActions: 2 }],
+);
 
 describe("headless UI smoke test", () => {
   test("a boss kill's pending artifact decision surfaces before the floor advances", async () => {
@@ -703,10 +730,13 @@ describe("rest room effect lines", () => {
     party[0]!.classId = singles[0]!;
     party[1]!.classId = singles[1]!;
     for (const c of party.slice(2)) c.isAlive = false;
-    expect(renderRest(game)).toContain("Fear −20   ·   HP +10%   ·   MP +10%\n");
+    const { chatFearRelief, chatRestoreFraction } = BALANCE.survival;
+    const restored = Math.round(chatRestoreFraction * 100);
+    const chat = `Fear −${chatFearRelief}   ·   HP +${restored}%   ·   MP +${restored}%`;
+    expect(renderRest(game)).toContain(`${chat}\n`);
     party[0]!.classId = pair[0]!;
     party[1]!.classId = pair[1]!;
-    expect(renderRest(game)).toContain("Fear −20   ·   HP +10%   ·   MP +10%   ·   Faith +3\n");
+    expect(renderRest(game)).toContain(`${chat}   ·   Faith +${chatFaith(party)}\n`);
   });
 });
 
@@ -1285,9 +1315,9 @@ describe("Rest room runner screens", () => {
     expect(app.debugUiState.kind).toBe("runnerShop");
     expect(game.state.restRunner?.offers[0]?.sold).toBe(true);
 
-    mockInput.pressKey("r"); // refresh costs 10
+    mockInput.pressKey("r"); // refresh
     await renderOnce();
-    expect(game.state.coins).toBe(75);
+    expect(game.state.coins).toBe(85 - BALANCE.events.merchantRefreshCostCoins);
     expect(app.debugUiState.kind).toBe("runnerShop");
 
     mockInput.pressKey("RETURN"); // back to the rest menu: the room and its rest are still open

@@ -5,7 +5,11 @@ import { Game } from "../src/engine/game";
 import { getRoom, moveToRoom } from "../src/engine/dungeon";
 import { adjustFaith, drainFaithOnFirstEntry, faithFearMultiplier, resistedFearGain } from "../src/engine/survival";
 import type { GameState } from "../src/types";
-import { makeCtx } from "./helpers";
+import { makeCtx, pinData } from "./helpers";
+
+pinData(
+  [BALANCE.faith, { decayFlatPerRoom: 1, decayPercentPerRoom: 0.03, fearGainMultiplierAtFull: 0.5, fearGainMultiplierAtZero: 1.2 }],
+);
 
 const PARTY = ["knight", "mage", "rogue", "acolyte"];
 

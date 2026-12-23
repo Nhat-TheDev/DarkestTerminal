@@ -11,7 +11,35 @@ import { getItem } from "../src/data/items";
 import { ARTIFACTS } from "../src/data/artifacts";
 import { spawnMonster } from "../src/data/monsters";
 import type { Character, CombatantRef, Monster } from "../src/types";
-import { artifactFixtures, makeCtx, spawnInto, sk, withFixture, withoutDamageRolls, NEUTRAL_FAITH } from "./helpers";
+import { artifactFixtures, makeCtx, spawnInto, sk, withFixture, withoutDamageRolls, NEUTRAL_FAITH, pinData } from "./helpers";
+
+pinData(
+  [getSkill("breach"), { ranks: { 0: { effects: { 1: { durationTurns: 1 } } } } }],
+  [getClass("acolyte"), { baseMagicPower: 12, baseMaxMp: 50 }],
+  [getSkill("heal"), { ranks: { 0: { effects: { 0: { amount: 16, highFearHealBonus: { maxBonusPercent: 40 }, offenseMultiplierPercent: 90 } } } } }],
+  [getSkill("sanctuary"), { ranks: { 0: { effects: { 1: { durationTurns: 2 }, 2: { durationTurns: 2 } }, mpCost: 48 } } }],
+  [getClass("summoner"), { baseMaxMp: 55 }],
+  [getSkill("command"), { ranks: { 0: { effects: { 0: { powerPercent: 100 } }, mpCost: 54 }, 1: { effects: { 0: { powerPercent: 115 } } }, 2: { effects: { 0: { powerPercent: 130 } } } } }],
+  [getClass("jester"), { dice: { maxCount: 12, maxPerTarget: 6 } }],
+  [getClass("jester").passiveSkill, { ranks: { 0: { faceWeights: { high: 1.6, low: 0.4 } } } }],
+  [getClass("paladin"), { baseMaxHp: 125 }],
+  [getSkill("lay-on-hands"), { ranks: { 0: { effects: { 0: { amount: 10, casterMaxHpPercent: 10, lowHpHealBonus: { fullBonusBelowHpPercent: 20, maxBonusPercent: 40 } } } } } }],
+  [getSkill("cross-slash"), { ranks: { 0: { effects: { 2: { durationTurns: 3 } } } } }],
+  [getSkill("vigil"), { ranks: { 0: { effects: { 2: { durationTurns: 2 }, 4: { durationTurns: 2 } } } } }],
+  [getClass("warlock").passiveSkill, { ranks: { 3: { deathSpreadChancePercentPerStack: 20 } }, stackBurst: { removeStacks: 3 } }],
+  [getSkill("blood-pact"), { hpCost: { atFullHpPercent: 10 } }],
+  [getSkill("doom"), { ranks: { 0: { effects: { 1: { overflowDamage: { maxHitsPerTarget: 2 } } } } } }],
+  [getStatusEffect("breached"), { buffsAttackerOnHit: { durationTurns: 2 }, damageTakenPercent: 8 }],
+  [getStatusEffect("riposte"), { reflectDamagePercent: 40 }],
+  [getStatusEffect("engaged"), { counterAttack: { maxCounters: 2 } }],
+  [getStatusEffect("hexed"), { maxStacks: 4 }],
+  [getStatusEffect("defiance"), { debuffsAttackerOnHit: { durationTurns: 2 } }],
+  [getStatusEffect("defiance-iii"), { debuffsAttackerOnHit: { durationTurns: 2 } }],
+  [getStatusEffect("guardian-angel"), { reviveHpPercent: 30 }],
+  [getStatusEffect("searing-light"), { maxStacks: 3 }],
+  [getStatusEffect("martyrs-grace"), { healOnHitPercent: 90 }],
+  [getStatusEffect("chilled"), { maxStacks: 2 }],
+);
 
 function unlock(character: Character, level: number, ...skillIds: string[]): void {
   character.level = level;
@@ -939,8 +967,9 @@ describe("Paladin", () => {
       resolveSkillEffect(effect, paladin, target, { log: [] });
       return target.hp - before;
     };
+    paladin.maxHp = 1000;
     const base = effect.amount! + (paladin.maxHp * effect.casterMaxHpPercent!) / 100;
-    target.maxHp = 10000;
+    target.maxHp = 1_000_000;
     expect(healAt(0.99)).toBe(Math.round(base * (1 + (40 * 0.01) / 0.8 / 100)));
     expect(healAt(0.1)).toBe(Math.round(base * 1.4));
     expect(healAt(0.6)).toBe(Math.round(base * 1.2));

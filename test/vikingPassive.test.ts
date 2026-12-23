@@ -4,8 +4,12 @@ import { resolveSkillEffect } from "../src/engine/resolver";
 import { getClass } from "../src/data/classes";
 import { getStatusEffect } from "../src/data/statusEffects";
 import { spawnMonster } from "../src/data/monsters";
-import { makeCtx, withoutDamageRolls } from "./helpers";
+import { makeCtx, withoutDamageRolls, pinData } from "./helpers";
 import type { LogEntry, SkillDefinition } from "../src/types";
+
+pinData(
+  [getClass("viking").passiveSkill, { ranks: { 1: { selfDamagePerHitMaxHPPercent: 3 } } }],
+);
 
 function attackSkill(overrides: Partial<SkillDefinition> = {}): SkillDefinition {
   return {

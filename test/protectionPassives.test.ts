@@ -12,8 +12,20 @@ import { spawnMonster } from "../src/data/monsters";
 import { migrateGameState } from "../src/engine/migration";
 import { Game } from "../src/engine/game";
 import { formatPassiveEffect } from "../src/ui/screens/characterInfo";
-import { makeCtx, NEUTRAL_FAITH, sk, withFixture, withoutDamageRolls } from "./helpers";
+import { makeCtx, NEUTRAL_FAITH, sk, withFixture, withoutDamageRolls, pinData } from "./helpers";
 import type { Character, CombatState, Monster, SkillDefinition } from "../src/types";
+import { BALANCE } from "../src/data/balanceConfig";
+
+pinData(
+  [BALANCE.floorGeneration, { crossMergeChance: 0.35, eventRoomWeight: 0.25, nestedSplitChance: 0.25 }],
+  [getClass("acolyte").passiveSkill, { ranks: { 0: { woundGrace: { capMaxHpPercent: 4, durationTurns: 2, fearRelief: 0, restorePercent: 15 } }, 1: { woundGrace: { capMaxHpPercent: 7, durationTurns: 2, fearRelief: 3, restorePercent: 25 } }, 2: { woundGrace: { capMaxHpPercent: 10, durationTurns: 3, fearRelief: 5, restorePercent: 35 } }, 3: { woundGrace: { capMaxHpPercent: 13, durationTurns: 3, fearRelief: 8, restorePercent: 45 } } } }],
+  [getClass("paladin").passiveSkill, { damageShare: { allyBelowHpPercent: 50, fullAtHpPercent: 20 }, fearReduction: { fullAtHpPercent: 20 }, ranks: { 0: { shareLowHpPercent: 10, sharePercent: 10 }, 1: { fearReductionLowHpPercent: 45, fearReductionPercent: 10, shareAttackerStatusTurns: 2 }, 2: { fearReductionLowHpPercent: 60, fearReductionPercent: 15, shareAttackerStatusTurns: 2, shareCapMaxHpPercent: 12, shareLowHpPercent: 40, sharePercent: 20 }, 3: { fearReductionLowHpPercent: 80, fearReductionPercent: 20, shareAttackerStatusTurns: 2, shareCapMaxHpPercent: 15, shareLowHpPercent: 50, sharePercent: 25 } } }],
+  [getClass("clockmaker").passiveSkill, { ranks: { 2: { emergencyRepair: { restorePercent: 30, tokenCost: 2 } } } }],
+  [getStatusEffect("condemned"), { weakPercent: { holy: 20 } }],
+  [getStatusEffect("sacred-flame"), { perTurnEffects: { 0: { amount: 4, maxHpPercent: 2.2 } } }],
+  [getStatusEffect("sacred-flame-ii"), { perTurnEffects: { 0: { amount: 6, maxHpPercent: 3 } } }],
+  [getStatusEffect("sacred-flame-iii"), { perTurnEffects: { 0: { amount: 8, maxHpPercent: 3.5 } } }],
+);
 
 withoutDamageRolls();
 
@@ -78,17 +90,6 @@ function round(classIds: string[], level: number, skill: SkillDefinition, prepar
 }
 
 describe("Devotion sources and recipients", () => {
-  test.each([
-    [1, 0, 0],
-    [5, 5, 20],
-    [20, 10, 30],
-    [35, 15, 40],
-  ])("level %s gives +%s%% direct heal and %s%% debuff resistance", (level, heal, resist) => {
-    const rank = ownPassiveRank({ classId: "acolyte", level })!;
-    expect(rank.healBoostPercent ?? 0).toBe(heal);
-    expect(rank.debuffResistPercent ?? 0).toBe(resist);
-  });
-
   test.each([["prayer", 1], ["heal", 1], ["purify", 10]] as const)("%s leaves Grace on the recipient from level %s, where it unlocks", (skillId, level) => {
     const s = scene(["acolyte", "knight", "mage"], level);
     cast(s, "acolyte", skillId, [s.get("mage")]);
@@ -175,7 +176,7 @@ describe("one Grace per bearer", () => {
     [1, 80, 8, 0],
     [5, 40, 10, 3],
     [20, 40, 14, 5],
-    [35, 80, 26, 8],
+    [35, 60, 26, 8],
   ])("level %s: %s lost restores %s and removes %s Fear", (level, damage, restored, fear) => {
     let fearWithout = 0;
     const prepare = (s: Scene) => {

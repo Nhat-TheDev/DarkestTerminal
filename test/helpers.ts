@@ -49,6 +49,41 @@ export function pickAnyAction(
   return { skillId: skill.id, targets };
 }
 
+/** A data record and the values it takes for a while, nested the way the record is. */
+export type Mock = [record: object, values: object];
+
+function mockData(record: object, values: object, undo: (() => void)[]): void {
+  const target = record as Record<string, unknown>;
+  for (const [key, value] of Object.entries(values)) {
+    const old = target[key];
+    if (old === undefined) throw new Error(`No "${key}" to mock`);
+    if (typeof value === "object" && value !== null) {
+      mockData(old as object, value, undo);
+      continue;
+    }
+    undo.push(() => (target[key] = old));
+    target[key] = value;
+  }
+}
+
+/** Puts every mock in place and returns what takes them back. */
+export function mockAll(mocks: Mock[]): () => void {
+  const undo: (() => void)[] = [];
+  const restore = () => undo.splice(0).reverse().forEach((step) => step());
+  try {
+    for (const [record, values] of mocks) mockData(record, values, undo);
+  } catch (error) {
+    restore();
+    throw error;
+  }
+  return restore;
+}
+
+/** The numbers a test file is written for, held from this call until the file ends, so a rebalance leaves its expected values alone. */
+export function pinData(...mocks: Mock[]): void {
+  afterAll(mockAll(mocks));
+}
+
 export function pinCombatBalance(values: Partial<typeof BALANCE.combat>): void {
   const saved: Partial<typeof BALANCE.combat> = {};
   beforeAll(() => {
@@ -105,3 +140,11 @@ export function withFixture(skills: any[], archetypeOver: any, body: () => void)
 
 /** The Faith at which `faithFearMultiplier` is 1, so fear numbers read as the base config. */
 export const NEUTRAL_FAITH = (100 * (BALANCE.faith.fearGainMultiplierAtZero - 1)) / (BALANCE.faith.fearGainMultiplierAtZero - BALANCE.faith.fearGainMultiplierAtFull);
+
+/** A record without its numbers, at any depth: what is left says what it does, not how much. */
+export function withoutNumbers(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutNumbers);
+  if (typeof value !== "object" || value === null) return value;
+  const kept = Object.entries(value).filter(([, v]) => typeof v !== "number").map(([k, v]) => [k, withoutNumbers(v)] as const);
+  return Object.fromEntries(kept.filter(([, v]) => typeof v !== "object" || v === null || Object.keys(v).length > 0));
+}

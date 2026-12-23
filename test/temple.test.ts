@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { BALANCE } from "../src/data/balanceConfig";
-import { CLASSES } from "../src/data/classes";
+import { CLASSES, getClass } from "../src/data/classes";
 import { RELIGIONS, religionOf } from "../src/data/religions";
 import { Game } from "../src/engine/game";
 import { getRoom } from "../src/engine/dungeon";
@@ -9,6 +9,19 @@ import { faithDecayForRoom, roundFaith } from "../src/engine/survival";
 import { bloodGift, templeActionsAvailable, templeAskBoon, templeGiveBlood, templeLeave } from "../src/engine/temple";
 import type { Character, Id } from "../src/types";
 import { withTempleChance } from "./setup";
+import { pinData } from "./helpers";
+
+pinData(
+  [BALANCE.temple, { boon: { decayMultiplier: 0.5, emphasisPercent: 15, faithCost: 20, matchingEmphasisPercent: 20, matchingRecoveryPerRoom: 0.1, matchingStatPercent: 12, recoveryPerRoom: 0.07 }, giveBlood: { matching: { faithGain: 18, hpCost: 0.5, lowFaithGain: 6, lowMinHpFraction: 0.3, minHpFraction: 0.5 }, other: { faithGain: 15, hpCost: 0.55, minHpFraction: 0.55 } } }],
+  [getClass("knight"), { baseAttack: 12, baseSpeed: 8 }],
+  [getClass("mage"), { baseMagicPower: 16 }],
+  [getClass("rogue"), { baseSpeed: 21 }],
+  [getClass("acolyte"), { baseMagicPower: 12 }],
+  [getClass("viking"), { baseAttack: 19 }],
+  [getClass("plague-doctor"), { baseMagicPower: 15 }],
+  [getClass("archer"), { baseAttack: 18 }],
+  [getClass("summoner"), { baseMagicPower: 16 }],
+);
 
 const [RELIGION_A, RELIGION_B] = RELIGIONS.map((r) => r.id) as [Id, Id];
 const classOf = (religionId: Id) => CLASSES.filter((c) => c.religionId === religionId).map((c) => c.id);

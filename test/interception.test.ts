@@ -1,11 +1,15 @@
 import { describe, test, expect } from "bun:test";
 import { startCombat, queueAction, applySkillEffects } from "../src/engine/combat";
 import { runMonsterTurn } from "../src/engine/monsterAI";
-import { getSkill, getEffectiveSkill } from "../src/data/classes";
+import { getSkill, getEffectiveSkill, getClass } from "../src/data/classes";
 import { spawnMonster } from "../src/data/monsters";
 import type { Character, CombatState, CombatantRef, Monster } from "../src/types";
 import type { EngineContext } from "../src/engine/combat";
-import { makeCtx, sk, withFixture, withoutDamageRolls } from "./helpers";
+import { makeCtx, sk, withFixture, withoutDamageRolls, pinData } from "./helpers";
+
+pinData(
+  [getClass("knight").passiveSkill, { ranks: { 0: { interceptWeakestChancePercent: 15 } } }],
+);
 
 withoutDamageRolls();
 

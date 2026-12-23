@@ -16,10 +16,21 @@ import { grantArtifactShield } from "../src/engine/artifactEffects";
 import { recomputeCharacterStats } from "../src/engine/party";
 import { BALANCE } from "../src/data/balanceConfig";
 import { getSkill } from "../src/data/classes";
-import { ARTIFACTS, formatArtifactEffect, getArtifactAtGrade } from "../src/data/artifacts";
+import { ARTIFACTS, formatArtifactEffect, getArtifactAtGrade, getArtifact } from "../src/data/artifacts";
 import { isSaveMonstersValid } from "../src/engine/save";
-import { artifactFixtures, spawnInto } from "./helpers";
+import { artifactFixtures, spawnInto, pinData } from "./helpers";
 import { resolveSkillEffect } from "../src/engine/resolver";
+
+pinData(
+  [getArtifact("small-mana-gem"), { rules: { 0: { limit: { turns: 2 }, operations: { 0: { percent: 25 } } } } }],
+  [getArtifact("stone-of-endurance"), { rules: { 0: { conditions: { 1: { turns: 2 } } } } }],
+  [getArtifact("pendant-of-calm"), { rules: { 0: { conditions: { 0: { threshold: 70 } }, operations: { 0: { amount: 5 } } } } }],
+  [getArtifact("torn-ritual-page"), { rules: { 0: { operations: { 0: { percentPerTurn: 2 } } } } }],
+  [getArtifact("worn-chalk-stub"), { rules: { 0: { operations: { 0: { cooldownTurns: 1, expiresAfterRounds: 1, outputPercent: 20 } } } } }],
+  [getArtifact("threshold-salt-pouch"), { rules: { 0: { operations: { 0: { percent: 15 } } } } }],
+  [getArtifact("hourkeepers-eye"), { upgradeProfile: { rules: { "after-turn-opening": { percent: 31.25 } } } }],
+  [BALANCE.artifacts, { damageBonusCapPercent: 100, shieldCeilingBaseHpPercent: 30 }],
+);
 
 const PARTY = ["knight", "mage", "rogue", "acolyte"];
 

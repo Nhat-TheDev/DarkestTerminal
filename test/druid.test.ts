@@ -9,7 +9,19 @@ import { rollHits, applyStatusEffectToActor, expireStatusEffect, resolveSkillEff
 import { skillEntries } from "../src/ui/state";
 import { formatPassiveEffect } from "../src/ui/screens/characterInfo";
 import type { Character, CombatantRef, Monster, StatusEffectDefinition } from "../src/types";
-import { makeCtx, spawnInto, withoutDamageRolls } from "./helpers";
+import { makeCtx, spawnInto, withoutDamageRolls, pinData } from "./helpers";
+
+pinData(
+  [getSkill("change-of-skin"), { ranks: { 0: { effects: { 0: { formChoices: { 0: { buffDurationTurns: 2 }, 1: { buffDurationTurns: 2 }, 2: { buffDurationTurns: 2 } } } } }, 1: { effects: { 0: { formChoices: { 0: { buffDurationTurns: 2 }, 1: { buffDurationTurns: 2 }, 2: { buffDurationTurns: 2 } } } } }, 2: { effects: { 0: { formChoices: { 0: { buffDurationTurns: 2 }, 1: { buffDurationTurns: 2 }, 2: { buffDurationTurns: 2 } } } } } } }],
+  [getSkill("cave-roar"), { ranks: { 2: { effects: { 1: { durationTurns: 2 } } } } }],
+  [getSkill("feral-surge"), { ranks: { 1: { effects: { 2: { durationTurns: 2 } } } } }],
+  [getSkill("thorn-tempest"), { ranks: { 0: { effects: { 2: { durationTurns: 2 }, 3: { durationTurns: 2 } } } } }],
+  [getForm("own-shape"), { statPercent: { maxHp: 100 } }],
+  [getForm("lynx"), { statPercent: { aggro: 100 } }],
+  [getStatusEffect("terrified"), { maxStacks: 2, onMaxStacks: { durationTurns: 1 } }],
+  [getStatusEffect("bark-ward"), { shield: { amount: 10, percent: 65 } }],
+  [getStatusEffect("thorn-mantle-iii"), { shield: { amount: 24, percent: 60 } }],
+);
 
 const BUFF_FAMILIES = ["clear-mind", "thick-hide", "light-feet", "stalkers-poise"];
 const SHIELD_FAMILIES = ["bark-ward", "thorn-mantle"];

@@ -8,10 +8,40 @@ import { Game } from "../src/engine/game";
 import { applyStatusEffectToActor, mitigatedOffense, removeStatusStacks, resolveSkillEffect, tickDotEffects } from "../src/engine/resolver";
 import { getMonsterSkill, spawnMonster } from "../src/data/monsters";
 import { autoResolveTargets, startCombat } from "../src/engine/combat";
-import { getClass } from "../src/data/classes";
+import { getClass, getSkill } from "../src/data/classes";
 import { characterBaseStats, recomputeAllPartyStats } from "../src/engine/party";
 import { fearGainForRound, roundFear } from "../src/engine/survival";
 import type { Character, Monster, Summon } from "../src/types";
+import { getStatusEffect } from "../src/data/statusEffects";
+import { getSummonCast } from "../src/data/summons";
+import { pinData } from "./helpers";
+
+pinData(
+  [getArtifact("charm-of-life"), { rules: { 0: { conditions: { 0: { threshold: 40 } }, operations: { 0: { percent: 15 } } } } }],
+  [getArtifact("armor-of-wholeness"), { rules: { 0: { operations: { 0: { durationTurns: 1, percent: 25 } } } } }],
+  [getArtifact("immortal-heart"), { rules: { 0: { operations: { 0: { shieldPercent: 25 } } }, 1: { operations: { 0: { percent: 25 } } } } }],
+  [getArtifact("unstable-core"), { rules: { 1: { operations: { 0: { totalDamageBonusPercent: 80 } } } }, statPackage: { maxMp: { flat: 30 } } }],
+  [getArtifact("bundle-of-undelivered-letters"), { partyFaithLossReductionPercent: 20 }],
+  [getArtifact("fused-twin-coins"), { rules: { 0: { operations: { 0: { percent: 50 } } } } }],
+  [getArtifact("waystone-shard"), { rules: { 0: { operations: { 0: { percent: 15 } } } } }],
+  [getArtifact("torn-lock-plate"), { rules: { 0: { operations: { 0: { basePercent: 1 } } } } }],
+  [getArtifact("worn-chalk-stub"), { rules: { 0: { operations: { 0: { expiresAfterRounds: 1 } } } } }],
+  [getArtifact("binding-spool"), { rules: { 0: { operations: { 0: { percent: 10 } } } }, summonActionBonus: 1 }],
+  [getArtifact("oathkeepers-buckle"), { rules: { 0: { operations: { 0: { percent: 20 } } } } }],
+  [getArtifact("ember-wick"), { rules: { 0: { operations: { 0: { faithCost: 1, refundFaith: 2, turns: 2 } } } } }],
+  [BALANCE.combat, { damageVariancePercent: 3, ultimateMultiplierByFearTier: { 3: 0.6 } }],
+  [BALANCE.faith, { decayFlatPerRoom: 1, decayPercentPerRoom: 0.03 }],
+  [getClass("knight"), { baseMaxHp: 130 }],
+  [getSkill("breach"), { ranks: { 0: { effects: { 0: { amount: 6, offenseMultiplierPercent: 70 } }, mpCost: 5 } } }],
+  [getSkill("heavy-charge"), { ranks: { 0: { effects: { 0: { amount: 21, offenseMultiplierPercent: 75 } } } } }],
+  [getSkill("sword-judgment"), { ranks: { 0: { effects: { 0: { amount: 40, offenseMultiplierPercent: 115 } } } } }],
+  [getClass("mage").passiveSkill, { ranks: { 0: { durationTurns: 2 } } }],
+  [getSkill("prayer"), { ranks: { 0: { effects: { 0: { amount: -14 } } } } }],
+  [getMonsterSkill("claw-rake"), { effects: { 0: { amount: 14, offenseMultiplierPercent: 65 } } }],
+  [getStatusEffect("riposte"), { reflectDamagePercent: 40 }],
+  [getStatusEffect("sanctified"), { perTurnEffects: { 0: { amount: 7, offenseMultiplierPercent: 40 } } }],
+  [getSummonCast("summon-goblin"), { maxActions: 3 }],
+);
 
 const PARTY = ["knight", "mage", "rogue", "acolyte"];
 

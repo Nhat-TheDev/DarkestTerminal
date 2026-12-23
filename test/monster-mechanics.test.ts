@@ -10,18 +10,32 @@ import {
   dismissOrphanedMonsterSummons,
   applySkillEffects,
 } from "../src/engine/combat";
-import { STATUS_EFFECTS } from "../src/data/statusEffects";
+import { STATUS_EFFECTS, getStatusEffect } from "../src/data/statusEffects";
 import { resolveSkillEffect, tickDotEffects } from "../src/engine/resolver";
 import { applyArtifactReflectDamage } from "../src/engine/combatHooks";
 import type { CombatantRef } from "../src/types";
-import { MONSTER_SKILLS, spawnMonster } from "../src/data/monsters";
+import { MONSTER_SKILLS, spawnMonster, getArchetype, getMonsterSkill } from "../src/data/monsters";
 import { BALANCE } from "../src/data/balanceConfig";
 import { advanceShellAfterOwnTurn } from "../src/engine/monsterShell";
 import { detonateMine, detonateStatus } from "../src/engine/combatDevices";
 import { runMonsterTurn } from "../src/engine/monsterAI";
-import { artifactFixtures, makeCtx, pickAnyAction, spawnInto, sk, withFixture } from "./helpers";
+import { artifactFixtures, makeCtx, pickAnyAction, spawnInto, sk, withFixture, pinData } from "./helpers";
 import { CLASSES, getSkill, getEffectiveSkill } from "../src/data/classes";
 import { createCharacter } from "../src/engine/party";
+import { GROWTH_WEIGHTS } from "../src/data/growthWeights";
+import { getRace } from "../src/data/monsterRaces";
+
+pinData(
+  [BALANCE.combat, { resistance: { maxPercent: 100 } }],
+  [GROWTH_WEIGHTS, { monsterGrowthWeights: { sentinel: { defense: 1.1 } } }],
+  [getRace("golem"), { profile: { statBuff: { defensePercent: 7 } }, subRaces: { 0: { profile: { resistPercent: { bleed: 100 } } } } }],
+  [getMonsterSkill("undying"), { cooldownTurns: 8, effects: { 0: { durationTurns: 3 } } }],
+  [getMonsterSkill("grave-communion"), { effects: { 0: { maxHpPercent: 45 } } }],
+  [getArchetype("ancient-golem"), { baseDefense: 2 }],
+  [getStatusEffect("riposte"), { reflectDamagePercent: 40 }],
+  [getStatusEffect("stone-shell"), { perTurnEffects: { 0: { minPercent: 20 } }, shield: { percent: 250 } }],
+  [getStatusEffect("exposed-stone"), { perTurnEffects: { 0: { minPercent: -50 } } }],
+);
 
 function bossFight(seed = 1) {
   const { ctx } = makeCtx(seed);
@@ -384,6 +398,7 @@ describe("breakable shell", () => {
     test(`a reflect hits Stone Shell before HP with ${remaining} shield left`, () => {
       const { ctx } = makeCtx();
       const boss = spawnMonster("ancient-golem", 90, { tier: "boss" });
+      boss.defense = 144;
       ctx.monsters.push(boss);
       const { log } = startCombat("r1", [boss.id], ctx, true);
       const paladin = createCharacter("paladin", "Paladin", CLASSES.find(c => c.id === "paladin")!, 5);

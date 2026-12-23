@@ -3,7 +3,7 @@ import { COMBAT_FX, getBasicAttackVisual, getReactionVisual, validateEffectAnima
 import { applySkillEffects, autoResolveTargets, commandedSkill, queueAction, queueCommand, resolveRound, snapshotCombatants, spawnAdditionalSummon, startCombat, withBasicAttackOverride } from "../src/engine/combat";
 import { noteDotEffect, noteSkillTarget, runInSession, runTicksInSession } from "../src/engine/logSession";
 import { applyStatusEffectToActor, expireStatusEffect, isHelpfulStatusEffect, resolveSkillEffect, tickDotEffects } from "../src/engine/resolver";
-import { CLASSES, getSkill, getEffectiveSkill } from "../src/data/classes";
+import { CLASSES, getSkill, getEffectiveSkill, getClass } from "../src/data/classes";
 import { MONSTER_SKILLS, MONSTER_ARCHETYPES, spawnMonster } from "../src/data/monsters";
 import { SUMMON_SKILLS, SUMMON_ARCHETYPES, getSummonArchetype } from "../src/data/summons";
 import { ITEMS } from "../src/data/items";
@@ -11,7 +11,7 @@ import { getAbility } from "../src/data/abilities";
 import { ARTIFACTS } from "../src/data/artifacts";
 import { STATUS_EFFECTS } from "../src/data/statusEffects";
 import type { LogEntry, SkillEffect } from "../src/types";
-import { artifactFixtures, makeCtx, spawnInto } from "./helpers";
+import { artifactFixtures, makeCtx, spawnInto, pinData } from "./helpers";
 import { HIT_BEAT_TICKS, IMPACT_TICKS, RevealQueue } from "../src/ui/revealQueue";
 import { paintCombatFx, sideCombatFxAnchors, type CombatFxAnchor } from "../src/ui/combatFx";
 import { RGBA, type TextChunk, type TextRenderable } from "@opentui/core";
@@ -25,6 +25,14 @@ import { clearSlot, gameFromSave, loadSave, saveRun } from "../src/engine/save";
 import { getRoom } from "../src/engine/dungeon";
 import { MIN_TERMINAL_WIDTH, SLOT_GAP, SLOT_WIDTH, UNIT_BLOCK_HEIGHT } from "../src/ui/layout";
 import { spriteForClass, spriteForMonster, spriteForSummon } from "../src/ui/sprites";
+import { BALANCE } from "../src/data/balanceConfig";
+import { getRace } from "../src/data/monsterRaces";
+
+pinData(
+  [BALANCE.combat, { resistance: { maxPercent: 100 } }],
+  [getClass("ninja").passiveSkill, { ranks: { 3: { maxClones: 3 } } }],
+  [getRace("slime"), { subRaces: { 1: { profile: { resistPercent: { poison: 100 } } } } }],
+);
 
 const summonLabel = (summon: { archetypeId: string }): string => getSummonArchetype(summon.archetypeId).abbr;
 

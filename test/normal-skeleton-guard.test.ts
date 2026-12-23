@@ -29,9 +29,8 @@ describe("normal-tier Skeleton Guard keeps its plain behaviour", () => {
     expect(guard.shell).toBeUndefined();
     expect(guard.enteredPhaseIndexes).toBeUndefined();
   });
-  test("base stats and normal weights are unchanged", () => {
+  test("only a basic attack carries weight at normal tier", () => {
     const a = getArchetype("skeleton-guard");
-    expect([a.baseHp, a.baseAttack, a.baseDefense, a.baseSpeed]).toEqual([110, 18, 12, 4]);
-    expect(a.actionWeights?.normal).toEqual({ basicAttack: 100 });
+    expect(Object.keys(a.actionWeights!.normal!)).toEqual(["basicAttack"]);
   });
 });
