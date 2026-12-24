@@ -1,4 +1,4 @@
-import type { BossTelegraph, Id, MonsterAiPredicate, MonsterAiRule, MonsterArchetype, Monster, MonsterTier, SkillDefinition } from "../types";
+import type { BossTelegraph, Id, MonsterAiPredicate, MonsterAiRule, MonsterArchetype, MonsterGrowthWeights, Monster, MonsterTier, SkillDefinition } from "../types";
 import monstersJson from "../../data/monsters.json";
 import monsterSkillsJson from "../../data/monster-skills.json";
 import {
@@ -14,7 +14,7 @@ import { t } from "./strings";
 import { assertRaceDataConsistent, resolveRaceProfile } from "./monsterRaces";
 import { STATUS_EFFECTS, assertRankWeights } from "./statusEffects";
 
-import { GROWTH_WEIGHTS } from "./growthWeights";
+import { GROWTH_WEIGHTS, MONSTER_TYPE_WEIGHT_SUM } from "./growthWeights";
 
 export const MONSTER_ARCHETYPES = monstersJson as unknown as MonsterArchetype[];
 
@@ -24,6 +24,20 @@ export function getArchetype(id: string): MonsterArchetype {
   const found = MONSTER_ARCHETYPES.find((m) => m.id === id);
   if (!found) throw new Error(`Unknown monster archetype: ${id}`);
   return found;
+}
+
+export const MONSTER_TYPE_MULTIPLIER = GROWTH_WEIGHTS.monsterGrowthWeights;
+
+/** The part of the growth total left for attack, defense and max HP once speed and accuracy, which never grow, take their shares. */
+function growingShare(archetype: MonsterArchetype): number {
+  const { monsterGrowthTotal, fixedStatRates } = GROWTH_WEIGHTS;
+  return monsterGrowthTotal - archetype.baseSpeed / fixedStatRates.speed - archetype.baseAccuracy / fixedStatRates.accuracy;
+}
+
+export function archetypeGrowthWeights(archetype: MonsterArchetype): MonsterGrowthWeights {
+  const type = MONSTER_TYPE_MULTIPLIER[archetype.monsterType];
+  const scale = growingShare(archetype) / MONSTER_TYPE_WEIGHT_SUM;
+  return { attack: type.attack * scale, defense: type.defense * scale, maxHp: type.maxHp * scale };
 }
 
 export function getBossTelegraph(archetype: MonsterArchetype, barIndex = 0): BossTelegraph | undefined {
@@ -61,6 +75,9 @@ export function assertMonsterDataConsistent(archetypes: MonsterArchetype[]): voi
     }
     if (!Number.isInteger(archetype.baseAccuracy) || archetype.baseAccuracy < 0) {
       throw new Error(`data/monsters.json: "${archetype.id}" needs a "baseAccuracy" that is a non-negative whole number`);
+    }
+    if (!(growingShare(archetype) > 0)) {
+      throw new Error(`data/monsters.json: "${archetype.id}" has "baseSpeed" and "baseAccuracy" that use up "monsterGrowthTotal" (data/growth-weights.json)`);
     }
     for (const role of archetype.roles) {
       if (!validTiers.includes(role)) {
@@ -283,8 +300,6 @@ let monsterCounter = 0;
 const TIER_MULTIPLIER = { elite: ELITE_MULTIPLIER, boss: BOSS_MULTIPLIER };
 const TIER_NAME_SUFFIX = { elite: t("monster.eliteNameSuffix"), boss: t("monster.bossNameSuffix") };
 
-export const MONSTER_TYPE_MULTIPLIER = GROWTH_WEIGHTS.monsterGrowthWeights;
-
 export function spawnMonster(archetypeId: string, floorDepth: number, opts?: { tier?: MonsterTier }): Monster {
   const archetype = getArchetype(archetypeId);
   const tier: MonsterTier = opts?.tier ?? "normal";
@@ -292,13 +307,13 @@ export function spawnMonster(archetypeId: string, floorDepth: number, opts?: { t
     throw new Error(`Cannot spawn "${archetypeId}" as "${tier}" — roles are [${archetype.roles.join(",")}]`);
   }
   const tierMultiplier = tier === "elite" || tier === "boss" ? TIER_MULTIPLIER[tier] : undefined;
-  const typeMultiplier = MONSTER_TYPE_MULTIPLIER[archetype.monsterType];
+  const growthWeights = archetypeGrowthWeights(archetype);
   const race = resolveRaceProfile(archetype.race, archetype.subRace, archetype.traitIds ?? []);
   const depthBonus = monsterDepthBuffPercent(floorDepth);
 
-  const weightedGrowthMaxHp = monsterGrowthBonus("maxHp", floorDepth, typeMultiplier.maxHp);
-  const weightedGrowthAttack = monsterGrowthBonus("attack", floorDepth, typeMultiplier.attack);
-  const weightedGrowthDefense = monsterGrowthBonus("defense", floorDepth, typeMultiplier.defense);
+  const weightedGrowthMaxHp = monsterGrowthBonus("maxHp", floorDepth, growthWeights.maxHp);
+  const weightedGrowthAttack = monsterGrowthBonus("attack", floorDepth, growthWeights.attack);
+  const weightedGrowthDefense = monsterGrowthBonus("defense", floorDepth, growthWeights.defense);
   const scaledExp = archetype.expReward + Math.floor(floorDepth * EXP_REWARD_DEPTH_RATE);
 
   const maxHp = Math.round(

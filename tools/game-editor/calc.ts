@@ -1,6 +1,6 @@
 import { CLASSES, getClass, getSkill, getEffectiveSkill } from "../../src/data/classes";
 import { GROWTH_WEIGHTS } from "../../src/data/growthWeights";
-import { MONSTER_ARCHETYPES, GUARD_ROOM_ARCHETYPES, getArchetype, spawnMonster, getMonsterSkill, MONSTER_SKILLS, MONSTER_TYPE_MULTIPLIER } from "../../src/data/monsters";
+import { MONSTER_ARCHETYPES, GUARD_ROOM_ARCHETYPES, getArchetype, spawnMonster, getMonsterSkill, MONSTER_SKILLS, MONSTER_TYPE_MULTIPLIER, archetypeGrowthWeights } from "../../src/data/monsters";
 import { resolveRaceProfile } from "../../src/data/monsterRaces";
 import {
   growthBonus,
@@ -35,10 +35,6 @@ export function badInput(message: string): { error: string } {
   return { error: message };
 }
 
-/** Hand-picked: speed and accuracy have no growth curve to derive a rate from. */
-const BALANCE_POINTS_SPEED_RATE = 12;
-const BALANCE_POINTS_ACCURACY_RATE = 12;
-
 function balancePointsRate(stat: GrowthStat): number {
   return growthBonus(stat, 2);
 }
@@ -50,13 +46,13 @@ export function characterBalancePoints(base: { attack: number; defense: number; 
     base.maxHp / balancePointsRate("maxHp") +
     base.maxMp / balancePointsRate("maxMp") +
     base.magicPower / balancePointsRate("magicPower") +
-    base.speed / BALANCE_POINTS_SPEED_RATE +
-    base.accuracy / BALANCE_POINTS_ACCURACY_RATE
+    base.speed / GROWTH_WEIGHTS.fixedStatRates.speed +
+    base.accuracy / GROWTH_WEIGHTS.fixedStatRates.accuracy
   );
 }
 
 export function monsterBalancePoints(base: { attack: number; defense: number; hp: number; speed: number; accuracy: number }): number {
-  return base.attack / balancePointsRate("attack") + base.defense / balancePointsRate("defense") + base.hp / balancePointsRate("maxHp") + base.speed / BALANCE_POINTS_SPEED_RATE + base.accuracy / BALANCE_POINTS_ACCURACY_RATE;
+  return base.attack / balancePointsRate("attack") + base.defense / balancePointsRate("defense") + base.hp / balancePointsRate("maxHp") + base.speed / GROWTH_WEIGHTS.fixedStatRates.speed + base.accuracy / GROWTH_WEIGHTS.fixedStatRates.accuracy;
 }
 
 export function getCatalog() {
@@ -88,8 +84,8 @@ export function getCatalog() {
     levelGrowth: {
       maxLevel: MAX_LEVEL,
       balancePointRates: Object.fromEntries(GROWTH_STATS.map((stat) => [stat, balancePointsRate(stat)])),
-      balancePointSpeedRate: BALANCE_POINTS_SPEED_RATE,
-      balancePointAccuracyRate: BALANCE_POINTS_ACCURACY_RATE,
+      balancePointSpeedRate: GROWTH_WEIGHTS.fixedStatRates.speed,
+      balancePointAccuracyRate: GROWTH_WEIGHTS.fixedStatRates.accuracy,
       eliteMultiplier: ELITE_MULTIPLIER,
       bossMultiplier: BOSS_MULTIPLIER,
       expRewardDepthRate: EXP_REWARD_DEPTH_RATE,
@@ -186,7 +182,7 @@ export interface MonsterComputation {
   /** Added to `base` before tier, depth buff and race scale the total. */
   growthBonusWeighted: { maxHp: number; attack: number; defense: number };
   monsterType: MonsterArchetype["monsterType"];
-  typeMultiplier: { maxHp: number; attack: number; defense: number };
+  growthWeights: { maxHp: number; attack: number; defense: number };
   multiplier: { maxHp: number; attack: number; defense: number; exp: number } | null;
   /** Applied after growth/type/tier, per stat via depthBuffStatCoefficients; 0 before the first bracket floor. */
   depthBuffPercent: number;
@@ -224,6 +220,7 @@ export function computeMonster(archetypeId: string, depth: number, tier: Monster
   const monster = spawnMonster(archetypeId, depth, tier === "normal" ? undefined : { tier });
   const multiplier = tier === "elite" ? ELITE_MULTIPLIER : tier === "boss" ? BOSS_MULTIPLIER : null;
   const race = resolveRaceProfile(archetype.race, archetype.subRace, archetype.traitIds ?? []);
+  const growthWeights = archetypeGrowthWeights(archetype);
 
   return {
     archetypeId,
@@ -233,12 +230,12 @@ export function computeMonster(archetypeId: string, depth: number, tier: Monster
     balancePoints: monsterBalancePoints({ attack: archetype.baseAttack, defense: archetype.baseDefense, hp: archetype.baseHp, speed: archetype.baseSpeed, accuracy: archetype.baseAccuracy }),
     growthBonus: { maxHp: growthBonusForDepth("maxHp", depth), attack: growthBonusForDepth("attack", depth), defense: growthBonusForDepth("defense", depth) },
     growthBonusWeighted: {
-      maxHp: monsterGrowthBonus("maxHp", depth, MONSTER_TYPE_MULTIPLIER[archetype.monsterType].maxHp),
-      attack: monsterGrowthBonus("attack", depth, MONSTER_TYPE_MULTIPLIER[archetype.monsterType].attack),
-      defense: monsterGrowthBonus("defense", depth, MONSTER_TYPE_MULTIPLIER[archetype.monsterType].defense),
+      maxHp: monsterGrowthBonus("maxHp", depth, growthWeights.maxHp),
+      attack: monsterGrowthBonus("attack", depth, growthWeights.attack),
+      defense: monsterGrowthBonus("defense", depth, growthWeights.defense),
     },
     monsterType: archetype.monsterType,
-    typeMultiplier: MONSTER_TYPE_MULTIPLIER[archetype.monsterType],
+    growthWeights,
     multiplier,
     depthBuffPercent: monsterDepthBuffPercent(depth),
     depthBuffStatCoefficients: MONSTER_DEPTH_BUFF_STAT_COEFFICIENTS,

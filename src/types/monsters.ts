@@ -67,7 +67,7 @@ export type AttackRange = "melee" | "ranged";
 /** A key of `targeting.profiles` in `data/balance-config.json`. `"defensive"` also turns on the normal-tier low-HP self-skill branch (`runMonsterTurn`). */
 export type MonsterAiPattern = string;
 
-/** Its `monsterGrowthWeights` multipliers sum to 3. */
+/** Its `monsterGrowthWeights` sum to 3 and split what a monster's speed and accuracy leave of `monsterGrowthTotal`. */
 export type MonsterType = "balanced" | "tanky" | "armored" | "striker" | "glass" | "bruiser" | "sentinel";
 
 export interface RaceProfile {

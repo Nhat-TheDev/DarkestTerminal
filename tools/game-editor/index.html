@@ -1374,8 +1374,8 @@ function buildOverviewCards(charData, monData, tier, avgBalancePoints, tierAvgIn
     el("p", {
       class: "hint",
       text:
-        `Order applied (matches spawnMonster in src/data/monsters.ts): (Base + Growth weighted) × tier mult × depth buff × race buff, rounded once at the end — monsterType's weight scales only the growth curve, never Base, the same rule a class's growth weight follows for characters. ` +
-        `Type "${monData.monsterType}" weight: attack ×${fmt(monData.typeMultiplier.attack, 2)}, defense ×${fmt(monData.typeMultiplier.defense, 2)}, maxHp ×${fmt(monData.typeMultiplier.maxHp, 2)}. ` +
+        `Order applied (matches spawnMonster in src/data/monsters.ts): (Base + Growth weighted) × tier mult × depth buff × race buff, rounded once at the end — the growth weight scales only the growth curve, never Base, the same rule a class's growth weight follows for characters. ` +
+        `Growth weights (type "${monData.monsterType}", after speed and accuracy take their shares): attack ×${fmt(monData.growthWeights.attack, 2)}, defense ×${fmt(monData.growthWeights.defense, 2)}, maxHp ×${fmt(monData.growthWeights.maxHp, 2)}. ` +
         `Depth buff at floor ${monData.depth}: +${fmt(monData.depthBuffPercent)}% (attack ×${fmt(monData.depthBuffStatCoefficients.attack, 2)}, defense ×${fmt(monData.depthBuffStatCoefficients.defense, 2)}, maxHp ×${fmt(monData.depthBuffStatCoefficients.maxHp, 2)} coefficient — data/level-growth.json's monsterDepthBuff* fields). ` +
         `Race/subRace/traits buff: attack ${signedPct(monData.raceStatBuffPercent.attack)}, defense ${signedPct(monData.raceStatBuffPercent.defense)}, maxHp ${signedPct(monData.raceStatBuffPercent.maxHp)} (data/monster-races.json + data/monster-traits.json). ` +
         `EXP reward on kill: ${monData.final.expReward}. To edit base stats, exp reward, action weights or coin drop, use the Rebalance — Char & Monster tab.`,

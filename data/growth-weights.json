@@ -136,6 +136,11 @@
       "accuracy": 1
     }
   },
+  "monsterGrowthTotal": 5,
+  "fixedStatRates": {
+    "speed": 12,
+    "accuracy": 12
+  },
   "monsterGrowthWeights": {
     "balanced": {
       "attack": 1,

@@ -128,9 +128,19 @@ export interface GrowthWeights {
   accuracy: number;
 }
 
+export interface MonsterGrowthWeights {
+  attack: number;
+  defense: number;
+  maxHp: number;
+}
+
 export interface GrowthWeightsData {
   classGrowthWeights: Record<Id, GrowthWeights>;
-  monsterGrowthWeights: Record<MonsterType, { attack: number; defense: number; maxHp: number }>;
+  /** What a monster spends on growth: the shares of its speed and accuracy, then attack, defense and max HP. */
+  monsterGrowthTotal: number;
+  /** Points of a stat that never grows worth one growth weight, and one Balance Point. */
+  fixedStatRates: { speed: number; accuracy: number };
+  monsterGrowthWeights: Record<MonsterType, MonsterGrowthWeights>;
 }
 
 /** A unit's chip label and color in the party and enemy panels. */

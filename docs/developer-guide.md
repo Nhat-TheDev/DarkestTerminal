@@ -327,7 +327,7 @@ of the code doesn't need to know the data comes from JSON.
 | `data/sprites.json` | Pixel art (character grid and palette) for each class, player summon (`summons`), form (`forms`), and monster role (normal→`monsters`, elite→`elites`, boss→`bosses`; guard-only ships elite+boss only, final boss ships boss only) | `src/ui/sprites.ts` |
 | `data/strings.json` | All text displayed in the UI. `{{name}}` inserts a value; `{{name\|one\|many}}` writes `one` when that value is 1 and `many` otherwise, so a count reads "1 turn" / "2 turns" | `src/data/strings.ts` |
 | `data/abilities.json` | Player-purchasable abilities (ability-buyback screen) | `src/data/abilities.ts` |
-| `data/growth-weights.json` | Per-class `growthWeights` multipliers layered on top of the shared level-growth curve, plus the share of the total that `speed` and `accuracy` take without growing | `src/data/growthWeights.ts` |
+| `data/growth-weights.json` | Per-class `growthWeights` multipliers layered on top of the shared level-growth curve, plus the share of the total that `speed` and `accuracy` take without growing; the same for monsters, by type | `src/data/growthWeights.ts` |
 | `data/monster-races.json` | Race/subRace resist/weak profiles referenced by monster archetypes | `src/data/monsterRaces.ts` |
 | `data/monster-traits.json` | Trait-level resist/weak modifiers composed into a monster's resolved race profile | `src/data/monsterRaces.ts` |
 | `data/summons.json` | Summon archetypes (stats, `speed`, passive behavior) and casts (a skill's per-rank stats, lifetime, death burst) spawned by summon skills | `src/data/summons.ts` |
