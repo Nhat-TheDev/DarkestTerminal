@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { t } from "../src/data/strings";
 import { validateArtifactCatalog } from "../src/data/artifactRules";
 import { ARTIFACTS, formatArtifactEffect, getArtifact, getArtifactAtGrade } from "../src/data/artifacts";
 import { findLongDecimals } from "../tools/random-play/checks";
@@ -100,8 +101,8 @@ test("the complete base catalog matches the tier, stat, curse and Forge eligibil
   expect(ARTIFACTS.map((artifact) => artifact.rarity).reduce((counts, tier) => {
     counts[tier] = (counts[tier] ?? 0) + 1;
     return counts;
-  }, {} as Record<string, number>)).toEqual({ common: 18, rare: 34, unique: 35, epic: 14 });
-  expect(ARTIFACTS.filter((artifact) => artifact.statPackage)).toHaveLength(74);
+  }, {} as Record<string, number>)).toEqual({ common: 18, rare: 35, unique: 36, epic: 14 });
+  expect(ARTIFACTS.filter((artifact) => artifact.statPackage)).toHaveLength(76);
   expect(ARTIFACTS.filter((artifact) => artifact.isCursed)).toHaveLength(8);
   expect(ARTIFACTS.filter((artifact) => artifact.forgeExclusion)).toHaveLength(31);
   expect(ARTIFACTS.filter((artifact) => artifact.forgeExclusion === "specialist")).toHaveLength(9);
@@ -109,6 +110,32 @@ test("the complete base catalog matches the tier, stat, curse and Forge eligibil
   expect(ARTIFACTS.some((artifact) => artifact.forgeExclusion && artifact.upgradeProfile)).toBe(false);
   for (const artifact of ARTIFACTS) {
     if (artifact.upgradeProfile) expect(getArtifactAtGrade(artifact.id, 1)).not.toEqual(artifact);
+  }
+});
+
+test("a whole accuracy amount in a stat package is accepted and a fractional one refused", () => {
+  const artifact = structuredClone(getArtifact("iron-gauntlet"));
+  delete artifact.upgradeProfile;
+  artifact.statPackage = { accuracy: 3 };
+  expect(() => validateArtifactCatalog([artifact])).not.toThrow();
+  artifact.statPackage = { accuracy: 2.5 };
+  expect(() => validateArtifactCatalog([artifact])).toThrow(/accuracy/i);
+});
+
+test("a forged accuracy artifact gives more accuracy", () => {
+  const artifacts = ARTIFACTS.filter((artifact) => artifact.statPackage?.accuracy);
+  expect(artifacts.length).toBeGreaterThan(0);
+  for (const artifact of artifacts) {
+    expect(getArtifactAtGrade(artifact.id, 1).statPackage?.accuracy as number, artifact.id).toBeGreaterThan(artifact.statPackage!.accuracy as number);
+  }
+});
+
+test("a full-HP damage line names paid magic only when the rule does", () => {
+  const rulesWith = (paid: "magic" | undefined) => ARTIFACTS.flatMap((artifact) => (artifact.rules ?? []).flatMap((rule) =>
+    rule.operations.flatMap((op) => op.kind === "targetOffense" && op.gate === "fullHp" && op.paid === paid ? [{ artifact, percent: op.percent }] : [])));
+  for (const [key, found] of [["artifact.fullHpOffense", rulesWith("magic")], ["artifact.fullHpOffenseAny", rulesWith(undefined)]] as const) {
+    expect(found.length, key).toBeGreaterThan(0);
+    for (const { artifact, percent } of found) expect(formatArtifactEffect(artifact), artifact.id).toContain(t(key, { percent }));
   }
 });
 

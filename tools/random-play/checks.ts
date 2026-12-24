@@ -46,7 +46,7 @@ export function findInvariantViolations(state: GameState, ctx: EngineContext): F
   };
 
   for (const c of state.party) {
-    for (const key of ["hp", "maxHp", "mp", "maxMp", "attack", "defense", "magicPower", "aggro", "speed"] as const) checkNumber(`character.${key}`, c[key]);
+    for (const key of ["hp", "maxHp", "mp", "maxMp", "attack", "defense", "magicPower", "aggro", "speed", "accuracy"] as const) checkNumber(`character.${key}`, c[key]);
     checkNumber("character.survival.fear", c.survival.fear);
     checkPool("character hp", c.hp, c.maxHp);
     checkPool("character mp", c.mp, c.maxMp);

@@ -4,7 +4,7 @@ import { getSummonCast } from "../data/summons";
 import { t } from "../data/strings";
 import type { Character, CombatState, LogEntry, Monster, SkillDefinition, SkillEffect, Summon } from "../types";
 import { hasStunningStatus, type EngineContext } from "./combatRefs";
-import { rollDebuffResist } from "./combatHits";
+import { rollDebuffResist, withAccuracyBonus } from "./combatHits";
 import { expireSummonIfDone, ownedClones, spawnAdditionalSummon } from "./combatSummons";
 import { damageMultiplierFor, offensiveStatFor } from "./damageMath";
 import { noteAffected, noteSkillTarget } from "./logSession";
@@ -52,9 +52,10 @@ export function resolveEchoes(source: Character, skill: SkillDefinition, draw: E
 function applyEchoStatuses(clone: Summon, skill: SkillDefinition, statuses: SkillEffect[], scalePercent: number, target: Monster, ctx: EngineContext, log: LogEntry[]): void {
   for (const status of statuses) {
     if (!isActorAlive(target)) return;
-    const effect = { ...status, chance: ((status.chance ?? 1) * scalePercent) / 100 };
+    const scaled = { ...status, chance: ((status.chance ?? 1) * scalePercent) / 100 };
+    const effect = withAccuracyBonus(scaled, clone, target, false, ctx);
     const resist = rollDebuffResist(effect, target, true, ctx, log);
-    if (resist === null ? !ctx.rng.chance(effect.chance) : resist !== "landed") continue;
+    if (resist === null ? !ctx.rng.chance(effect.chance!) : resist !== "landed") continue;
     resolveSkillEffect(effect, clone, target, { log, isMagic: skill.isMagic });
   }
 }

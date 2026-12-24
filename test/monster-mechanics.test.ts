@@ -27,11 +27,11 @@ import { getRace } from "../src/data/monsterRaces";
 
 pinData(
   [BALANCE.combat, { resistance: { maxPercent: 100 } }],
-  [GROWTH_WEIGHTS, { monsterGrowthWeights: { sentinel: { defense: 1.1 } } }],
+  [GROWTH_WEIGHTS, { monsterGrowthTotal: 5, fixedStatRates: { speed: 12, accuracy: 12 }, monsterGrowthWeights: { sentinel: { defense: 1.1 } } }],
   [getRace("golem"), { profile: { statBuff: { defensePercent: 7 } }, subRaces: { 0: { profile: { resistPercent: { bleed: 100 } } } } }],
   [getMonsterSkill("undying"), { cooldownTurns: 8, effects: { 0: { durationTurns: 3 } } }],
   [getMonsterSkill("grave-communion"), { effects: { 0: { maxHpPercent: 45 } } }],
-  [getArchetype("ancient-golem"), { baseDefense: 2 }],
+  [getArchetype("ancient-golem"), { baseDefense: 2, baseSpeed: 5, baseAccuracy: 11 }],
   [getStatusEffect("riposte"), { reflectDamagePercent: 40 }],
   [getStatusEffect("stone-shell"), { perTurnEffects: { 0: { minPercent: 20 } }, shield: { percent: 250 } }],
   [getStatusEffect("exposed-stone"), { perTurnEffects: { 0: { minPercent: -50 } } }],

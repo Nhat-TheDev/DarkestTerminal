@@ -8,13 +8,13 @@
 
 ### Scaling formula by floor depth (`floorDepth`, floor 1 = depth 1)
 
-Current implementation: `monsterGrowthBonus(stat, floorDepth, typeWeight)` (`src/data/levelGrowth.ts`), which is `growthBonusForDepth(stat, floorDepth)` times the archetype's type weight below, using the same tapered curve as characters — see `06-level-system.md` **§6.3/§6.6**. `speed = baseSpeed` (does not scale with floor).
+Current implementation: `monsterGrowthBonus(stat, floorDepth, typeWeight)` (`src/data/levelGrowth.ts`), which is `growthBonusForDepth(stat, floorDepth)` times the archetype's type weight below, using the same tapered curve as characters — see `06-level-system.md` **§6.3/§6.6**. `speed = baseSpeed` (does not scale with floor). `baseAccuracy` does not scale either and is not copied onto the instance: it is read from the archetype, the same at every tier.
 
 This is the archetype → instance formula, used when spawning monsters into `Room.monsterIds`; the `attack/defense/hp/maxHp/speed` fields on a `Monster` are always the resolved values — the formula itself is never stored.
 
 ### Monster type (`MonsterType`) — stat-budget archetype
 
-Every `MonsterArchetype` carries a fixed `monsterType`, mirroring how a character class's `growthWeights` (§6.8) reshapes its stat budget. Each type has a per-stat weight `{ attack, defense, maxHp }` in `data/growth-weights.json` → `monsterGrowthWeights` (loaded as `MONSTER_TYPE_MULTIPLIER`, `src/data/monsters.ts`), summing to **3** — the 3-stat equivalent of a class's budget summing to 5 across its 5 weighted stats. Check the JSON directly for the current type list and values rather than trusting a hand-copied table here — it drifts the moment `monsterGrowthWeights` is retuned.
+Every `MonsterArchetype` carries a fixed `monsterType`, mirroring how a character class's `growthWeights` (§6.8) reshapes its stat budget. Each type has a per-stat weight `{ attack, defense, maxHp }` in `data/growth-weights.json` → `monsterGrowthWeights` (loaded as `MONSTER_TYPE_MULTIPLIER`, `src/data/monsters.ts`), always summing to 3, so a type is a shape and not a size. Check the JSON directly for the current type list and values rather than trusting a hand-copied table here — it drifts the moment `monsterGrowthWeights` is retuned.
 
 <!-- docs:begin monsterTypeWeights -->
 *Generated from `data/growth-weights.json` (`monsterGrowthWeights`) by `bun run docs:sync`. Do not edit.*
@@ -30,6 +30,15 @@ Every `MonsterArchetype` carries a fixed `monsterType`, mirroring how a characte
 | `sentinel` | 0.7 | 1.1 | 1.2 |
 <!-- docs:end -->
 
+The size comes from the archetype's own speed and accuracy. Neither grows with depth, so each takes a share of the growth total first and the type splits what is left (`archetypeGrowthWeights`, `src/data/monsters.ts`):
+
+```
+left         = monsterGrowthTotal − baseSpeed/fixedStatRates.speed − baseAccuracy/fixedStatRates.accuracy
+weight[stat] = type weight[stat] × left / 3
+```
+
+`monsterGrowthTotal` and `fixedStatRates` are in `data/growth-weights.json`; the rates are the ones Balance Points use. A slow, inaccurate monster therefore grows more than a fast, accurate one of the same type, the same trade a class makes (§6.8). The weights are worked out from the base stats each time a monster spawns, so changing `baseSpeed` or `baseAccuracy` moves its growth too. An archetype whose shares use up the whole total is refused at load.
+
 What each type is for:
 
 - `tanky` — high HP
@@ -39,7 +48,7 @@ What each type is for:
 - `bruiser` — attack + HP, low defense
 - `sentinel` — defense + HP, low attack
 
-Same rule as `growthWeights` for characters (§6.4/§6.8): the type weight scales **only the per-depth growth increment**, never `baseX` — `round(growthBonusForDepth(stat, floorDepth) × monsterType's weight)` (`monsterGrowthBonus`, `src/data/levelGrowth.ts`), added back onto `baseX` afterward. `eliteMultiplier`/`bossMultiplier` (§6.5), the depth-buff, and race/subRace/traits `statBuff` are the ones that scale the *entire* `base + weighted growth` total in `spawnMonster()`, and they stack multiplicatively with each other. `speed` and `expReward` are unaffected by `monsterType`.
+Same rule as `growthWeights` for characters (§6.4/§6.8): the growth weight scales **only the per-depth growth increment**, never `baseX` — `round(growthBonusForDepth(stat, floorDepth) × weight[stat])` (`monsterGrowthBonus`, `src/data/levelGrowth.ts`), added back onto `baseX` afterward. `eliteMultiplier`/`bossMultiplier` (§6.5), the depth-buff, and race/subRace/traits `statBuff` are the ones that scale the *entire* `base + weighted growth` total in `spawnMonster()`, and they stack multiplicatively with each other. `speed` and `expReward` are unaffected by `monsterType`.
 
 Current per-archetype assignment: `data/monsters.json` field `monsterType` — check the JSON directly rather than trusting an enumeration here.
 
@@ -412,15 +421,15 @@ Skeleton Guard (triple-role, shared with regular combat) plus the archetypes wit
 
 ### Monster Balance Points
 
-Extends the char "Base stats balancing formula (Balance Points)" (`01-class-skill.md`) to monster archetypes, using the same `speed` term the char formula has — neither char nor monster `speed` scales with level/floor depth (see "Scaling formula by floor depth" above), so there's no `tier1` growth rate to derive a conversion constant from the way `attack`/`defense`/`maxHp` do; both use the same hand-picked `speedRate` instead.
+Extends the char "Base stats balancing formula (Balance Points)" (`01-class-skill.md`) to monster archetypes, using the same `speed` and `accuracy` terms the char formula has — neither scales with level/floor depth (see "Scaling formula by floor depth" above), so there's no `tier1` growth rate to derive a conversion constant from the way `attack`/`defense`/`maxHp` do; both formulas use the same hand-picked `speedRate` and `accuracyRate` instead.
 
 **Formula**:
 
 ```
-MonsterBalancePoints = baseAttack/tier1.attack + baseDefense/tier1.defense + baseHp/tier1.maxHp + baseSpeed/speedRate
+MonsterBalancePoints = baseAttack/tier1.attack + baseDefense/tier1.defense + baseHp/tier1.maxHp + baseSpeed/speedRate + baseAccuracy/accuracyRate
 ```
 
-using the same `tier1` rates as the char formula (`data/level-growth.json` → `tiers[0]`), plus `speedRate`, a hand-picked constant in `tools/game-editor/calc.ts` (not derived from any growth table; there isn't a `tier1`-equivalent for speed to derive one from). It sits a little above the pooled average `baseSpeed` across every monster archetype and character class (`data/monsters.json`, `data/classes.json`). `maxMp`/`magicPower` terms from the char formula are dropped entirely (not set to 0) since monster archetypes don't carry those stats.
+using the same `tier1` rates as the char formula (`data/level-growth.json` → `tiers[0]`), plus `speedRate`, a hand-picked constant (`fixedStatRates.speed` in `data/growth-weights.json`, not derived from any growth table; there isn't a `tier1`-equivalent for speed to derive one from), and `accuracyRate` (`fixedStatRates.accuracy`), which uses the same hand-picked value as `speedRate`. `speedRate` sits a little above the pooled average `baseSpeed` across every monster archetype and character class (`data/monsters.json`, `data/classes.json`). `maxMp`/`magicPower` terms from the char formula are dropped entirely (not set to 0) since monster archetypes don't carry those stats.
 
 This formula is computed off raw `baseAttack`/`baseDefense`/`baseHp` and deliberately ignores `monsterType` — the type multiplier only reshapes the *scaled instance* (see "Monster type" above), so it doesn't shift an archetype's base-stat BalancePoints or its tier band.
 
@@ -428,14 +437,14 @@ This formula is computed off raw `baseAttack`/`baseDefense`/`baseHp` and deliber
 
 | Tier | Target BalancePoints | Tolerance |
 |---|---|---|
-| weak | 14 | ±0.3 <!-- docs:intent --> |
-| medium | 17 | ±0.4 <!-- docs:intent --> |
-| strong | 20 | ±0.5 <!-- docs:intent --> |
-| Elite/Boss (archetypes with no `normal` role) | 24 | ±1 <!-- docs:intent --> |
+| weak | 14.9 | ±0.3 <!-- docs:intent --> |
+| medium | 17.9 | ±0.4 <!-- docs:intent --> |
+| strong | 20.9 | ±0.5 <!-- docs:intent --> |
+| Elite/Boss (archetypes with no `normal` role) | 24.9 | ±1 <!-- docs:intent --> |
 
 An archetype with the `normal` role is judged against its own `powerTier` band, so Skeleton Guard — the triple-role archetype shared with regular combat — sits in the strong band, not the Elite/Boss one; the game editor's Rebalance tab groups its tier averages the same way. The final boss (`finalBoss: true`) is outside the Elite/Boss band: its base stats sit well above it.
 
-Same caveat as "Balance verification" below: don't hand-maintain a per-archetype BalancePoints table here — `baseAttack`/`baseDefense`/`baseHp`/`baseSpeed` drift independently as tuning continues. Recompute `MonsterBalancePoints` against the current `data/monsters.json` whenever this needs re-checking (the game-editor tool, `tools/game-editor` — Rebalance tab — surfaces this number directly for both classes and monster archetypes).
+Same caveat as "Balance verification" below: don't hand-maintain a per-archetype BalancePoints table here — `baseAttack`/`baseDefense`/`baseHp`/`baseSpeed`/`baseAccuracy` drift independently as tuning continues. Recompute `MonsterBalancePoints` against the current `data/monsters.json` whenever this needs re-checking (the game-editor tool, `tools/game-editor` — Rebalance tab — surfaces this number directly for both classes and monster archetypes).
 
 ### Balance verification
 

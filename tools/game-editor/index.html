@@ -862,13 +862,14 @@ function characterBalancePointsClient(base) {
     base.maxHp / rates.maxHp +
     base.maxMp / rates.maxMp +
     base.magicPower / rates.magicPower +
-    base.speed / META.levelGrowth.balancePointSpeedRate
+    base.speed / META.levelGrowth.balancePointSpeedRate +
+    base.accuracy / META.levelGrowth.balancePointAccuracyRate
   );
 }
 
 function monsterBalancePointsClient(base) {
   const rates = META.levelGrowth.balancePointRates;
-  return base.attack / rates.attack + base.defense / rates.defense + base.hp / rates.maxHp + base.speed / META.levelGrowth.balancePointSpeedRate;
+  return base.attack / rates.attack + base.defense / rates.defense + base.hp / rates.maxHp + base.speed / META.levelGrowth.balancePointSpeedRate + base.accuracy / META.levelGrowth.balancePointAccuracyRate;
 }
 
 /** weak/medium/strong come from the archetype's own `powerTier`; guard-only archetypes (Giant Spider, Dragon, ...)
@@ -1206,6 +1207,7 @@ function makePreviewButton(skillId, source, target, sourceIsCharacter, character
         `/api/skill-preview?skillId=${encodeURIComponent(skillId)}&sourceAttack=${source.attack}` +
         (source.magicPower !== undefined ? `&sourceMagicPower=${source.magicPower}` : "") +
         (source.maxHp !== undefined && source.maxHp !== null ? `&sourceMaxHp=${source.maxHp}` : "") +
+        `&sourceAccuracy=${source.accuracy}&targetSpeed=${target.speed}` +
         `&targetDefense=${target.defense}` +
         (target.maxHp !== undefined && target.maxHp !== null ? `&targetMaxHp=${target.maxHp}` : "") +
         `&fearTier=${fearTier()}&sourceIsCharacter=${sourceIsCharacter}` +
@@ -1306,6 +1308,7 @@ function buildOverviewCards(charData, monData, tier, avgBalancePoints, tierAvgIn
       el("div", {}, [el("b", { text: fmt(charData.final.defense) }), "defense"]),
       el("div", {}, [el("b", { text: fmt(charData.final.aggro) }), "aggro"]),
       el("div", {}, [el("b", { text: fmt(charData.final.speed) }), "speed"]),
+      el("div", {}, [el("b", { text: fmt(charData.final.accuracy) }), "accuracy"]),
       el("div", {}, [el("b", { text: fmt(charData.balancePoints, 2) }), "Balance Points"]),
       ratioStatDiv(charData.balancePoints, avgBalancePoints, "vs. avg (" + META.classes.length + " classes)"),
     ]),
@@ -1322,6 +1325,7 @@ function buildOverviewCards(charData, monData, tier, avgBalancePoints, tierAvgIn
       el("div", {}, [el("b", { text: fmt(monData.final.attack) }), "attack"]),
       el("div", {}, [el("b", { text: fmt(monData.final.defense) }), "defense"]),
       el("div", {}, [el("b", { text: fmt(monData.final.speed) }), "speed"]),
+      el("div", {}, [el("b", { text: fmt(monData.final.accuracy) }), "accuracy"]),
       el("div", {}, [el("b", { text: fmt(monData.final.expReward) }), "exp reward"]),
       el("div", {}, [el("b", { text: fmt(monData.balancePoints, 2) }), "Balance Points"]),
       ratioStatDiv(monData.balancePoints, tierAvgInfo && tierAvgInfo.average, tierAvgInfo ? "vs. avg (" + tierAvgInfo.label + " tier, " + tierAvgInfo.count + ")" : "vs. avg"),
@@ -1356,20 +1360,22 @@ function buildOverviewCards(charData, monData, tier, avgBalancePoints, tierAvgIn
       ])
     );
   }
-  monTable.appendChild(
-    el("tr", {}, [
-      el("td", { text: "speed" }), el("td", { class: "num", text: fmt(monData.base.speed) }), el("td", { class: "num muted", text: "n/a" }),
-      el("td", { class: "num muted", text: "n/a" }), el("td", { class: "num muted", text: "n/a" }), el("td", { class: "num muted", text: "n/a" }),
-      el("td", { class: "num muted", text: "n/a" }), el("td", { class: "num big", text: fmt(monData.final.speed) }),
-    ])
-  );
+  for (const stat of ["speed", "accuracy"]) {
+    monTable.appendChild(
+      el("tr", {}, [
+        el("td", { text: stat }), el("td", { class: "num", text: fmt(monData.base[stat]) }), el("td", { class: "num muted", text: "n/a" }),
+        el("td", { class: "num muted", text: "n/a" }), el("td", { class: "num muted", text: "n/a" }), el("td", { class: "num muted", text: "n/a" }),
+        el("td", { class: "num muted", text: "n/a" }), el("td", { class: "num big", text: fmt(monData.final[stat]) }),
+      ])
+    );
+  }
   monDetails.appendChild(monTable);
   monDetails.appendChild(
     el("p", {
       class: "hint",
       text:
-        `Order applied (matches spawnMonster in src/data/monsters.ts): (Base + Growth weighted) × tier mult × depth buff × race buff, rounded once at the end — monsterType's weight scales only the growth curve, never Base, the same rule a class's growth weight follows for characters. ` +
-        `Type "${monData.monsterType}" weight: attack ×${fmt(monData.typeMultiplier.attack, 2)}, defense ×${fmt(monData.typeMultiplier.defense, 2)}, maxHp ×${fmt(monData.typeMultiplier.maxHp, 2)}. ` +
+        `Order applied (matches spawnMonster in src/data/monsters.ts): (Base + Growth weighted) × tier mult × depth buff × race buff, rounded once at the end — the growth weight scales only the growth curve, never Base, the same rule a class's growth weight follows for characters. ` +
+        `Growth weights (type "${monData.monsterType}", after speed and accuracy take their shares): attack ×${fmt(monData.growthWeights.attack, 2)}, defense ×${fmt(monData.growthWeights.defense, 2)}, maxHp ×${fmt(monData.growthWeights.maxHp, 2)}. ` +
         `Depth buff at floor ${monData.depth}: +${fmt(monData.depthBuffPercent)}% (attack ×${fmt(monData.depthBuffStatCoefficients.attack, 2)}, defense ×${fmt(monData.depthBuffStatCoefficients.defense, 2)}, maxHp ×${fmt(monData.depthBuffStatCoefficients.maxHp, 2)} coefficient — data/level-growth.json's monsterDepthBuff* fields). ` +
         `Race/subRace/traits buff: attack ${signedPct(monData.raceStatBuffPercent.attack)}, defense ${signedPct(monData.raceStatBuffPercent.defense)}, maxHp ${signedPct(monData.raceStatBuffPercent.maxHp)} (data/monster-races.json + data/monster-traits.json). ` +
         `EXP reward on kill: ${monData.final.expReward}. To edit base stats, exp reward, action weights or coin drop, use the Rebalance — Char & Monster tab.`,
@@ -1389,8 +1395,8 @@ function buildCharSkillsCard(charData, monData) {
   const table = el("table", {}, [
     el("tr", {}, [el("th", { text: "Slot" }), el("th", { text: "Name" }), el("th", { text: "Rank" }), el("th", { class: "num", text: "Unlock Lv" }), el("th", { class: "num", text: "MP" }), el("th", { text: "Target" }), el("th", { text: "Effects (at current rank)" }), el("th", { text: "" })]),
   ]);
-  const target = { defense: monData.final.defense, maxHp: monData.final.maxHp };
-  const source = { attack: charData.final.attack, magicPower: charData.final.magicPower, maxHp: charData.final.maxHp };
+  const target = { defense: monData.final.defense, maxHp: monData.final.maxHp, speed: monData.final.speed };
+  const source = { attack: charData.final.attack, magicPower: charData.final.magicPower, maxHp: charData.final.maxHp, accuracy: charData.final.accuracy };
   for (const s of charData.skills) {
     const rankText = s.rankInfo ? s.rankInfo.current + "/" + s.rankInfo.total + (s.rankInfo.nextUnlockLevel ? " (next @ lv " + s.rankInfo.nextUnlockLevel + ")" : "") : "—";
     const btn = makePreviewButton(s.id, source, target, true, charData.level, "char-skills-preview-output");
@@ -1423,8 +1429,8 @@ function buildMonActionsCard(monData, charData, tier) {
   const weights = monData.actionWeights;
   const weightTotal = weights ? Object.values(weights).reduce((a, b) => a + (b || 0), 0) : 0;
   const table = el("table", {}, [el("tr", {}, [el("th", { text: "Action" }), el("th", { class: "num", text: "Weight %" }), el("th", { text: "Skill" }), el("th", { text: "Effects" }), el("th", { text: "" })])]);
-  const target = { defense: charData.final.defense, maxHp: charData.final.maxHp };
-  const source = { attack: monData.final.attack, maxHp: monData.final.maxHp };
+  const target = { defense: charData.final.defense, maxHp: charData.final.maxHp, speed: charData.final.speed };
+  const source = { attack: monData.final.attack, maxHp: monData.final.maxHp, accuracy: monData.final.accuracy };
 
   function row(label, wPct, skill) {
     const btn = makePreviewButton(skill ? skill.id : "basic-attack", source, target, false, undefined, "mon-actions-preview-output");
@@ -1602,6 +1608,7 @@ function buildClassBaseEditCard(classId, data, avgBalancePoints) {
       editField("edit-baseMagicPower", "baseMagicPower", data.base.magicPower),
       editField("edit-baseAggro", "baseAggro", data.final.aggro),
       editField("edit-baseSpeed", "baseSpeed", data.final.speed),
+      editField("edit-baseAccuracy", "baseAccuracy", data.final.accuracy),
     ])
   );
 
@@ -1613,6 +1620,7 @@ function buildClassBaseEditCard(classId, data, avgBalancePoints) {
       maxMp: Number($("#edit-baseMaxMp", card).value) || 0,
       magicPower: Number($("#edit-baseMagicPower", card).value) || 0,
       speed: Number($("#edit-baseSpeed", card).value) || 0,
+      accuracy: Number($("#edit-baseAccuracy", card).value) || 0,
     });
     scoreVal.textContent = fmt(score, 2);
     if (avgBalancePoints) {
@@ -1623,7 +1631,7 @@ function buildClassBaseEditCard(classId, data, avgBalancePoints) {
       scoreRatio.textContent = "—";
     }
   }
-  for (const id of ["edit-baseAttack", "edit-baseDefense", "edit-baseMaxHp", "edit-baseMaxMp", "edit-baseMagicPower", "edit-baseSpeed"]) {
+  for (const id of ["edit-baseAttack", "edit-baseDefense", "edit-baseMaxHp", "edit-baseMaxMp", "edit-baseMagicPower", "edit-baseSpeed", "edit-baseAccuracy"]) {
     $("#" + id, card).addEventListener("input", recomputeScore);
   }
   recomputeScore();
@@ -1645,6 +1653,7 @@ function buildClassBaseEditCard(classId, data, avgBalancePoints) {
         baseMagicPower: Number($("#edit-baseMagicPower").value),
         baseAggro: Number($("#edit-baseAggro").value),
         baseSpeed: Number($("#edit-baseSpeed").value),
+        baseAccuracy: Number($("#edit-baseAccuracy").value),
       },
     }),
     async () => { await renderRebalanceCharacter(); await renderSimulator(); }
@@ -1657,7 +1666,7 @@ function buildClassBaseEditCard(classId, data, avgBalancePoints) {
 
 function buildClassGrowthEditCard(classId, clsMeta) {
   const card = el("div", { class: "card" }, [el("h3", { text: "Growth weights" })]);
-  const growthIds = ["edit-gwAttack", "edit-gwDefense", "edit-gwMaxHp", "edit-gwMaxMp", "edit-gwMagicPower"];
+  const growthIds = ["edit-gwAttack", "edit-gwDefense", "edit-gwMaxHp", "edit-gwMaxMp", "edit-gwMagicPower", "edit-gwSpeed", "edit-gwAccuracy"];
   const growthTotalEl = el("b", { text: fmt(clsMeta.growthWeightTotal, 2) });
   function recomputeGrowthTotal() {
     const total = growthIds.reduce((sum, id) => sum + (Number($("#" + id).value) || 0), 0);
@@ -1670,6 +1679,8 @@ function buildClassGrowthEditCard(classId, clsMeta) {
     editField("edit-gwMaxHp", "growth: maxHp", clsMeta.growthWeights.maxHp),
     editField("edit-gwMaxMp", "growth: maxMp", clsMeta.growthWeights.maxMp),
     editField("edit-gwMagicPower", "growth: magicPower", clsMeta.growthWeights.magicPower),
+    editField("edit-gwSpeed", "share: speed", clsMeta.growthWeights.speed),
+    editField("edit-gwAccuracy", "share: accuracy", clsMeta.growthWeights.accuracy),
   ]);
   for (const id of growthIds) $("#" + id, growthForm).addEventListener("input", recomputeGrowthTotal);
   card.appendChild(growthForm);
@@ -1689,6 +1700,8 @@ function buildClassGrowthEditCard(classId, clsMeta) {
         maxHp: Number($("#edit-gwMaxHp").value),
         maxMp: Number($("#edit-gwMaxMp").value),
         magicPower: Number($("#edit-gwMagicPower").value),
+        speed: Number($("#edit-gwSpeed").value),
+        accuracy: Number($("#edit-gwAccuracy").value),
       },
     }),
     async () => { await renderRebalanceCharacter(); await renderSimulator(); }
@@ -2086,6 +2099,7 @@ function buildMonsterBaseEditCard(archetypeId, data, tierAvgInfo) {
       editField("edit-mon-baseAttack", "baseAttack", data.base.attack),
       editField("edit-mon-baseDefense", "baseDefense", data.base.defense),
       editField("edit-mon-baseSpeed", "baseSpeed", data.base.speed),
+      editField("edit-mon-baseAccuracy", "baseAccuracy", data.base.accuracy),
     ])
   );
 
@@ -2095,6 +2109,7 @@ function buildMonsterBaseEditCard(archetypeId, data, tierAvgInfo) {
       attack: Number($("#edit-mon-baseAttack", card).value) || 0,
       defense: Number($("#edit-mon-baseDefense", card).value) || 0,
       speed: Number($("#edit-mon-baseSpeed", card).value) || 0,
+      accuracy: Number($("#edit-mon-baseAccuracy", card).value) || 0,
     });
     scoreVal.textContent = fmt(score, 2);
     if (tierAvgInfo && tierAvgInfo.average) {
@@ -2105,7 +2120,7 @@ function buildMonsterBaseEditCard(archetypeId, data, tierAvgInfo) {
       scoreRatio.textContent = "—";
     }
   }
-  for (const id of ["edit-mon-baseHp", "edit-mon-baseAttack", "edit-mon-baseDefense", "edit-mon-baseSpeed"]) {
+  for (const id of ["edit-mon-baseHp", "edit-mon-baseAttack", "edit-mon-baseDefense", "edit-mon-baseSpeed", "edit-mon-baseAccuracy"]) {
     $("#" + id, card).addEventListener("input", recomputeScore);
   }
   recomputeScore();
@@ -2124,6 +2139,7 @@ function buildMonsterBaseEditCard(archetypeId, data, tierAvgInfo) {
         baseAttack: Number($("#edit-mon-baseAttack").value),
         baseDefense: Number($("#edit-mon-baseDefense").value),
         baseSpeed: Number($("#edit-mon-baseSpeed").value),
+        baseAccuracy: Number($("#edit-mon-baseAccuracy").value),
       },
     }),
     async () => { await renderRebalanceMonster(); await renderSimulator(); }
@@ -2428,7 +2444,8 @@ function renderDefense() {
     const finalDamage = Math.max(1, Math.round(rawTotal));
     const unmitigatedTotal = (amount + offense) * fearDamageMultiplier;
     const defenseReductionPercent = unmitigatedTotal > 0 ? Math.max(0, (1 - rawTotal / unmitigatedTotal) * 100) : 0;
-    const hitChancePercent = sourceIsCharacter ? (1 - fearInfo.accuracyPenaltyPercent / 100) * 100 : 100;
+    // No speeds are typed here, so the speed gap is 0.
+    const hitChancePercent = META.balance.combat.accuracy.baseHitPercent * (sourceIsCharacter ? 1 - fearInfo.accuracyPenaltyPercent / 100 : 1);
     const expectedDamage = finalDamage * (hitChancePercent / 100);
     const variancePercent = META.balance.combat.damageVariancePercent;
     const finalDamageMin = Math.max(1, Math.floor(rawTotal * (1 - variancePercent / 100)));
@@ -3183,7 +3200,7 @@ boot();
 (() => {
   let combatFxCatalog = { presets: {} };
   const SKILL_TARGETS = ["self", "singleAlly", "allAllies", "singleEnemy", "allEnemies", "singleAllyOrEnemy", "allAlliesAndEnemies"];
-  const COMBAT_STATS = ["attack", "defense", "aggro", "speed", "magicPower", "maxHp"];
+  const COMBAT_STATS = ["attack", "defense", "aggro", "speed", "accuracy", "magicPower", "maxHp"];
   const SKILL_EFFECT_KINDS = ["damage", "heal", "restoreMp", "applyStatusEffect", "removeStatusEffect", "modifyStat", "modifyCombatStat", "summon", "summonMonster", "commandSummons"];
   const SKILL_EFFECT_FIELDS = {
     damage: ["amount", "chance", "target", "offenseMultiplierPercent", "minPercent", "damageType", "ignoreDefensePercent", "lifestealPercent", "maxHpPercent"],
@@ -3536,6 +3553,7 @@ boot();
     const baseAttack = numberInput(entry.baseAttack ?? 5);
     const baseDefense = numberInput(entry.baseDefense ?? 5);
     const baseSpeed = numberInput(entry.baseSpeed ?? 10);
+    const baseAccuracy = numberInput(entry.baseAccuracy ?? 10);
     const expReward = numberInput(entry.expReward ?? 5);
     // Required (a non-negative multiple of 10) for every archetype except the final boss, which must
     // NOT set it at all — see the loader check in src/data/monsters.ts. Defaults to 0 for a new,
@@ -3612,7 +3630,7 @@ boot();
     formEl.replaceChildren(
       el("div", { class: "row" }, [field("ID", id), field("Name", name), field("Chip label (3 letters)", styleAbbr), field("Chip color (#rrggbb)", styleColor)]),
       field("Description", description),
-      el("div", { class: "row" }, [field("Base HP", baseHp), field("Base Attack", baseAttack), field("Base Defense", baseDefense), field("Base Speed", baseSpeed), field("EXP reward", expReward), field("Min floor", minFloor)]),
+      el("div", { class: "row" }, [field("Base HP", baseHp), field("Base Attack", baseAttack), field("Base Defense", baseDefense), field("Base Speed", baseSpeed), field("Base Accuracy", baseAccuracy), field("EXP reward", expReward), field("Min floor", minFloor)]),
       minFloorHint,
       el("div", { class: "row" }, [field("Monster type", monsterType), field("AI pattern", aiPattern), field("Attack range", attackRange), field("Power tier", powerTier)]),
       el("div", { class: "row" }, [field("Race", race), field("Sub-race", subRace)]),
@@ -3631,7 +3649,7 @@ boot();
         const out = {
           ...entry,
           id: id.value.trim(), name: name.value.trim(), style: { abbr: styleAbbr.value.trim().toUpperCase(), color: styleColor.value.trim() }, description: description.value.trim(),
-          baseHp: Number(baseHp.value), baseAttack: Number(baseAttack.value), baseDefense: Number(baseDefense.value), baseSpeed: Number(baseSpeed.value),
+          baseHp: Number(baseHp.value), baseAttack: Number(baseAttack.value), baseDefense: Number(baseDefense.value), baseSpeed: Number(baseSpeed.value), baseAccuracy: Number(baseAccuracy.value),
           monsterType: monsterType.value, aiPattern: aiPattern.value, attackRange: attackRange.value, roles: roles._values(), skillIds: skillIds._values(), expReward: Number(expReward.value),
           race: race.value,
         };

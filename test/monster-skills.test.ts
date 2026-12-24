@@ -239,10 +239,10 @@ describe("regular monster skills", () => {
   test("every action-weight key names a skill the archetype declares, and a stray key throws on load", () => {
     assertMonsterDataConsistent(MONSTER_ARCHETYPES); // the shipped catalog
 
-    const typo = { id: "typo-test", style: { abbr: "TYP", color: "#000000" }, aiPattern: "aggressive", attackRange: "melee", roles: ["normal"], powerTier: "weak", minFloor: 0, skillIds: ["bite"], actionWeights: { normal: { basicAttack: 70, bight: 30 } } } as unknown as MonsterArchetype;
+    const typo = { id: "typo-test", baseSpeed: 0, baseAccuracy: 0, style: { abbr: "TYP", color: "#000000" }, aiPattern: "aggressive", attackRange: "melee", roles: ["normal"], powerTier: "weak", minFloor: 0, skillIds: ["bite"], actionWeights: { normal: { basicAttack: 70, bight: 30 } } } as unknown as MonsterArchetype;
     expect(() => assertMonsterDataConsistent([typo])).toThrow(/actionWeights\.normal key "bight" is not in its skillIds/);
 
-    const ghost = { id: "ghost-test", style: { abbr: "GHT", color: "#000000" }, aiPattern: "aggressive", attackRange: "melee", roles: ["normal"], powerTier: "weak", minFloor: 0, skillIds: ["no-such-skill"], actionWeights: { normal: { basicAttack: 100 } } } as unknown as MonsterArchetype;
+    const ghost = { id: "ghost-test", baseSpeed: 0, baseAccuracy: 0, style: { abbr: "GHT", color: "#000000" }, aiPattern: "aggressive", attackRange: "melee", roles: ["normal"], powerTier: "weak", minFloor: 0, skillIds: ["no-such-skill"], actionWeights: { normal: { basicAttack: 100 } } } as unknown as MonsterArchetype;
     expect(() => assertMonsterDataConsistent([ghost])).toThrow(/Unknown monster skill: no-such-skill/);
   });
 
@@ -945,7 +945,7 @@ describe("monster AI rules, driven by fixture kits", () => {
       loud.aggro = 10000;
       for (let i = 0; i < 200; i++) turn();
       const aimed = combat.log.filter((l) => l.text.includes(`attacks ${loud.name}.`) || l.text.includes(`on ${loud.name}.`) || l.text.includes(`attack on ${loud.name} out`));
-      const all = combat.log.filter((l) => l.text.includes(" attacks ") || l.text.includes("misses its attack"));
+      const all = combat.log.filter((l) => l.text.includes(" attacks ") || l.text.includes(" misses "));
       expect(all.length).toBeGreaterThan(100);
       expect(aimed.length / all.length).toBeLessThan(0.5);
     });

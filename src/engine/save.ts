@@ -378,7 +378,7 @@ export function isSaveStateValid(state: GameState): boolean {
     if (!Number.isFinite(c.mp) || c.mp < 0 || c.mp > c.maxMp) return false;
     if (!Number.isFinite(c.maxMp) || c.maxMp < 0) return false;
     // Debuffs can push these negative; only non-finite is invalid.
-    if (!Number.isFinite(c.attack) || !Number.isFinite(c.defense) || !Number.isFinite(c.magicPower) || !Number.isFinite(c.aggro) || !Number.isFinite(c.speed)) {
+    if (!Number.isFinite(c.attack) || !Number.isFinite(c.defense) || !Number.isFinite(c.magicPower) || !Number.isFinite(c.aggro) || !Number.isFinite(c.speed) || !Number.isFinite(c.accuracy)) {
       return false;
     }
     if (!Array.isArray(c.equippedArtifacts) || c.equippedArtifacts.length > MAX_EQUIPPED_ARTIFACTS || !c.equippedArtifacts.every(checkArtifact)) return false;

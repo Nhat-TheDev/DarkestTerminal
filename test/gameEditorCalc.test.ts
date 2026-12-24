@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { computeDamage, levelByDepthFloorSeed, previewSkillDamage, simulateLevelByDepth } from "../tools/game-editor/calc";
+import { computeDamage, computeMatchup, computeMonster, computeSkillPreview, levelByDepthFloorSeed, previewSkillDamage, simulateLevelByDepth } from "../tools/game-editor/calc";
 import { getEffectiveSkill, getSkill } from "../src/data/classes";
 import { BALANCE } from "../src/data/balanceConfig";
 import { createFloor } from "../src/data/floor";
 import { Rng } from "../src/engine/rng";
 import type { Room } from "../src/types";
-import { pinData } from "./helpers";
+import { pinAccuracy, pinData } from "./helpers";
+import { gapHitChance } from "../src/engine/damageMath";
+import { getFearAccuracyPenalty } from "../src/engine/resolver";
+import { MONSTER_ARCHETYPES } from "../src/data/monsters";
 
 pinData(
   [getSkill("rending-frenzy"), { ranks: { 0: { effects: { 0: { amount: 5, offenseMultiplierPercent: 45 }, 1: { amount: 5, offenseMultiplierPercent: 45 } } } } }],
@@ -101,5 +104,66 @@ describe("previewSkillDamage", () => {
     const skill = getEffectiveSkill(getSkill("cross-slash"), 10);
     const preview = (magicPower: number) => previewSkillDamage(skill, { attack: 20, magicPower }, { defense: 0 }, 1, true).totalFinalDamage;
     expect(preview(30)).toBeGreaterThan(preview(0));
+  });
+});
+
+test("a computed monster reports its accuracy beside its speed", () => {
+  const archetype = MONSTER_ARCHETYPES.find((a) => a.roles.includes("normal"))!;
+  const monster = computeMonster(archetype.id, 1, "normal");
+  if ("error" in monster) throw new Error(monster.error);
+  expect(monster.final.accuracy).toBe(archetype.baseAccuracy);
+});
+
+describe("game-editor hit chance: accuracy against speed", () => {
+  // Every point of gap either way changes the chance.
+  pinAccuracy({ neutralBand: 0, floorHitPercent: 0, floorGap: 40, certainHitGap: 40 });
+  const fear = 3;
+  const calmShare = () => 1 - getFearAccuracyPenalty(fear);
+  const damage = (opts: Partial<Parameters<typeof computeDamage>[0]>) => {
+    const result = computeDamage({ offense: 100, defense: 0, amount: 0, fearTier: fear, ...opts });
+    if ("error" in result) throw new Error(result.error);
+    return result;
+  };
+  const skillOf = (id: string) => getEffectiveSkill(getSkill(id), 100);
+  const hitOf = (skill: ReturnType<typeof skillOf>, accuracy: number, speed: number, sourceIsCharacter: boolean) =>
+    previewSkillDamage(skill, { attack: 100, accuracy }, { defense: 0, speed }, fear, sourceIsCharacter).perEffect[0]!.hitChancePercent!;
+
+  test("a character's chance is the gap chance times what Fear leaves", () => {
+    const result = damage({ accuracy: 10, targetSpeed: 25 });
+    expect(result.hitChancePercent).toBeCloseTo(gapHitChance(15) * calmShare() * 100);
+    expect(result.expectedDamage).toBeCloseTo(result.finalDamage * gapHitChance(15) * calmShare(), 1);
+  });
+
+  test("a monster rolls the gap too", () => {
+    expect(damage({ accuracy: 10, targetSpeed: 25, sourceIsCharacter: false }).hitChancePercent).toBeCloseTo(gapHitChance(15) * 100);
+  });
+
+  test("free-typed numbers with no speeds use a gap of 0", () => {
+    expect(damage({ sourceIsCharacter: false }).hitChancePercent).toBeCloseTo(gapHitChance(0) * 100);
+    expect(damage({}).hitChancePercent).toBeCloseTo(gapHitChance(0) * calmShare() * 100);
+  });
+
+  test("a skill that always hits and an ultimate show a certain hit", () => {
+    const basic = skillOf("rending-frenzy");
+    expect(hitOf(basic, 10, 25, true)).toBeLessThan(100);
+    expect(hitOf({ ...basic, alwaysHits: true }, 10, 25, true)).toBe(100);
+    expect(hitOf({ ...basic, isUltimate: true }, 10, 25, true)).toBe(100);
+  });
+
+  test("the skill preview reads the picked attacker's accuracy and target's speed", () => {
+    const preview = computeSkillPreview({ skillId: "basic-attack", sourceAttack: 50, sourceAccuracy: 10, targetDefense: 0, targetSpeed: 25, sourceIsCharacter: false });
+    if ("error" in preview) throw new Error(preview.error);
+    expect(preview.perEffect[0]!.hitChancePercent).toBeCloseTo(gapHitChance(15) * 100);
+  });
+
+  test("the matchup rolls each side's accuracy against the other's speed", () => {
+    const archetype = MONSTER_ARCHETYPES.find((a) => a.roles.includes("normal"))!;
+    const matchup = computeMatchup({ classId: "rogue", level: 10, archetypeId: archetype.id, depth: 1, tier: "normal" });
+    if ("error" in matchup) throw new Error(matchup.error);
+    const { character, monster } = matchup;
+    const outgoing = matchup.outgoing.flatMap((preview) => preview.perEffect)[0]!;
+    expect(outgoing.hitChancePercent).toBeCloseTo(gapHitChance(monster.final.speed - character.final.accuracy) * 100);
+    const incoming = matchup.incoming[0]!.perEffect[0]!;
+    expect(incoming.hitChancePercent).toBeCloseTo(gapHitChance(character.final.speed - monster.final.accuracy) * 100);
   });
 });

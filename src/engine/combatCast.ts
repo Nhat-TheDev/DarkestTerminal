@@ -29,6 +29,7 @@ import {
   removeStatusStacks,
   resolveSkillEffect,
   rollHits,
+  missText,
   type Actor,
   type ResolveContext,
 } from "./resolver";
@@ -48,6 +49,7 @@ import {
   onStruckByMonster,
   resolveOneDamageEffect,
   rollDebuffResist,
+  withAccuracyBonus,
   rollsAlwaysHit,
   rollStatusLevel,
   scaleDamageAndHeal,
@@ -412,14 +414,15 @@ function castOwnPopulationEffects(cast: Cast): void {
       noteSkillTarget(combat, source, resolved, [effect], skillDealsDamage);
       const overrideEnemyFacing = isPlayerSide(source) !== isPlayerSide(resolved);
       if (overrideEnemyFacing && isMonster(resolved)) cast.targetedEnemies?.add(resolved);
-      if (overrideEnemyFacing && !skill.isUltimate && !skill.alwaysHits && !rollsAlwaysHit(source, overrideEnemyFacing, ctx) && !rollHits(source, () => ctx.rng.next())) {
+      if (overrideEnemyFacing && !skill.isUltimate && !skill.alwaysHits && !rollsAlwaysHit(source, overrideEnemyFacing, ctx) && !rollHits(source, resolved, ctx.party, () => ctx.rng.next())) {
         noteMiss(combat, resolved);
         continue;
       }
-      const resistRoll = rollDebuffResist(effect, resolved, overrideEnemyFacing, ctx, log);
-      if (resistRoll === null ? effect.chance !== undefined && !ctx.rng.chance(effect.chance) : resistRoll !== "landed") continue;
+      const raised = withAccuracyBonus(effect, source, resolved, skill.fromItem === true, ctx);
+      const resistRoll = rollDebuffResist(raised, resolved, overrideEnemyFacing, ctx, log);
+      if (resistRoll === null ? raised.chance !== undefined && !ctx.rng.chance(raised.chance) : resistRoll !== "landed") continue;
       resolveOneDamageEffect(
-        scaleDamageAndHeal(rollCastStatus(effect, source, ctx), 1 + cast.powerPercent / 100),
+        scaleDamageAndHeal(rollCastStatus(raised, source, ctx), 1 + cast.powerPercent / 100),
         skill,
         source,
         resolved,
@@ -467,9 +470,9 @@ function castOnTarget(cast: Cast, target: Actor, randomOther = false): void {
     activeEffects.map(({ effect }) => effect).filter((e) => !e.appliesToRelation || (e.appliesToRelation === "ally") === isPlayerSide(target)),
     skillDealsDamage
   );
-  if (isEnemyFacing && !skill.isUltimate && !skill.alwaysHits && !rollsAlwaysHit(source, isEnemyFacing, ctx) && !rollHits(source, () => ctx.rng.next())) {
+  if (isEnemyFacing && !skill.isUltimate && !skill.alwaysHits && !rollsAlwaysHit(source, isEnemyFacing, ctx) && !rollHits(source, target, ctx.party, () => ctx.rng.next())) {
     noteMiss(combat, target);
-    log.push({ text: t("combat.missedFear", { source: sourceName(source), target: target.name }), kind: "info" });
+    log.push({ text: missText(source, target), kind: "info" });
     return;
   }
   if (isEnemyFacing && !skill.alwaysHits && isCharacter(target) && activeEffects.some(({ effect }) => effect.kind === "damage") && rollDodge(target, ctx.rng)) {
@@ -492,7 +495,8 @@ function castOnTarget(cast: Cast, target: Actor, randomOther = false): void {
     const { effect: authored, linkedStatus, extraChance, rangeFollowup } = activeEffects[effectIndex]!;
     const onReaction = reactive ? authored.onReaction : undefined;
     const shifted = dieShiftedChance(authored, cast);
-    const effect = onReaction ? { ...shifted, chance: onReaction.chance ?? shifted.chance, rankWeights: onReaction.rankWeights ?? shifted.rankWeights } : shifted;
+    const reacted = onReaction ? { ...shifted, chance: onReaction.chance ?? shifted.chance, rankWeights: onReaction.rankWeights ?? shifted.rankWeights } : shifted;
+    const effect = withAccuracyBonus(reacted, source, target, skill.fromItem === true, ctx);
     if (linkedStatus && !hitLanded) continue;
     if (extraChance !== undefined && (!hitLanded || casterFell(cast) || !ctx.rng.chance(extraChance))) { hitLanded = false; continue; }
     if (effect.kind === "damage") hitLanded = false;

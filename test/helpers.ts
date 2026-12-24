@@ -1,5 +1,5 @@
 import { afterAll, beforeAll } from "bun:test";
-import { BALANCE } from "../src/data/balanceConfig";
+import { BALANCE, type AccuracyConfig } from "../src/data/balanceConfig";
 import { CLASSES, getSkill } from "../src/data/classes";
 import { createFloor } from "../src/data/floor";
 import { createCharacter } from "../src/engine/party";
@@ -92,6 +92,12 @@ export function pinCombatBalance(values: Partial<typeof BALANCE.combat>): void {
   });
   afterAll(() => {
     Object.assign(BALANCE.combat, saved);
+  });
+}
+
+export function pinAccuracy(over: Partial<AccuracyConfig> = {}): void {
+  pinCombatBalance({
+    accuracy: { baseHitPercent: 99, floorHitPercent: 90, neutralBand: 3, floorGap: 20, certainHitGap: 8, debuffThreshold: 10, debuffPercentPerPoint: 0.8, ...over },
   });
 }
 

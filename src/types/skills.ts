@@ -21,7 +21,7 @@ export type SkillEffectKind =
 
 export type DamageType = "physical" | "magic" | "fire" | "ice" | "lightning" | "poison" | "bleed" | "holy";
 
-export type CombatStat = "attack" | "defense" | "aggro" | "speed" | "magicPower" | "maxHp";
+export type CombatStat = "attack" | "defense" | "aggro" | "speed" | "accuracy" | "magicPower" | "maxHp";
 
 export type CombatRole = "attack" | "magic" | "guard";
 

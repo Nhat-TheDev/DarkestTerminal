@@ -3,7 +3,7 @@ import { derivedRng } from "../../src/engine/rng";
 import type { Id } from "../../src/types";
 import type { Team } from "../random-play/team";
 
-export const LOADOUT_VERSION = "progression-v3";
+export const LOADOUT_VERSION = "progression-v4";
 
 const bands = [
   { from: 1, pool: 3, abilities: 0, tempered: 0 },
@@ -88,9 +88,9 @@ const classPicks: Partial<Record<number, Partial<Record<Id, Id>>>> = {
   41: {
     knight: "torn-lock-plate", paladin: "mirrored-buckle", viking: "pallbearers-chain",
     druid: "threshold-salt-pouch", summoner: "torn-ritual-page", warlock: "covenant-of-ashes",
-    "plague-doctor": "red-glass-ampoule", mage: "ossuary-lantern",
+    "plague-doctor": "red-glass-ampoule", mage: "ossuary-lantern", archer: "split-thumb-ring",
   },
-  61: { knight: "dead-kings-standard", rogue: "reapers-covenant", clockmaker: "clock-without-hands" },
+  61: { knight: "dead-kings-standard", rogue: "reapers-covenant", clockmaker: "clock-without-hands", archer: "fowlers-cord" },
   81: {
     knight: "iron-heel", paladin: "heart-of-stone", acolyte: "eternal-vial",
     mage: "resonant-tuning-fork", archer: "venomous-dagger-relic",

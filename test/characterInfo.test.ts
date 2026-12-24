@@ -2,14 +2,14 @@ import { artifactFixtures, pinData } from "./helpers";
 import { describe, test, expect } from "bun:test";
 import { formatPassiveEffect, renderMain, renderFooter, handleKey } from "../src/ui/screens/characterInfo";
 import { CLASSES, getClass } from "../src/data/classes";
-import { formatStatusEffectMechanics, getStatusEffect } from "../src/data/statusEffects";
+import { formatStatusEffectMechanics, getStatusEffect, STATUS_EFFECTS } from "../src/data/statusEffects";
 import { Game } from "../src/engine/game";
 import type { UiState } from "../src/ui/state";
 import type { Character, LogEntry, SkillEffect, Summon } from "../src/types";
 import { SUMMON_ARCHETYPES, getSummonSkill } from "../src/data/summons";
 import { t } from "../src/data/strings";
 import type { ScreenContext } from "../src/ui/screens/context";
-import { ARTIFACTS } from "../src/data/artifacts";
+import { ARTIFACTS, getArtifact } from "../src/data/artifacts";
 import { ABILITIES } from "../src/data/abilities";
 import { createCharacter, recomputeCharacterStats, characterStatBreakdown } from "../src/engine/party";
 import { resolveSkillEffect, expireStatusEffect } from "../src/engine/resolver";
@@ -82,6 +82,36 @@ describe("renderMain: active statuses", () => {
   });
 });
 
+describe("renderMain: accuracy", () => {
+  test("sits directly under speed and tags artifact and status amounts the same way", () => {
+    const game = new Game(7);
+    const member = game.state.party[0]!;
+    const statusId = "fx-sharp-and-quick";
+    STATUS_EFFECTS.push({ id: statusId, name: "Fixture", description: "x", perTurnEffects: [] });
+    const artifact = getArtifact("iron-gauntlet");
+    const original = { ...artifact };
+    artifact.effects = [];
+    artifact.statPackage = { speed: 2, accuracy: 5 };
+    try {
+      member.equippedArtifacts = artifactFixtures("iron-gauntlet");
+      member.activeStatusEffects.push({ statusEffectId: statusId, turnsRemaining: 2, appliedAmounts: { speed: -3, accuracy: 6 } });
+      recomputeCharacterStats(member, game.state.satiety, null);
+      const out = renderMain(game, { kind: "characterInfo", characterIndex: 0, previousUi: { kind: "room" } as UiState });
+      const rows = (typeof out === "string" ? out : out.chunks.map((c) => c.text).join("")).split("\n");
+      const speed = rows.findIndex((r) => r.includes(t("ui.characterInfoStatSpeed")));
+      const tag = (sign: string, amount: number) => t("ui.characterInfoStatTag", { sign, amount });
+      const line = t("ui.characterInfoStatLine", { stat: t("ui.characterInfoStatAccuracy").padEnd(12), total: member.accuracy });
+      expect(rows[speed + 1]).toContain(tag("+", 2));
+      expect(rows[speed + 2]).toBe(line);
+      expect(rows[speed + 3]).toContain(tag("+", 5));
+      expect(rows[speed + 3]).toContain(tag("+", 6));
+    } finally {
+      Object.assign(artifact, original);
+      STATUS_EFFECTS.splice(STATUS_EFFECTS.findIndex((s) => s.id === statusId), 1);
+    }
+  });
+});
+
 describe("minion pages", () => {
   const archetype = SUMMON_ARCHETYPES.find((a) => (a.signatureSkillIds ?? []).length > 0)!;
   const textOf = (out: ReturnType<typeof renderMain>) => (typeof out === "string" ? out : out.chunks.map((c) => c.text).join(""));
@@ -131,7 +161,7 @@ describe("minion pages", () => {
 });
 
 describe("stat breakdown always adds up to the character's real stat", () => {
-  const STATS = ["maxHp", "maxMp", "attack", "defense", "magicPower", "speed", "aggro"] as const;
+  const STATS = ["maxHp", "maxMp", "attack", "defense", "magicPower", "speed", "accuracy", "aggro"] as const;
   const STAT_ARTIFACTS = ARTIFACTS.filter((a) => a.effects.some((e) => e.kind === "statBoost" || e.kind === "curseAggroBoost")).map((a) => a.id);
   const STAT_ABILITY = ABILITIES.find((a) => a.effects.some((e) => e.kind === "statBoost" && e.minPercent !== undefined))!.id;
   const log: LogEntry[] = [];

@@ -6,6 +6,7 @@ import { getClass, ownPassiveRank, passiveFormBonus, passiveRankDef } from "../d
 import { getStatusEffect, isInert, statusAtRankLevel, statusDisplayName, statusSatisfiesRequirement } from "../data/statusEffects";
 import { alwaysHitChance, combinePercents, debuffResistPercent } from "./artifacts";
 import { t } from "../data/strings";
+import { attackAccuracy, raisedDebuffChance } from "./damageMath";
 import { BALANCE } from "../data/balanceConfig";
 import { fearGainForHit, applyHitFear } from "./survival";
 import { combatHooks } from "./combatHooks";
@@ -160,11 +161,16 @@ export function rollsAlwaysHit(source: Actor, isEnemyFacing: boolean, ctx: Engin
   return chance > 0 && ctx.rng.chance(chance / 100);
 }
 
-/** The only kind of application `debuffResist` reduces. */
-function harmfulStatusOnCharacter(effect: SkillEffect, target: Actor, isEnemyFacing: boolean) {
-  if (!isEnemyFacing || !isCharacter(target) || effect.kind !== "applyStatusEffect") return null;
+function harmfulStatusOf(effect: SkillEffect) {
+  if (effect.kind !== "applyStatusEffect") return null;
   const ids = [effect.statusEffectId, ...(effect.alsoApplyStatusEffectIds ?? [])].filter((id): id is Id => id !== undefined);
   return ids.map((id) => getStatusEffect(id)).find((def) => !isHelpfulStatusEffect(def)) ?? null;
+}
+
+/** Raises the chance of a skill's harmful status on the other side with the attacker's accuracy. */
+export function withAccuracyBonus(effect: SkillEffect, source: Actor, target: Actor, fromItem: boolean, ctx: EngineContext): SkillEffect {
+  if (fromItem || effect.chance === undefined || isPlayerSide(source) === isPlayerSide(target) || !harmfulStatusOf(effect)) return effect;
+  return { ...effect, chance: raisedDebuffChance(effect.chance, attackAccuracy(source, ctx.party)) };
 }
 
 export function passiveDebuffResistPercent(target: Character): number {
@@ -180,8 +186,10 @@ function statusDebuffResistPercent(target: Character): number {
  * and the "threw it off" log, and none is spent at 0% so seeded streams stay put. Null means nothing resists it.
  */
 export function rollDebuffResist(effect: SkillEffect, target: Actor, isEnemyFacing: boolean, ctx: EngineContext, log: LogEntry[]): "landed" | "failed" | "resisted" | null {
-  const harmfulStatus = harmfulStatusOnCharacter(effect, target, isEnemyFacing);
-  if (!harmfulStatus || !isCharacter(target)) return null;
+  if (!isEnemyFacing || !isCharacter(target)) return null;
+  // `debuffResist` reduces only a harmful status.
+  const harmfulStatus = harmfulStatusOf(effect);
+  if (!harmfulStatus) return null;
   const resistPercent = combinePercents(combinePercents(debuffResistPercent(target), passiveDebuffResistPercent(target)), statusDebuffResistPercent(target));
   if (resistPercent <= 0) return null;
   const baseChance = effect.chance ?? 1;

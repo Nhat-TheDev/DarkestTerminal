@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { CONFIGURED_TEMPLE_CHANCE, withTempleChance } from "./setup";
+import { CONFIGURED_TEMPLE_CHANCE, withConfiguredAccuracy, withTempleChance } from "./setup";
 import { benchRow, rowKey, FOUNDER_WIN_RATE_SLACK, BOSS_HP_LOST_TOLERANCE, findCurveIssues, findCurveWarnings, guardCases, bossBandAt, MIN_GUARD_WIN_RATE, type BenchRow } from "../tools/curve/bench";
 import { sampleIndices } from "../tools/curve/benchmark";
 import { curveComment } from "../tools/curve/comment";
@@ -41,7 +41,7 @@ describe("curve benchmark & workers", () => {
       await runRows(cases, options, workers, false, ({ row }) => rows.push(row));
       return rows;
     };
-    const serial = await withTempleChance(CONFIGURED_TEMPLE_CHANCE, () => collect(1));
+    const serial = await withTempleChance(CONFIGURED_TEMPLE_CHANCE, () => withConfiguredAccuracy(() => collect(1)));
     expect(serial).toHaveLength(3);
     expect(serial.map(rowKey)).toEqual(cases.map(rowKey));
     for (const row of serial) expect(row.fights).toBe(2);

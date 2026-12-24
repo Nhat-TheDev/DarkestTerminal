@@ -133,6 +133,32 @@ describe("monster viewer", () => {
     expect(main).not.toContain(`${monster.defense} (`);
   });
 
+  test("accuracy sits under speed, in a fight and in the bestiary", async () => {
+    const archetype = MONSTER_ARCHETYPES.find((a) => a.roles.includes("normal"))!;
+    const line = (key: string, total: number) => t("ui.characterInfoStatLine", { stat: t(key).padEnd(12), total }).trim();
+    const under = (panel: string, speed: number) => {
+      const rows = panel.split("\n").map((r) => r.trim());
+      const at = rows.indexOf(line("ui.characterInfoStatSpeed", speed));
+      expect(at).toBeGreaterThanOrEqual(0);
+      expect(rows[at + 1]).toBe(line("ui.characterInfoStatAccuracy", archetype.baseAccuracy));
+    };
+
+    const fight = gameInFight(6, [archetype.id]);
+    const live = await boot(fight);
+    await live.press("v");
+    under(panelOf(live.frame(), t("ui.panelMain")), fight.ctx.monsters.at(-1)!.speed);
+
+    const game = new Game(11);
+    game.state.combat = null;
+    getRoom(game.state.floor, game.state.currentRoomId).cleared = true;
+    game.seenMonsterIds = [archetype.id];
+    const { frame, press } = await boot(game);
+    await press("p");
+    await press("v");
+    await press("1");
+    under(panelOf(frame(), t("ui.panelMain")), archetype.baseSpeed);
+  });
+
   test("a fight adds its monsters to the slot's bestiary, kept in the profile, without any screen", () => {
     const archetype = MONSTER_ARCHETYPES.find((a) => a.roles.includes("normal"))!;
     const game = gameInFight(5, [archetype.id]);

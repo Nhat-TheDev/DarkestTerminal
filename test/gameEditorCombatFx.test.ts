@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { ARTIFACT_ANIMATION_KINDS, COMBAT_FX, validateAnimationReferences, validateReactionReferences, validateReactionAnimation } from "../src/data/combatFx";
 import { spriteForClass, spriteForMonster } from "../src/ui/sprites";
-import { CLASSES } from "../src/data/classes";
-import { MONSTER_ARCHETYPES } from "../src/data/monsters";
+import { CLASSES, validateClass } from "../src/data/classes";
+import { GROWTH_WEIGHTS, validateGrowthWeights } from "../src/data/growthWeights";
+import { STATUS_EFFECTS } from "../src/data/statusEffects";
+import { MONSTER_ARCHETYPES, assertMonsterDataConsistent } from "../src/data/monsters";
 import { IMPACT_TICKS } from "../src/ui/revealQueue";
 import { editSkillEffectAnimation, editCombatFxPreset, mergeCombatFxDraft, mergeCombatFxEffect, previewCombatFx } from "../tools/game-editor/combatFxPreview";
 
@@ -117,7 +119,7 @@ function editorServer(files: Record<string, unknown>) {
     readFile: async (filename: string) => { return JSON.stringify(files[path.basename(filename)]); },
     writeFile: async (filename: string, data: string) => { files[path.basename(filename)] = JSON.parse(data); },
     mergeCombatFxDraft, mergeCombatFxEffect, editCombatFxPreset, editSkillEffectAnimation, ARTIFACT_ANIMATION_KINDS, validateAnimationReferences, validateReactionReferences, validateReactionAnimation,
-    NESTED_BALANCE_SECTIONS, nestedBalanceError, SKILL_RULES,
+    NESTED_BALANCE_SECTIONS, nestedBalanceError, SKILL_RULES, validateClass, validateGrowthWeights, assertMonsterDataConsistent, structuredClone,
   });
   return (endpoint: string, method: string, body?: unknown) => fetch(new Request("http://localhost" + endpoint, { method, body: JSON.stringify(body) }));
 }
@@ -197,4 +199,41 @@ test("editing a nested on-hit animation preserves its attack and rejects stale w
   expect((await request("/api/skill-animation", "POST", body)).status).toBe(409);
   const saved = files["classes.json"].flatMap((entry) => entry.skills).find((entry) => entry.id === skill.id)!;
   expect(saved.ranks![0]!.effects![0]).toEqual({ ...base, onHitStatus: { ...base.onHitStatus!, animation: null } });
+});
+
+test("rebalance base saves refuse an accuracy the loader rejects, without writing", async () => {
+  const classes = structuredClone(CLASSES);
+  const monsters = structuredClone(MONSTER_ARCHETYPES);
+  const files = { "classes.json": classes, "monsters.json": monsters, "status-effects.json": STATUS_EFFECTS, "growth-weights.json": { classGrowthWeights: {} } };
+  const request = editorServer(files);
+  const routes = [
+    ["/api/edit/class", { classId: classes[0]!.id }, "classes.json", classes],
+    ["/api/edit/monster", { archetypeId: monsters[0]!.id }, "monsters.json", monsters],
+  ] as const;
+  for (const [endpoint, target, file, before] of routes) {
+    for (const baseAccuracy of [12.5, -1]) {
+      const response = await request(endpoint, "POST", { ...target, base: { baseAccuracy } });
+      expect([endpoint, baseAccuracy, response.status]).toEqual([endpoint, baseAccuracy, 400]);
+      expect(((await response.json()) as { error: string }).error).toContain("baseAccuracy");
+      expect(files[file]).toBe(before);
+    }
+    const accepted = before[0]!.baseAccuracy + 1;
+    expect((await request(endpoint, "POST", { ...target, base: { baseAccuracy: accepted } })).status).toBe(200);
+    expect(files[file]).toEqual([{ ...before[0]!, baseAccuracy: accepted }, ...before.slice(1)] as never);
+  }
+});
+
+test("a growth weight save refuses a negative weight, without writing", async () => {
+  const classId = CLASSES[0]!.id;
+  const before = { classGrowthWeights: { [classId]: { ...GROWTH_WEIGHTS.classGrowthWeights[classId]! } } };
+  const files = { "classes.json": structuredClone(CLASSES), "growth-weights.json": before };
+  const request = editorServer(files);
+  const refused = await request("/api/edit/class", "POST", { classId, growthWeights: { speed: -1 } });
+  expect(refused.status).toBe(400);
+  expect(((await refused.json()) as { error: string }).error).toContain("speed");
+  expect(files["growth-weights.json"]).toBe(before);
+
+  const saved = { speed: 0.5, accuracy: 0.25 };
+  expect((await request("/api/edit/class", "POST", { classId, growthWeights: saved })).status).toBe(200);
+  expect(files["growth-weights.json"].classGrowthWeights[classId]).toEqual({ ...before.classGrowthWeights[classId]!, ...saved });
 });

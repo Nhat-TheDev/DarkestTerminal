@@ -35,6 +35,10 @@ export function applyCombatStatDelta(actor: Actor, stat: CombatStat, amount: num
     if (isCharacter(actor) || isSummon(actor)) actor.magicPower += amount;
     return;
   }
+  if (stat === "accuracy") {
+    if (isCharacter(actor)) actor.accuracy += amount;
+    return;
+  }
   if (stat === "maxHp") {
     // Gaining max HP raises HP by the same amount (a fallen actor stays at 0); losing it only clamps.
     actor.maxHp += amount;

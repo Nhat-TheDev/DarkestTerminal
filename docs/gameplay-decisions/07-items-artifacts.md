@@ -62,14 +62,14 @@ A dropped item is added directly to `GameState.inventory[itemId] += 1`. A room w
 
 ### 7.1.3 Catalog — general pool
 
-Full list (id, name, effect, tier): `data/items.json`, filtered to entries without an `archetypeIds` restriction — 45 items: 15 Common, 14 Uncommon, 15 Rare and 1 Unique (`exploration-kit`, `combatUsable: false`). Satiety recovery is **not** a consumable-item concern — it only comes from the Rest room's Eat & Drink and from Camp (§3), plus the Exploration Kit drop described there.
+Full list (id, name, effect, tier): `data/items.json`, filtered to entries without an `archetypeIds` restriction — 47 items: 16 Common, 15 Uncommon, 15 Rare and 1 Unique (`exploration-kit`, `combatUsable: false`). Satiety recovery is **not** a consumable-item concern — it only comes from the Rest room's Eat & Drink and from Camp (§3), plus the Exploration Kit drop described there.
 
 Every new run also starts with the items listed in `party.startingItems` (`data/balance-config.json`), on top of its Exploration Kits. `createRun` (`src/engine/newRun.ts`) adds them to the inventory as they are, so changing the list needs no code.
 
 By kind:
 
 - **Healing and mana potions** in 3 tiers each (the amounts are in `data/items.json`), plus `field-tonic` (heals the whole party) and `calming-draught` (fear).
-- **Buffs** — `whetstone`, `honing-oil`, `war-paint`, `rally-standard` (attack), `temporary-ward`, `resin-wrap`, `bulwark-draught` (defense), `spark-salt`, `scholars-candle`, `hushed-bell`, `etched-lens`, `pitch-pipe` (magic power, for casters), `repelling-smoke-powder` (aggro down), `bandage-roll`, `marrow-broth` (heal each turn), `serpent-oil` (an on-hit poison rider, reusing `poison-coat`).
+- **Buffs** — `whetstone`, `honing-oil`, `war-paint`, `rally-standard` (attack), `temporary-ward`, `resin-wrap`, `bulwark-draught` (defense), `spark-salt`, `scholars-candle`, `hushed-bell`, `etched-lens`, `pitch-pipe` (magic power, for casters; `etched-lens` adds accuracy too), `eyebright-drops` (accuracy, one ally), `range-cord` (accuracy, the party), `repelling-smoke-powder` (aggro down), `bandage-roll`, `marrow-broth` (heal each turn), `serpent-oil` (an on-hit poison rider, reusing `poison-coat`).
 - **Damage bombs** — flat damage on use, from the item alone (`offenseMultiplierPercent: 0`), so every class deals the same: `cracker-string`, `pitch-bomb`, `frost-flask`, `thunder-charge` (one enemy) and `blister-bomb`, `rot-bomb` (every enemy). Race resistances still apply.
 - **Debuff bombs** — `tar-flask` (speed), `smoke-pellet` (accuracy), `acid-vial`, `fracture-charge` (defense), `deafening-charge` (stun).
 - **Cures** — each removes one status: `antidote` (Poisoned), `burn-salve`, `styptic-powder`, `eyewash`, `thread-knife`, `lye-wash`, `smelling-salts`, `mending-paste`, and `purge-draught` (one harmful status from each ally). Together they cover exactly the statuses monsters apply to the party (Poisoned, Burning, Bleeding, Acid Burn, Stunned, Blinded, Webbed, Weakened, Corroded). A cure used on an ally who does not carry the status does nothing and is still consumed. Acolyte's Purify is the general cleanse of any one debuff.
@@ -135,11 +135,11 @@ There is no swap screen for Artifacts. Pressing `a` in-game opens a **view-only*
 
 ### 7.2.3 Item identity, rules and stat packages
 
-`data/artifacts.json` contains 101 definitions. Each equipped copy has its own instance ID, base definition ID and Forge grade. Rarity, drop rules and ending checks use the base definition. Equip, replacement, trade and Forge operate on the selected copy.
+`data/artifacts.json` contains 103 definitions. Each equipped copy has its own instance ID, base definition ID and Forge grade. Rarity, drop rules and ending checks use the base definition. Equip, replacement, trade and Forge operate on the selected copy.
 
-An item can declare a static stat package, one or more event rules and an optional +1 profile. Static contributions add across equipped copies. Two copies of the same item share a rule's cooldown or room allowance on one wearer and use the strongest equipped grade. Party-wide rules with a single allowance share it across the party. Ability effects remain documented in [Abilities](11-abilities.md).
+An item can declare a static stat package, one or more event rules and an optional +1 profile. Static contributions add across equipped copies. The speed and the accuracy one wearer gets from stat packages are each capped (`artifacts.permanentSpeedBonusCap` (6), `artifacts.permanentAccuracyBonusCap` (8)); statuses, including those from items, do not count toward either cap. Two copies of the same item share a rule's cooldown or room allowance on one wearer and use the strongest equipped grade. Party-wide rules with a single allowance share it across the party. Ability effects remain documented in [Abilities](11-abilities.md).
 
-The catalog contains 18 Common, 34 Rare, 35 Unique and 14 Epic Artifacts. Of these, 74 have a stat package. The Forge can temper 70 definitions. The other 31 have a `forgeExclusion` in `data/artifacts.json` (8 Cursed, 1 narrative, 9 specialist and 13 design exclusions).
+The catalog contains 18 Common, 35 Rare, 36 Unique and 14 Epic Artifacts. Of these, 76 have a stat package. The Forge can temper 72 definitions. The other 31 have a `forgeExclusion` in `data/artifacts.json` (8 Cursed, 1 narrative, 9 specialist and 13 design exclusions).
 
 ### 7.2.4 Activation and combat resolution
 
@@ -257,7 +257,7 @@ anything.
 
 ### 7.2.10 Catalog
 
-The full [Artifact catalog](../../data/artifacts.json) contains the exact mechanics and grade overrides. The [consolidated table](../specs/artifact-1.3.0.vi.md) lists all 101 Artifacts.
+The full [Artifact catalog](../../data/artifacts.json) contains the exact mechanics and grade overrides.
 
 The catalog is grouped by purpose. Every group rolls through the same rarity tables ("Rarity & drop rate per tier" above), except where an entry says otherwise.
 
@@ -286,7 +286,7 @@ Artifacts with attack, defense, recovery and cooldown rules.
 
 **Rare**
 
-<!-- docs:begin artifacts ids=ancient-sword,heart-of-stone,eternal-vial,arcane-core,thorned-armor,venomous-dagger-relic,vampiric-fang,featherweight-boots,quickcharge-rune -->
+<!-- docs:begin artifacts ids=ancient-sword,heart-of-stone,eternal-vial,arcane-core,thorned-armor,venomous-dagger-relic,vampiric-fang,featherweight-boots,quickcharge-rune,split-thumb-ring -->
 *Generated from `data/artifacts.json` by `bun run docs:sync`. Do not edit.*
 
 | id | Rarity | Effect | Story |
@@ -300,11 +300,12 @@ Artifacts with attack, defense, recovery and cooldown rules.
 | `vampiric-fang` | Rare | After a direct attack, recover 18% of the HP it took from enemies, up to 10% of your base max HP (3 per room). | "'It only took what the thing didn't need anymore,' insisted whoever pulled this free. It leaves a faint warmth in the hand that does not come from the hand." |
 | `featherweight-boots` | Rare | +2 speed. Against a slower enemy, deal 20% more direct damage plus 1% per point of Speed advantage. You always deal 25% less direct damage against faster enemies (2 per room). | "These were made for leaving a room without anyone noticing. The heels are worn on the outer edge, from turning in doorways." |
 | `quickcharge-rune` | Rare | When a paid skill applies a harmful status, reset that skill’s cooldown so it is ready (available from owner turn 3) (4-turn cooldown). | "Carved in the dark, in a hurry, before there was time to be sure it would work. The last stroke runs off the edge of the stone." |
+| `split-thumb-ring` | Rare | +4 accuracy. Deal 30% more direct damage to each enemy at full HP (2 per room). | "Horn, made to save the thumb from the string. It split on the first shot of a long day, and the archer wore it through the rest." |
 <!-- docs:end -->
 
 **Unique**
 
-<!-- docs:begin artifacts ids=spiked-cloak,serpent-ring,thunder-totem,armor-of-wholeness,bloodthirsty-blade,phantom-step,scholars-insight -->
+<!-- docs:begin artifacts ids=spiked-cloak,serpent-ring,thunder-totem,armor-of-wholeness,bloodthirsty-blade,phantom-step,scholars-insight,fowlers-cord -->
 *Generated from `data/artifacts.json` by `bun run docs:sync`. Do not edit.*
 
 | id | Rarity | Effect | Story |
@@ -316,6 +317,7 @@ Artifacts with attack, defense, recovery and cooldown rules.
 | `bloodthirsty-blade` | Unique | +12 attack or +22% of base attack, whichever is greater in magnitude. After a physical hit takes HP from an enemy with Bleeding, consume the stack with the fewest remaining ticks and heal 10% of base max HP. This can trigger at full HP (3-turn cooldown). | "'I only meant to make it sharp,' the smith swore. The grip has been rewrapped 4 times, each wrap over the last." |
 | `phantom-step` | Unique | Evade an eligible enemy hit, then mark the attacker with Marked for 2 turns; your next-turn strike against it gains 60% of your higher base offense (3-turn cooldown). | "These were enchanted by someone who wanted to be somewhere else the instant before they actually were. The soles are worn through at the toe and nowhere else." |
 | `scholars-insight` | Rare | When you use a single-ally skill on another ally, restore 6% of their base max MP (2-turn cooldown). | "The last third of this notebook is written in a hand trying to match the first two-thirds. The loops are slower, and some letters were gone over twice." |
+| `fowlers-cord` | Unique | +6 accuracy. After a direct attack costs an enemy HP, apply Slowed to the first survivor for 2 ticks (3-turn cooldown). | "The fowler who braided this took birds alive and let most of them go. One loop is still pulled tight around three grey feathers." |
 <!-- docs:end -->
 
 **Epic**
@@ -360,7 +362,7 @@ These items include rules that react to magic damage, harmful statuses or relati
 | `resonant-tuning-fork` | Rare | When a paid skill deals magic damage to at least two enemies, mark the survivors. Their next HP-damaging direct magic attack gains 25% damage. Marks expire after 2 of your turns (2-turn cooldown). | "Struck once, mid-incantation, it rang for the length of a full watch. The spell being cast at the time went off a good deal harder than intended." |
 | `runners-ankle-cord` | Unique | +2 speed. After directly killing a slower enemy, gain 20% of base Attack and 1 Speed for this fight. Stacks twice (2-turn cooldown). | "Frayed white at both ends from being tied fast and untied faster. The knot in it is a runner's knot, made to come loose with one pull." |
 | `bitter-root-charm` | Rare | At the start of your turn, remove your oldest harmful status and recover 6% of your base max HP if a status was removed (3-turn cooldown). | "Chewed flat at one end by someone who kept it in their mouth until the bitterness stopped registering, and the sickness with it." |
-| `hunters-tally-stick` | Rare | +10 attack or +18% of base attack, whichever is greater in magnitude. Bypass 30% of one enemy’s Defense at 35% HP or less (3 per room). | "39 notches, each cut only once the thing was confirmed dead. The 40th is half-started and has never been finished." |
+| `hunters-tally-stick` | Rare | +10 attack or +16% of base attack, whichever is greater in magnitude. +3 accuracy. Bypass 30% of one enemy’s Defense at 35% HP or less (3 per room). | "39 notches, each cut only once the thing was confirmed dead. The 40th is half-started and has never been finished." |
 | `censer-of-ash` | Unique | +16 magic power or +28% of base magic power, whichever is greater in magnitude. Paid magic attacks gain 15% direct damage per harmful status family on the target, up to 45% (3 per room). | "Nobody has ever emptied the ash inside, and it's still warm. Casters who've held it say the words come out heavier, as though they'd been written somewhere first." |
 | `signal-whistle` | Unique | +3 speed. When your skill lowers an ally’s Fear and they have a damaging action queued, grant one such ally 30% more damage on their next direct hit. Expires after 2 turns (3-turn cooldown). | "Blown from a standstill it gives nothing but breath. Blown mid-run it carries three floors down, and everything below turns to look." |
 | `threshold-salt-pouch` | Unique | +10 defense or +18% of base defense, whichever is greater in magnitude. After a skill cleanses a party member, shield each living party member for 15% of your max HP for 1 turn (2 per room). | "Enough salt to line every doorway on a floor, and the pouch is still full. Whoever poured the first line stopped at the last door and did not pour that one." |

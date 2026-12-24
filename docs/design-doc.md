@@ -23,7 +23,7 @@ with the description of existing gameplay.
 - **True permadeath** — a dead character is gone for good, no revival
 - Secondary damage, reflection, counters, automatic damage and successful summons have separate visual cues without changing combat resolution or random draws. Same-target cues keep their logged order; visuals follow the actual participant when a summon shares its owner's slot. The coverage, data contract and acceptance criteria are in [technical-decisions.md §6](./technical-decisions.md#6-secondary-combat-animation-contract).
 - The full 2-phase algorithm (dead-before-turn targeting rule, when MP is deducted, etc.): **[`technical-decisions.md`](./technical-decisions.md)** §2
-- HP/MP/attack/defense/aggro/speed stats + per-level growth formulas: **[`gameplay-decisions/05-character-stats.md`](./gameplay-decisions/05-character-stats.md)** §5
+- HP/MP/attack/defense/aggro/speed/accuracy stats + per-level growth formulas: **[`gameplay-decisions/05-character-stats.md`](./gameplay-decisions/05-character-stats.md)** §5
 
 ### 1.3 Survival stats
 - 2 stats, tracked at different scopes: **fear** (per character) and **satiety** (party-wide) — on top of HP/MP. A third pressure, **Faith**, is party-wide too and slower: it decays with every room entered, is fed by choosing to (praying, talking with followers of the same religion, giving blood at a temple), lowers every fear gain the higher it stands, and is shown as a torch between the party and the enemy
@@ -38,7 +38,7 @@ with the description of existing gameplay.
 
 ### 1.5 Class & Skill
 - Each class has a shared **basic attack** (free, same structure across all classes, deals pure weapon damage) + several class-specific skills, defined in `data/classes.json`, unlocked gradually as the character levels up (`unlockLevel` field)
-- Class stats: **attack, defense, HP, mana, aggro** (chance of being targeted by monsters), **speed** (priority to act first) — values in `data/classes.json`
+- Class stats: **attack, defense, HP, mana, aggro** (chance of being targeted by monsters), **speed** (priority to act first), **accuracy** (landing attacks) — values in `data/classes.json`
 - Some class-specific skills also have a **per-turn cooldown** (`cooldownTurns` field)
 - Full stat tables + skill content for each class, plus the 3-rank skill power-scaling system: **[`gameplay-decisions/01-class-skill.md`](./gameplay-decisions/01-class-skill.md)** §1 (all 15 classes)
 

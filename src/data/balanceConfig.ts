@@ -29,6 +29,21 @@ export interface ResistanceConfig {
   maxPercent: number;
 }
 
+export interface AccuracyConfig {
+  /** Hit chance while the gap (target speed minus accuracy) is inside `neutralBand`. */
+  baseHitPercent: number;
+  /** Lowest chance the gap can cause, reached at `floorGap`. */
+  floorHitPercent: number;
+  neutralBand: number;
+  floorGap: number;
+  /** Accuracy above target speed where a hit is certain. */
+  certainHitGap: number;
+  /** Accuracy up to here gives no debuff bonus. */
+  debuffThreshold: number;
+  /** Relative debuff chance bonus per point of accuracy above the threshold. */
+  debuffPercentPerPoint: number;
+}
+
 interface BalanceConfig {
   temple: {
     /** Chance a floor opens with a temple room in front of its entrance fight; 0 disables and draws nothing from the rng. */
@@ -94,6 +109,7 @@ interface BalanceConfig {
     /** Share of a monster's defense, by tier, that blunts damage from a status: DoT ticks and `woundOnHit`. */
     statusDamageDefensePercentByTier: Record<MonsterTier, number>;
     resistance: ResistanceConfig;
+    accuracy: AccuracyConfig;
     /** Fear values at which tiers 2, 3 and 4 begin. */
     fearTierThresholds: [number, number, number];
     /** Indexed by fear tier - 1. */
@@ -270,6 +286,7 @@ interface BalanceConfig {
   /** Odds by floor depth; see `tierWeightsByDepth`. */
   artifacts: {
     permanentSpeedBonusCap: number;
+    permanentAccuracyBonusCap: number;
     mpRefundCapPercent: number;
     mpDiscountCapPercent: number;
     mitigationCapPercent: number;
@@ -387,6 +404,23 @@ export function resistanceConfigError(config: ResistanceConfig): string | null {
 
 const resistanceError = resistanceConfigError(BALANCE.combat.resistance);
 if (resistanceError) throw new Error(`balance-config ${resistanceError}`);
+
+/** Why `config` is not a usable `combat.accuracy` section, or `null` when it is. */
+export function accuracyConfigError(config: AccuracyConfig): string | null {
+  for (const key of ["baseHitPercent", "floorHitPercent", "neutralBand", "floorGap", "certainHitGap", "debuffThreshold", "debuffPercentPerPoint"] as const) {
+    if (!Number.isFinite(config?.[key])) return `combat.accuracy.${key} must be a finite number`;
+  }
+  if (config.floorHitPercent < 0 || config.floorHitPercent > config.baseHitPercent || config.baseHitPercent > 100) {
+    return "combat.accuracy needs 0 <= floorHitPercent <= baseHitPercent <= 100";
+  }
+  if (config.neutralBand < 0) return "combat.accuracy.neutralBand must not be negative";
+  if (config.floorGap <= config.neutralBand || config.certainHitGap <= config.neutralBand) return "combat.accuracy.floorGap and certainHitGap must be above neutralBand";
+  if (config.debuffPercentPerPoint < 0) return "combat.accuracy.debuffPercentPerPoint must not be negative";
+  return null;
+}
+
+const accuracyError = accuracyConfigError(BALANCE.combat.accuracy);
+if (accuracyError) throw new Error(`balance-config ${accuracyError}`);
 
 /** Why `config` is not a usable `targeting` section, or `null` when it is. Shared with the game editor's save path. */
 export function targetingConfigError(config: TargetingConfig): string | null {

@@ -93,9 +93,9 @@ describe("the Druid's forms and statuses", () => {
     const rat = spawnInto(ctx, "dungeon-rat");
     rat.activeStatusEffects = [];
     const roll = () => getStatusEffect("terrified").accuracyPenaltyPercent! / 100 - 0.01;
-    expect(rollHits(rat, roll)).toBe(true);
+    expect(rollHits(rat, ctx.party[0]!, ctx.party, roll)).toBe(true);
     applyStatusEffectToActor(rat, "terrified", 3, { log: [] });
-    expect(rollHits(rat, roll)).toBe(false);
+    expect(rollHits(rat, ctx.party[0]!, ctx.party, roll)).toBe(false);
   });
 
   test.each([...BUFF_FAMILIES, ...SHIELD_FAMILIES])("%s has exactly ranks 1 to 3, each no weaker than the last", (base) => {

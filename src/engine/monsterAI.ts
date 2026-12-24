@@ -2,7 +2,7 @@ import type { ArtifactGuardRecovery, ArtifactHostileTarget, AttackRange, Charact
 import { getArchetype, getBossTelegraph, getMonsterSkill } from "../data/monsters";
 import { BALANCE, TARGETING_FACTORS, type TargetingFactor } from "../data/balanceConfig";
 import { rollDodge } from "./artifacts";
-import { resolveSkillEffect, isHelpfulStatusEffect, rollHits, isCharacter, isSummon, type Actor } from "./resolver";
+import { resolveSkillEffect, isHelpfulStatusEffect, rollHits, missText, isCharacter, isSummon, type Actor } from "./resolver";
 import { t } from "../data/strings";
 import { applyArtifactReflectDamage } from "./combatHooks";
 import {
@@ -503,9 +503,9 @@ function takeMonsterTurn(actor: Monster, combat: CombatState, ctx: EngineContext
   const target = interceptTarget(actor, pickTargets(null, archetype, actor, living, view, ctx.rng)[0]!, [], combat, ctx);
   ctx.monsterActionStarted?.([target], true);
   noteBasicAttack(combat, actor, target);
-  if (!rollHits(actor, () => ctx.rng.next())) {
+  if (!rollHits(actor, target, ctx.party, () => ctx.rng.next())) {
     noteMiss(combat, target);
-    combat.log.push({ text: t("combat.missedFear", { source: actor.name, target: target.name }), kind: "info" });
+    combat.log.push({ text: missText(actor, target), kind: "info" });
     return true;
   }
   if (isCharacter(target) && rollDodge(target, ctx.rng)) {

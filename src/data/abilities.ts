@@ -21,6 +21,7 @@ const STAT_LABEL: Record<string, string> = {
   maxMp: t("artifact.statLabelMaxMp"),
   aggro: t("resolver.statLabelAggro"),
   speed: t("resolver.statLabelSpeed"),
+  accuracy: t("resolver.statLabelAccuracy"),
   magicPower: t("ability.statLabelMagicPower"),
 };
 

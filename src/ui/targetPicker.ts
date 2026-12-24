@@ -12,6 +12,7 @@ const STAT_ABBR_KEY: Record<CombatStat, string> = {
   attack: "ui.statAbbrAttack",
   defense: "ui.statAbbrDefense",
   speed: "ui.statAbbrSpeed",
+  accuracy: "ui.statAbbrAccuracy",
   magicPower: "ui.statAbbrMagicPower",
   aggro: "ui.statAbbrAggro",
   maxHp: "ui.statAbbrMaxHp",

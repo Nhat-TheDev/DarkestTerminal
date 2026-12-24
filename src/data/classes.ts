@@ -279,6 +279,9 @@ export function validateClass(cls: CharacterClass, statuses: readonly StatusEffe
   if (!COMBAT_ROLES.includes(cls.combatRole)) {
     throw new Error(`data/classes.json: class "${cls.id}" needs a "combatRole" of ${COMBAT_ROLES.join(", ")}`);
   }
+  if (!Number.isInteger(cls.baseAccuracy) || cls.baseAccuracy < 0) {
+    throw new Error(`data/classes.json: class "${cls.id}" needs a "baseAccuracy" that is a non-negative whole number`);
+  }
   const hasForms = cls.skills.some((s) => s.forms);
   if (!hasForms && cls.skills.length !== SKILLS_PER_CLASS) {
     throw new Error(`data/classes.json: class "${cls.id}" must have exactly ${SKILLS_PER_CLASS} skills (has ${cls.skills.length})`);

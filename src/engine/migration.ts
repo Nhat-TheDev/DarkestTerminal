@@ -355,6 +355,7 @@ export function migrateGameState(raw: unknown, saveVersion?: string): GameState 
   if (state.lastRoomDrops && !Array.isArray(state.lastRoomDrops.abilityIds)) state.lastRoomDrops.abilityIds = [];
   for (const character of state.party) {
     if (character.equippedAbilityId === undefined) character.equippedAbilityId = null;
+    if (character.accuracy === undefined) character.accuracy = getClass(character.classId).baseAccuracy;
     // Re-derived from class and level, so a skill id renamed in data/classes.json never leaves a saved character holding the old one.
     character.unlockedSkillIds = characterBaseStats(character).unlockedSkillIds;
     for (const counters of [character.cooldownsRemaining, character.usesRemainingThisCombat]) {

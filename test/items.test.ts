@@ -3,12 +3,15 @@ import { Rng } from "../src/engine/rng";
 import { startCombat, queueItemAction, checkItemUsable, resolveRound, autoResolveTargets } from "../src/engine/combat";
 import { resolveSkillEffect, tickDotEffects, expireStatusEffect } from "../src/engine/resolver";
 import { recomputeCharacterStats } from "../src/engine/party";
+import { Game } from "../src/engine/game";
+import { saveRun, loadSave, gameFromSave, deleteSlot } from "../src/engine/save";
+import { spawnAdditionalSummon } from "../src/engine/combat";
 import { rollItemDrop, getItem, ITEMS, formatItemEffect, describeItemEffects } from "../src/data/items";
 import { t } from "../src/data/strings";
 import { BALANCE } from "../src/data/balanceConfig";
 import { getArchetype } from "../src/data/monsters";
 import type { CombatantRef, ItemDefinition, StatusEffectDefinition } from "../src/types";
-import { makeCtx, pinCombatBalance, spawnInto, pinData } from "./helpers";
+import { makeCtx, pickAnyAction, pinCombatBalance, spawnInto, pinData } from "./helpers";
 import { STATUS_EFFECTS, getStatusEffect, COMBAT_STAT_LABEL, formatStatusEffectMechanics, statusMechanicsParts } from "../src/data/statusEffects";
 import { getClass } from "../src/data/classes";
 
@@ -328,6 +331,84 @@ describe("consumable catalog data", () => {
     const expectedBonus = buffStatus.perTurnEffects?.find((e) => e.kind === "modifyCombatStat" && e.combatStat === "magicPower")?.amount ?? 0;
     expect(expectedBonus).toBeGreaterThan(0);
     expect(mage.magicPower).toBe(before + expectedBonus);
+  });
+});
+
+function accuracyItems(target: ItemDefinition["target"]) {
+  return ITEMS.flatMap((item) => {
+    if (item.target !== target) return [];
+    for (const effect of item.effects) {
+      if (effect.kind !== "applyStatusEffect") continue;
+      const status = getStatusEffect(effect.statusEffectId!);
+      const amount = status.perTurnEffects.find((e) => e.kind === "modifyCombatStat" && e.combatStat === "accuracy")?.amount;
+      if (amount) return [{ item, status, amount, turns: effect.durationTurns! }];
+    }
+    return [];
+  });
+}
+
+describe("accuracy items", () => {
+  test.each(["singleAlly", "allAllies"] as const)("an accuracy item raises the user's accuracy and ends with its status (%s, a minion on the field)", (targeting) => {
+    const found = accuracyItems(targeting);
+    expect(found.length).toBeGreaterThan(0);
+    for (const { item, status, amount } of found) {
+      const { ctx } = makeCtx();
+      const ninja = ctx.party.find((c) => c.classId === "ninja")!;
+      ninja.level = 100;
+      const rat = spawnInto(ctx, "dungeon-rat");
+      rat.attack = 0;
+      const combat = startCombat("r1", [rat.id], ctx, false);
+      const clone = spawnAdditionalSummon({ kind: "summon", summonCastId: "shadow-clone" }, ninja, combat, ctx, [])!;
+      const before = ninja.accuracy;
+      ctx.inventory[item.id] = 1;
+      const self: CombatantRef = { kind: "character", id: ninja.id };
+      const targets = targeting === "allAllies" ? autoResolveTargets("allAllies", self, combat, ctx)! : [self];
+      expect(queueItemAction(combat, self, item.id, targets, ctx)).toBeNull();
+      resolveRound(combat, ctx);
+      expect(ninja.accuracy, item.id).toBe(before + amount);
+      expect("accuracy" in clone).toBe(false);
+      expireStatusEffect(ninja, ninja.activeStatusEffects.find((s) => s.statusEffectId === status.id)!, { log: [] });
+      expect(ninja.accuracy, item.id).toBe(before);
+    }
+  });
+
+  test("a save made with an accuracy item active keeps the total and still expires", () => {
+    const [{ item, status, amount, turns }] = accuracyItems("singleAlly") as [ReturnType<typeof accuracyItems>[number]];
+    let game = new Game(7, ["archer", "knight", "mage", "rogue"]);
+    const rat = spawnInto(game.ctx, "dungeon-rat");
+    rat.attack = 0;
+    rat.hp = rat.maxHp = 100000;
+    game.state.combat = startCombat(game.state.currentRoomId, [rat.id], game.ctx, false);
+    const userId = game.state.party[0]!.id;
+    const user = () => game.state.party.find((c) => c.id === userId)!;
+    const active = () => user().activeStatusEffects.some((s) => s.statusEffectId === status.id);
+    const playRound = () => {
+      for (const ref of game.livingCharactersNeedingAction()) {
+        if (game.state.combat!.queuedActions.some((a) => a.actor.id === ref.id)) continue;
+        const { skillId, targets } = pickAnyAction(game.ctx, game.state.combat!, ref);
+        expect(game.queue(ref, skillId, targets.length > 0 ? targets : [{ kind: "monster", id: rat.id }])).toBeNull();
+      }
+      game.resolve();
+    };
+    const before = user().accuracy;
+    game.ctx.inventory[item.id] = 1;
+    const self: CombatantRef = { kind: "character", id: userId };
+    expect(queueItemAction(game.state.combat, self, item.id, [self], game.ctx)).toBeNull();
+    playRound();
+    expect(active()).toBe(true);
+    expect(user().accuracy).toBe(before + amount);
+
+    game.currentSaveSlot = "slot1";
+    try {
+      saveRun(game);
+      game = gameFromSave(loadSave("slot1"), "slot1");
+      expect(user().accuracy).toBe(before + amount);
+      for (let round = 0; active() && round <= turns; round++) playRound();
+      expect(active()).toBe(false);
+      expect(user().accuracy).toBe(before);
+    } finally {
+      deleteSlot("slot1");
+    }
   });
 });
 

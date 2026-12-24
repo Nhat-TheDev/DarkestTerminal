@@ -47,6 +47,7 @@ const STAT_LABEL: Record<string, string> = {
   maxMp: t("artifact.statLabelMaxMp"),
   magicPower: t("ability.statLabelMagicPower"),
   speed: t("resolver.statLabelSpeed"),
+  accuracy: t("resolver.statLabelAccuracy"),
   aggro: t("resolver.statLabelAggro"),
 };
 
@@ -244,7 +245,8 @@ function artifactRuleSummary(rule: ArtifactRule): string {
   } else if (operation.kind === "targetOffense") {
     const keys = { fullHp: "artifact.fullHpOffense", hpAbove: "artifact.highHpOffense", hpAtMost: "artifact.lowHpBypass",
       harmfulFamilies: "artifact.debuffFamilyOffense", defenseDebuff: "artifact.armorBreakOffense", poison: "artifact.poisonOffense" } as const;
-    effect = t(keys[operation.gate], { percent: operation.percent, threshold: operation.threshold ?? 0,
+    const key = operation.gate === "fullHp" && !operation.paid ? "artifact.fullHpOffenseAny" : keys[operation.gate];
+    effect = t(key, { percent: operation.percent, threshold: operation.threshold ?? 0,
       maximum: operation.percent * (operation.threshold ?? 1), turns: operation.cooldownReduction ?? 0 });
   } else if (operation.kind === "actionOffense") {
     const keys = { cleanPaidMagic: "artifact.cleanPaidMagicOffense", wounded: "artifact.woundedOffense",
@@ -398,7 +400,7 @@ export function formatArtifactEffect(artifact: ArtifactDefinition): string {
       flat: signed(sign * scale.flat), percent: signed(sign * scale.percent), stat: STAT_LABEL[stat]!,
     }));
   }
-  for (const stat of ["speed", "aggro"] as const) {
+  for (const stat of ["speed", "accuracy", "aggro"] as const) {
     const amount = artifact.statPackage?.[stat];
     if (amount) parts.push(t("effect.signedStat", { amount: signed(amount), stat: STAT_LABEL[stat]! }));
   }
