@@ -14,6 +14,7 @@ export interface MonsterAiPredicate {
   targetsBelowHpPercent?: number;
   atLeast?: number;
   alliesFewerThan?: number;
+  alliesAtLeast?: number;
 }
 
 /** Multiplies a candidate's weight by `weightMultiplier` while `if` holds. */
@@ -132,6 +133,8 @@ export interface MonsterArchetype {
   shell?: MonsterShellDefinition;
   /** Boss only: the telegraph its meter releases once `meterLength` icons have filled. Never in an action-weight tier. */
   bossTelegraph?: BossTelegraph;
+  /** Boss only: its max HP at `percent` of what its tier and depth give, `percentPerTenFloors` points more (or fewer, below 0) for every ten floors past `minFloor`, down to the final boss's floor. */
+  bossHp?: { percent: number; percentPerTenFloors?: number };
   /** Boss only: fights in HP bars instead of `phases`; at least two. */
   bars?: MonsterBar[];
   powerTier?: "weak" | "medium" | "strong";

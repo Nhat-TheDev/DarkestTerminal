@@ -333,23 +333,12 @@ export function compareToBaseline(now: BenchRow[], before: BenchRow[]): RowChang
 
 /** A guard fails once its whole 95% interval sits below this win rate. */
 export const MIN_GUARD_WIN_RATE = 0.25;
-/** A boss on floors from `from` up to (not including) `to` is expected to be won between `min` and `max` of the time. */
-export interface BossBand {
-  from: number;
-  to: number;
-  min: number;
-  max: number;
+/** The win rate bosses are tuned to: a straight line from the first boss floor to the final boss. A boss further than the tolerance from it only warns. */
+export const BOSS_WIN_RATE = { first: 0.85, final: 0.5, tolerance: 0.1 };
+export function bossWinRateAt(depth: number): number {
+  const progress = Math.min(1, Math.max(0, depth - BOSS_FLOOR_INTERVAL) / (FOUNDER_FLOOR_DEPTH - BOSS_FLOOR_INTERVAL));
+  return BOSS_WIN_RATE.first + (BOSS_WIN_RATE.final - BOSS_WIN_RATE.first) * progress;
 }
-/** Deep bosses outgrow a level-capped party, so their expected win rate falls with depth. A boss outside its band only warns; below the first band the guard minimum still fails. */
-export const BOSS_WIN_RATE_BANDS: BossBand[] = [
-  { from: 50, to: 60, min: 0.1, max: 0.3 },
-  { from: 60, to: 70, min: 0.08, max: 0.25 },
-  { from: 70, to: 80, min: 0.05, max: 0.18 },
-  { from: 80, to: 90, min: 0.03, max: 0.12 },
-  { from: 90, to: 100, min: 0.01, max: 0.07 },
-  { from: 100, to: Infinity, min: 0, max: 0.05 },
-];
-export const bossBandAt = (depth: number): BossBand | undefined => BOSS_WIN_RATE_BANDS.find((b) => depth >= b.from && depth < b.to);
 /** Warn when the final boss win rate exceeds the hardest guard’s by more than this margin. */
 export const FOUNDER_WIN_RATE_SLACK = 0.2;
 /** A boss may take this much less of the party's HP than its elite on the floors just before it. */
@@ -359,7 +348,7 @@ export const BOSS_HP_LOST_TOLERANCE = 0.02;
 export function findCurveIssues(rows: BenchRow[]): string[] {
   const found: string[] = [];
   for (const row of rows) {
-    if (row.winHigh < MIN_GUARD_WIN_RATE && !(row.tier === "boss" && bossBandAt(row.depth))) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval below ${pct(MIN_GUARD_WIN_RATE)}`);
+    if (row.winHigh < MIN_GUARD_WIN_RATE) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval below ${pct(MIN_GUARD_WIN_RATE)}`);
   }
 
   for (const boss of rows.filter((r) => r.tier === "boss")) {
@@ -384,12 +373,11 @@ export function findCurveWarnings(rows: BenchRow[]): string[] {
   }
 
   for (const row of rows) {
-    const band = row.tier === "boss" ? bossBandAt(row.depth) : undefined;
-    if (!band) continue;
-    const floors = band.to === Infinity ? `${band.from}+` : `${band.from}-${band.to - 1}`;
-    const expected = `the expected ${pct(band.min)}-${pct(band.max)} on floors ${floors}`;
-    if (row.winHigh < band.min) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval below ${expected}`);
-    else if (row.winLow > band.max) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval above ${expected}`);
+    if (row.tier !== "boss") continue;
+    const target = bossWinRateAt(row.depth);
+    const expected = `the ${pct(target)} bosses are tuned to on this floor, give or take ${pct(BOSS_WIN_RATE.tolerance)}`;
+    if (row.winHigh < target - BOSS_WIN_RATE.tolerance) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval below ${expected}`);
+    else if (row.winLow > target + BOSS_WIN_RATE.tolerance) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval above ${expected}`);
   }
   return found;
 }

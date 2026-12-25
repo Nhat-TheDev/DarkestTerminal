@@ -7,6 +7,7 @@ import { t } from "../../data/strings";
 import { MONSTER_ARCHETYPES, getArchetype, getBossTelegraph, getMonsterSkill } from "../../data/monsters";
 import { getRace, getSubRace, getTrait, resolveRaceProfile } from "../../data/monsterRaces";
 import { getStatusEffect, formatStatusEffectMechanics } from "../../data/statusEffects";
+import { BALANCE } from "../../data/balanceConfig";
 import { getActorByRef } from "../../engine/combat";
 import { effectiveResistPercent } from "../../engine/damageMath";
 import { toxicityCap } from "../../engine/formula";
@@ -88,11 +89,12 @@ function skillsFor(archetype: MonsterArchetype, tier: MonsterTier | null): Skill
   return archetype.skillIds.filter((id) => ids.has(id)).map(getMonsterSkill);
 }
 
-function percentList(values: Record<DamageType, number>): string | null {
+function percentList(values: Record<DamageType, number>, stunPercent = 0): string | null {
   const parts = (Object.keys(DAMAGE_TYPE_LABEL) as DamageType[])
     .filter((type) => values[type] !== 0)
     .sort((a, b) => values[b] - values[a])
     .map((type) => t("ui.monsterDamagePercent", { type: DAMAGE_TYPE_LABEL[type], percent: values[type] }));
+  if (stunPercent > 0) parts.push(t("ui.monsterDamagePercent", { type: t("ui.monsterStunResistName"), percent: stunPercent }));
   return parts.length > 0 ? parts.join(", ") : null;
 }
 
@@ -115,7 +117,7 @@ function natureRows(source: { race: Id; subRace?: Id; traitIds?: Id[] }, live?: 
   const weak = percentList(profile.weakPercent);
   const resist = percentList(live
     ? Object.fromEntries(Object.keys(DAMAGE_TYPE_LABEL).map((type) => [type, effectiveResistPercent(live, type as DamageType)])) as Record<DamageType, number>
-    : profile.resistPercent);
+    : profile.resistPercent, live && BALANCE.combat.stunResistPercentByTier[live.tier]);
   if (weak) lines.push(row(t("ui.monsterWeakLabel"), weak, PALETTE.hpHigh));
   if (resist) lines.push(row(t("ui.monsterResistLabel"), resist, PALETTE.hpLow));
   return lines;

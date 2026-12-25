@@ -41,16 +41,22 @@ export function gainRankTokens(actor: Character, points: number, log: LogEntry[]
   }
 }
 
-/** A monster's direct hit landed on `target`: its `debuffsAttackerOnHit` statuses mark the attacker, then a `counterAttack` status answers. */
-export function onStruckByMonster(target: Actor, attacker: Monster, combat: CombatState, ctx: EngineContext): void {
+/** A direct hit landed on `target`: its `debuffsAttackerOnHit` statuses mark whoever struck it. */
+export function markAttacker(target: Actor, attacker: Actor, log: LogEntry[]): void {
   if (!isActorAlive(target)) return;
   for (const active of target.activeStatusEffects) {
     const mark = getStatusEffect(active.statusEffectId).debuffsAttackerOnHit;
     if (!mark) continue;
     for (const statusEffectId of mark.statusEffectIds) {
-      if (isActorAlive(attacker)) resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId, durationTurns: mark.durationTurns }, target, attacker, { log: combat.log });
+      if (isActorAlive(attacker)) resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId, durationTurns: mark.durationTurns }, target, attacker, { log });
     }
   }
+}
+
+/** A monster's direct hit landed on `target`: it marks the attacker, then a `counterAttack` status answers. */
+export function onStruckByMonster(target: Actor, attacker: Monster, combat: CombatState, ctx: EngineContext): void {
+  if (!isActorAlive(target)) return;
+  markAttacker(target, attacker, combat.log);
   triggerCounterAttack(target, attacker, combat, ctx);
 }
 

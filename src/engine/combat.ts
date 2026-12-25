@@ -4,7 +4,7 @@ import { isMonster, isSummon } from "./actors";
 import { artifactDirectDamageExposure } from "./damageMath";
 import type { ArtifactAttackProfile, ArtifactDamageTarget, ArtifactEvent, ArtifactEventToken, ArtifactGuardRecovery, ArtifactHealRecipient, ArtifactHostileTarget, ArtifactOffense, ArtifactRecovery, CleansedArtifactStatus, DirectArtifactAction, Id, ActiveStatusEffect, Character, Combatant, CombatantRef, CombatState, LogEntry, Monster, SkillDefinition } from "../types";
 import { getClass } from "../data/classes";
-import { characterBaseStats } from "./party";
+import { activeStatusCombatStatSum, characterBaseStats } from "./party";
 import { leaveForm, tickOverlay, wearShape } from "./forms";
 import { getStatusEffect, isInert } from "../data/statusEffects";
 import { formShell } from "./monsterShell";
@@ -18,6 +18,7 @@ import { fadeDamageMemory, fillTelegraphMeter, finishMonsterTurn, runMonsterTurn
 import { noteAffected, noteBasicAttack, noteDotEffect, noteFearChange, noteLostTurn, noteMiss, runInSession, runTicksInSession, unitId } from "./logSession";
 import { getBasicAttackVisual, getReactionVisual } from "../data/combatFx";
 import {
+  applyStatusEffectToActor,
   damageReaction,
   damageTakenMultiplier,
   expireStatusEffect,
@@ -582,6 +583,23 @@ export function clearCombatResources(ctx: EngineContext): void {
   }
 }
 
+/** Each stack is a share of the boss's attack without its other statuses, so stacks add up instead of compounding. */
+function enrageBosses(combat: CombatState, ctx: EngineContext): void {
+  const { statusEffectId } = BALANCE.combat.bossRage;
+  const percent = getStatusEffect(statusEffectId).perTurnEffects.find((e) => e.combatStat === "attack")!.minPercent!;
+  for (const ref of livingMonsterRefs(combat, ctx)) {
+    const boss = getActorByRef(ref, ctx) as Monster;
+    if (boss.tier !== "boss") continue;
+    const ownAttack = boss.attack - activeStatusCombatStatSum(boss, "attack");
+    runInSession(
+      combat,
+      boss.id,
+      () => applyStatusEffectToActor(boss, statusEffectId, null, { log: combat.log }, { amount: Math.round((ownAttack * percent) / 100), minPercent: 0 }),
+      { snapshot: sessionSnapshot(combat, ctx) }
+    );
+  }
+}
+
 function finalizeRound(combat: CombatState, ctx: EngineContext): void {
   if (livingCharacterRefs(combat, ctx).length === 0) {
     combat.phase = "over";
@@ -599,6 +617,7 @@ function finalizeRound(combat: CombatState, ctx: EngineContext): void {
     combat.log.push({ text: t("combat.roomCleared"), kind: "info" });
     return;
   }
+  if (combat.roundNumber % BALANCE.combat.bossRage.everyRounds === 0) enrageBosses(combat, ctx);
   combat.roundNumber += 1;
   combat.queuedActions = [];
   delete combat.heldChannelIds;

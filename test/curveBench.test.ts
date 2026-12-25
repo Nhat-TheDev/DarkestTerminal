@@ -1,6 +1,6 @@
 import { describe, test, expect } from "bun:test";
 import { CONFIGURED_TEMPLE_CHANCE, withConfiguredAccuracy, withTempleChance } from "./setup";
-import { benchRow, rowKey, FOUNDER_WIN_RATE_SLACK, BOSS_HP_LOST_TOLERANCE, findCurveIssues, findCurveWarnings, guardCases, bossBandAt, MIN_GUARD_WIN_RATE, type BenchRow } from "../tools/curve/bench";
+import { benchRow, rowKey, FOUNDER_WIN_RATE_SLACK, BOSS_HP_LOST_TOLERANCE, findCurveIssues, findCurveWarnings, guardCases, BOSS_WIN_RATE, bossWinRateAt, MIN_GUARD_WIN_RATE, type BenchRow } from "../tools/curve/bench";
 import { sampleIndices } from "../tools/curve/benchmark";
 import { curveComment } from "../tools/curve/comment";
 import { runRows, workerCount } from "../tools/curve/pool";
@@ -54,19 +54,27 @@ describe("curve check rules", () => {
     id, tier, depth, level: 1, fights: 100, winRate: 0.9, winLow: 0.85, winHigh: 0.95, timedOut: 0,
     roundsP10: 1, roundsMedian: 2, roundsP90: 3, hpLost: 0.3, deaths: 0, mpUsed: 0, itemsUsed: 0, teams: [], ...fields,
   });
-  const founder = row(FINAL_BOSS_ARCHETYPE.id, "boss", FOUNDER_FLOOR_DEPTH, { winRate: 0.3, winLow: 0.25, winHigh: 0.35, hpLost: 0.8 });
+  const founder = row(FINAL_BOSS_ARCHETYPE.id, "boss", FOUNDER_FLOOR_DEPTH, { winRate: BOSS_WIN_RATE.final, winLow: BOSS_WIN_RATE.final - 0.05, winHigh: BOSS_WIN_RATE.final + 0.05, hpLost: 0.8 });
 
-  test("flags guards below minimum win rate and warns when deep bosses sit outside their band", () => {
+  test("flags guards below minimum win rate and warns when a boss sits too far from the target line", () => {
     const passing = [row("a", "elite", 11), row("a", "boss", 15, { hpLost: 0.4 }), founder];
     expect(findCurveIssues(passing)).toEqual([]);
 
     const lowGuard = [row("a", "elite", 11, { winRate: 0.1, winLow: 0.05, winHigh: MIN_GUARD_WIN_RATE - 0.01 }), passing[1]!, founder];
     expect(findCurveIssues(lowGuard)).toEqual([expect.stringContaining("a elite 11 wins")]);
 
-    const band = bossBandAt(95)!;
-    const outOfBand = [row("a", "boss", 95, { winRate: band.max + 0.2, winLow: band.max + 0.1, winHigh: band.max + 0.3 }), { ...founder, winRate: 0.02, winLow: 0, winHigh: 0.04 }];
-    expect(findCurveIssues(outOfBand)).toEqual([]);
-    expect(findCurveWarnings(outOfBand)).toEqual([expect.stringContaining("a boss 95 wins")]);
+    const at = (rate: number) => ({ winRate: rate, winLow: rate - 0.01, winHigh: rate + 0.01 });
+    const edge = bossWinRateAt(95) + BOSS_WIN_RATE.tolerance;
+    expect(findCurveWarnings([row("a", "boss", 95, at(edge)), founder])).toEqual([]);
+    const offLine = [row("a", "boss", 95, at(edge + 0.05)), row("b", "boss", 95, at(edge - 2 * BOSS_WIN_RATE.tolerance - 0.05)), founder];
+    expect(findCurveIssues(offLine)).toEqual([]);
+    expect(findCurveWarnings(offLine)).toEqual([expect.stringMatching(/^a boss 95 wins.*above/), expect.stringMatching(/^b boss 95 wins.*below/)]);
+  });
+
+  test("the target falls in a straight line from the first boss floor to the final boss", () => {
+    expect(bossWinRateAt(5)).toBe(BOSS_WIN_RATE.first);
+    expect(bossWinRateAt(FOUNDER_FLOOR_DEPTH)).toBeCloseTo(BOSS_WIN_RATE.final);
+    expect(bossWinRateAt((5 + FOUNDER_FLOOR_DEPTH) / 2)).toBeCloseTo((BOSS_WIN_RATE.first + BOSS_WIN_RATE.final) / 2);
   });
 
   test("final boss win rate above the allowance warns in the PR comment without failing", () => {

@@ -130,6 +130,7 @@ export function describeEffect(ranks: readonly SkillEffect[], offenseStat: Offen
     field("onHitStatus", ({ statusEffectId, chance, durationTurns }) => `${percent(chance)}% ${statusEffectId} per hit (${durationTurns} turns)`),
     field("scalesWithStatusStacks", ({ statusEffectId, percentPerStack }) => `+${formatNumber(percentPerStack)}% per ${statusEffectId} stack`),
     field("scalesWithDebuffCount", ({ percentPerDebuff }) => `+${formatNumber(percentPerDebuff)}% per debuff on the target`),
+    field("scalesWithAllyCount", ({ percentPerAlly }) => `+${formatNumber(percentPerAlly)}% per living ally`),
     field("scalesWithEnemyCount", ({ percentPerExtraEnemy, maxPercent }) => `+${formatNumber(percentPerExtraEnemy)}% per extra enemy, up to +${formatNumber(maxPercent)}%`),
     field("summonedMonsterDamagePercent", (value) => `${formatNumber(value)}% damage to summoned monsters`),
     field("damageRollFaces", (faces) => `die faces ${faces.map((face) => `${formatNumber(face)}%`).join("/")}`),

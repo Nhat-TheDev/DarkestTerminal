@@ -12,7 +12,7 @@ import { adjustFear, formatFear, resistedFearGain } from "./survival";
 import { breakShell, shellAdjustedDamage } from "./monsterShell";
 import { advanceBar } from "./monsterBars";
 import { type Actor, isCharacter, isSummon, isMonster, isPlayerSide, isActorAlive, type ResolveContext, clamp, nameOf, noteDamageTaken } from "./actors";
-import { artifactDirectDamageExposure, effectiveNormalHeal, damageMultiplierFor, damageTakenMultiplier, withPercentOfCurrent, getCombatStatValue, computeCombatStatDelta, offensiveStatFor, critRolled, critMultiplierOf, mitigatedOffense, statusDamageAfterDefense, raceMultiplierFor, outcome, damageReaction, placedOffense, harmfulStatusCount, lowHpHealBonusPercent, highFearHealBonusPercent, vulnerabilityMultiplier, healingReceivedMultiplier } from "./damageMath";
+import { artifactDirectDamageExposure, effectiveNormalHeal, damageMultiplierFor, damageTakenMultiplier, outsiderMultiplier, withPercentOfCurrent, getCombatStatValue, computeCombatStatDelta, offensiveStatFor, critRolled, critMultiplierOf, mitigatedOffense, statusDamageAfterDefense, raceMultiplierFor, outcome, damageReaction, placedOffense, harmfulStatusCount, lowHpHealBonusPercent, highFearHealBonusPercent, vulnerabilityMultiplier, healingReceivedMultiplier } from "./damageMath";
 import { SURVIVAL_STAT_LABEL, applyCombatStatDelta, openWounds, preserveRankTokens, applyStatusEffectToActor, removeStatusEffectFromActor, removeStatusStacks, expireStatusEffect, statusHealTick } from "./statuses";
 import { isHelpfulStatusEffect, statusCategory } from "./statusRoles";
 
@@ -54,6 +54,7 @@ function damageAmount(effect: SkillEffect, source: Actor, target: Actor, ctx: Om
           mitigatedOffense((ctx.offensiveStatOverride ?? offensiveStatFor(source, ctx.isMagic, effect)) * offenseMultiplier, effectiveDefense)) *
           damageMultiplierFor(source) *
           damageTakenMultiplier(target) *
+          outsiderMultiplier(target, source, ctx.party) *
           critMultiplier *
           executeMultiplier *
           bonusMultiplier *
@@ -127,6 +128,7 @@ export function resolveSkillEffect(effect: SkillEffect, source: Actor, target: A
               mitigatedOffense(offenseStat, effectiveDefense)) *
               (ctx.ignoreFearDamagePenalty ? 1 : damageMultiplierFor(source)) *
               damageTakenMultiplier(target) *
+              outsiderMultiplier(target, source, ctx.party) *
               critMultiplier *
               executeMultiplier *
               bonusMultiplier *

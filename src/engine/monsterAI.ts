@@ -226,7 +226,7 @@ function pickTargets(
   living: Targetable[],
   view: AiView,
   rng: Rng,
-  count: number = skill?.targetCount ? rng.int(skill.targetCount.min, skill.targetCount.max) : 1
+  count: number = (skill?.targetCount ? rng.int(skill.targetCount.min, skill.targetCount.max) : 1) + (skill?.extraTargetPerAlly ? view.allies.length : 0)
 ): Targetable[] {
   const base = targetingWeight(actor, living, skill?.attackRange ?? archetype.attackRange);
   const pool = [...living];
@@ -285,20 +285,50 @@ function dealsDamage(skill: SkillDefinition): boolean {
 
 function useMonsterSkill(skill: SkillDefinition, archetype: MonsterArchetype, actor: Monster, living: Targetable[], view: AiView, combat: CombatState, ctx: EngineContext): boolean {
   let targets = resolveMonsterSkillTargets(skill, archetype, actor, living, view, ctx.rng);
+  let turned: Actor[] | null | undefined;
   if (skill.target === "singleEnemy" || skill.target === "allEnemies") {
-    const turned = confusedTargets(actor, targets.length, skill.target === "allEnemies", combat, ctx);
+    turned = confusedTargets(actor, targets.length, skill.target === "allEnemies", combat, ctx);
     if (turned) {
       combat.log.push({ text: t("combat.confusedAttack", { actor: actor.name }), kind: "info" });
       targets = turned;
-    } else if (skill.target === "singleEnemy" && dealsDamage(skill)) {
+    } else if (skill.target === "singleEnemy" && !skill.cannotBeIntercepted && dealsDamage(skill)) {
       targets = interceptAll(actor, targets, combat, ctx);
     }
   }
   if (dealsDamage(skill)) ctx.monsterActionStarted?.(targets, skill.target === "singleEnemy" && targets.length === 1);
   commitSkill(actor, skill);
   combat.log.push({ text: monsterSkillLogLine(actor, skill, targets), kind: skill.target === "self" || skill.target === "allAllies" ? "info" : "attack" });
+  if (skill.alliesStrikeFirst && !turned) {
+    for (const [i, ally] of view.allies.entries()) {
+      const target = targets[i % targets.length]!;
+      if (ally.hp <= 0 || target.hp <= 0 || hasStunningStatus(ally)) continue;
+      noteAffected(combat, target);
+      landBasicAttack(ally, target, skill.alliesStrikeFirst.offenseMultiplierPercent, combat, ctx);
+    }
+  }
   applySkillEffects(skill, actor, targets, combat, { ...ctx, allowArtifactDispel: true }, combat.log);
   return dealsDamage(skill);
+}
+
+/** One plain blow by `actor` at `target`: the rolls to hit and to dodge, the damage, and everything a landed monster hit sets off. */
+function landBasicAttack(actor: Monster, target: Actor, offenseMultiplierPercent: number, combat: CombatState, ctx: EngineContext): void {
+  if (!rollHits(actor, target, ctx.party, () => ctx.rng.next())) {
+    noteMiss(combat, target);
+    combat.log.push({ text: missText(actor, target), kind: "info" });
+    return;
+  }
+  if (isCharacter(target) && rollDodge(target, ctx.rng)) {
+    ctx.artifactNaturalDodge?.(target.id, actor);
+    noteMiss(combat, target);
+    combat.log.push({ text: t("combat.dodge", { target: target.name, actor: actor.name }), kind: "info" });
+    return;
+  }
+  combat.log.push({ text: t("combat.basicAttack", { actor: actor.name, target: target.name }), kind: "attack" });
+  const absorbed = { total: 0 };
+  const damageDealt = resolveSkillEffect({ kind: "damage", amount: 0, offenseMultiplierPercent }, actor, target, { log: combat.log, party: ctx.party, ...ctx.monsterArtifactObservation, shareIncomingHit: planDamageShare(actor, [target], ctx.party, combat, ctx.rng).share, rollDamage: () => ctx.rng.next(), shieldAbsorbed: absorbed });
+  if (damageDealt > 0 && isCharacter(target)) applyArtifactReflectDamage(target, actor, damageDealt - absorbed.total, combat.log);
+  if (damageDealt > 0) applyMonsterHitFear(actor, target, combat, ctx);
+  if (damageDealt > 0) onStruckByMonster(target, actor, combat, ctx);
 }
 
 /**
@@ -320,7 +350,7 @@ export function fillTelegraphMeter(actor: Monster, combat: CombatState, ctx: Eng
 /** Empties the meter and lands the telegraph: an area one on everyone alive, a single-target one on whoever normal targeting picks now. */
 function releaseTelegraph(skill: SkillDefinition, archetype: MonsterArchetype, actor: Monster, living: Targetable[], view: AiView, combat: CombatState, ctx: EngineContext): boolean {
   let targets = resolveMonsterSkillTargets(skill, archetype, actor, living, view, ctx.rng);
-  if (skill.target === "singleEnemy" && dealsDamage(skill)) targets = interceptAll(actor, targets, combat, ctx);
+  if (skill.target === "singleEnemy" && !skill.cannotBeIntercepted && dealsDamage(skill)) targets = interceptAll(actor, targets, combat, ctx);
   if (dealsDamage(skill)) ctx.monsterActionStarted?.(targets, skill.target === "singleEnemy" && targets.length === 1);
   actor.telegraphMeter = 0;
   combat.log.push({ text: t("combat.telegraphRelease", { actor: actor.name, skill: skill.name }), kind: "attack" });
@@ -503,22 +533,6 @@ function takeMonsterTurn(actor: Monster, combat: CombatState, ctx: EngineContext
   const target = interceptTarget(actor, pickTargets(null, archetype, actor, living, view, ctx.rng)[0]!, [], combat, ctx);
   ctx.monsterActionStarted?.([target], true);
   noteBasicAttack(combat, actor, target);
-  if (!rollHits(actor, target, ctx.party, () => ctx.rng.next())) {
-    noteMiss(combat, target);
-    combat.log.push({ text: missText(actor, target), kind: "info" });
-    return true;
-  }
-  if (isCharacter(target) && rollDodge(target, ctx.rng)) {
-    ctx.artifactNaturalDodge?.(target.id, actor);
-    noteMiss(combat, target);
-    combat.log.push({ text: t("combat.dodge", { target: target.name, actor: actor.name }), kind: "info" });
-    return true;
-  }
-  combat.log.push({ text: t("combat.basicAttack", { actor: actor.name, target: target.name }), kind: "attack" });
-  const absorbed = { total: 0 };
-  const damageDealt = resolveSkillEffect({ kind: "damage", amount: 0 }, actor, target, { log: combat.log, party: ctx.party, ...ctx.monsterArtifactObservation, shareIncomingHit: planDamageShare(actor, [target], ctx.party, combat, ctx.rng).share, rollDamage: () => ctx.rng.next(), shieldAbsorbed: absorbed });
-  if (damageDealt > 0 && isCharacter(target)) applyArtifactReflectDamage(target, actor, damageDealt - absorbed.total, combat.log);
-  if (damageDealt > 0) applyMonsterHitFear(actor, target, combat, ctx);
-  if (damageDealt > 0) onStruckByMonster(target, actor, combat, ctx);
+  landBasicAttack(actor, target, 100, combat, ctx);
   return true;
 }

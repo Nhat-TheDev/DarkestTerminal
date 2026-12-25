@@ -19,6 +19,15 @@
       "elite": 20,
       "boss": 40
     },
+    "stunResistPercentByTier": {
+      "normal": 0,
+      "elite": 0,
+      "boss": 50
+    },
+    "bossRage": {
+      "everyRounds": 5,
+      "statusEffectId": "mounting-fury"
+    },
     "resistance": {
       "maxReductionPercent": 200,
       "minPercent": -100,

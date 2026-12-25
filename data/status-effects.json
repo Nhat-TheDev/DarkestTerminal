@@ -41,7 +41,7 @@
   {
     "id": "held-ground",
     "name": "Held Ground",
-    "description": "Raises defense far past what a guard should hold.",
+    "description": "Raises defense far past what a guard should hold, and singles out whoever strikes it.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -49,7 +49,13 @@
         "amount": 10,
         "minPercent": 220
       }
-    ]
+    ],
+    "debuffsAttackerOnHit": {
+      "statusEffectIds": [
+        "singled-out"
+      ],
+      "durationTurns": 3
+    }
   },
   {
     "id": "interposed",
@@ -1533,9 +1539,15 @@
   {
     "id": "riposte",
     "name": "Riposte",
-    "description": "Turns part of every direct hit back on whoever landed it.",
+    "description": "Turns part of every direct hit back on whoever landed it, and singles them out.",
     "perTurnEffects": [],
-    "reflectDamagePercent": 40
+    "reflectDamagePercent": 80,
+    "debuffsAttackerOnHit": {
+      "statusEffectIds": [
+        "singled-out"
+      ],
+      "durationTurns": 3
+    }
   },
   {
     "id": "airborne",
@@ -3068,19 +3080,45 @@
   {
     "id": "stone-shell",
     "name": "Stone Shell",
-    "description": "Absorbs hits, blocks damage over time and raises defense. The last blow cracks the stone and stuns the bearer.",
+    "description": "Absorbs hits, blocks damage over time and raises defense and attack. The last blow cracks the stone and stuns the bearer.",
     "perTurnEffects": [
-      { "kind": "modifyCombatStat", "combatStat": "defense", "amount": 0, "minPercent": 20 }
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 0,
+        "minPercent": 20
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 0,
+        "minPercent": 35
+      }
     ],
-    "shield": { "amount": 0, "percent": 250, "stat": "defense" }
+    "shield": {
+      "amount": 0,
+      "percent": 250,
+      "stat": "defense"
+    }
   },
   {
     "id": "exposed-stone",
     "name": "Exposed Stone",
-    "description": "Defense is halved until the shell closes.",
+    "description": "Defense is halved and attack drops until the shell closes.",
     "uncleansable": true,
     "perTurnEffects": [
-      { "kind": "modifyCombatStat", "combatStat": "defense", "amount": 0, "minPercent": -50 }
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 0,
+        "minPercent": -50
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 0,
+        "minPercent": -40
+      }
     ]
   },
   {
@@ -3428,5 +3466,57 @@
     "perTurnEffects": [],
     "harmful": true,
     "healingReceivedReductionPercent": 80
+  },
+  {
+    "id": "singled-out",
+    "name": "Singled Out",
+    "description": "Skeleton Guard aims for this target and hits it harder.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "damageTakenPercent": 20
+  },
+  {
+    "id": "duel",
+    "name": "Duel",
+    "description": "Takes far less direct damage from anyone not Challenged.",
+    "perTurnEffects": [],
+    "resistsOutsiders": {
+      "statusEffectId": "challenged",
+      "percent": 70
+    }
+  },
+  {
+    "id": "closed-guard",
+    "name": "Closed Guard",
+    "description": "Takes almost no direct damage from anyone not Challenged.",
+    "perTurnEffects": [],
+    "resistsOutsiders": {
+      "statusEffectId": "challenged",
+      "percent": 90
+    }
+  },
+  {
+    "id": "owed",
+    "name": "Owed",
+    "description": "Each stack raises the damage of The Founder's next collection.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "stackable": true,
+    "maxStacks": 6
+  },
+  {
+    "id": "mounting-fury",
+    "name": "Mounting Fury",
+    "description": "Raises attack with each stack until the fight ends.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 0,
+        "minPercent": 15
+      }
+    ],
+    "stackable": true,
+    "maxStacks": 10
   }
 ]

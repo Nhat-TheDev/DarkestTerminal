@@ -1,5 +1,5 @@
 import balanceConfigJson from "../../data/balance-config.json";
-import type { ArtifactRarity, AttackRange, ItemTier, MonsterTier, ReflectionEffectSize, ReflectionEffectStat } from "../types";
+import type { ArtifactRarity, AttackRange, Id, ItemTier, MonsterTier, ReflectionEffectSize, ReflectionEffectStat } from "../types";
 
 /** The factors a monster weighs when it picks a target — `docs/gameplay-decisions/02-monster.md`, "Targeting". */
 export const TARGETING_FACTORS = ["aggro", "lowHp", "damage", "range", "fear"] as const;
@@ -108,6 +108,10 @@ interface BalanceConfig {
     lowerRankStatusExtendDefaultCapTurns: number;
     /** Share of a monster's defense, by tier, that blunts damage from a status: DoT ticks and `woundOnHit`. */
     statusDamageDefensePercentByTier: Record<MonsterTier, number>;
+    /** Chance, by tier, that a monster throws off a status that costs it its turn. */
+    stunResistPercentByTier: Record<MonsterTier, number>;
+    /** At the end of every `everyRounds`-th round each living boss gains a stack of this status, held until the fight ends. */
+    bossRage: { everyRounds: number; statusEffectId: Id };
     resistance: ResistanceConfig;
     accuracy: AccuracyConfig;
     /** Fear values at which tiers 2, 3 and 4 begin. */
@@ -389,6 +393,13 @@ for (const [key, length] of Object.entries(FEAR_TIER_ARRAYS)) {
 }
 if (BALANCE.combat.fearTierThresholds.some((v, i, all) => i > 0 && v <= all[i - 1]!)) {
   throw new Error("balance-config combat.fearTierThresholds must be strictly ascending");
+}
+
+for (const [tier, percent] of Object.entries(BALANCE.combat.stunResistPercentByTier)) {
+  if (!(percent >= 0 && percent <= 100)) throw new Error(`balance-config combat.stunResistPercentByTier.${tier} must be between 0 and 100`);
+}
+if (!(Number.isInteger(BALANCE.combat.bossRage.everyRounds) && BALANCE.combat.bossRage.everyRounds >= 1)) {
+  throw new Error("balance-config combat.bossRage.everyRounds must be a positive integer");
 }
 
 /** Why `config` is not a usable `combat.resistance` section, or `null` when it is. */

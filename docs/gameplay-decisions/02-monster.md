@@ -284,62 +284,62 @@ Every monster skill in `data/monster-skills.json`, with the archetypes that carr
 | `bone-breaker` | Bone Breaker | singleEnemy | damage 14 + 100% ATK; status weakened (2 turns, 50% chance) | Orc Brute (aggressive) |
 | `maul` | Maul | singleEnemy | damage 13 + 100% ATK; status bleeding (3 turns, 50% chance) | Cave Bear (aggressive) |
 | `hold-the-line` | Hold the Line | self | status held-ground (3 turns) | Skeleton Guard (defensive) |
-| `shield-bash` | Shield Bash | singleEnemy | damage 18 + 170% ATK; status enfeebled (2 turns, 50% chance) | Skeleton Guard (defensive) |
-| `riposte-stance` | Riposte Stance | self | status riposte (1 turn) | Skeleton Guard (defensive) |
-| `overhead-cut` | Overhead Cut | singleEnemy | damage 60 + 190% ATK (ignores 40% defense); status weakened (2 turns) | Skeleton Guard (defensive) |
-| `web-barrage` | Web Barrage | singleEnemy | damage 42 + 150% ATK; damage 29 + 105% ATK (requiresTargetControl true); status webbed (3 turns, 90% chance) | Giant Spider (aggressive) |
-| `venom-bite` | Venom Bite | singleEnemy | damage 22 + 145% ATK; damage 15 + 102% ATK (requiresTargetControl true); status poisoned-iii (4 turns) | Giant Spider (aggressive) |
-| `cocoon` | Cocoon | singleEnemy | damage 40 + 265% ATK; status cocooned (2 turns, requiresTargetStatusId webbed); status poisoned-iii (3 turns) | Giant Spider (aggressive) |
-| `feed` | Feed | singleEnemy | damage 24 + 145% ATK; damage 17 + 102% ATK (requiresTargetControl true) | Giant Spider (aggressive) |
+| `shield-bash` | Shield Bash | singleEnemy | damage 17 + 141% ATK; damage 19 + 114% ATK (requiresTargetStatusId singled-out); status enfeebled (2 turns, 50% chance) | Skeleton Guard (defensive) |
+| `riposte-stance` | Riposte Stance | self | status riposte (2 turns) | Skeleton Guard (defensive) |
+| `overhead-cut` | Overhead Cut | singleEnemy | damage 69 + 280% ATK (ignores 40% defense); status weakened (2 turns) | Skeleton Guard (defensive) |
+| `web-barrage` | Web Barrage | singleEnemy | damage 10 + 40% ATK; status webbed (3 turns, 90% chance) | Giant Spider (aggressive) |
+| `venom-bite` | Venom Bite | singleEnemy | damage 28 + 118% ATK; damage 63 + 118% ATK (requiresTargetControl true); status poisoned-iii (4 turns) | Giant Spider (aggressive) |
+| `cocoon` | Cocoon | singleEnemy | damage 71 + 280% ATK; status cocooned (2 turns, requiresTargetStatusId webbed); status poisoned-iii (3 turns) | Giant Spider (aggressive) |
+| `feed` | Feed | singleEnemy | damage 30 + 118% ATK; damage 63 + 118% ATK (requiresTargetControl true) | Giant Spider (aggressive) |
 | `into-the-rafters` | Into the Rafters | self | status airborne (1 turn) | Giant Spider (aggressive) |
-| `claw-rake` | Claw Rake | singleEnemy | damage 14 + 65% ATK (1–2 hits) | Dragon (aggressive) |
+| `claw-rake` | Claw Rake | singleEnemy | damage 13 + 62% ATK (1–2 hits); damage 13 + 62% ATK (requiresTargetStatusId burning) | Dragon (aggressive) |
 | `dragon-fire-breath` | Fire Breath | allEnemies | damage 10 + 55% ATK; status burning (2 turns, 50% chance) | Dragon (aggressive) |
 | `brand` | Brand | singleEnemy | damage 12 + 110% ATK; status burning-vulnerable (3 turns) | Dragon (aggressive) |
-| `inferno` | Inferno | allEnemies | damage 10 + 250% ATK; status burning (2 turns) | Dragon (aggressive) |
+| `inferno` | Inferno | allEnemies | status flammable (2 turns, requiresTargetStatusId burning); damage 10 + 195% ATK (fire); status burning (2 turns) | Dragon (aggressive) |
 | `old-fire-wakes` | Old Fire Wakes | self | status empower (99 turns) | Dragon (aggressive) |
-| `diseased-blade` | Diseased Blade | singleEnemy | damage 50 + 170% ATK; status enfeebled (2 turns) | Zombie Knight (defensive) |
+| `diseased-blade` | Diseased Blade | singleEnemy | damage 81 + 170% ATK; status enfeebled (2 turns) | Zombie Knight (defensive) |
 | `guard-position` | Guard Position | self | status guard-ii (2 turns) | Zombie Knight (defensive) |
 | `undying` | Undying | self | status knitting-iii (3 turns) | Zombie Knight (defensive) |
-| `rotting-embrace` | Rotting Embrace | singleEnemy | damage 60 + 200% ATK; status agony (3 turns) | Zombie Knight (defensive) |
-| `salute` | Salute | singleEnemy | status challenged (3 turns); fear 8 | Dark Knight (defensive) |
-| `measured-cut` | Measured Cut | singleEnemy | damage 50 + 170% ATK (crit 25%) | Dark Knight (defensive) |
-| `parry-stance` | Parry Stance | self | status fortify (2 turns) | Dark Knight (defensive) |
+| `rotting-embrace` | Rotting Embrace | singleEnemy | damage 98 + 280% ATK; status agony (3 turns) | Zombie Knight (defensive) |
+| `salute` | Salute | singleEnemy | status challenged (4 turns); fear 8; status duel (4 turns, target self) | Dark Knight (defensive) |
+| `measured-cut` | Measured Cut | singleEnemy | damage 49 + 110% ATK; damage 49 + 110% ATK (requiresTargetStatusId challenged) | Dark Knight (defensive) |
+| `parry-stance` | Parry Stance | self | status closed-guard (2 turns, target self) | Dark Knight (defensive) |
 | `dread-presence` | Dread Presence | allEnemies | fear 6 | Dark Knight (defensive) |
-| `abyssal-judgment` | Abyssal Judgment | singleEnemy | damage 70 + 200% ATK; status stunned (1 turn) | Dark Knight (defensive) |
-| `second-salute` | Second Salute | singleEnemy | status challenged (3 turns); fear 8 | Dark Knight (defensive) |
-| `skullsplitter` | Skullsplitter | singleEnemy | damage 28 + 120% ATK | Orc Chieftain (aggressive) |
-| `call-the-warband` | Call the Warband | self | summonMonster (monsterArchetypeId goblin, count 1) | Orc Chieftain (aggressive) |
+| `abyssal-judgment` | Abyssal Judgment | singleEnemy | damage 138 + 280% ATK; status stunned (1 turn) | Dark Knight (defensive) |
+| `second-salute` | Second Salute | singleEnemy | status challenged (4 turns); fear 8; status duel (4 turns, target self) | Dark Knight (defensive) |
+| `skullsplitter` | Skullsplitter | singleEnemy | damage 28 + 120% ATK (+25% per living ally) | Orc Chieftain (aggressive) |
+| `call-the-warband` | Call the Warband | self | summonMonster (monsterArchetypeId goblin, count 2) | Orc Chieftain (aggressive) |
 | `war-cry` | War Cry | allAllies | status rallied-ii (2 turns) | Orc Chieftain (aggressive) |
-| `rout` | Rout | singleEnemy | damage 16 + 70% ATK; status weakened (2 turns) | Orc Chieftain (aggressive) |
+| `rout` | Rout | singleEnemy | damage 16 + 90% ATK; status weakened (2 turns) | Orc Chieftain (aggressive) |
 | `gets-up` | Gets Up | self | status bloodrage (99 turns); summonMonster (monsterArchetypeId orc-brute, count 1) | Orc Chieftain (aggressive) |
-| `crimson-talon` | Crimson Talon | singleEnemy | damage 20 + 80% ATK; status bleeding (3 turns) | Vampire Lord (bloodthirsty) |
-| `drink` | Drink | singleEnemy | damage 16 + 85% ATK (+20% per bleeding stack, 60% lifesteal) | Vampire Lord (bloodthirsty) |
+| `crimson-talon` | Crimson Talon | singleEnemy | damage 21 + 94% ATK; status bleeding (4 turns); damage 21 + 94% ATK; status bleeding (4 turns) ×2 | Vampire Lord (bloodthirsty) |
+| `drink` | Drink | singleEnemy | damage 13 + 85% ATK (+24% per bleeding stack, 80% lifesteal) | Vampire Lord (bloodthirsty) |
 | `bat-swarm` | Bat Swarm | self | summonMonster (monsterArchetypeId vampire-bat, count 2) | Vampire Lord (bloodthirsty) |
-| `final-draught` | Final Draught | singleEnemy | damage 10 + 190% ATK (100% lifesteal) | Vampire Lord (bloodthirsty) |
-| `grasping-remnants` | Grasping Remnants | singleEnemy | damage 14 + 70% ATK; status shredded (3 turns) | Void Amalgamation (aggressive) |
-| `unravelling-tide` | Unravelling Tide | allEnemies | damage 12 + 65% ATK; status corroded (2 turns, 50% chance) | Void Amalgamation (aggressive) |
-| `old-work` | Old Work | self | status regeneration (3 turns) | Void Amalgamation (aggressive) |
-| `subsume` | Subsume | singleEnemy | damage 40 + 145% ATK (50% lifesteal) | Void Amalgamation (aggressive) |
+| `final-draught` | Final Draught | singleEnemy | damage 14 + 280% ATK (+50% per bleeding stack, 100% lifesteal) | Vampire Lord (bloodthirsty) |
+| `grasping-remnants` | Grasping Remnants | singleEnemy | damage 9 + 44% ATK (4–5 hits, 100% shredded per hit (3 turns)) | Void Amalgamation (aggressive) |
+| `unravelling-tide` | Unravelling Tide | allEnemies | damage 12 + 75% ATK (2–3 hits, 50% corroded per hit (3 turns)) | Void Amalgamation (aggressive) |
+| `old-work` | Old Work | singleEnemy | damage 9 + 44% ATK (4–5 hits); status agony (3 turns, 60% chance); status withered (3 turns, 60% chance); status blinded (2 turns, 40% chance); status slowed (2 turns, 60% chance) | Void Amalgamation (aggressive) |
+| `subsume` | Subsume | singleEnemy | damage 38 + 107% ATK (+25% per debuff on the target, 60% lifesteal) | Void Amalgamation (aggressive) |
 | `stoneshear` | Stoneshear | singleEnemy | damage 70 + 170% ATK | Ancient Golem (defensive) |
 | `tremor` | Tremor | allEnemies | damage 20 + 110% ATK; status slowed (1 turn) | Ancient Golem (defensive) |
 | `sealing-blow` | Sealing Blow | singleEnemy | damage 90 + 210% ATK; status stunned (1 turn, target allEnemies, 30% chance) | Ancient Golem (defensive) |
 | `crumbling-shell` | Crumbling Shell | self | status empower (99 turns) | Ancient Golem (defensive) |
-| `withering-touch` | Withering Touch | singleEnemy | damage 60 + 170% ATK; status withered (3 turns) | Lich (dread) |
+| `withering-touch` | Withering Touch | singleEnemy | damage 40 + 112% ATK; damage 33 + 99% ATK (requiresTargetStatusId marked); status withered (3 turns) | Lich (dread) |
 | `raise-the-dead` | Raise the Dead | self | summonMonster (monsterArchetypeId skeleton-mage, count 1); summonMonster (monsterArchetypeId skeleton, count 1) | Lich (dread) |
 | `ledger-mark` | Ledger Mark | singleEnemy | status marked (4 turns) | Lich (dread) |
 | `name-struck-out` | Name Struck Out | singleEnemy | damage 65 + 280% ATK; remove marked | Lich (dread) |
 | `unhurried` | Unhurried | allEnemies | status marked (4 turns); summonMonster (monsterArchetypeId skeleton, count 2) | Lich (dread) |
-| `paid-in-full` | Paid In Full | singleEnemy | damage 20 + 115% ATK | What's Left of Him (dread) |
-| `the-same-price` | The Same Price | allEnemies | damage 16 + 100% ATK (ignores 100% defense) | What's Left of Him (dread) |
-| `whats-left-listening` | What's Left Listening | singleEnemy | damage 22 + 155% ATK; status blinded (2 turns); fear 8 | What's Left of Him (dread) |
-| `everything-you-asked-for` | Everything You Asked For | singleEnemy | damage 70 + 250% ATK (ignores 40% defense) | What's Left of Him (dread) |
-| `ask-properly` | Ask Properly | singleEnemy | damage 60 + 205% ATK (ignores 50% defense) | What's Left of Him (dread) |
-| `the-answer` | The Answer | allEnemies | damage 70 + 190% ATK (ignores 60% defense) | What's Left of Him (dread) |
+| `paid-in-full` | Paid In Full | singleEnemy | damage 20 + 115% ATK; status owed (6 turns) | What's Left of Him (dread) |
+| `the-same-price` | The Same Price | allEnemies | damage 16 + 100% ATK (ignores 100% defense); status owed (6 turns) | What's Left of Him (dread) |
+| `whats-left-listening` | What's Left Listening | singleEnemy | damage 22 + 155% ATK; status blinded (2 turns); fear 8; status owed (6 turns) ×2 | What's Left of Him (dread) |
+| `everything-you-asked-for` | Everything You Asked For | singleEnemy | damage 70 + 200% ATK (+25% per owed stack, ignores 40% defense); remove owed | What's Left of Him (dread) |
+| `ask-properly` | Ask Properly | singleEnemy | damage 60 + 190% ATK (+25% per owed stack, ignores 50% defense); remove owed | What's Left of Him (dread) |
+| `the-answer` | The Answer | allEnemies | damage 70 + 190% ATK (+25% per owed stack, ignores 60% defense); remove owed | What's Left of Him (dread) |
 | `hung-lower` | Hung Lower | self | status knitting-ii (6 turns) | What's Left of Him (dread) |
 | `the-last-of-it` | The Last of It | allEnemies | fear 12 | What's Left of Him (dread) |
 | `self-destruct` | Self-Destruct | allEnemies | damage 30 + 200% ATK (ignores 30% defense); damage 99999 + 100% ATK (target self) | Lava Slime (defensive) |
-| `grave-communion` | Grave Communion | allAllies | heal 0 (45% max HP) | Lich (dread) |
-| `grave-cleaver` | Grave Cleaver | singleEnemy | damage 80 + 170% ATK; damage 30 + 35% ATK (requiresTargetStatusId enfeebled) | Zombie Knight (defensive) |
+| `grave-communion` | Grave Communion | allAllies | heal 0 (20% max HP) | Lich (dread) |
+| `grave-cleaver` | Grave Cleaver | singleEnemy | damage 64 + 108% ATK; damage 64 + 108% ATK (requiresTargetStatusId enfeebled) | Zombie Knight (defensive) |
 <!-- docs:end -->
 
 Notes on some of them:

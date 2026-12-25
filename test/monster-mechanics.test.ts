@@ -610,11 +610,11 @@ test("Predator's Instinct checks control before the attack and adds at most one 
   withFixture([], { actionWeights: { boss: { basicAttack: 100 } } }, () => {
     const { ctx, combat, boss } = bossFight();
     const target = ctx.party[0]!;
-    const web = MONSTER_SKILLS.find(s => s.id === "web-barrage")!;
+    const feed = MONSTER_SKILLS.find(s => s.id === "feed")!;
     for (const [statuses, hits] of [[[], 1], [["poisoned-iii"], 1], [["weakened"], 1], [["webbed"], 2], [["stunned", "slowed"], 2]] as const) {
       target.activeStatusEffects = statuses.map(statusEffectId => ({ statusEffectId, turnsRemaining: 2 }));
       combat.log = [];
-      applySkillEffects({ ...web, alwaysHits: true }, boss, [target], combat, ctx, combat.log);
+      applySkillEffects({ ...feed, alwaysHits: true }, boss, [target], combat, ctx, combat.log);
       expect(combat.log.filter(e => e.hit?.targetId === target.id)).toHaveLength(hits);
     }
   });

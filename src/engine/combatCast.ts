@@ -33,7 +33,7 @@ import {
   type Actor,
   type ResolveContext,
 } from "./resolver";
-import { autoResolveTargets, getActorByRef, livingTargetableMonsterRefs, sourceName, type EngineContext } from "./combatRefs";
+import { autoResolveTargets, getActorByRef, livingMonsterRefs, livingTargetableMonsterRefs, sourceName, type EngineContext } from "./combatRefs";
 import { syncConductedAuras, endSummon, ownedSummons, ownedClones, pruneDeadSummons, spawnMonsterSummons, spawnSummon } from "./combatSummons";
 import { detonateMine, detonateOneFromFallen, detonateStatus, placedBombs, placeFieldStatus } from "./combatDevices";
 import {
@@ -46,6 +46,7 @@ import {
   findBreakBonusStatus,
   gainRankTokens,
   hasConditionalBonusStatus,
+  markAttacker,
   onStruckByMonster,
   resolveOneDamageEffect,
   rollDebuffResist,
@@ -202,6 +203,8 @@ interface Cast {
   formId?: Id;
   summonCastId?: Id;
   extraEnemies: number;
+  /** Living monsters beside a monster caster, for `scalesWithAllyCount`. */
+  monsterAllies: number;
   /** Damage reaching the opposing side marks every opposing target as attacked, whatever its own effects. */
   skillDealsDamage: boolean;
   allowStackBurst: boolean;
@@ -289,6 +292,7 @@ export function applySkillEffects(
     extraEnemies: isPlayerSide(source) && skill.effects?.some((e) => e.scalesWithEnemyCount)
       ? Math.max(0, livingTargetableMonsterRefs(combat, ctx).length - 1)
       : 0,
+    monsterAllies: isMonster(source) ? livingMonsterRefs(combat, ctx).length - 1 : 0,
     skillDealsDamage,
     allowStackBurst: !options.noStackBurst,
     landedDamageHit: false,
@@ -543,6 +547,7 @@ function castOnTarget(cast: Cast, target: Actor, randomOther = false): void {
         const { percentPerExtraEnemy, maxPercent } = effect.scalesWithEnemyCount;
         damageScale *= 1 + Math.min(maxPercent, percentPerExtraEnemy * cast.extraEnemies) / 100;
       }
+      if (effect.scalesWithAllyCount) damageScale *= 1 + (effect.scalesWithAllyCount.percentPerAlly * cast.monsterAllies) / 100;
       if (effect.summonedMonsterDamagePercent !== undefined && isMonster(target) && target.summonerId) damageScale *= effect.summonedMonsterDamagePercent / 100;
       const lifestealPercent = casterLowHp && skill.casterHpBelowBonus!.lifestealPercent ? (effect.lifestealPercent ?? 0) + skill.casterHpBelowBonus!.lifestealPercent : effect.lifestealPercent;
       rolledEffect = scaleDamageAndHeal({ ...effect, offenseMultiplierPercent: offense, lifestealPercent, damageRollFaces: undefined }, damageScale * dieDamageScale(effect.damageRollFaces, cast));
@@ -591,6 +596,7 @@ function castOnTarget(cast: Cast, target: Actor, randomOther = false): void {
       for (const hook of combatHooks) withRecoveryVisual(source, log, () => hook.onDamageDealt?.(source, target, appliedAmount - absorbed.total, ctx, log));
       applyMonsterHitFear(source, target, combat, ctx);
       if (isMonster(source)) onStruckByMonster(target, source, combat, ctx);
+      else if (isMonster(target)) markAttacker(target, source, log);
       if (isCharacter(source) && !skill.fromItem && !cast.attackerBuffRolledOn.has(target)) {
         cast.attackerBuffRolledOn.add(target);
         applyAttackerBuffsOnHit(source, target, ctx, log);

@@ -123,6 +123,8 @@ export interface SkillEffect {
   monsterArchetypeId?: Id;
   /** For `summonMonster`: how many to spawn, before the per-summoner cap. */
   count?: number;
+  /** Monster skills only, on a `damage` effect: raises its damage by `percentPerAlly` for each other living monster beside the caster. */
+  scalesWithAllyCount?: { percentPerAlly: number };
   /** For a `damage` effect: adds `percentPerDebuff` to its offense multiplier for each harmful status the target carries when the hit lands (a stackable status counts once). */
   scalesWithDebuffCount?: { percentPerDebuff: number };
   /** One die's faces, as percents of the effect's damage. On a `damage` effect one face is rolled per cast; on a `throwDice` effect one face is rolled per die thrown. */
@@ -282,6 +284,12 @@ export interface SkillDefinition {
   attackRange?: AttackRange;
   /** Monster skills only: a charge turn that locks its target(s), then releases on the monster's next unstunned turn. */
   telegraph?: boolean;
+  /** Monster skills only: before the skill lands, each living, unstunned ally of the caster strikes one of its targets for this share of its own attack. */
+  alliesStrikeFirst?: { offenseMultiplierPercent: number };
+  /** Monster skills only, on a `singleEnemy` skill: each living ally of the caster adds one more distinct target. */
+  extraTargetPerAlly?: boolean;
+  /** Monster skills only: nobody can step in front of the target. */
+  cannotBeIntercepted?: boolean;
   /** Monster skills only: effects resolved on the caster when its boss meter fills the icon before the last. */
   chargeEffects?: SkillEffect[];
   /** Monster skills only, on a `singleEnemy` skill: hits this many distinct enemies. */
@@ -400,10 +408,12 @@ export interface StatusEffectDefinition {
   redirectToAlliesChance?: number;
   /** This share (0–1) of every monster's targeting chance goes to the bearer before the monster's `aiPattern` profile splits the rest. */
   targetPull?: number;
-  /** When a monster's direct hit lands on the bearer, the attacker gets each of these statuses. */
+  /** When a direct hit from the other side lands on the bearer, the attacker gets each of these statuses. */
   debuffsAttackerOnHit?: { statusEffectIds: Id[]; durationTurns: number };
   /** Direct damage the bearer takes is raised by this percent. */
   damageTakenPercent?: number;
+  /** Direct damage from an attacker who does not carry `statusEffectId` is cut by `percent`, for as long as someone alive in the party carries it. */
+  resistsOutsiders?: { statusEffectId: Id; percent: number };
   /**
    * Each direct hit the bearer survives deals `amount` + a percent of its max HP more, of `damageType`, blunted by a monster's tier share of its defense.
    * The percent climbs from `minMaxHpPercent` at full HP to `maxMaxHpPercent` once the bearer is at `fullAtHpPercent` HP or below.

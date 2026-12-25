@@ -1183,6 +1183,10 @@
     "bossTelegraph": {
       "skillId": "overhead-cut",
       "meterLength": 5
+    },
+    "bossHp": {
+      "percent": 112,
+      "percentPerTenFloors": -3.7
     }
   },
   {
@@ -1217,9 +1221,9 @@
       },
       "boss": {
         "basicAttack": 3,
-        "web-barrage": 175,
-        "venom-bite": 25,
-        "feed": 15
+        "web-barrage": 90,
+        "venom-bite": 50,
+        "feed": 50
       }
     },
     "roles": [
@@ -1238,9 +1242,9 @@
         "hpBelowPercent": 40,
         "weights": {
           "basicAttack": 3,
-          "venom-bite": 35,
-          "feed": 30,
-          "web-barrage": 240
+          "venom-bite": 50,
+          "feed": 50,
+          "web-barrage": 90
         },
         "onEnterSkillId": "into-the-rafters"
       }
@@ -1248,6 +1252,10 @@
     "bossTelegraph": {
       "skillId": "cocoon",
       "meterLength": 4
+    },
+    "bossHp": {
+      "percent": 180,
+      "percentPerTenFloors": 18
     }
   },
   {
@@ -1313,6 +1321,9 @@
     "bossTelegraph": {
       "skillId": "inferno",
       "meterLength": 4
+    },
+    "bossHp": {
+      "percent": 97
     }
   },
   {
@@ -1346,11 +1357,11 @@
         "guard-position": 40
       },
       "boss": {
-        "basicAttack": 25,
-        "diseased-blade": 35,
-        "guard-position": 18,
-        "undying": 60,
-        "grave-cleaver": 25
+        "basicAttack": 1,
+        "diseased-blade": 1000,
+        "guard-position": 10000,
+        "undying": 100000,
+        "grave-cleaver": 50
       }
     },
     "roles": [
@@ -1366,6 +1377,10 @@
     "bossTelegraph": {
       "skillId": "rotting-embrace",
       "meterLength": 5
+    },
+    "bossHp": {
+      "percent": 140,
+      "percentPerTenFloors": -3
     }
   },
   {
@@ -1400,11 +1415,11 @@
         "measured-cut": 65
       },
       "boss": {
-        "basicAttack": 10,
-        "salute": 40,
-        "measured-cut": 50,
-        "parry-stance": 8,
-        "dread-presence": 8
+        "basicAttack": 3,
+        "salute": 300,
+        "measured-cut": 60,
+        "parry-stance": 12,
+        "dread-presence": 6
       }
     },
     "roles": [
@@ -1422,11 +1437,11 @@
         "tier": "boss",
         "hpBelowPercent": 50,
         "weights": {
-          "basicAttack": 8,
-          "salute": 40,
-          "measured-cut": 50,
-          "parry-stance": 8,
-          "dread-presence": 8
+          "basicAttack": 3,
+          "salute": 300,
+          "measured-cut": 60,
+          "parry-stance": 12,
+          "dread-presence": 6
         },
         "onEnterSkillId": "second-salute"
       }
@@ -1434,6 +1449,10 @@
     "bossTelegraph": {
       "skillId": "abyssal-judgment",
       "meterLength": 3
+    },
+    "bossHp": {
+      "percent": 260,
+      "percentPerTenFloors": 25
     }
   },
   {
@@ -1467,11 +1486,11 @@
         "call-the-warband": 30
       },
       "boss": {
-        "basicAttack": 10,
-        "skullsplitter": 25,
-        "call-the-warband": 15,
-        "war-cry": 15,
-        "rout": 25
+        "basicAttack": 5,
+        "skullsplitter": 30,
+        "call-the-warband": 60,
+        "war-cry": 12,
+        "rout": 30
       }
     },
     "roles": [
@@ -1484,20 +1503,26 @@
       "massive"
     ],
     "minFloor": 40,
-    "phases": [
+    "bars": [
       {
-        "tier": "boss",
-        "hpBelowPercent": 50,
+        "hpMultiplier": 1
+      },
+      {
+        "hpMultiplier": 0.4,
         "weights": {
-          "basicAttack": 8,
-          "skullsplitter": 40,
-          "call-the-warband": 10,
-          "war-cry": 15,
-          "rout": 20
+          "basicAttack": 5,
+          "skullsplitter": 45,
+          "rout": 30,
+          "war-cry": 10,
+          "call-the-warband": 60
         },
         "onEnterSkillId": "gets-up"
       }
-    ]
+    ],
+    "bossHp": {
+      "percent": 78,
+      "percentPerTenFloors": 3.5
+    }
   },
   {
     "id": "vampire-lord",
@@ -1557,6 +1582,10 @@
     "bossTelegraph": {
       "skillId": "final-draught",
       "meterLength": 4
+    },
+    "bossHp": {
+      "percent": 235,
+      "percentPerTenFloors": 17
     }
   },
   {
@@ -1589,11 +1618,11 @@
         "unravelling-tide": 25
       },
       "boss": {
-        "basicAttack": 10,
+        "basicAttack": 3,
         "grasping-remnants": 25,
-        "unravelling-tide": 20,
-        "old-work": 5,
-        "subsume": 15
+        "unravelling-tide": 60,
+        "old-work": 30,
+        "subsume": 40
       }
     },
     "roles": [
@@ -1606,7 +1635,11 @@
     "race": "shadow-creature",
     "subRace": "void",
     "minFloor": 70,
-    "targeting": "random"
+    "targeting": "random",
+    "bossHp": {
+      "percent": 176,
+      "percentPerTenFloors": 1
+    }
   },
   {
     "id": "ancient-golem",
@@ -1675,6 +1708,10 @@
     "bossTelegraph": {
       "skillId": "sealing-blow",
       "meterLength": 5
+    },
+    "bossHp": {
+      "percent": 108,
+      "percentPerTenFloors": -2
     }
   },
   {
@@ -1740,6 +1777,10 @@
     "bossTelegraph": {
       "skillId": "name-struck-out",
       "meterLength": 5
+    },
+    "bossHp": {
+      "percent": 208,
+      "percentPerTenFloors": -4
     }
   },
   {
@@ -1818,6 +1859,9 @@
           "meterLength": 5
         }
       }
-    ]
+    ],
+    "bossHp": {
+      "percent": 92
+    }
   }
 ]

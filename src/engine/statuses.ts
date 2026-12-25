@@ -158,6 +158,12 @@ export function applyStatusEffectToActor(
     observe(statusEffectId, "immune");
     return;
   }
+  const stunResistPercent = def.stuns && isMonster(actor) ? BALANCE.combat.stunResistPercentByTier[actor.tier] : 0;
+  if (stunResistPercent > 0 && ctx.rollDamage && ctx.rollDamage() * 100 < stunResistPercent) {
+    ctx.log.push({ text: t("combat.debuffResisted", { target: nameOf(actor), status: statusDisplayName(def) }), kind: "info" });
+    observe(statusEffectId, "immune");
+    return;
+  }
   const shieldSize = def.shield ? scaledDelta(scaledDelta(Math.round(def.shield.amount + ((shieldSourceStat ?? 0) * def.shield.percent) / 100), ctx.potencyPercent), ctx.shieldBoostPercent === undefined ? undefined : 100 + ctx.shieldBoostPercent) : undefined;
   if (shieldSize !== undefined) {
     const rival = actor.activeStatusEffects.find((s) => s.shieldRemaining !== undefined && s.statusEffectId !== statusEffectId);

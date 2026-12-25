@@ -349,6 +349,9 @@ export function skillMechanicLines(sk: SkillDefinition, actor?: Character): stri
     lines.push(t("ui.skillConditionalBonusLine", { percent: sk.conditionalBonus.ignoreDefensePercentBonus, status }));
     if (sk.conditionalBonus.consumesStatus) lines.push(t("ui.skillConsumesStatusLine", { status }));
   }
+  if (sk.alliesStrikeFirst) lines.push(t("ui.skillAlliesStrikeFirstLine", { percent: sk.alliesStrikeFirst.offenseMultiplierPercent }));
+  if (sk.extraTargetPerAlly) lines.push(t("ui.skillExtraTargetPerAllyLine"));
+  if (sk.cannotBeIntercepted) lines.push(t("ui.skillCannotBeInterceptedLine"));
   const critPercents = new Set(
     (sk.effects ?? [])
       .filter((e) => e.kind === "damage" && (e.critChance ?? 0) > 0)
@@ -361,6 +364,7 @@ export function skillMechanicLines(sk: SkillDefinition, actor?: Character): stri
     if (e.hitCountRange) lines.push(t("ui.skillHitCountLine", { min: e.hitCountRange.min, max: e.hitCountRange.max }));
     if (e.scalesWithStatusStacks) lines.push(t("ui.skillStatusStacksLine", { percent: e.scalesWithStatusStacks.percentPerStack, stat: e.scalesWithAttackAndMagic ? "Attack + Magic Power" : sk.isMagic ? "Magic Power" : "Attack", status: getStatusEffect(e.scalesWithStatusStacks.statusEffectId).name }));
     if (e.scalesWithDebuffCount) lines.push(t("ui.skillDebuffScalingLine", { percent: e.scalesWithDebuffCount.percentPerDebuff }));
+    if (e.scalesWithAllyCount) lines.push(t("ui.skillAllyScalingLine", { percent: e.scalesWithAllyCount.percentPerAlly }));
     if (e.ignoreDefensePercent) lines.push(t("ui.skillIgnoreDefenseLine", { percent: e.ignoreDefensePercent }));
     if (e.lifestealPercent) lines.push(t("ui.skillLifestealLine", { percent: e.lifestealPercent }));
     if (e.lifestealPercent && e.lifestealPartySharePercent) lines.push(t("ui.skillLifestealShareLine", { percent: e.lifestealPartySharePercent }));

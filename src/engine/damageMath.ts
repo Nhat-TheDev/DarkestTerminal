@@ -58,6 +58,18 @@ export function damageMultiplierFor(source: Actor): number {
   return 1 - getFearDamagePenalty(getFearTier(source.survival.fear));
 }
 
+/** What `target`'s `resistsOutsiders` statuses leave of a direct hit by `source`; the strongest one counts alone. */
+export function outsiderMultiplier(target: Actor, source: Actor, party: readonly Actor[] = []): number {
+  let multiplier = 1;
+  for (const active of target.activeStatusEffects) {
+    const resist = getStatusEffect(active.statusEffectId).resistsOutsiders;
+    if (!resist) continue;
+    const carries = (a: Actor) => a.hp > 0 && a.activeStatusEffects.some((s) => statusSatisfiesRequirement(s.statusEffectId, resist.statusEffectId));
+    if (!carries(source) && party.some(carries)) multiplier = Math.min(multiplier, 1 - resist.percent / 100);
+  }
+  return multiplier;
+}
+
 export function damageTakenMultiplier(target: Actor): number {
   return 1 + target.activeStatusEffects.reduce((sum, s) => sum + (getStatusEffect(s.statusEffectId).damageTakenPercent ?? 0), 0) / 100;
 }

@@ -1721,7 +1721,7 @@ export function dispatchArtifactEvent(state: GameState, event: ArtifactEvent, lo
             reservedEffects.push(() => {
               const hit = resolveArtifactAttack(owner, target, instance, owner.magicPower, operation.percent, "lightning", log, operation.animation);
               if (hit && target.hp > 0 && operation.stunStatusEffectId && rollArtifactChance(operation.stunChance ?? 0, event.draw)) {
-                applyStatusEffectToActor(target, operation.stunStatusEffectId, undefined, { log: log ?? [] });
+                applyStatusEffectToActor(target, operation.stunStatusEffectId, undefined, { log: log ?? [], rollDamage: event.draw });
               }
               return [];
             });

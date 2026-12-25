@@ -34,7 +34,7 @@ export function breakShell(target: Actor, ctx: ResolveContext): void {
   const def = shellOf(target)!;
   target.shell = { state: "broken", ownTurnsSinceBreak: 0 };
   ctx.log.push({ text: t("combat.shellBreaks", { actor: target.name }), kind: "info" });
-  applyStatusEffectToActor(target, def.breakStatusId, def.breakDurationTurns, ctx);
+  applyStatusEffectToActor(target, def.breakStatusId, def.breakDurationTurns, { ...ctx, rollDamage: undefined });
   applyShellState(target, ctx);
 }
 
