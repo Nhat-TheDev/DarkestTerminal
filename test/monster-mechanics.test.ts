@@ -11,7 +11,7 @@ import {
   applySkillEffects,
 } from "../src/engine/combat";
 import { STATUS_EFFECTS, getStatusEffect } from "../src/data/statusEffects";
-import { resolveSkillEffect, tickDotEffects } from "../src/engine/resolver";
+import { applyStatusEffectToActor, resolveSkillEffect, tickDotEffects } from "../src/engine/resolver";
 import { applyArtifactReflectDamage } from "../src/engine/combatHooks";
 import type { CombatantRef } from "../src/types";
 import { MONSTER_SKILLS, spawnMonster, getArchetype, getMonsterSkill } from "../src/data/monsters";
@@ -33,8 +33,8 @@ pinData(
   [getMonsterSkill("grave-communion"), { effects: { 0: { maxHpPercent: 45 } } }],
   [getArchetype("ancient-golem"), { baseDefense: 2, baseSpeed: 5, baseAccuracy: 11 }],
   [getStatusEffect("riposte"), { reflectDamagePercent: 40 }],
-  [getStatusEffect("stone-shell"), { perTurnEffects: { 0: { minPercent: 20 } }, shield: { percent: 250 } }],
-  [getStatusEffect("exposed-stone"), { perTurnEffects: { 0: { minPercent: -50 } } }],
+  [getStatusEffect("stone-shell"), { perTurnEffects: { 0: { minPercent: 20 }, 1: { minPercent: 35 } }, shield: { percent: 250 } }],
+  [getStatusEffect("exposed-stone"), { perTurnEffects: { 0: { minPercent: -50 }, 1: { minPercent: -40 } } }],
 );
 
 function bossFight(seed = 1) {
@@ -277,6 +277,21 @@ describe("breakable shell", () => {
       expect(boss.shell).toEqual({ state: "intact", ownTurnsSinceBreak: 0 });
       expect(boss.defense).toBe(12);
       expect(boss.activeStatusEffects.find(s => s.shieldMax)?.shieldRemaining).toBe(25);
+    });
+  });
+
+  test("the shell moves each stat by its own percentage of that stat without its statuses", () => {
+    withShell([], {}, () => {
+      const { ctx } = makeCtx(1);
+      const boss = spawnMonster("fixture-boss", 1, { tier: "boss" });
+      Object.assign(boss, { defense: 100, attack: 1000, maxHp: 1e6, hp: 1e6 });
+      applyStatusEffectToActor(boss, "empower", 5, { log: [] }, { amount: 500, minPercent: 0 });
+      ctx.monsters.push(boss);
+      const combat = startCombat("r1", [boss.id], ctx, true);
+      expect([boss.attack, boss.defense]).toEqual([1850, 120]);
+      resolveSkillEffect({ kind: "damage", amount: 251, offenseMultiplierPercent: 0, ignoreDefensePercent: 100 }, ctx.party[0]!, boss, { log: combat.log });
+      expect(boss.shell!.state).toBe("broken");
+      expect([boss.attack, boss.defense]).toEqual([1100, 50]);
     });
   });
 

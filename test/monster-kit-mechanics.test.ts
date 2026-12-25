@@ -5,6 +5,8 @@ import { applySkillEffects, startCombat } from "../src/engine/combat";
 import { runMonsterTurn } from "../src/engine/monsterAI";
 import { predicateHolds } from "../src/engine/monsterAiRules";
 import { applyStatusEffectToActor, resolveSkillEffect } from "../src/engine/resolver";
+import { ARTIFACTS } from "../src/data/artifacts";
+import { resolveArtifactAttack } from "../src/engine/artifactRuntime";
 import type { Character, SkillDefinition, SkillEffect } from "../src/types";
 import { makeCtx, pinData, sk, withFixture, withoutDamageRolls } from "./helpers";
 
@@ -120,6 +122,20 @@ describe("resistsOutsiders", () => {
     const full = hit("nobody");
     expect(hit("striker")).toBe(full);
     expect(hit("other")).toBe(full * 0.4);
+  });
+
+  test("cuts an artifact's own attack the same way", () => {
+    const strike = (challenged: boolean) => {
+      const { ctx } = makeCtx(1);
+      const [striker, other] = ctx.party as [Character, Character];
+      const boss = spawnMonster("dark-knight", 60, { tier: "boss" });
+      Object.assign(boss, { defense: 0, hp: 1e6, maxHp: 1e6 });
+      applyStatusEffectToActor(boss, "duel", 3, { log: [] });
+      if (challenged) applyStatusEffectToActor(other, "challenged", 3, { log: [] });
+      resolveArtifactAttack(ctx.party, striker, boss, { artifactId: ARTIFACTS[0]!.id, instanceId: "a1", grade: 0 }, 1000, 100, "physical");
+      return boss.maxHp - boss.hp;
+    };
+    expect(strike(true)).toBe(strike(false) * 0.4);
   });
 
   test("an unknown status or a percent out of range fails at load", () => {

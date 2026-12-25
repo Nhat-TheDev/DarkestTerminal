@@ -1,9 +1,10 @@
-import type { Monster } from "../types";
+import type { CombatStat, Monster } from "../types";
 import { getArchetype } from "../data/monsters";
 import { getStatusEffect } from "../data/statusEffects";
 import { t } from "../data/strings";
 import { activeStatusCombatStatSum } from "./party";
 import type { Rng } from "./rng";
+import { getCombatStatValue } from "./damageMath";
 import { applyStatusEffectToActor, expireStatusEffect, isHelpfulStatusEffect, isMonster, type Actor, type ResolveContext } from "./resolver";
 
 function shellOf(monster: Monster) {
@@ -13,10 +14,12 @@ function shellOf(monster: Monster) {
 export function applyShellState(monster: Monster, ctx: ResolveContext): void {
   const def = shellOf(monster)!;
   const id = monster.shell!.state === "intact" ? def.shieldStatusId : def.brokenStatusId;
-  const defense = monster.defense - activeStatusCombatStatSum(monster, "defense");
-  const percent = getStatusEffect(id).perTurnEffects.find(e => e.combatStat === "defense")!.minPercent!;
-  const delta = Math.round(defense * percent / 100);
-  applyStatusEffectToActor(monster, id, null, ctx, { amount: delta, minPercent: 0 }, undefined, undefined, undefined, undefined, undefined, undefined, defense);
+  const unbuffed = (stat: CombatStat) => getCombatStatValue(monster, stat) - activeStatusCombatStatSum(monster, stat);
+  const amountByStat: Partial<Record<CombatStat, number>> = {};
+  for (const e of getStatusEffect(id).perTurnEffects) {
+    if (e.combatStat) amountByStat[e.combatStat] = Math.round((unbuffed(e.combatStat) * (e.minPercent ?? 0)) / 100);
+  }
+  applyStatusEffectToActor(monster, id, null, ctx, { amountByStat, minPercent: 0 }, undefined, undefined, undefined, undefined, undefined, undefined, unbuffed("defense"));
 }
 
 export function formShell(monster: Monster, _rng: Rng): void {
