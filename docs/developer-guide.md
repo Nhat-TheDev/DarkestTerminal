@@ -104,7 +104,8 @@ Once gameplay state has not changed for a while (ignoring combat log entries), i
 Enter over the global keys, so it does not idle in the character sheet or the log. Every run plays
 at a height of 70 rows and widths 150/180/220, so the whole party and every panel is visible; each
 new screen is also redrawn once at the minimum supported size, 150×45. Along the way it saves and
-reloads (more often mid-combat) and occasionally resizes. It reports:
+reloads (more often mid-combat) and occasionally resizes. It skips the combat animation, so a draw
+error that only shows partway through one is left to the UI tests. It reports:
 
 - **crash** — an exception, including one OpenTUI's key handler catches and only logs;
 - **invariant** — state that must never happen (a NaN stat, HP outside 0..max, two summons with one id, an open combat after the run ended, two characters carrying one Ability, Faith outside 0..100, a shown answer on the event exit scene whose requirements fail — Camp Reflection's shown answers are not checked…), see `findInvariantViolations` in `tools/random-play/checks.ts`;

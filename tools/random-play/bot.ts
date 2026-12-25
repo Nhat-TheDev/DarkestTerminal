@@ -382,7 +382,7 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
     else originalConsoleError(...args);
   };
   const settle = async () => {
-    if (economy && app.debugRevealActive && app.debugUiState.kind !== "choiceNarration") setup.mockInput.pressKey("RETURN");
+    if (app.debugRevealActive && app.debugUiState.kind !== "choiceNarration") setup.mockInput.pressKey("RETURN");
     for (let i = 0; i < MAX_REVEAL_TICKS && app.debugRevealActive; i++) app.tickReveal();
     await setup.renderOnce();
   };
