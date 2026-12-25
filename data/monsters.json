@@ -1163,11 +1163,46 @@
         "shield-bash": 45
       },
       "boss": {
-        "basicAttack": 10,
-        "hold-the-line": 45,
-        "shield-bash": 60,
-        "riposte-stance": 40
+        "basicAttack": 25,
+        "hold-the-line": 40,
+        "shield-bash": 50,
+        "riposte-stance": 35
       }
+    },
+    "weightRules": {
+      "elite": [
+        {
+          "if": {
+            "selfHpBelowPercent": 50,
+            "selfLacksStatusId": "held-ground"
+          },
+          "weights": {
+            "basicAttack": 5,
+            "hold-the-line": 80
+          }
+        }
+      ],
+      "boss": [
+        {
+          "if": {
+            "selfHpBelowPercent": 50,
+            "selfLacksStatusId": "held-ground"
+          },
+          "weights": {
+            "basicAttack": 5,
+            "hold-the-line": 80
+          }
+        },
+        {
+          "if": {
+            "targetHasStatusId": "singled-out"
+          },
+          "weights": {
+            "basicAttack": 5,
+            "shield-bash": 75
+          }
+        }
+      ]
     },
     "roles": [
       "normal",
@@ -1186,7 +1221,7 @@
     },
     "bossHp": {
       "percent": 112,
-      "percentPerTenFloors": -3.7
+      "percentPerTenFloors": -3.3
     }
   },
   {
@@ -1220,11 +1255,36 @@
         "venom-bite": 35
       },
       "boss": {
-        "basicAttack": 3,
-        "web-barrage": 90,
-        "venom-bite": 50,
+        "basicAttack": 20,
+        "web-barrage": 65,
+        "venom-bite": 35,
         "feed": 50
       }
+    },
+    "weightRules": {
+      "elite": [
+        {
+          "if": {
+            "targetHasStatusId": "webbed"
+          },
+          "weights": {
+            "basicAttack": 5,
+            "venom-bite": 75
+          }
+        }
+      ],
+      "boss": [
+        {
+          "if": {
+            "targetHasStatusId": "webbed"
+          },
+          "weights": {
+            "basicAttack": 5,
+            "web-barrage": 45,
+            "venom-bite": 75
+          }
+        }
+      ]
     },
     "roles": [
       "elite",
@@ -1241,11 +1301,23 @@
         "tier": "boss",
         "hpBelowPercent": 40,
         "weights": {
-          "basicAttack": 3,
-          "venom-bite": 50,
-          "feed": 50,
-          "web-barrage": 90
+          "basicAttack": 20,
+          "web-barrage": 65,
+          "venom-bite": 35,
+          "feed": 60
         },
+        "weightRules": [
+          {
+            "if": {
+              "targetHasStatusId": "webbed"
+            },
+            "weights": {
+              "basicAttack": 5,
+              "web-barrage": 45,
+              "venom-bite": 75
+            }
+          }
+        ],
         "onEnterSkillId": "into-the-rafters"
       }
     ],
@@ -1254,8 +1326,8 @@
       "meterLength": 4
     },
     "bossHp": {
-      "percent": 180,
-      "percentPerTenFloors": 18
+      "percent": 215,
+      "percentPerTenFloors": 26
     }
   },
   {
@@ -1289,11 +1361,37 @@
         "dragon-fire-breath": 25
       },
       "boss": {
-        "basicAttack": 10,
+        "basicAttack": 15,
         "claw-rake": 25,
         "dragon-fire-breath": 20,
         "brand": 15
       }
+    },
+    "weightRules": {
+      "elite": [
+        {
+          "if": {
+            "targetsBelowHpPercent": 50,
+            "atLeast": 2
+          },
+          "weights": {
+            "basicAttack": 5,
+            "dragon-fire-breath": 50
+          }
+        }
+      ],
+      "boss": [
+        {
+          "if": {
+            "targetsBelowHpPercent": 50,
+            "atLeast": 2
+          },
+          "weights": {
+            "basicAttack": 5,
+            "dragon-fire-breath": 40
+          }
+        }
+      ]
     },
     "roles": [
       "elite",
@@ -1310,11 +1408,23 @@
         "tier": "boss",
         "hpBelowPercent": 60,
         "weights": {
-          "basicAttack": 8,
+          "basicAttack": 10,
           "claw-rake": 20,
           "dragon-fire-breath": 30,
           "brand": 10
         },
+        "weightRules": [
+          {
+            "if": {
+              "targetsBelowHpPercent": 50,
+              "atLeast": 2
+            },
+            "weights": {
+              "basicAttack": 5,
+              "dragon-fire-breath": 60
+            }
+          }
+        ],
         "onEnterSkillId": "old-fire-wakes"
       }
     ],
@@ -1352,18 +1462,59 @@
     "expReward": 17,
     "actionWeights": {
       "elite": {
-        "basicAttack": 15,
+        "basicAttack": 20,
         "diseased-blade": 60,
         "guard-position": 40
       },
       "boss": {
-        "basicAttack": 1,
-        "diseased-blade": 1000,
-        "guard-position": 10000,
-        "undying": 100000,
-        "grave-cleaver": 50
+        "basicAttack": 20,
+        "diseased-blade": 40,
+        "guard-position": 40,
+        "undying": 100,
+        "grave-cleaver": 10
       }
     },
+    "weightRules": {
+      "boss": [
+        {
+          "if": {
+            "targetHasStatusId": "enfeebled"
+          },
+          "weights": {
+            "basicAttack": 5,
+            "grave-cleaver": 60,
+            "guard-position": 10,
+            "diseased-blade": 10
+          }
+        }
+      ]
+    },
+    "phases": [
+      {
+        "tier": "boss",
+        "hpBelowPercent": 40,
+        "weights": {
+          "basicAttack": 10,
+          "diseased-blade": 20,
+          "guard-position": 20,
+          "undying": 100,
+          "grave-cleaver": 5
+        },
+        "weightRules": [
+          {
+            "if": {
+              "targetHasStatusId": "enfeebled"
+            },
+            "weights": {
+              "basicAttack": 5,
+              "grave-cleaver": 50,
+              "guard-position": 10,
+              "diseased-blade": 10
+            }
+          }
+        ]
+      }
+    ],
     "roles": [
       "elite",
       "boss"
@@ -1415,12 +1566,25 @@
         "measured-cut": 65
       },
       "boss": {
-        "basicAttack": 3,
-        "salute": 300,
+        "basicAttack": 20,
+        "salute": 100,
         "measured-cut": 60,
-        "parry-stance": 12,
-        "dread-presence": 6
+        "parry-stance": 10,
+        "dread-presence": 10
       }
+    },
+    "weightRules": {
+      "boss": [
+        {
+          "if": {
+            "selfLacksStatusId": "duel"
+          },
+          "weights": {
+            "basicAttack": 5,
+            "measured-cut": 20
+          }
+        }
+      ]
     },
     "roles": [
       "elite",
@@ -1437,12 +1601,23 @@
         "tier": "boss",
         "hpBelowPercent": 50,
         "weights": {
-          "basicAttack": 3,
-          "salute": 300,
-          "measured-cut": 60,
-          "parry-stance": 12,
-          "dread-presence": 6
+          "basicAttack": 15,
+          "salute": 100,
+          "measured-cut": 70,
+          "parry-stance": 10,
+          "dread-presence": 10
         },
+        "weightRules": [
+          {
+            "if": {
+              "selfLacksStatusId": "duel"
+            },
+            "weights": {
+              "basicAttack": 5,
+              "measured-cut": 20
+            }
+          }
+        ],
         "onEnterSkillId": "second-salute"
       }
     ],
@@ -1486,12 +1661,24 @@
         "call-the-warband": 30
       },
       "boss": {
-        "basicAttack": 5,
-        "skullsplitter": 30,
+        "basicAttack": 20,
+        "skullsplitter": 45,
         "call-the-warband": 60,
-        "war-cry": 12,
-        "rout": 30
+        "war-cry": 15,
+        "rout": 45
       }
+    },
+    "weightRules": {
+      "boss": [
+        {
+          "if": {
+            "alliesFewerThan": 1
+          },
+          "weights": {
+            "basicAttack": 5
+          }
+        }
+      ]
     },
     "roles": [
       "elite",
@@ -1510,18 +1697,28 @@
       {
         "hpMultiplier": 0.4,
         "weights": {
-          "basicAttack": 5,
-          "skullsplitter": 45,
-          "rout": 30,
+          "basicAttack": 20,
+          "skullsplitter": 60,
+          "call-the-warband": 60,
           "war-cry": 10,
-          "call-the-warband": 60
+          "rout": 45
         },
+        "weightRules": [
+          {
+            "if": {
+              "alliesFewerThan": 1
+            },
+            "weights": {
+              "basicAttack": 5
+            }
+          }
+        ],
         "onEnterSkillId": "gets-up"
       }
     ],
     "bossHp": {
-      "percent": 78,
-      "percentPerTenFloors": 3.5
+      "percent": 81,
+      "percentPerTenFloors": 4
     }
   },
   {
@@ -1554,11 +1751,37 @@
         "drink": 25
       },
       "boss": {
-        "basicAttack": 10,
-        "crimson-talon": 25,
+        "basicAttack": 15,
+        "crimson-talon": 40,
         "drink": 25,
         "bat-swarm": 15
       }
+    },
+    "weightRules": {
+      "elite": [
+        {
+          "if": {
+            "targetHasStatusId": "bleeding"
+          },
+          "weights": {
+            "basicAttack": 5,
+            "drink": 75
+          }
+        }
+      ],
+      "boss": [
+        {
+          "if": {
+            "targetHasStatusId": "bleeding"
+          },
+          "weights": {
+            "basicAttack": 5,
+            "drink": 75,
+            "crimson-talon": 25,
+            "bat-swarm": 5
+          }
+        }
+      ]
     },
     "roles": [
       "elite",
@@ -1572,11 +1795,23 @@
         "tier": "boss",
         "hpBelowPercent": 40,
         "weights": {
-          "basicAttack": 8,
-          "crimson-talon": 20,
+          "basicAttack": 10,
+          "crimson-talon": 25,
           "drink": 75,
           "bat-swarm": 15
-        }
+        },
+        "weightRules": [
+          {
+            "if": {
+              "targetHasStatusId": "bleeding"
+            },
+            "weights": {
+              "basicAttack": 5,
+              "drink": 100,
+              "bat-swarm": 5
+            }
+          }
+        ]
       }
     ],
     "bossTelegraph": {
@@ -1618,12 +1853,24 @@
         "unravelling-tide": 25
       },
       "boss": {
-        "basicAttack": 3,
-        "grasping-remnants": 25,
+        "basicAttack": 25,
+        "grasping-remnants": 35,
         "unravelling-tide": 60,
         "old-work": 30,
         "subsume": 40
       }
+    },
+    "weightRules": {
+      "boss": [
+        {
+          "if": {
+            "targetHasStatusId": "shredded"
+          },
+          "weights": {
+            "basicAttack": 5
+          }
+        }
+      ]
     },
     "roles": [
       "elite",
@@ -1637,8 +1884,8 @@
     "minFloor": 70,
     "targeting": "random",
     "bossHp": {
-      "percent": 176,
-      "percentPerTenFloors": 1
+      "percent": 200,
+      "percentPerTenFloors": 1.5
     }
   },
   {
@@ -1671,7 +1918,7 @@
         "tremor": 25
       },
       "boss": {
-        "basicAttack": 10,
+        "basicAttack": 15,
         "stoneshear": 45,
         "tremor": 30
       }
@@ -1691,7 +1938,7 @@
         "tier": "boss",
         "hpBelowPercent": 50,
         "weights": {
-          "basicAttack": 5,
+          "basicAttack": 15,
           "stoneshear": 70,
           "tremor": 15
         },
@@ -1746,12 +1993,34 @@
         "raise-the-dead": 30
       },
       "boss": {
-        "basicAttack": 5,
-        "withering-touch": 45,
-        "raise-the-dead": 35,
-        "ledger-mark": 20,
-        "grave-communion": 130
+        "basicAttack": 20,
+        "withering-touch": 35,
+        "raise-the-dead": 25,
+        "ledger-mark": 15,
+        "grave-communion": 100
       }
+    },
+    "weightRules": {
+      "boss": [
+        {
+          "if": {
+            "selfHpBelowPercent": 70,
+            "alliesAtLeast": 1
+          },
+          "weights": {
+            "basicAttack": 5
+          }
+        },
+        {
+          "if": {
+            "targetHasStatusId": "marked"
+          },
+          "weights": {
+            "basicAttack": 10,
+            "ledger-mark": 5
+          }
+        }
+      ]
     },
     "roles": [
       "elite",
@@ -1765,12 +2034,32 @@
         "tier": "boss",
         "hpBelowPercent": 50,
         "weights": {
-          "basicAttack": 5,
-          "withering-touch": 45,
-          "raise-the-dead": 50,
-          "ledger-mark": 20,
-          "grave-communion": 130
+          "basicAttack": 20,
+          "withering-touch": 35,
+          "raise-the-dead": 40,
+          "ledger-mark": 15,
+          "grave-communion": 100
         },
+        "weightRules": [
+          {
+            "if": {
+              "selfHpBelowPercent": 70,
+              "alliesAtLeast": 1
+            },
+            "weights": {
+              "basicAttack": 5
+            }
+          },
+          {
+            "if": {
+              "targetHasStatusId": "marked"
+            },
+            "weights": {
+              "basicAttack": 10,
+              "ledger-mark": 5
+            }
+          }
+        ],
         "onEnterSkillId": "unhurried"
       }
     ],
@@ -1812,7 +2101,7 @@
     "expReward": 20,
     "actionWeights": {
       "boss": {
-        "basicAttack": 10,
+        "basicAttack": 15,
         "paid-in-full": 30,
         "whats-left-listening": 30
       }
@@ -1834,7 +2123,7 @@
       {
         "hpMultiplier": 0.35,
         "weights": {
-          "basicAttack": 8,
+          "basicAttack": 15,
           "paid-in-full": 25,
           "the-same-price": 20,
           "whats-left-listening": 25
@@ -1848,7 +2137,7 @@
       {
         "hpMultiplier": 0.25,
         "weights": {
-          "basicAttack": 8,
+          "basicAttack": 15,
           "paid-in-full": 20,
           "the-same-price": 15,
           "whats-left-listening": 40
@@ -1861,7 +2150,7 @@
       }
     ],
     "bossHp": {
-      "percent": 92
+      "percent": 100
     }
   }
 ]

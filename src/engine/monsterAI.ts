@@ -53,15 +53,16 @@ export function advanceMonsterCooldowns(actor: Monster): void {
   }
 }
 
-/** The tier's own weights, replaced by the latest phase of that tier the monster has entered. */
-function currentWeights(archetype: MonsterArchetype, actor: Monster): Record<string, number> | undefined {
+/** The tier's own table, replaced by the latest phase of that tier the monster has entered, with the first of its rules that holds laid over it. */
+function currentWeights(archetype: MonsterArchetype, actor: Monster, view: AiView): Record<string, number> | undefined {
   const bar = archetype.bars?.[actor.barIndex ?? 0];
-  if (bar?.weights && actor.tier === "boss") return bar.weights;
-  let weights = archetype.actionWeights?.[actor.tier];
+  let table = { weights: archetype.actionWeights?.[actor.tier], rules: archetype.weightRules?.[actor.tier] };
+  if (bar?.weights && actor.tier === "boss") table = { weights: bar.weights, rules: bar.weightRules };
   for (const [i, phase] of (archetype.phases ?? []).entries()) {
-    if (phase.tier === actor.tier && actor.enteredPhaseIndexes?.includes(i)) weights = phase.weights;
+    if (phase.tier === actor.tier && actor.enteredPhaseIndexes?.includes(i)) table = { weights: phase.weights, rules: phase.weightRules };
   }
-  return weights;
+  const rule = table.rules?.find((r) => predicateHolds(r.if, view));
+  return rule ? { ...table.weights, ...rule.weights } : table.weights;
 }
 
 function phaseToEnter(archetype: MonsterArchetype, actor: Monster): number | undefined {
@@ -78,7 +79,7 @@ function skillReady(skill: SkillDefinition, actor: Monster, view: AiView): boole
 }
 
 function pickMonsterAction(archetype: MonsterArchetype, actor: Monster, view: AiView, rng: Rng): MonsterAction {
-  const weights = currentWeights(archetype, actor);
+  const weights = currentWeights(archetype, actor, view);
   if (!weights) return null;
   const candidates: [MonsterAction, number][] = [];
   for (const [key, weight] of Object.entries(weights)) {
@@ -89,8 +90,7 @@ function pickMonsterAction(archetype: MonsterArchetype, actor: Monster, view: Ai
     }
     const skill = getMonsterSkill(key);
     if (!skillReady(skill, actor, view)) continue;
-    const scored = scoreWeight(weight, skill.aiRules, view);
-    if (scored > 0) candidates.push([key, scored]);
+    candidates.push([key, weight]);
   }
   if (candidates.length === 0) return null;
   return rng.weightedPick(candidates, ([, weight]) => weight)[0];
@@ -508,7 +508,7 @@ function takeMonsterTurn(actor: Monster, combat: CombatState, ctx: EngineContext
 
   // skillIds spans every tier, so this must pick a self-targeted skill, not just the first one.
   if (!silenced && actor.tier === "normal" && archetype.aiPattern === "defensive" && actor.hp < actor.maxHp * BALANCE.combat.defensiveLowHpThresholdFraction) {
-    const tierWeights = currentWeights(archetype, actor) ?? {};
+    const tierWeights = currentWeights(archetype, actor, view) ?? {};
     const selfSkillId = archetype.skillIds.find((id) => id in tierWeights && getMonsterSkill(id).target === "self");
     if (selfSkillId !== undefined) {
       const skill = getMonsterSkill(selfSkillId);

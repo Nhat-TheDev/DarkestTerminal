@@ -154,7 +154,7 @@ describe("boss telegraph meter", () => {
     const { ctx, boss, turn, released } = bossFight("dark-knight");
     const target = ctx.party[3]!;
     target.activeStatusEffects.push({ statusEffectId: "challenged", turnsRemaining: 9 });
-    for (let i = 0; i < 2; i++) turn();
+    boss.telegraphMeter = getArchetype("dark-knight").bossTelegraph!.meterLength - 1;
     const before = ctx.party.map((c) => c.hp);
     turn();
     expect(released()).toBe(1);

@@ -883,13 +883,45 @@ describe("monster AI rules, driven by fixture kits", () => {
     });
   });
 
-  test("an aiRule that multiplies a weight to 0 removes the skill from the pick", () => {
-    const rule = { if: { selfHpBelowPercent: 50 }, weightMultiplier: 0 };
-    withFixture([sk("fx-a", { aiRules: [rule] })], { actionWeights: { boss: { basicAttack: 50, "fx-a": 50 } } }, () => {
-      const { boss, turn, uses } = bossFight();
+  test("a weight rule replaces the entries it names while its condition holds, and leaves the rest", () => {
+    const weightRules = { boss: [{ if: { selfHpBelowPercent: 50 }, weights: { "fx-a": 0, "fx-b": 100 } }] };
+    withFixture([sk("fx-a"), sk("fx-b"), sk("fx-c")], { actionWeights: { boss: { "fx-a": 100, "fx-b": 0, "fx-c": 5 } }, weightRules }, () => {
+      const { boss, ctx, turn } = bossFight();
+      const offered: Record<string, number>[] = [];
+      const pick = ctx.rng.weightedPick.bind(ctx.rng);
+      ctx.rng.weightedPick = ((items: readonly unknown[], weightOf: (item: never) => number) => {
+        if (Array.isArray(items[0])) offered.push(Object.fromEntries(items as [string, number][]));
+        return pick(items as never[], weightOf);
+      }) as typeof ctx.rng.weightedPick;
+      turn();
       boss.hp = boss.maxHp * 0.4;
-      for (let i = 0; i < 30; i++) turn();
-      expect(uses("fx-a")).toBe(0);
+      turn();
+      expect(offered).toEqual([{ "fx-a": 100, "fx-c": 5 }, { "fx-b": 100, "fx-c": 5 }]);
+    });
+  });
+
+  test("only the first weight rule that holds is used", () => {
+    const weightRules = { boss: [{ if: { selfHpBelowPercent: 50 }, weights: { "fx-a": 0 } }, { if: {}, weights: { "fx-b": 0 } }] };
+    withFixture([sk("fx-a"), sk("fx-b")], { actionWeights: { boss: { "fx-a": 50, "fx-b": 50 } }, weightRules }, () => {
+      const { boss, turn, uses } = bossFight();
+      turn();
+      expect([uses("fx-a"), uses("fx-b")]).toEqual([1, 0]);
+      boss.hp = boss.maxHp * 0.4;
+      turn();
+      expect([uses("fx-a"), uses("fx-b")]).toEqual([1, 1]);
+    });
+  });
+
+  test("a phase follows its own weight rules, not the tier's", () => {
+    const weightRules = { boss: [{ if: {}, weights: { "fx-a": 0 } }] };
+    const phases = [{ tier: "boss", hpBelowPercent: 50, weights: { "fx-a": 50, "fx-b": 50 }, weightRules: [{ if: {}, weights: { "fx-b": 0 } }] }];
+    withFixture([sk("fx-a"), sk("fx-b")], { actionWeights: { boss: { "fx-a": 50, "fx-b": 50 } }, weightRules, phases }, () => {
+      const { boss, turn, uses } = bossFight();
+      turn();
+      expect([uses("fx-a"), uses("fx-b")]).toEqual([0, 1]);
+      boss.hp = boss.maxHp * 0.4;
+      turn();
+      expect([uses("fx-a"), uses("fx-b")]).toEqual([1, 1]);
     });
   });
 

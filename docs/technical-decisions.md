@@ -336,14 +336,14 @@ A flat `modifyCombatStat` amount (Guard's `+6 defense`, Weakened's `-6 defense`,
 
 ### 5.1 The AI layer — fields and where each is resolved
 
-The monster AI is filter → score → pick → target, with every rule declared on a skill or an archetype in JSON. The pure predicate and scoring logic is `src/engine/monsterAiRules.ts` (`predicateHolds`, `scoreWeight`); the turn flow is `src/engine/monsterAI.ts` (`runMonsterTurn` → `takeMonsterTurn`).
+The monster AI is filter → weigh → pick → target, with every rule declared on a skill or an archetype in JSON. The pure predicate and scoring logic is `src/engine/monsterAiRules.ts` (`predicateHolds`, `scoreWeight`); the turn flow is `src/engine/monsterAI.ts` (`runMonsterTurn` → `takeMonsterTurn`).
 
 | Field | On | Resolved in |
 |---|---|---|
 | `cooldownTurns`, `usesPerCombat` | monster skill | `skillReady` / `commitSkill` (`monsterAI.ts`). Cooldowns tick at the end of each of the monster's own turns (`advanceMonsterCooldowns`, in the `finally` of `runMonsterTurn`, so a stunned turn counts). |
 | `initialCooldownTurns` | monster skill | `spawnMonster` seeds `Monster.skillCooldowns` for elite/boss tier; a normal-tier monster never gets one. |
 | `aiCondition` | monster skill | `skillReady`: the skill is a candidate only while the predicate holds. |
-| `aiRules` | monster skill | `scoreWeight`, multiplying the skill's weight in `pickMonsterAction`. |
+| `weightRules` | archetype (per tier), phase, bar | `currentWeights`: the first rule that holds lays its weights over the table in use. A phase or bar with its own `weights` uses only its own rules. |
 | `targetRules`, `targeting: "random"` | monster skill, archetype | `pickTargets`: the targeting weight (`targetingWeight`) times each matching rule, or a uniform pick for `random`. |
 | `targetCount` | monster skill | `pickTargets` rolls the count and picks distinct targets one at a time, each removed before the next; `applySkillEffects` rolls accuracy per target as for an area skill. |
 | `bossTelegraph` (`skillId`, `meterLength`), bar-level override | archetype, bar | `fillTelegraphMeter` (`monsterAI.ts`) adds one icon to `Monster.telegraphMeter` at the start of each of the boss's own turns, called from `combat.ts` before the stun and Overwatch checks so a lost turn still fills; `takeMonsterTurn` releases the telegraph through `releaseTelegraph` once the meter is full and the boss is not silenced. A stun, an interrupt or silence only delay the release; the meter stays full. |

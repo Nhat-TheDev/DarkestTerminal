@@ -1284,7 +1284,7 @@ src/
     combatHooks.ts        # passive/on-hit hook helpers read by combatHits.ts and combatCast.ts (class passives that don't apply a status effect)
     partyResource.ts      # the party resource a passive declares: start, gain per cast, drain per monster hit, fear absorption, power per point
     monsterAI.ts           # monster turn flow: fill the telegraph meter and release it when full, enter a phase, filter/score/pick a skill, pick targets (pickMonsterAction, pickTargets)
-    monsterAiRules.ts      # pure predicate evaluation and weight scoring for aiCondition/aiRules/targetRules
+    monsterAiRules.ts      # pure predicate evaluation and target scoring for aiCondition/weightRules/targetRules
     monsterShell.ts        # the breakable-shell state machine (formShell, shellAdjustedDamage, noteShellHit, advanceShellAfterOwnTurn)
     paths.ts                # save-directory/file path resolution
     interception.ts         # interceptTarget: the `interceptsForSource`, Watchful and clone redirects of a monster's single-target hit

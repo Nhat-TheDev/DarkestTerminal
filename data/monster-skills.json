@@ -353,14 +353,6 @@
     "slot": 0,
     "unlockLevel": 1,
     "cooldownTurns": 3,
-    "aiRules": [
-      {
-        "if": {
-          "selfHpBelowPercent": 50
-        },
-        "weightMultiplier": 3
-      }
-    ],
     "aiCondition": {
       "selfLacksStatusId": "held-ground"
     }
@@ -530,14 +522,6 @@
         "weightMultiplier": 6
       }
     ],
-    "aiRules": [
-      {
-        "if": {
-          "targetHasStatusId": "webbed"
-        },
-        "weightMultiplier": 3
-      }
-    ],
     "targetCount": {
       "min": 2,
       "max": 2
@@ -701,16 +685,7 @@
     ],
     "slot": 0,
     "unlockLevel": 1,
-    "cooldownTurns": 2,
-    "aiRules": [
-      {
-        "if": {
-          "targetsBelowHpPercent": 50,
-          "atLeast": 2
-        },
-        "weightMultiplier": 2
-      }
-    ]
+    "cooldownTurns": 2
   },
   {
     "id": "brand",
@@ -1301,14 +1276,6 @@
         "weightMultiplier": 10
       }
     ],
-    "aiRules": [
-      {
-        "if": {
-          "targetHasStatusId": "bleeding"
-        },
-        "weightMultiplier": 3
-      }
-    ],
     "aiCondition": {
       "targetHasStatusId": "bleeding"
     }
@@ -1332,15 +1299,7 @@
     "cooldownTurns": 3,
     "aiCondition": {
       "alliesFewerThan": 2
-    },
-    "aiRules": [
-      {
-        "if": {
-          "targetHasStatusId": "bleeding"
-        },
-        "weightMultiplier": 0.3
-      }
-    ]
+    }
   },
   {
     "id": "final-draught",
@@ -1674,14 +1633,6 @@
           "targetLacksStatusId": "marked"
         },
         "weightMultiplier": 5
-      }
-    ],
-    "aiRules": [
-      {
-        "if": {
-          "targetHasStatusId": "marked"
-        },
-        "weightMultiplier": 0.2
       }
     ]
   },

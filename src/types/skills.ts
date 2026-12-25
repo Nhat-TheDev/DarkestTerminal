@@ -276,8 +276,6 @@ export interface SkillDefinition {
   targetsOtherAlliesOnly?: boolean;
   /** Monster skills only: the skill is a candidate only while this holds (`monsterAiRules.ts`). */
   aiCondition?: MonsterAiPredicate;
-  /** Monster skills only: each matching rule multiplies the skill's weight in the pick. */
-  aiRules?: MonsterAiRule[];
   /** Monster skills only: each matching rule multiplies a candidate target's weight. */
   targetRules?: MonsterAiRule[];
   /** Monster skills only: how this skill reaches its target for the `range` targeting factor, in place of the archetype's own `attackRange`. Absent = the archetype's. */

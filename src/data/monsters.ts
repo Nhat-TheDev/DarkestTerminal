@@ -1,4 +1,4 @@
-import type { BossTelegraph, Id, MonsterAiPredicate, MonsterAiRule, MonsterArchetype, MonsterGrowthWeights, Monster, MonsterTier, SkillDefinition } from "../types";
+import type { BossTelegraph, Id, MonsterAiPredicate, MonsterAiRule, MonsterWeightRule, MonsterArchetype, MonsterGrowthWeights, Monster, MonsterTier, SkillDefinition } from "../types";
 import monstersJson from "../../data/monsters.json";
 import monsterSkillsJson from "../../data/monster-skills.json";
 import {
@@ -149,6 +149,24 @@ function assertRules(where: string, rules: MonsterAiRule[] | undefined): void {
   }
 }
 
+/** Weights share one scale, so a table reads the same at every tier, phase and condition. */
+function assertWeights(where: string, weights: Record<string, number>): void {
+  for (const [key, weight] of Object.entries(weights)) {
+    if (!(weight >= 0 && weight <= 100 && weight % 5 === 0)) throw new Error(`${where}: weight "${key}" must be a multiple of 5 from 0 to 100`);
+  }
+}
+
+function assertWeightTable(where: string, weights: Record<string, number> | undefined, rules: MonsterWeightRule[] | undefined): void {
+  assertWeights(where, weights ?? {});
+  for (const [i, rule] of (rules ?? []).entries()) {
+    assertPredicate(`${where} weightRules[${i}].if`, rule.if);
+    for (const key of Object.keys(rule.weights)) {
+      if (weights?.[key] === undefined) throw new Error(`${where} weightRules[${i}]: weight key "${key}" is not in the table it changes`);
+    }
+    assertWeights(`${where} weightRules[${i}]`, rule.weights);
+  }
+}
+
 /**
  * The AI and mechanic fields a kit declares (`aiCondition`, `targetCount`, `summonMonster`,
  * `phases`, `shell`) name statuses, archetypes and skills by id and carry ranges; a typo or an
@@ -159,7 +177,6 @@ export function assertMonsterKitConsistent(archetypes: MonsterArchetype[], skill
   for (const skill of skills) {
     const where = `data/monster-skills.json: "${skill.id}"`;
     assertPredicate(`${where} aiCondition`, skill.aiCondition);
-    assertRules(`${where} aiRules`, skill.aiRules);
     assertRules(`${where} targetRules`, skill.targetRules);
     if (skill.attackRange !== undefined && !ATTACK_RANGES.includes(skill.attackRange)) throw new Error(`${where}: attackRange must be ${ATTACK_RANGES.join(" or ")}`);
     // Cooldowns and uses land in the saved Monster as counts; a fraction or a negative would make that save unloadable.
@@ -271,6 +288,11 @@ export function assertMonsterKitConsistent(archetypes: MonsterArchetype[], skill
         if (isTelegraph(key)) throw new Error(`${where}: telegraph "${key}" is in an action weight; a boss telegraph is released by its meter`);
       }
     }
+    for (const tier of new Set([...Object.keys(archetype.actionWeights ?? {}), ...Object.keys(archetype.weightRules ?? {})]) as Set<MonsterTier>) {
+      assertWeightTable(`${where}: ${tier}`, archetype.actionWeights?.[tier], archetype.weightRules?.[tier]);
+    }
+    for (const [i, phase] of (archetype.phases ?? []).entries()) assertWeightTable(`${where}: phase ${i}`, phase.weights, phase.weightRules);
+    for (const [i, bar] of (archetype.bars ?? []).entries()) assertWeightTable(`${where}: bar ${i}`, bar.weights, bar.weightRules);
     if (archetype.shell) {
       const { shieldStatusId, brokenStatusId, breakStatusId, breakDurationTurns, reformAfterOwnTurns } = archetype.shell;
       for (const id of [shieldStatusId, brokenStatusId]) {
