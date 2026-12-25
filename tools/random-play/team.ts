@@ -639,7 +639,8 @@ export function planTurn(game: Game, actor: Character, roles: Role[], memory: Fi
   const guardFight = getRoom(game.state.floor, game.state.currentRoomId).type === "boss";
 
   const known = skillEntries(actor);
-  const usable = known.filter((s) => checkSkillUsable(actor, s, game.ctx) === null && !isCommandSkill(s));
+  const hasOtherAlly = party.some((c) => c.id !== actor.id);
+  const usable = known.filter((s) => checkSkillUsable(actor, s, game.ctx) === null && !isCommandSkill(s) && (!s.targetsOtherAlliesOnly || hasOtherAlly));
   const healer = roles.includes("healer");
   // A healer counts calling up a healing minion as a heal, while that minion is not already on the field.
   const minionHeals = (skills: SkillDefinition[]) =>
