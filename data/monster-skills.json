@@ -368,7 +368,7 @@
   {
     "id": "shield-bash",
     "name": "Shield Bash",
-    "description": "The shield edge, driven into the forearm raised to stop it, then back again for whoever struck first.",
+    "description": "The shield edge, driven into a raised forearm, and into the same bruise before it can drop.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
@@ -407,7 +407,7 @@
   {
     "id": "riposte-stance",
     "name": "Riposte Stance",
-    "description": "The blade comes back to the guard and waits there, for as long as it takes someone to try it.",
+    "description": "The blade comes back to the guard and waits there for the next swing to come close enough.",
     "mpCost": 0,
     "target": "self",
     "effects": [
@@ -425,7 +425,7 @@
   {
     "id": "overhead-cut",
     "name": "Overhead Cut",
-    "description": "The weapon goes up to full height and stays there over the one who landed a blow.",
+    "description": "The weapon goes up to full height and stays there over one head.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
@@ -459,7 +459,7 @@
     "id": "web-barrage",
     "name": "Web Barrage",
     "attackRange": "ranged",
-    "description": "Strands thrown in loose handfuls across the whole room, and most of you are standing in it.",
+    "description": "Strands thrown in loose handfuls, wall to wall, and the floor goes tacky under your boots.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
@@ -653,7 +653,7 @@
   {
     "id": "claw-rake",
     "name": "Claw Rake",
-    "description": "A claw brought down like a roof coming in, and once more wherever something is still on fire.",
+    "description": "A claw brought down like a roof coming in, then raked back through whoever is still burning.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
@@ -746,7 +746,7 @@
   {
     "id": "inferno",
     "name": "Inferno",
-    "description": "Out of reach near the ceiling, the air starts to glow, and the sparks on your clothes lean up toward it.",
+    "description": "It hangs out of reach near the ceiling until the air glows, and the sparks on your clothes lean up toward it.",
     "mpCost": 0,
     "target": "allEnemies",
     "effects": [
@@ -966,7 +966,7 @@
   {
     "id": "parry-stance",
     "name": "Parry Stance",
-    "description": "The blade comes across the body and closes behind it, open only to the one it faces.",
+    "description": "The blade comes across the body and leaves one gap, as wide as a single opponent.",
     "mpCost": 0,
     "target": "self",
     "effects": [
@@ -1161,7 +1161,7 @@
   {
     "id": "rout",
     "name": "Rout",
-    "description": "The whole warband comes through the line at once, and it wades in behind them.",
+    "description": "The warband comes through your line in a body, and it wades in behind them.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
@@ -1226,7 +1226,7 @@
   {
     "id": "crimson-talon",
     "name": "Crimson Talon",
-    "description": "Two nails, drawn across the throat with care, and the cuts will not close.",
+    "description": "Two nails, drawn across the throat with care, leaving cuts too fine to press shut.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
@@ -1345,7 +1345,7 @@
   {
     "id": "final-draught",
     "name": "Final Draught",
-    "description": "It holds the open wound to its mouth, and lets you see how much is left.",
+    "description": "It lifts an arm that is already bleeding and sets its mouth to the wound.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
@@ -1376,7 +1376,7 @@
   {
     "id": "grasping-remnants",
     "name": "Grasping Remnants",
-    "description": "Several of the parts reach out at once for the same person, and each comes away with a strip.",
+    "description": "Several of the parts reach for the same person, and each comes away with a strip.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
@@ -1430,7 +1430,7 @@
   {
     "id": "old-work",
     "name": "Old Work",
-    "description": "Parts that once wrote, stitched and struck all go back to it at once, on one of you.",
+    "description": "The hands that used to sew take up the motion again, with one of you for cloth.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
@@ -1480,7 +1480,7 @@
   {
     "id": "subsume",
     "name": "Subsume",
-    "description": "It folds over whoever has come apart the most, and comes back up a little larger.",
+    "description": "It folds over one of you, feeling for the torn places, and comes back up a little larger.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
@@ -1745,7 +1745,7 @@
   {
     "id": "paid-in-full",
     "name": "Paid In Full",
-    "description": "Ropes of tissue snap out of the dark, and one stays looped around the wrist it struck.",
+    "description": "Ropes of tissue snap out of the dark, and each leaves a loop around the wrist it struck.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [

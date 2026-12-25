@@ -3470,7 +3470,7 @@
   {
     "id": "singled-out",
     "name": "Singled Out",
-    "description": "Skeleton Guard aims for this target and hits it harder.",
+    "description": "Skeleton Guard aims for the bearer more often, and the bearer takes more damage.",
     "perTurnEffects": [],
     "harmful": true,
     "damageTakenPercent": 20
@@ -3478,7 +3478,7 @@
   {
     "id": "duel",
     "name": "Duel",
-    "description": "Takes far less direct damage from anyone not Challenged.",
+    "description": "While someone is Challenged, takes far less direct damage from everyone else.",
     "perTurnEffects": [],
     "resistsOutsiders": {
       "statusEffectId": "challenged",
@@ -3488,7 +3488,7 @@
   {
     "id": "closed-guard",
     "name": "Closed Guard",
-    "description": "Takes almost no direct damage from anyone not Challenged.",
+    "description": "While someone is Challenged, takes almost no direct damage from everyone else.",
     "perTurnEffects": [],
     "resistsOutsiders": {
       "statusEffectId": "challenged",
@@ -3498,7 +3498,7 @@
   {
     "id": "owed",
     "name": "Owed",
-    "description": "Each stack raises the damage of The Founder's next collection.",
+    "description": "Each stack raises the damage of Everything You Asked For, which then clears them.",
     "perTurnEffects": [],
     "harmful": true,
     "stackable": true,
