@@ -1,5 +1,6 @@
-import { describe, test, expect } from "bun:test";
+import { describe, test, expect, spyOn } from "bun:test";
 import { Game } from "../src/engine/game";
+import { App } from "../src/ui/app";
 import {
   findTextLeaks,
   findLongDecimals,
@@ -102,8 +103,12 @@ describe("random-play bot and summary", () => {
     expect(summary.teams.find((t) => t.team === "A")).toMatchObject({ runs: 2, rooms: 6, fights: 2, wins: 1, fear: 10, satiety: 80 });
   });
 
-  test("plays a short run end to end and collects a gallery", async () => {
+  test("plays a short run end to end without the combat animation and collects a gallery", async () => {
+    const ticks = spyOn(App.prototype, "tickReveal");
     const result = await playRun({ gameSeed: 1, botSeed: 7920, maxSteps: 40, team: TEAMS[0]! });
+    const played = ticks.mock.calls.length;
+    ticks.mockRestore();
+    expect(played).toBe(0);
     expect(result.steps).toBe(40);
     expect(result.gallery.map((shot) => shot.uiKind)).toEqual(
       expect.arrayContaining(["pickAction", "pickSkill", "skillDetail", "pickTarget"]),
