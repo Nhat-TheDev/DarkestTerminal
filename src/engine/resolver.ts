@@ -543,13 +543,14 @@ function apportionStackDamage(active: ActiveStatusEffect, weights: number[], tot
   }));
 }
 
-/** Every over-time effect of one status, once; returns the damage it dealt. */
+/** Every over-time effect of one status, once, until the bearer falls; returns the damage it dealt. */
 function tickStatusOnce(actor: Actor, active: ActiveStatusEffect, ctx: ResolveContext): number {
   const def = getStatusEffect(active.statusEffectId);
   let dealt = 0;
   const firstTickBonus = active.artifactFirstTickBonus;
   delete active.artifactFirstTickBonus;
   for (const e of def.perTurnEffects) {
+    if (!isActorAlive(actor)) break;
     if (e.kind !== "damage" && e.kind !== "heal" && e.kind !== "restoreMp") continue;
     const weights = def.trackStackSources && e.kind === "damage"
       ? Array.from({ length: active.stacks ?? 1 }, (_, index) => (index === 0 ? 100 : def.perStackBonusPercent ?? 0)
