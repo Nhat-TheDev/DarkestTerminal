@@ -41,7 +41,7 @@
   {
     "id": "held-ground",
     "name": "Held Ground",
-    "description": "Raises defense far past what a guard should hold.",
+    "description": "Raises defense far past what a guard should hold, and singles out whoever strikes it.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -49,7 +49,13 @@
         "amount": 10,
         "minPercent": 220
       }
-    ]
+    ],
+    "debuffsAttackerOnHit": {
+      "statusEffectIds": [
+        "singled-out"
+      ],
+      "durationTurns": 3
+    }
   },
   {
     "id": "interposed",
@@ -257,6 +263,24 @@
     "onHitStatusEffectId": "poisoned"
   },
   {
+    "id": "poison-coated-ii",
+    "name": "Poison-Coated",
+    "description": "No effect by itself each turn — while active, every damaging hit the bearer lands also applies Poisoned to whoever got hit.",
+    "perTurnEffects": [],
+    "onHitStatusEffectId": "poisoned-ii",
+    "rankOf": "poison-coated",
+    "rankLevel": 2
+  },
+  {
+    "id": "poison-coated-iii",
+    "name": "Poison-Coated",
+    "description": "No effect by itself each turn — while active, every damaging hit the bearer lands also applies Poisoned to whoever got hit.",
+    "perTurnEffects": [],
+    "onHitStatusEffectId": "poisoned-iii",
+    "rankOf": "poison-coated",
+    "rankLevel": 3
+  },
+  {
     "id": "venom-edge",
     "name": "Venom Edge",
     "description": "Mildly raises attack for the duration.",
@@ -293,7 +317,8 @@
         "kind": "damage",
         "amount": 4,
         "maxHpPercent": 2.5,
-        "damageType": "poison"
+        "damageType": "poison",
+        "animation": "poison"
       }
     ]
   },
@@ -306,7 +331,8 @@
         "kind": "damage",
         "amount": 6,
         "maxHpPercent": 3,
-        "damageType": "poison"
+        "damageType": "poison",
+        "animation": "poison"
       }
     ],
     "rankOf": "poisoned",
@@ -321,7 +347,8 @@
         "kind": "damage",
         "amount": 8,
         "maxHpPercent": 4,
-        "damageType": "poison"
+        "damageType": "poison",
+        "animation": "poison"
       }
     ],
     "rankOf": "poisoned",
@@ -336,7 +363,8 @@
         "kind": "damage",
         "amount": 6,
         "maxHpPercent": 3,
-        "damageType": "fire"
+        "damageType": "fire",
+        "animation": "burn"
       }
     ]
   },
@@ -409,6 +437,36 @@
     ]
   },
   {
+    "id": "fortify-ii",
+    "name": "Fortify",
+    "description": "Raises defense for the duration.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 10,
+        "minPercent": 14
+      }
+    ],
+    "rankLevel": 2,
+    "rankOf": "fortify"
+  },
+  {
+    "id": "fortify-iii",
+    "name": "Fortify",
+    "description": "Raises defense for the duration.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 12,
+        "minPercent": 16
+      }
+    ],
+    "rankLevel": 3,
+    "rankOf": "fortify"
+  },
+  {
     "id": "distracted",
     "name": "Distracted",
     "description": "Lowers aggro for the duration.",
@@ -474,12 +532,49 @@
   {
     "id": "poison-vulnerable",
     "name": "Poison Vulnerable",
-    "description": "While active, increases the per-turn damage of the bearer's own Poisoned tick.",
+    "description": "Lowers poison resistance and raises poison damage taken for the duration.",
     "perTurnEffects": [],
-    "vulnerableTo": {
-      "statusEffectId": "poisoned",
-      "multiplier": 1.6
+    "harmful": true,
+    "resistReductionPercent": {
+      "poison": 20
+    },
+    "damageTakenByTypePercent": {
+      "poison": 30
     }
+  },
+  {
+    "id": "venom-exposure",
+    "name": "Venom Exposure",
+    "description": "Lowers poison resistance for the duration.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "resistReductionPercent": {
+      "poison": 20
+    }
+  },
+  {
+    "id": "venom-exposure-ii",
+    "name": "Venom Exposure",
+    "description": "Lowers poison resistance for the duration.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "resistReductionPercent": {
+      "poison": 25
+    },
+    "rankOf": "venom-exposure",
+    "rankLevel": 2
+  },
+  {
+    "id": "venom-exposure-iii",
+    "name": "Venom Exposure",
+    "description": "Lowers poison resistance for the duration.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "resistReductionPercent": {
+      "poison": 30
+    },
+    "rankOf": "venom-exposure",
+    "rankLevel": 3
   },
   {
     "id": "burning-vulnerable",
@@ -520,7 +615,8 @@
         "kind": "damage",
         "amount": 5,
         "maxHpPercent": 2.5,
-        "damageType": "poison"
+        "damageType": "poison",
+        "animation": "poison"
       }
     ]
   },
@@ -559,7 +655,8 @@
       "isMagic": true,
       "offenseMultiplierPercent": 80,
       "ignoreDefensePercent": 30,
-      "damageType": "lightning"
+      "damageType": "lightning",
+      "animation": "storm"
     }
   },
   {
@@ -572,7 +669,8 @@
       "isMagic": true,
       "offenseMultiplierPercent": 90,
       "ignoreDefensePercent": 30,
-      "damageType": "lightning"
+      "damageType": "lightning",
+      "animation": "storm"
     },
     "rankOf": "storm-empowered",
     "rankLevel": 2
@@ -587,7 +685,8 @@
       "isMagic": true,
       "offenseMultiplierPercent": 100,
       "ignoreDefensePercent": 30,
-      "damageType": "lightning"
+      "damageType": "lightning",
+      "animation": "storm"
     },
     "rankOf": "storm-empowered",
     "rankLevel": 3
@@ -619,12 +718,14 @@
         "kind": "damage",
         "amount": 6,
         "maxHpPercent": 2,
-        "damageType": "bleed"
+        "damageType": "bleed",
+        "animation": "bleed"
       }
     ],
     "stackable": true,
     "maxStacks": 5,
-    "perStackBonusPercent": 100
+    "perStackBonusPercent": 100,
+    "trackStackSources": true
   },
   {
     "id": "deep-wound",
@@ -637,7 +738,8 @@
       "minMaxHpPercent": 2,
       "maxMaxHpPercent": 3,
       "fullAtHpPercent": 20,
-      "damageType": "bleed"
+      "damageType": "bleed",
+      "animation": "deep-wound"
     }
   },
   {
@@ -651,7 +753,8 @@
       "minMaxHpPercent": 2.5,
       "maxMaxHpPercent": 4,
       "fullAtHpPercent": 20,
-      "damageType": "bleed"
+      "damageType": "bleed",
+      "animation": "deep-wound"
     },
     "rankOf": "deep-wound",
     "rankLevel": 2
@@ -839,7 +942,8 @@
         "kind": "damage",
         "amount": 6,
         "maxHpPercent": 2,
-        "damageType": "fire"
+        "damageType": "fire",
+        "animation": "burn"
       },
       {
         "kind": "modifyCombatStat",
@@ -861,6 +965,21 @@
         "minPercent": 0
       }
     ]
+  },
+  {
+    "id": "bloodrage-0",
+    "name": "Bloodrage",
+    "description": "Attack sharpens as the blood runs low.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 5,
+        "minPercent": 15
+      }
+    ],
+    "rankOf": "bloodrage",
+    "rankLevel": 0
   },
   {
     "id": "bloodrage",
@@ -904,6 +1023,23 @@
     ],
     "rankOf": "bloodrage",
     "rankLevel": 3
+  },
+  {
+    "id": "shredded-0",
+    "name": "Shredded",
+    "description": "Wards fray with every landed hit.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": -2,
+        "minPercent": -3
+      }
+    ],
+    "stackable": true,
+    "maxStacks": 1,
+    "rankOf": "shredded",
+    "rankLevel": 0
   },
   {
     "id": "shredded",
@@ -1186,12 +1322,41 @@
   {
     "id": "etched-lens-focus",
     "name": "Etched Lens' Focus",
-    "description": "Raises magic power for the duration.",
+    "description": "Raises magic power and accuracy for the duration.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
         "combatStat": "magicPower",
-        "amount": 23
+        "amount": 21
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "accuracy",
+        "amount": 6
+      }
+    ]
+  },
+  {
+    "id": "eyebright-drops-focus",
+    "name": "Eyebright Drops' Focus",
+    "description": "Raises accuracy for the duration.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "accuracy",
+        "amount": 8
+      }
+    ]
+  },
+  {
+    "id": "range-cords-focus",
+    "name": "Range Cord's Focus",
+    "description": "Raises accuracy for the duration.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "accuracy",
+        "amount": 6
       }
     ]
   },
@@ -1265,8 +1430,7 @@
         "amount": 0,
         "maxHpPercent": 2.5
       }
-    ]
-,
+    ],
     "levelsStack": true
   },
   {
@@ -1375,9 +1539,15 @@
   {
     "id": "riposte",
     "name": "Riposte",
-    "description": "Turns part of every direct hit back on whoever landed it.",
+    "description": "Turns part of every direct hit back on whoever landed it, and singles them out.",
     "perTurnEffects": [],
-    "reflectDamagePercent": 40
+    "reflectDamagePercent": 80,
+    "debuffsAttackerOnHit": {
+      "statusEffectIds": [
+        "singled-out"
+      ],
+      "durationTurns": 3
+    }
   },
   {
     "id": "airborne",
@@ -1396,7 +1566,8 @@
       "maxCounters": 2,
       "amount": 10,
       "offenseMultiplierPercent": 60,
-      "target": "attacker"
+      "target": "attacker",
+      "animation": "counter"
     }
   },
   {
@@ -1409,7 +1580,8 @@
       "maxCounters": 2,
       "amount": 15,
       "offenseMultiplierPercent": 70,
-      "target": "attacker"
+      "target": "attacker",
+      "animation": "counter"
     },
     "rankOf": "engaged",
     "rankLevel": 2
@@ -1424,7 +1596,8 @@
       "maxCounters": 2,
       "amount": 20,
       "offenseMultiplierPercent": 75,
-      "target": "attacker"
+      "target": "attacker",
+      "animation": "counter"
     },
     "rankOf": "engaged",
     "rankLevel": 3
@@ -1449,7 +1622,7 @@
       {
         "kind": "heal",
         "amount": 10,
-        "offenseMultiplierPercent": 45
+        "offenseMultiplierPercent": 50
       }
     ],
     "rankOf": "sanctified",
@@ -1463,7 +1636,7 @@
       {
         "kind": "heal",
         "amount": 14,
-        "offenseMultiplierPercent": 50
+        "offenseMultiplierPercent": 55
       }
     ],
     "rankOf": "sanctified",
@@ -1594,7 +1767,8 @@
         "kind": "damage",
         "amount": 4,
         "maxHpPercent": 1.5,
-        "damageType": "magic"
+        "damageType": "magic",
+        "animation": "hexed"
       },
       {
         "kind": "modifyCombatStat",
@@ -1605,7 +1779,8 @@
     ],
     "stackable": true,
     "maxStacks": 4,
-    "perStackBonusPercent": 100
+    "perStackBonusPercent": 100,
+    "dotCategory": "hex"
   },
   {
     "id": "pact",
@@ -1678,14 +1853,14 @@
   {
     "id": "rigged",
     "name": "Rigged",
-    "description": "A weighted coin is ready; the next toss is far more likely to land.",
+    "description": "The next gamble on a die cannot lose.",
     "perTurnEffects": [],
-    "coinFlipWinChanceMultiplier": 2
+    "coinFlipAlwaysWins": true
   },
   {
     "id": "sharp-face",
     "name": "Sharp Face",
-    "description": "The Jester's attack has the upper hand this round.",
+    "description": "Raises attack for this cast.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -1698,7 +1873,7 @@
   {
     "id": "dull-face",
     "name": "Dull Face",
-    "description": "The Jester's attack has gone slack this round.",
+    "description": "Lowers attack for this cast.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -1711,7 +1886,7 @@
   {
     "id": "bright-face",
     "name": "Bright Face",
-    "description": "The Jester's magic burns hotter this round.",
+    "description": "Raises magic power for this cast.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -1724,7 +1899,7 @@
   {
     "id": "dim-face",
     "name": "Dim Face",
-    "description": "The Jester's magic gutters this round.",
+    "description": "Lowers magic power for this cast.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -1912,8 +2087,8 @@
     "perTurnEffects": [],
     "basicAttackOverride": {
       "name": "Cleansing Smite",
-      "amount": 5,
-      "offenseMultiplierPercent": 85,
+      "amount": 9,
+      "offenseMultiplierPercent": 90,
       "damageType": "holy",
       "isMagic": true
     }
@@ -1925,7 +2100,7 @@
     "perTurnEffects": [],
     "basicAttackOverride": {
       "name": "Cleansing Smite",
-      "amount": 7,
+      "amount": 12,
       "offenseMultiplierPercent": 95,
       "damageType": "holy",
       "isMagic": true
@@ -1940,7 +2115,7 @@
     "perTurnEffects": [],
     "basicAttackOverride": {
       "name": "Cleansing Smite",
-      "amount": 10,
+      "amount": 15,
       "offenseMultiplierPercent": 105,
       "damageType": "holy",
       "isMagic": true
@@ -1985,9 +2160,1363 @@
     "name": "Blessed",
     "description": "The words the gatekeeper said over you: raises defense, attack and magic power for the whole fight.",
     "perTurnEffects": [
-      { "kind": "modifyCombatStat", "combatStat": "defense", "amount": 0, "minPercent": 30 },
-      { "kind": "modifyCombatStat", "combatStat": "attack", "amount": 0, "minPercent": 15 },
-      { "kind": "modifyCombatStat", "combatStat": "magicPower", "amount": 0, "minPercent": 15 }
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 0,
+        "minPercent": 30
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 0,
+        "minPercent": 15
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "magicPower",
+        "amount": 0,
+        "minPercent": 15
+      }
     ]
+  },
+  {
+    "id": "odes-edge",
+    "name": "Ode's Edge",
+    "description": "The beat steadies the next swing. Attack rises.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 8,
+        "minPercent": 15
+      }
+    ]
+  },
+  {
+    "id": "odes-edge-ii",
+    "name": "Ode's Edge",
+    "description": "The beat steadies the next swing. Attack rises.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 12,
+        "minPercent": 22
+      }
+    ],
+    "rankOf": "odes-edge",
+    "rankLevel": 2
+  },
+  {
+    "id": "odes-edge-iii",
+    "name": "Ode's Edge",
+    "description": "The beat steadies the next swing. Attack rises.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 16,
+        "minPercent": 30
+      }
+    ],
+    "rankOf": "odes-edge",
+    "rankLevel": 3
+  },
+  {
+    "id": "odes-fire",
+    "name": "Ode's Fire",
+    "description": "The melody carries through the spell, raising magic power.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "magicPower",
+        "amount": 10,
+        "minPercent": 16
+      }
+    ]
+  },
+  {
+    "id": "odes-fire-ii",
+    "name": "Ode's Fire",
+    "description": "The melody carries through the spell, raising magic power.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "magicPower",
+        "amount": 15,
+        "minPercent": 24
+      }
+    ],
+    "rankOf": "odes-fire",
+    "rankLevel": 2
+  },
+  {
+    "id": "odes-fire-iii",
+    "name": "Ode's Fire",
+    "description": "The melody carries through the spell, raising magic power.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "magicPower",
+        "amount": 20,
+        "minPercent": 32
+      }
+    ],
+    "rankOf": "odes-fire",
+    "rankLevel": 3
+  },
+  {
+    "id": "odes-ward",
+    "name": "Ode's Ward",
+    "description": "The rhythm helps the guard brace for blows. Defense rises.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 6,
+        "minPercent": 12
+      }
+    ]
+  },
+  {
+    "id": "odes-ward-ii",
+    "name": "Ode's Ward",
+    "description": "The rhythm helps the guard brace for blows. Defense rises.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 9,
+        "minPercent": 18
+      }
+    ],
+    "rankOf": "odes-ward",
+    "rankLevel": 2
+  },
+  {
+    "id": "odes-ward-iii",
+    "name": "Ode's Ward",
+    "description": "The rhythm helps the guard brace for blows. Defense rises.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 12,
+        "minPercent": 25
+      }
+    ],
+    "rankOf": "odes-ward",
+    "rankLevel": 3
+  },
+  {
+    "id": "unbroken",
+    "name": "Unbroken",
+    "description": "Fear cannot rise while the ode holds.",
+    "perTurnEffects": [],
+    "fearResistPercent": 100
+  },
+  {
+    "id": "hearth-warmed",
+    "name": "Hearth-Warmed",
+    "description": "The refrain restores HP at the start of each round.",
+    "perTurnEffects": [
+      {
+        "kind": "heal",
+        "amount": 5,
+        "offenseMultiplierPercent": 25
+      }
+    ]
+  },
+  {
+    "id": "hearth-warmed-ii",
+    "name": "Hearth-Warmed",
+    "description": "The refrain restores HP at the start of each round.",
+    "perTurnEffects": [
+      {
+        "kind": "heal",
+        "amount": 8,
+        "offenseMultiplierPercent": 30
+      }
+    ],
+    "rankOf": "hearth-warmed",
+    "rankLevel": 2
+  },
+  {
+    "id": "hearth-warmed-iii",
+    "name": "Hearth-Warmed",
+    "description": "The refrain restores HP at the start of each round.",
+    "perTurnEffects": [
+      {
+        "kind": "heal",
+        "amount": 12,
+        "offenseMultiplierPercent": 35
+      }
+    ],
+    "rankOf": "hearth-warmed",
+    "rankLevel": 3
+  },
+  {
+    "id": "quickstep",
+    "name": "Quickstep",
+    "description": "A quicker beat raises speed.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "speed",
+        "amount": 5
+      }
+    ]
+  },
+  {
+    "id": "asleep",
+    "name": "Asleep",
+    "description": "The sleeper misses turns until the first direct hit wakes them or the lullaby ends.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "stuns": true,
+    "removeOnDirectHit": true,
+    "eliteBossMaxTurns": 1
+  },
+  {
+    "id": "lowered-guard",
+    "name": "Lowered Guard",
+    "description": "A drooping guard leaves the bearer with less defense.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": -8,
+        "minPercent": -20
+      }
+    ],
+    "harmful": true
+  },
+  {
+    "id": "lowered-guard-ii",
+    "name": "Lowered Guard",
+    "description": "A drooping guard leaves the bearer with less defense.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": -10,
+        "minPercent": -26
+      }
+    ],
+    "rankOf": "lowered-guard",
+    "rankLevel": 2,
+    "harmful": true
+  },
+  {
+    "id": "lowered-guard-iii",
+    "name": "Lowered Guard",
+    "description": "A drooping guard leaves the bearer with less defense.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": -12,
+        "minPercent": -32
+      }
+    ],
+    "rankOf": "lowered-guard",
+    "rankLevel": 3,
+    "harmful": true
+  },
+  {
+    "id": "long-march",
+    "name": "Long March",
+    "description": "Keep playing to repeat the ballad. Break off to act again.",
+    "perTurnEffects": [],
+    "channelSkillId": "ballad-of-the-long-march",
+    "endsWithCombat": true
+  },
+  {
+    "id": "keeping-time",
+    "name": "Keeping Time",
+    "description": "Each stack raises attack and magic power. The rhythm lingers after the song stops.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 5,
+        "minPercent": 10
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "magicPower",
+        "amount": 5,
+        "minPercent": 10
+      }
+    ],
+    "stackable": true,
+    "maxStacks": 3,
+    "outlastsChannelBreak": true
+  },
+  {
+    "id": "keeping-time-ii",
+    "name": "Keeping Time",
+    "description": "Each stack raises attack and magic power. The rhythm lingers after the song stops.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 6,
+        "minPercent": 12
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "magicPower",
+        "amount": 6,
+        "minPercent": 12
+      }
+    ],
+    "stackable": true,
+    "maxStacks": 3,
+    "rankOf": "keeping-time",
+    "rankLevel": 2,
+    "outlastsChannelBreak": true
+  },
+  {
+    "id": "keeping-time-iii",
+    "name": "Keeping Time",
+    "description": "Each stack raises attack and magic power. The rhythm lingers after the song stops.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 7,
+        "minPercent": 14
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "magicPower",
+        "amount": 7,
+        "minPercent": 14
+      }
+    ],
+    "stackable": true,
+    "maxStacks": 3,
+    "rankOf": "keeping-time",
+    "rankLevel": 3,
+    "outlastsChannelBreak": true
+  },
+  {
+    "id": "frenzied",
+    "name": "Frenzied",
+    "description": "The bearer may hurt themselves instead of acting, even on a basic attack.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "outlastsChannelBreak": true,
+    "selfHarmOnAct": {
+      "chance": 0.6,
+      "amount": 10,
+      "maxHpPercent": 5
+    }
+  },
+  {
+    "id": "limpet",
+    "durationGroup": "bomb",
+    "name": "Limpet Charge",
+    "description": "When the fuse runs out or the host dies, the charge hits every foe. Midnight Salvo can set it off early.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "detonation": {
+      "amount": 10,
+      "offenseMultiplierPercent": 60,
+      "damageType": "fire",
+      "statusEffectId": "burning",
+      "statusChance": 0.25,
+      "statusDurationTurns": 2,
+      "splashPercent": 65
+    },
+    "separateInstances": true,
+    "volleyFalloffPercent": 20,
+    "uncleansable": true
+  },
+  {
+    "id": "limpet-ii",
+    "durationGroup": "bomb",
+    "name": "Limpet Charge",
+    "description": "When the fuse runs out or the host dies, the charge hits every foe. Midnight Salvo can set it off early.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "detonation": {
+      "amount": 14,
+      "offenseMultiplierPercent": 70,
+      "damageType": "fire",
+      "statusEffectId": "burning",
+      "statusChance": 0.3,
+      "statusDurationTurns": 2,
+      "splashPercent": 65
+    },
+    "rankOf": "limpet",
+    "rankLevel": 2,
+    "separateInstances": true,
+    "volleyFalloffPercent": 20,
+    "uncleansable": true
+  },
+  {
+    "id": "limpet-iii",
+    "durationGroup": "bomb",
+    "name": "Limpet Charge",
+    "description": "When the fuse runs out or the host dies, the charge hits every foe. Midnight Salvo can set it off early.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "detonation": {
+      "amount": 18,
+      "offenseMultiplierPercent": 80,
+      "damageType": "fire",
+      "statusEffectId": "burning",
+      "statusChance": 0.35,
+      "statusDurationTurns": 2,
+      "splashPercent": 65
+    },
+    "rankOf": "limpet",
+    "rankLevel": 3,
+    "separateInstances": true,
+    "volleyFalloffPercent": 20,
+    "uncleansable": true
+  },
+  {
+    "id": "limpet-iiii",
+    "durationGroup": "bomb",
+    "name": "Limpet Charge",
+    "description": "When the fuse runs out or the host dies, the charge hits every foe. Midnight Salvo can set it off early.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "detonation": {
+      "amount": 22,
+      "offenseMultiplierPercent": 95,
+      "damageType": "fire",
+      "statusEffectId": "burning",
+      "statusChance": 0.4,
+      "statusDurationTurns": 2,
+      "splashPercent": 65
+    },
+    "rankOf": "limpet",
+    "rankLevel": 4,
+    "separateInstances": true,
+    "volleyFalloffPercent": 20,
+    "uncleansable": true
+  },
+  {
+    "id": "ember-mine",
+    "durationGroup": "mine",
+    "name": "Ember Mine",
+    "description": "Each enemy action can trigger one mine. It burns only the enemy that acted.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "stepTrigger": {
+      "chance": 1,
+      "primary": {
+        "amount": 0,
+        "offenseMultiplierPercent": 30
+      },
+      "damageType": "fire",
+      "splashPercent": 0,
+      "singleOnAnyAction": true,
+      "statusEffectId": "burning",
+      "statusDurationTurns": 2
+    }
+  },
+  {
+    "id": "underfoot-mine",
+    "durationGroup": "mine",
+    "name": "Underfoot Mine",
+    "description": "An enemy attack can set off the whole spread. The attacker takes the brunt of it.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "stepTrigger": {
+      "chance": 0.6,
+      "primary": {
+        "amount": 18,
+        "offenseMultiplierPercent": 80
+      },
+      "damageType": "physical",
+      "splashPercent": 65
+    },
+    "volleyFalloffPercent": 20
+  },
+  {
+    "id": "underfoot-mine-ii",
+    "durationGroup": "mine",
+    "name": "Underfoot Mine",
+    "description": "An enemy attack can set off the whole spread. The attacker takes the brunt of it.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "stepTrigger": {
+      "chance": 0.6,
+      "primary": {
+        "amount": 24,
+        "offenseMultiplierPercent": 90
+      },
+      "damageType": "physical",
+      "splashPercent": 65
+    },
+    "rankOf": "underfoot-mine",
+    "rankLevel": 2,
+    "volleyFalloffPercent": 20
+  },
+  {
+    "id": "underfoot-mine-iii",
+    "durationGroup": "mine",
+    "name": "Underfoot Mine",
+    "description": "An enemy attack can set off the whole spread. The attacker takes the brunt of it.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "stepTrigger": {
+      "chance": 0.6,
+      "primary": {
+        "amount": 30,
+        "offenseMultiplierPercent": 105
+      },
+      "damageType": "physical",
+      "splashPercent": 65
+    },
+    "rankOf": "underfoot-mine",
+    "rankLevel": 3,
+    "volleyFalloffPercent": 20
+  },
+  {
+    "id": "underfoot-mine-iiii",
+    "durationGroup": "mine",
+    "name": "Underfoot Mine",
+    "description": "An enemy attack can set off the whole spread. The attacker takes the brunt of it.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "stepTrigger": {
+      "chance": 0.6,
+      "primary": {
+        "amount": 36,
+        "offenseMultiplierPercent": 120
+      },
+      "damageType": "physical",
+      "splashPercent": 65
+    },
+    "rankOf": "underfoot-mine",
+    "rankLevel": 4,
+    "volleyFalloffPercent": 20
+  },
+  {
+    "id": "reactive-plating",
+    "name": "Reactive Plating",
+    "description": "Each hit the shield absorbs sends fire back at the attacker, even if the hit breaks the shield. Ends with Brass Shell.",
+    "perTurnEffects": [],
+    "shield": {
+      "amount": 20,
+      "percent": 80,
+      "stat": "defense",
+      "endsWithOverlay": true,
+      "onAbsorb": {
+        "amount": 10,
+        "offenseMultiplierPercent": 30,
+        "damageType": "fire",
+        "animation": "explosion"
+      }
+    },
+    "tickCategory": "statMod",
+    "endsWithCombat": true
+  },
+  {
+    "id": "reactive-plating-ii",
+    "name": "Reactive Plating",
+    "description": "Each hit the shield absorbs sends fire back at the attacker, even if the hit breaks the shield. Ends with Brass Shell.",
+    "perTurnEffects": [],
+    "shield": {
+      "amount": 30,
+      "percent": 100,
+      "stat": "defense",
+      "endsWithOverlay": true,
+      "onAbsorb": {
+        "amount": 15,
+        "offenseMultiplierPercent": 40,
+        "damageType": "fire",
+        "animation": "explosion"
+      }
+    },
+    "tickCategory": "statMod",
+    "endsWithCombat": true
+  },
+  {
+    "id": "reactive-plating-iii",
+    "name": "Reactive Plating",
+    "description": "Each hit the shield absorbs sends fire back at the attacker, even if the hit breaks the shield. Ends with Brass Shell.",
+    "perTurnEffects": [],
+    "shield": {
+      "amount": 40,
+      "percent": 120,
+      "stat": "defense",
+      "endsWithOverlay": true,
+      "onAbsorb": {
+        "amount": 20,
+        "offenseMultiplierPercent": 50,
+        "damageType": "fire",
+        "animation": "explosion"
+      }
+    },
+    "tickCategory": "statMod",
+    "endsWithCombat": true
+  },
+  {
+    "id": "reactive-plating-iiii",
+    "name": "Reactive Plating",
+    "description": "Each hit the shield absorbs sends fire back at the attacker, even if the hit breaks the shield. Ends with Brass Shell.",
+    "perTurnEffects": [],
+    "shield": {
+      "amount": 50,
+      "percent": 140,
+      "stat": "defense",
+      "endsWithOverlay": true,
+      "onAbsorb": {
+        "amount": 25,
+        "offenseMultiplierPercent": 60,
+        "damageType": "fire",
+        "animation": "explosion"
+      }
+    },
+    "tickCategory": "statMod",
+    "endsWithCombat": true
+  },
+  {
+    "id": "riveted",
+    "name": "Riveted",
+    "description": "Fresh plates reinforce the armor and raise defense.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 6,
+        "minPercent": 15
+      }
+    ]
+  },
+  {
+    "id": "riveted-ii",
+    "name": "Riveted",
+    "description": "Fresh plates reinforce the armor and raise defense.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 9,
+        "minPercent": 20
+      }
+    ],
+    "rankOf": "riveted",
+    "rankLevel": 2
+  },
+  {
+    "id": "riveted-iii",
+    "name": "Riveted",
+    "description": "Fresh plates reinforce the armor and raise defense.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 12,
+        "minPercent": 25
+      }
+    ],
+    "rankOf": "riveted",
+    "rankLevel": 3
+  },
+  {
+    "id": "riveted-iiii",
+    "name": "Riveted",
+    "description": "Fresh plates reinforce the armor and raise defense.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 15,
+        "minPercent": 30
+      }
+    ],
+    "rankOf": "riveted",
+    "rankLevel": 4
+  },
+  {
+    "id": "reassembly",
+    "name": "Reassembly",
+    "description": "All Gears are lost. The Clockmaker cannot act, heal or gain new effects. Allies cannot target the Clockmaker, but enemies still can.",
+    "perTurnEffects": [],
+    "stuns": true,
+    "inert": true,
+    "uncleansable": true,
+    "endsWithCombat": true
+  },
+  {
+    "id": "archer-focus",
+    "name": "Focus",
+    "description": "Strengthens the next skill that costs MP, and is spent when it hits.",
+    "perTurnEffects": [],
+    "endsWithCombat": true,
+    "stackable": true,
+    "maxStacks": 3
+  },
+  {
+    "id": "gear",
+    "name": "Gear",
+    "description": "Save Gears between fights or spend them to upgrade a single cast.",
+    "perTurnEffects": [],
+    "stackable": true,
+    "maxStacks": 10
+  },
+  {
+    "id": "clear-mind",
+    "name": "Clear Mind",
+    "description": "Returning to the Druid's own shape briefly raises magic power.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "magicPower",
+        "amount": 6,
+        "minPercent": 12
+      }
+    ],
+    "tickCategory": "special"
+  },
+  {
+    "id": "clear-mind-ii",
+    "name": "Clear Mind",
+    "description": "Returning to the Druid's own shape briefly raises magic power.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "magicPower",
+        "amount": 8,
+        "minPercent": 16
+      }
+    ],
+    "tickCategory": "special",
+    "rankOf": "clear-mind",
+    "rankLevel": 2
+  },
+  {
+    "id": "clear-mind-iii",
+    "name": "Clear Mind",
+    "description": "Returning to the Druid's own shape briefly raises magic power.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "magicPower",
+        "amount": 10,
+        "minPercent": 20
+      }
+    ],
+    "tickCategory": "special",
+    "rankOf": "clear-mind",
+    "rankLevel": 3
+  },
+  {
+    "id": "thick-hide",
+    "name": "Thick Hide",
+    "description": "The bear's hide thickens, briefly raising defense.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 5,
+        "minPercent": 8
+      }
+    ],
+    "tickCategory": "special"
+  },
+  {
+    "id": "thick-hide-ii",
+    "name": "Thick Hide",
+    "description": "The bear's hide thickens, briefly raising defense.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 6,
+        "minPercent": 10
+      }
+    ],
+    "tickCategory": "special",
+    "rankOf": "thick-hide",
+    "rankLevel": 2
+  },
+  {
+    "id": "thick-hide-iii",
+    "name": "Thick Hide",
+    "description": "The bear's hide thickens, briefly raising defense.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 7,
+        "minPercent": 12
+      }
+    ],
+    "tickCategory": "special",
+    "rankOf": "thick-hide",
+    "rankLevel": 3
+  },
+  {
+    "id": "light-feet",
+    "name": "Light Feet",
+    "description": "The lynx gains speed for its first few moves.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "speed",
+        "amount": 2,
+        "minPercent": 20
+      }
+    ],
+    "tickCategory": "special"
+  },
+  {
+    "id": "light-feet-ii",
+    "name": "Light Feet",
+    "description": "The lynx gains speed for its first few moves.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "speed",
+        "amount": 3,
+        "minPercent": 25
+      }
+    ],
+    "tickCategory": "special",
+    "rankOf": "light-feet",
+    "rankLevel": 2
+  },
+  {
+    "id": "light-feet-iii",
+    "name": "Light Feet",
+    "description": "The lynx gains speed for its first few moves.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "speed",
+        "amount": 4,
+        "minPercent": 30
+      }
+    ],
+    "tickCategory": "special",
+    "rankOf": "light-feet",
+    "rankLevel": 3
+  },
+  {
+    "id": "stalkers-poise",
+    "name": "Stalker's Poise",
+    "description": "The lynx moves faster, dodges more often and lands more critical hits.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "speed",
+        "amount": 3,
+        "minPercent": 15
+      }
+    ],
+    "dodgePercent": 32,
+    "critChancePercent": 40,
+    "tickCategory": "special"
+  },
+  {
+    "id": "stalkers-poise-ii",
+    "name": "Stalker's Poise",
+    "description": "The lynx moves faster, dodges more often and lands more critical hits.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "speed",
+        "amount": 4,
+        "minPercent": 20
+      }
+    ],
+    "dodgePercent": 36,
+    "critChancePercent": 45,
+    "tickCategory": "special",
+    "rankOf": "stalkers-poise",
+    "rankLevel": 2
+  },
+  {
+    "id": "stalkers-poise-iii",
+    "name": "Stalker's Poise",
+    "description": "The lynx moves faster, dodges more often and lands more critical hits.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "speed",
+        "amount": 5,
+        "minPercent": 25
+      }
+    ],
+    "dodgePercent": 40,
+    "critChancePercent": 50,
+    "tickCategory": "special",
+    "rankOf": "stalkers-poise",
+    "rankLevel": 3
+  },
+  {
+    "id": "terrified",
+    "name": "Terrified",
+    "description": "Fear spoils the bearer's aim. A second stack causes Panic-Stricken.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "accuracyPenaltyPercent": 30,
+    "stackable": true,
+    "maxStacks": 2,
+    "onMaxStacks": {
+      "statusEffectId": "panic-stricken",
+      "durationTurns": 1
+    }
+  },
+  {
+    "id": "panic-stricken",
+    "name": "Panic-Stricken",
+    "description": "Panic costs the bearer a turn.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "stuns": true,
+    "eliteBossMaxTurns": 1
+  },
+  {
+    "id": "stone-shell",
+    "name": "Stone Shell",
+    "description": "Absorbs hits, blocks damage over time and raises defense and attack. The last blow cracks the stone and stuns the bearer.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 0,
+        "minPercent": 20
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 0,
+        "minPercent": 35
+      }
+    ],
+    "shield": {
+      "amount": 0,
+      "percent": 250,
+      "stat": "defense"
+    }
+  },
+  {
+    "id": "exposed-stone",
+    "name": "Exposed Stone",
+    "description": "Defense is halved and attack drops until the shell closes.",
+    "uncleansable": true,
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 0,
+        "minPercent": -50
+      },
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 0,
+        "minPercent": -40
+      }
+    ]
+  },
+  {
+    "id": "bark-ward",
+    "name": "Bark Ward",
+    "description": "Bark absorbs direct hits until it splits or wears off. Damage over time gets through.",
+    "perTurnEffects": [],
+    "shield": {
+      "amount": 10,
+      "percent": 65,
+      "stat": "magicPower"
+    },
+    "tickCategory": "statMod"
+  },
+  {
+    "id": "bark-ward-ii",
+    "name": "Bark Ward",
+    "description": "Bark absorbs direct hits until it splits or wears off. Damage over time gets through.",
+    "perTurnEffects": [],
+    "shield": {
+      "amount": 14,
+      "percent": 80,
+      "stat": "magicPower"
+    },
+    "tickCategory": "statMod",
+    "rankOf": "bark-ward",
+    "rankLevel": 2
+  },
+  {
+    "id": "bark-ward-iii",
+    "name": "Bark Ward",
+    "description": "Bark absorbs direct hits until it splits or wears off. Damage over time gets through.",
+    "perTurnEffects": [],
+    "shield": {
+      "amount": 18,
+      "percent": 100,
+      "stat": "magicPower"
+    },
+    "tickCategory": "statMod",
+    "rankOf": "bark-ward",
+    "rankLevel": 3
+  },
+  {
+    "id": "thorn-mantle",
+    "name": "Thorn Mantle",
+    "description": "Woven briars raise defense and absorb direct hits. Damage over time gets through.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 5,
+        "minPercent": 8
+      }
+    ],
+    "shield": {
+      "amount": 8,
+      "percent": 45,
+      "stat": "attack"
+    },
+    "tickCategory": "statMod"
+  },
+  {
+    "id": "thorn-mantle-ii",
+    "name": "Thorn Mantle",
+    "description": "Woven briars raise defense and absorb direct hits. Damage over time gets through.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 7,
+        "minPercent": 12
+      }
+    ],
+    "shield": {
+      "amount": 15,
+      "percent": 52,
+      "stat": "attack"
+    },
+    "tickCategory": "statMod",
+    "rankOf": "thorn-mantle",
+    "rankLevel": 2
+  },
+  {
+    "id": "thorn-mantle-iii",
+    "name": "Thorn Mantle",
+    "description": "Woven briars raise defense and absorb direct hits. Damage over time gets through.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 10,
+        "minPercent": 16
+      }
+    ],
+    "shield": {
+      "amount": 24,
+      "percent": 60,
+      "stat": "attack"
+    },
+    "tickCategory": "statMod",
+    "rankOf": "thorn-mantle",
+    "rankLevel": 3
+  },
+  {
+    "id": "gauntlet-momentum",
+    "name": "Gauntlet Momentum",
+    "description": "Raises Attack until the end of the bearer’s next turn.",
+    "tickCategory": "special",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 1
+      }
+    ]
+  },
+  {
+    "id": "scale-guard",
+    "name": "Scale Guard",
+    "description": "Raises Defense until the end of the bearer’s next turn.",
+    "tickCategory": "special",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 1
+      }
+    ]
+  },
+  {
+    "id": "caught-by-sand",
+    "name": "Caught by Sand",
+    "description": "Lowers Speed until the next round ends.",
+    "tickCategory": "statMod",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "speed",
+        "amount": -2
+      }
+    ]
+  },
+  {
+    "id": "hourkeepers-opening",
+    "name": "Hourkeeper’s Opening",
+    "description": "Takes more direct damage until the next round ends.",
+    "harmful": true,
+    "tickCategory": "statMod",
+    "artifactDirectExposurePercent": 25,
+    "perTurnEffects": []
+  },
+  {
+    "id": "runner-momentum-attack",
+    "name": "Runner’s Momentum",
+    "description": "Raises Attack while the fight lasts.",
+    "stackable": true,
+    "maxStacks": 2,
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 1
+      }
+    ]
+  },
+  {
+    "id": "runner-momentum-speed",
+    "name": "Runner’s Pace",
+    "description": "Raises Speed while the fight lasts.",
+    "stackable": true,
+    "maxStacks": 2,
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "speed",
+        "amount": 1
+      }
+    ]
+  },
+  {
+    "id": "artifact-resonance",
+    "name": "Resonance",
+    "description": "The next magic attack that takes HP consumes this mark and deals more damage.",
+    "harmful": true,
+    "perTurnEffects": []
+  },
+  {
+    "id": "magic-poison",
+    "name": "Magic Poison",
+    "description": "Mildly drains HP per turn. Defense applies; poison immunity and resistance do not.",
+    "perTurnEffects": [
+      {
+        "kind": "damage",
+        "amount": 5,
+        "maxHpPercent": 2.5,
+        "damageType": "poison",
+        "animation": "poison"
+      }
+    ],
+    "ignoreStatusResistance": true
+  },
+  {
+    "id": "magic-poison-ii",
+    "name": "Magic Poison",
+    "description": "Moderately drains HP per turn. Defense applies; poison immunity and resistance do not.",
+    "perTurnEffects": [
+      {
+        "kind": "damage",
+        "amount": 6,
+        "maxHpPercent": 3,
+        "damageType": "poison",
+        "animation": "poison"
+      }
+    ],
+    "rankOf": "magic-poison",
+    "rankLevel": 2,
+    "ignoreStatusResistance": true
+  },
+  {
+    "id": "artifact-skill-seal",
+    "name": "Skill-Sealed",
+    "description": "Cannot use skills; only a basic attack is left.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "silences": true
+  },
+  {
+    "id": "holy-burn",
+    "name": "Holy Burn",
+    "description": "Drains HP each turn.",
+    "perTurnEffects": [
+      {
+        "kind": "damage",
+        "amount": 6,
+        "maxHpPercent": 3,
+        "damageType": "fire",
+        "animation": "burn"
+      }
+    ]
+  },
+  {
+    "id": "snapped-mark",
+    "name": "Marked",
+    "description": "The bearer deals increased damage to this enemy with paid attacks.",
+    "perTurnEffects": [],
+    "harmful": true
+  },
+  {
+    "id": "standard-mark",
+    "name": "Marked",
+    "description": "Takes increased direct damage from all party members through the end of the wearer’s next turn.",
+    "perTurnEffects": [],
+    "harmful": true
+  },
+  {
+    "id": "phantom-mark",
+    "name": "Marked",
+    "description": "After the bearer dodges, its next attack against this enemy deals more damage.",
+    "perTurnEffects": [],
+    "harmful": true
+  },
+  {
+    "id": "grace",
+    "name": "Grace",
+    "description": "Restores some HP lost to the next monster attack survived, and eases fear.",
+    "perTurnEffects": [],
+    "restoresAfterAttack": true
+  },
+  {
+    "id": "sacred-flame",
+    "name": "Sacred Flame",
+    "description": "Drains HP each turn. The Paladin's own hit bursts what remains.",
+    "perTurnEffects": [
+      {
+        "kind": "damage",
+        "amount": 4,
+        "maxHpPercent": 2.2,
+        "damageType": "holy",
+        "animation": "holy"
+      }
+    ],
+    "harmful": true,
+    "burstsOnSourceHit": true
+  },
+  {
+    "id": "sacred-flame-ii",
+    "name": "Sacred Flame",
+    "description": "Drains HP each turn. The Paladin's own hit bursts what remains.",
+    "perTurnEffects": [
+      {
+        "kind": "damage",
+        "amount": 6,
+        "maxHpPercent": 3,
+        "damageType": "holy",
+        "animation": "holy"
+      }
+    ],
+    "harmful": true,
+    "burstsOnSourceHit": true,
+    "rankOf": "sacred-flame",
+    "rankLevel": 2
+  },
+  {
+    "id": "sacred-flame-iii",
+    "name": "Sacred Flame",
+    "description": "Drains HP each turn. The Paladin's own hit bursts what remains.",
+    "perTurnEffects": [
+      {
+        "kind": "damage",
+        "amount": 8,
+        "maxHpPercent": 3.5,
+        "damageType": "holy",
+        "animation": "holy"
+      }
+    ],
+    "harmful": true,
+    "burstsOnSourceHit": true,
+    "rankOf": "sacred-flame",
+    "rankLevel": 3
+  },
+  {
+    "id": "flammable",
+    "name": "Flammable",
+    "description": "Lowers fire resistance for the duration.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "resistReductionPercent": {
+      "fire": 40
+    }
+  },
+  {
+    "id": "toxic-saturation",
+    "name": "Toxic Saturation",
+    "description": "Lowers poison resistance for the duration.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "resistReductionPercent": {
+      "poison": 20
+    }
+  },
+  {
+    "id": "systemic-collapse",
+    "name": "Systemic Collapse",
+    "description": "Sharply cuts all healing received for the duration.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "healingReceivedReductionPercent": 80
+  },
+  {
+    "id": "singled-out",
+    "name": "Singled Out",
+    "description": "Skeleton Guard aims for the bearer more often, and the bearer takes more damage.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "damageTakenPercent": 20
+  },
+  {
+    "id": "duel",
+    "name": "Duel",
+    "description": "While someone is Challenged, takes far less direct damage from everyone else.",
+    "perTurnEffects": [],
+    "resistsOutsiders": {
+      "statusEffectId": "challenged",
+      "percent": 70
+    }
+  },
+  {
+    "id": "closed-guard",
+    "name": "Closed Guard",
+    "description": "While someone is Challenged, takes almost no direct damage from everyone else.",
+    "perTurnEffects": [],
+    "resistsOutsiders": {
+      "statusEffectId": "challenged",
+      "percent": 90
+    }
+  },
+  {
+    "id": "owed",
+    "name": "Owed",
+    "description": "Each stack raises the damage of Everything You Asked For, which then clears them.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "stackable": true,
+    "maxStacks": 6
+  },
+  {
+    "id": "mounting-fury",
+    "name": "Mounting Fury",
+    "description": "Raises attack with each stack until the fight ends.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 0,
+        "minPercent": 15
+      }
+    ],
+    "stackable": true,
+    "maxStacks": 10
   }
 ]

@@ -1,9 +1,12 @@
-import type { Character, GameState, Id, LogEntry } from "../types";
+import type { Character, GameState, Id, LogEntry, Room } from "../types";
 import { fearResistMultiplier } from "./artifacts";
+import { getArtifactAtGrade } from "../data/artifacts";
 import { t } from "../data/strings";
 import { BALANCE } from "../data/balanceConfig";
 import { CAMP_KIT_ITEM_ID } from "../data/items";
-import { getStatusEffect } from "../data/statusEffects";
+import { getStatusEffect, isInert } from "../data/statusEffects";
+import { livingReligionCounts } from "../data/religions";
+import { getClass, ownPassiveRank } from "../data/classes";
 
 export const SATIETY_DRAIN_COMBAT = BALANCE.survival.satietyDrainCombat;
 export const SATIETY_DRAIN_EVENT = BALANCE.survival.satietyDrainEvent;
@@ -51,7 +54,14 @@ export function applyExhaustedMultiplier(baseStat: number, satiety: number): num
 
 export function drainSatiety(state: GameState, amount: number, log: LogEntry[]): void {
   if (amount <= 0) return;
-  state.satiety = clamp(state.satiety - amount, 0, 100);
+  let multiplier = 1;
+  for (const owner of state.party.filter((member) => member.isAlive)) {
+    for (const instance of owner.equippedArtifacts) {
+      const drain = getArtifactAtGrade(instance.artifactId, instance.grade).satietyDrain;
+      if (drain) multiplier *= 1 + (state.satiety < drain.belowThreshold ? drain.belowPercent : drain.percent) / 100;
+    }
+  }
+  state.satiety = clamp(state.satiety - amount * multiplier, 0, 100);
   log.push({ text: t("survival.satietyDrained", { satiety: state.satiety }), kind: "debuff" });
 }
 
@@ -82,8 +92,51 @@ function statusFearResistMultiplier(character: Character): number {
   return character.activeStatusEffects.reduce((mult, s) => mult * (1 - Math.min(100, getStatusEffect(s.statusEffectId).fearResistPercent ?? 0) / 100), 1);
 }
 
-export function resistedFearGain(character: Character, amount: number): number {
-  return roundFear(amount * fearResistMultiplier(character) * statusFearResistMultiplier(character));
+export const MAX_FAITH = 100;
+
+export function roundFaith(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+/** The one place Faith is written. Returns the change actually made. */
+export function adjustFaith(state: GameState, delta: number, fixedCost = false): number {
+  if (delta < 0 && !fixedCost) {
+    const reductions = state.party.filter((member) => member.isAlive).flatMap((owner) =>
+      owner.equippedArtifacts.map(({ artifactId, grade }) => getArtifactAtGrade(artifactId, grade).partyFaithLossReductionPercent ?? 0));
+    delta *= 1 - Math.max(0, ...reductions) / 100;
+  }
+  const before = state.faith;
+  state.faith = roundFaith(clamp(before + delta, 0, MAX_FAITH));
+  return roundFaith(state.faith - before);
+}
+
+export function faithFearMultiplier(faith: number): number {
+  const { fearGainMultiplierAtZero: atZero, fearGainMultiplierAtFull: atFull } = BALANCE.faith;
+  return atZero + (atFull - atZero) * (clamp(faith, 0, MAX_FAITH) / MAX_FAITH);
+}
+
+export function faithDecayForRoom(faith: number, decayMultiplier: number): number {
+  return (BALANCE.faith.decayFlatPerRoom + faith * BALANCE.faith.decayPercentPerRoom) * decayMultiplier;
+}
+
+export function drainFaithOnFirstEntry(state: GameState, room: Room, firstEntry: boolean): void {
+  if (!firstEntry || room.type === "temple") return;
+  const decayMultiplier = state.boon?.depth === state.floor.depth ? BALANCE.temple.boon.decayMultiplier : 1;
+  adjustFaith(state, -faithDecayForRoom(state.faith, decayMultiplier));
+}
+
+/** The passive's reduction, rising as the bearer's HP falls. */
+function passiveFearMultiplier(character: Character): number {
+  const rank = ownPassiveRank(character);
+  const config = getClass(character.classId).passiveSkill.fearReduction;
+  if (!config || rank?.fearReductionPercent === undefined) return 1;
+  const factor = clamp((1 - character.hp / character.maxHp) / (1 - config.fullAtHpPercent / 100), 0, 1);
+  const min = rank.fearReductionPercent;
+  return 1 - (min + ((rank.fearReductionLowHpPercent ?? min) - min) * factor) / 100;
+}
+
+export function resistedFearGain(character: Character, amount: number, faith: number): number {
+  return roundFear(amount * fearResistMultiplier(character) * statusFearResistMultiplier(character) * passiveFearMultiplier(character) * faithFearMultiplier(faith));
 }
 
 /** The one place fear is written. Returns the change actually made. */
@@ -93,29 +146,35 @@ export function adjustFear(character: Character, delta: number): number {
   return roundFear(character.survival.fear - before);
 }
 
-function scaledFearGain(character: Character, base: number, cap: number, floorDepth: number): number {
+function scaledFearGain(character: Character, base: number, cap: number, floorDepth: number, faith: number): number {
   const growthMultiplier = 1 + FEAR_PER_ROUND_DEPTH_GROWTH * (floorDepth - 1);
   const scaled = Math.min(base * growthMultiplier, cap);
-  return scaled > 0 ? resistedFearGain(character, scaled) : roundFear(scaled);
+  return scaled > 0 ? resistedFearGain(character, scaled, faith) : roundFear(scaled);
 }
 
-export function fearGainForRound(character: Character, floorDepth: number): number {
+export function fearGainForRound(character: Character, floorDepth: number, faith: number): number {
   const isLowHp = character.hp < character.maxHp * FEAR_LOW_HP_THRESHOLD_FRACTION;
   return isLowHp
-    ? scaledFearGain(character, FEAR_PER_ROUND_LOW_HP, FEAR_PER_ROUND_LOW_HP_CAP, floorDepth)
-    : scaledFearGain(character, FEAR_PER_ROUND_BASE, FEAR_PER_ROUND_BASE_CAP, floorDepth);
+    ? scaledFearGain(character, FEAR_PER_ROUND_LOW_HP, FEAR_PER_ROUND_LOW_HP_CAP, floorDepth, faith)
+    : scaledFearGain(character, FEAR_PER_ROUND_BASE, FEAR_PER_ROUND_BASE_CAP, floorDepth, faith);
 }
 
-export function fearGainForHit(character: Character, floorDepth: number): number {
-  return scaledFearGain(character, FEAR_PER_HIT_TAKEN, FEAR_PER_HIT_TAKEN_CAP, floorDepth);
+export function fearGainForHit(character: Character, floorDepth: number, faith: number): number {
+  return scaledFearGain(character, FEAR_PER_HIT_TAKEN, FEAR_PER_HIT_TAKEN_CAP, floorDepth, faith);
 }
 
-export function applyRoundFear(character: Character, floorDepth: number): number {
-  return character.isAlive ? adjustFear(character, fearGainForRound(character, floorDepth)) : 0;
+export type FearAbsorber = (character: Character, gain: number) => number;
+
+function adjustFearThrough(character: Character, gain: number, absorb?: FearAbsorber): number {
+  return adjustFear(character, absorb && gain > 0 ? absorb(character, gain) : gain);
 }
 
-export function applyHitFear(character: Character, floorDepth: number): number {
-  return character.isAlive ? adjustFear(character, fearGainForHit(character, floorDepth)) : 0;
+export function applyRoundFear(character: Character, floorDepth: number, faith: number, absorb?: FearAbsorber): number {
+  return character.isAlive ? adjustFearThrough(character, fearGainForRound(character, floorDepth, faith), absorb) : 0;
+}
+
+export function applyHitFear(character: Character, floorDepth: number, faith: number, absorb?: FearAbsorber): number {
+  return character.isAlive ? adjustFearThrough(character, fearGainForHit(character, floorDepth, faith), absorb) : 0;
 }
 
 export function applyVictoryFearRelief(party: Character[], isEliteOrBossFight: boolean, roundNumber: number): Character[] {
@@ -132,7 +191,7 @@ export function applyVictoryFearRelief(party: Character[], isEliteOrBossFight: b
 /** Satiety is party-wide: restore it once via `restEatDrinkSatiety`. */
 export function restEatDrink(character: Character): void {
   if (!character.isAlive) return;
-  character.hp = clamp(character.hp + Math.round(character.maxHp * EAT_DRINK_RESTORE_FRACTION), 0, character.maxHp);
+  if (!isInert(character)) character.hp = clamp(character.hp + Math.round(character.maxHp * EAT_DRINK_RESTORE_FRACTION), 0, character.maxHp);
   character.mp = clamp(character.mp + Math.round(character.maxMp * EAT_DRINK_RESTORE_FRACTION), 0, character.maxMp);
 }
 
@@ -142,7 +201,7 @@ export function restEatDrinkSatiety(state: GameState): void {
 
 export function restChat(character: Character): void {
   if (!character.isAlive) return;
-  character.hp = clamp(character.hp + Math.round(character.maxHp * CHAT_RESTORE_FRACTION), 0, character.maxHp);
+  if (!isInert(character)) character.hp = clamp(character.hp + Math.round(character.maxHp * CHAT_RESTORE_FRACTION), 0, character.maxHp);
   character.mp = clamp(character.mp + Math.round(character.maxMp * CHAT_RESTORE_FRACTION), 0, character.maxMp);
   adjustFear(character, -CHAT_FEAR_RELIEF);
 }
@@ -156,6 +215,20 @@ export function addItem(state: GameState, itemId: Id, count: number): number {
   const added = itemId === CAMP_KIT_ITEM_ID ? Math.min(count, campKitRoom(state)) : count;
   if (added > 0) state.inventory[itemId] = (state.inventory[itemId] ?? 0) + added;
   return added;
+}
+
+export function chatFaith(party: Character[]): number {
+  const bySize = BALANCE.rest.chat.faithByGroupSize;
+  let total = 0;
+  for (const count of livingReligionCounts(party).values()) {
+    if (count >= 2) total += bySize[String(Math.min(count, 4)) as keyof typeof bySize];
+  }
+  return total;
+}
+
+export function restPray(state: GameState): void {
+  adjustFaith(state, BALANCE.rest.pray.faith);
+  for (const c of state.party) if (c.isAlive) adjustFear(c, -BALANCE.rest.pray.fearRelief);
 }
 
 export function campAction(state: GameState): { reason: string } | null {

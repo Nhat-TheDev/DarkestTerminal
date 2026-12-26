@@ -1,10 +1,13 @@
-import { describe, test, expect } from "bun:test";
+import { artifactFixtureId, artifactFixtures, pinData } from "./helpers";
+import { createArtifactInstance } from "../src/engine/artifactInstances";
+import { grantArtifactShield } from "../src/engine/artifactEffects";
+import { describe, test, expect, beforeAll, afterAll } from "bun:test";
 import {
   APP_VERSION,
   OLDEST_LOADABLE_SAVE_VERSION,
   UNVERSIONED,
   isSaveVersionAllowed,
-  isSaveStateValid,
+  isSaveMonstersValid, isSaveStateValid,
   isDevDumpAllowed,
   saveRun,
   writeDevDumpSave,
@@ -18,12 +21,14 @@ import {
   gameFromSave,
   SLOT_IDS,
 } from "../src/engine/save";
+import { wearOverlay, wearShape } from "../src/engine/forms";
+import type { CharacterForm } from "../src/types";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { beginRun, loadProfile, saveProfile } from "../src/engine/profile";
 import { join } from "node:path";
 import { SAVE_DIR } from "../src/engine/paths";
 import { Game } from "../src/engine/game";
-import { getActorByRef, startCombat } from "../src/engine/combat";
+import { startCombat } from "../src/engine/combat";
 import { getRoom, moveToRoom } from "../src/engine/dungeon";
 import { spawnMonster, getArchetype } from "../src/data/monsters";
 import { compareVersions, migrateGameState, migrateMonsters, migrateSummons } from "../src/engine/migration";
@@ -31,10 +36,237 @@ import { expCostForLevel, levelForTotalExp, MAX_LEVEL } from "../src/data/levelG
 import { getClass } from "../src/data/classes";
 import { backdropIdForRoomName } from "../src/data/roomNames";
 import { FLOOR_MILESTONE_OMENS, getFloorMilestoneOmen } from "../src/data/floorMilestones";
-import type { GameState, Monster, Summon } from "../src/types";
+import type { Character, GameState, Monster, SkillDefinition, StatusEffectDefinition, Summon } from "../src/types";
+import { SUMMON_ARCHETYPES, SUMMON_CASTS } from "../src/data/summons";
+import { STATUS_EFFECTS, getStatusEffect } from "../src/data/statusEffects";
+import { applyStatusEffectToActor, resolveSkillEffect } from "../src/engine/resolver";
+import { applySkillEffects, getActorByRef, livingTargetableMonsterRefs, queueAction, resolveRound } from "../src/engine/combat";
 import { advanceBar } from "../src/engine/monsterBars";
+import { BALANCE } from "../src/data/balanceConfig";
+import { getArtifact } from "../src/data/artifacts";
+import { religionOf } from "../src/data/religions";
+import { recomputeAllPartyStats } from "../src/engine/party";
+
+pinData(
+  [getArchetype("ancient-golem"), { baseDefense: 2 }],
+  [getStatusEffect("stone-shell"), { shield: { percent: 250 } }],
+);
 
 const PARTY = ["knight", "mage", "rogue", "acolyte"];
+
+describe("Choice narration persistence", () => {
+  function eventRoom(game: Game, eventId: string) {
+    const room = getRoom(game.state.floor, game.state.currentRoomId);
+    room.type = "event";
+    room.cleared = false;
+    room.rolledEventId = eventId;
+    return room;
+  }
+
+  function roundTrip(game: Game): Game {
+    game.currentSaveSlot = "slot1";
+    expect(saveRun(game)).not.toBeNull();
+    return gameFromSave(loadSave("slot1"), "slot1");
+  }
+
+  function committedState(game: Game) {
+    const { pendingChoiceNarration, pendingEventExit, ...state } = game.state;
+    return JSON.parse(JSON.stringify({ state, monsters: game.ctx.monsters, summons: game.ctx.summons, rng: game.ctx.rng.getState() >>> 0 }));
+  }
+
+  function reloadAndAcknowledge(game: Game): Game {
+    const committed = committedState(game);
+    const narration = structuredClone(game.state.pendingChoiceNarration);
+    const exit = structuredClone(game.state.pendingEventExit);
+    const resumed = roundTrip(game);
+    expect(resumed.state.pendingChoiceNarration).toEqual(narration);
+    expect(resumed.state.pendingChoiceNarration?.result).toEqual(narration?.result);
+    expect(committedState(resumed)).toEqual(committed);
+    resumed.acknowledgeChoiceNarration();
+    expect(resumed.state.pendingChoiceNarration).toBeNull();
+    expect(resumed.state.pendingEventExit).toEqual(narration?.source === "event" && exit?.eventId === narration.sourceId && !exit.withReflection ? null : exit);
+    expect(committedState(resumed)).toEqual(committed);
+    resumed.acknowledgeChoiceNarration();
+    expect(committedState(resumed)).toEqual(committed);
+    return resumed;
+  }
+
+  test("pending choice narration survives disk round trip", () => {
+    withGame(5, game => {
+      const room = getRoom(game.state.floor, game.state.currentRoomId);
+      room.type = "temple";
+      room.cleared = false;
+      room.templeReligionId = religionOf(game.state.party[0]!).id;
+      const donors = [game.state.party[0]!, game.state.party.find(c => religionOf(c).id !== room.templeReligionId)!];
+      const beforeHp = donors.map(c => c.hp);
+      game.state.faith = 99;
+      expect(game.templeGiveBlood(donors.map(c => c.id))).toBeNull();
+      expect(game.state.pendingChoiceNarration!.result).toEqual({
+        faithDelta: 1,
+        hpChanges: donors.map((c, i) => ({ characterId: c.id, name: c.name, before: beforeHp[i]!, after: c.hp })),
+      });
+      reloadAndAcknowledge(game);
+    });
+  });
+
+  test("pending nonfinal pot survives without another stake or roll", () => {
+    withGame(1, game => {
+      eventRoom(game, "gambling-den");
+      game.state.activeEvent = { eventId: "gambling-den", offerArtifactIds: [] };
+      game.state.coins = BALANCE.events.gamblingDenRounds[0]!.stake;
+      game.ctx.rng.chance = () => true;
+      expect(game.gamblingDenEnter()).toBeNull();
+      expect(game.state.pendingChoiceNarration!.result).toEqual({
+        coinsDelta: -BALANCE.events.gamblingDenRounds[0]!.stake,
+        gamble: { round: 1, potBefore: BALANCE.events.gamblingDenRounds[0]!.stake, potAfter: game.state.activeEvent!.gambleState!.pot, outcome: "win" },
+      });
+      const resumed = reloadAndAcknowledge(game);
+      expect(resumed.state.activeEvent!.gambleState!.round).toBe(1);
+    });
+  });
+
+  test("jackpot preserves both sequential rewards across disk saves", () => {
+    withGame(1, game => {
+      eventRoom(game, "gambling-den");
+      game.state.activeEvent = { eventId: "gambling-den", offerArtifactIds: [] };
+      game.state.coins = BALANCE.events.gamblingDenRounds[0]!.stake;
+      game.ctx.rng.chance = () => true;
+      expect(game.gamblingDenEnter()).toBeNull();
+      while (game.state.activeEvent?.gambleState) {
+        game.acknowledgeChoiceNarration();
+        expect(game.gamblingDenContinue()).toBeNull();
+      }
+      const first = game.state.pendingArtifactDecision!.artifact;
+      const second = game.state.secondJackpotArtifact!;
+      expect(game.state.pendingChoiceNarration!.result.offeredArtifacts).toEqual([first, second].map(({ artifactId }) => ({ artifactId, name: getArtifact(artifactId).name })));
+      expect(game.state.pendingChoiceNarration!.result.gamble?.outcome).toBe("jackpot");
+      const resumed = reloadAndAcknowledge(game);
+      expect(resumed.resolveArtifactEquip(resumed.state.party[0]!.id)).toBeNull();
+      expect(resumed.state.party[0]!.equippedArtifacts).toEqual([first]);
+      expect(resumed.state.pendingArtifactDecision!.artifact).toEqual(second);
+      expect(resumed.state.secondJackpotArtifact).toBeNull();
+      const coins = resumed.state.coins;
+      const rng = resumed.ctx.rng.getState();
+      const next = roundTrip(resumed);
+      expect(next.state.pendingArtifactDecision).toEqual(resumed.state.pendingArtifactDecision);
+      expect(next.state.party).toEqual(resumed.state.party);
+      expect(next.resolveArtifactEquip(next.state.party[1]!.id)).toBeNull();
+      expect(next.state.party[1]!.equippedArtifacts).toEqual([second]);
+      expect(next.state.pendingArtifactDecision).toBeNull();
+      expect(next.state.secondJackpotArtifact).toBeNull();
+      expect(next.state.coins).toBe(coins);
+      expect(next.ctx.rng.getState() >>> 0).toBe(rng >>> 0);
+    });
+  });
+
+  test("combat entry survives narration acknowledgement without restarting combat", () => {
+    withGame(1, game => {
+      eventRoom(game, "guardian-fight");
+      expect(game.enterGuardianFight()).toBeNull();
+      expect(game.state.combat).not.toBeNull();
+      reloadAndAcknowledge(game);
+    });
+  });
+
+  test.each([false, true])("pending journal and Reflection continuation survive acknowledgement (%s)", withReflection => {
+    withGame(1, game => {
+      eventRoom(game, "old-count");
+      expect(game.openChest()).toBeNull();
+      game.state.pendingEventExit = { eventId: "old-count", withReflection };
+      game.state.pendingJournalFind = { fragmentIds: ["tally-wall"], characterId: game.state.party[0]!.id };
+      game.state.pendingJournal = { lineId: "the-last-mark", fragmentId: "tally-wall", voices: [] };
+      reloadAndAcknowledge(game);
+    });
+  });
+
+  test("ritual history and closed room survive narration, reward and disk saves", () => {
+    withGame(1, game => {
+      const room = eventRoom(game, "sacrificial-circle");
+      room.eventSacrificesThisVisit = 0;
+      const fresh = roundTrip(game);
+      expect(getRoom(fresh.state.floor, fresh.state.currentRoomId).eventSacrificesThisVisit).toBe(0);
+      fresh.sacrificeLeave();
+      expect(fresh.state.pendingChoiceNarration!.caseKey).toBe("leave.untouched");
+      reloadAndAcknowledge(fresh);
+
+      game.state.party[0]!.equippedArtifacts = artifactFixtures("scholars-insight", "iron-gauntlet");
+      recomputeAllPartyStats(game.state);
+      expect(game.sacrifice(artifactFixtureId(game.state.party, "scholars-insight"))).toBeNull();
+      const resumed = reloadAndAcknowledge(game);
+      expect(getRoom(resumed.state.floor, resumed.state.currentRoomId).eventSacrificesThisVisit).toBe(1);
+      expect(resumed.resolveArtifactEquip(resumed.state.party[1]!.id)).toBeNull();
+      const afterReward = roundTrip(resumed);
+      expect(getRoom(afterReward.state.floor, afterReward.state.currentRoomId).cleared).toBe(true);
+      expect(afterReward.state.pendingEventExit).toEqual(resumed.state.pendingEventExit);
+      const committed = committedState(afterReward);
+      expect(afterReward.sacrifice(artifactFixtureId(afterReward.state.party, "iron-gauntlet"))).not.toBeNull();
+      expect(afterReward.state.pendingChoiceNarration).toBeNull();
+      expect(afterReward.state.pendingArtifactDecision).toBeNull();
+      expect(afterReward.state.party[0]!.equippedArtifacts.map((artifact) => artifact.artifactId)).toContain("iron-gauntlet");
+      expect(getRoom(afterReward.state.floor, afterReward.state.currentRoomId).eventSacrificesThisVisit).toBe(1);
+      expect(committedState(afterReward)).toEqual(committed);
+    });
+  });
+
+  test("legacy save has no fabricated narration", () => {
+    withGame(1, game => {
+      eventRoom(game, "old-count");
+      expect(game.openChest()).toBeNull();
+      roundTrip(game);
+      const legacy = loadSave("slot1");
+      delete legacy.state.pendingChoiceNarration;
+      legacy.meta.saveVersion = OLDEST_LOADABLE_SAVE_VERSION;
+      writeFileSync(join(SAVE_DIR, "slot1.json"), JSON.stringify(legacy));
+      const resumed = gameFromSave(loadSave("slot1"), "slot1");
+      expect(resumed.state.pendingChoiceNarration).toBeNull();
+      expect(resumed.state.pendingEventExit).toEqual(legacy.state.pendingEventExit);
+      expect(resumed.state.pendingArtifactDecision).toEqual(legacy.state.pendingArtifactDecision);
+      expect(resumed.ctx.rng.getState()).toBe(legacy.rngState);
+    });
+  });
+
+  test("legacy ritual history stays unknown", () => {
+    withGame(1, game => {
+      eventRoom(game, "sacrificial-circle");
+      game.state.narrativeCounters.artifactsSacrificed = 7;
+      game.state.eventOutcomes["sacrificial-circle"] = "sacrificed";
+      const resumed = roundTrip(game);
+      expect(getRoom(resumed.state.floor, resumed.state.currentRoomId).eventSacrificesThisVisit).toBeUndefined();
+      resumed.sacrificeLeave();
+      expect(resumed.state.pendingChoiceNarration!.caseKey).toBe("leave.legacy");
+      reloadAndAcknowledge(resumed);
+    });
+  });
+
+  test("an uncommitted donor selection leaves the temple open after saving", () => {
+    withGame(1, game => {
+      const room = getRoom(game.state.floor, game.state.currentRoomId);
+      room.type = "temple";
+      room.cleared = false;
+      room.templeReligionId = religionOf(game.state.party[0]!).id;
+      game.state.faith = 50;
+      const selectedDonors = [game.state.party[0]!.id];
+      const committed = committedState(game);
+      const resumed = roundTrip(game);
+      expect(resumed.state.pendingChoiceNarration).toBeNull();
+      expect(getRoom(resumed.state.floor, resumed.state.currentRoomId).cleared).toBe(false);
+      expect(committedState(resumed)).toEqual(committed);
+      expect(resumed.templeGiveBlood(selectedDonors)).toBeNull();
+    });
+  });
+
+  test.each(["sourceId", "roomId", "floorDepth", "source"] as const)("stale narration %s is dropped without replaying the choice", field => {
+    withGame(1, game => {
+      eventRoom(game, "old-count");
+      expect(game.openChest()).toBeNull();
+      const committed = committedState(game);
+      Object.assign(game.state.pendingChoiceNarration!, { [field]: field === "floorDepth" ? 999 : "removed-reference" });
+      const resumed = roundTrip(game);
+      expect(resumed.state.pendingChoiceNarration).toBeNull();
+      expect(committedState(resumed)).toEqual(committed);
+    });
+  });
+});
 
 describe("Save version blocking", () => {
   test("current app version is always allowed", () => {
@@ -97,6 +329,34 @@ describe("Save state validation", () => {
     expect(isSaveStateValid(validState())).toBe(true);
   });
 
+  test("a worn shape and its overlay are valid, and a malformed form is not", () => {
+    const worn = () => {
+      const state = new Game(1, ["druid", "bard", "clockmaker", "knight"]).state;
+      wearShape(state.party[0]!, "bear", []);
+      wearOverlay(state.party[0]!, "feral", 2, []);
+      return { state, form: state.party[0]!.form! };
+    };
+    expect(isSaveStateValid(migrateGameState(worn().state, APP_VERSION))).toBe(true);
+    const broken: ((form: CharacterForm) => void)[] = [
+      (form) => { form.shape.formId = "no-such-form"; },
+      (form) => { form.shape.formId = "feral"; },
+      (form) => { form.overlay!.formId = "bear"; },
+      (form) => { form.overlay!.turnsRemaining = undefined as never; },
+      (form) => { form.shape.statAmounts = { maxHp: "30" } as never; },
+    ];
+    for (const breakIt of broken) {
+      const { state, form } = worn();
+      breakIt(form);
+      expect(isSaveStateValid(state), breakIt.toString()).toBe(false);
+    }
+  });
+
+  test("a save rejects a status with no countdown", () => {
+    const state = new Game(1, ["druid", "bard", "clockmaker", "knight"]).state;
+    state.party[0]!.activeStatusEffects.push({ statusEffectId: "stunned" });
+    expect(isSaveStateValid(migrateGameState(state, APP_VERSION))).toBe(false);
+  });
+
   test("a negative combat stat from a status-effect debuff is still valid", () => {
     const state = validState();
     state.party[0]!.speed = -12;
@@ -114,8 +374,8 @@ describe("Save state validation", () => {
     ["negative coins", (s) => { s.coins = -1; }],
     ["satiety out of [0,100]", (s) => { s.satiety = 150; }],
     ["floor depth below 1", (s) => { s.floor.depth = 0; }],
-    ["too many equipped artifacts", (s) => { s.party[0]!.equippedArtifactIds = ["iron-gauntlet", "worn-wooden-shield", "charm-of-life", "iron-gauntlet"]; }],
-    ["unknown equipped artifact id", (s) => { s.party[0]!.equippedArtifactIds = ["not-a-real-artifact"]; }],
+    ["too many equipped artifacts", (s) => { s.party[0]!.equippedArtifacts = artifactFixtures("iron-gauntlet", "worn-wooden-shield", "charm-of-life", "iron-gauntlet"); }],
+    ["unknown equipped artifact id", (s) => { s.party[0]!.equippedArtifacts = artifactFixtures("not-a-real-artifact"); }],
     ["nonsensical gameOver value", (s) => { (s as unknown as { gameOver: string }).gameOver = "cheated"; }],
     ["non-finite combat stat", (s) => { s.party[0]!.attack = Number.NaN; }],
     [
@@ -131,6 +391,92 @@ describe("Save state validation", () => {
     mutate(state);
     expect(isSaveStateValid(state)).toBe(false);
   });
+
+  describe("combat party resource", () => {
+    function combatWith(partyResource?: { ownerId: string; value: number }): GameState {
+      const state = validState();
+      state.combat = { roomId: "r1", combatants: [], roundNumber: 1, phase: "command", queuedActions: [], turnQueue: [], activeTurnIndex: 0, isBossFight: false, log: [], ...(partyResource ? { partyResource } : {}) };
+      return state;
+    }
+
+    test("is valid for a party member owner and a finite non-negative value", () => {
+      const state = combatWith();
+      state.combat!.partyResource = { ownerId: state.party[0]!.id, value: 12.5 };
+      expect(isSaveStateValid(state)).toBe(true);
+    });
+
+    test("is valid when absent", () => {
+      expect(isSaveStateValid(combatWith())).toBe(true);
+    });
+
+    test.each([["negative", -1], ["NaN", Number.NaN], ["Infinity", Number.POSITIVE_INFINITY]])("a %s value is invalid", (_name, value) => {
+      const state = combatWith();
+      state.combat!.partyResource = { ownerId: state.party[0]!.id, value };
+      expect(isSaveStateValid(state)).toBe(false);
+    });
+
+    test("an owner outside the party is invalid", () => {
+      expect(isSaveStateValid(combatWith({ ownerId: "not-a-member", value: 5 }))).toBe(false);
+    });
+  });
+
+  describe("combat rolled summon casts and upgraded actions", () => {
+    function combatWith(patch: Partial<NonNullable<GameState["combat"]>>): GameState {
+      const state = validState();
+      state.combat = { roomId: "r1", combatants: [], roundNumber: 1, phase: "command", queuedActions: [], turnQueue: [], activeTurnIndex: 0, isBossFight: false, log: [], ...patch };
+      return state;
+    }
+    const castId = SUMMON_CASTS[0]!.id;
+
+    test("a roll naming a known cast for a party member is valid", () => {
+      const state = validState();
+      state.combat = combatWith({ rolledSummonCasts: { [state.party[0]!.id]: castId } }).combat;
+      expect(isSaveStateValid(state)).toBe(true);
+    });
+
+    test.each([
+      ["an unknown cast id", (id: string) => ({ [id]: "no-such-cast" })],
+      ["a non-string cast id", (id: string) => ({ [id]: 5 as never })],
+      ["an owner outside the party", () => ({ "not-a-member": castId })],
+    ])("%s is invalid", (_name, roll) => {
+      const state = validState();
+      state.combat = combatWith({ rolledSummonCasts: roll(state.party[0]!.id) }).combat;
+      expect(isSaveStateValid(state)).toBe(false);
+    });
+
+    test("a roll that is not a record is invalid", () => {
+      expect(isSaveStateValid(combatWith({ rolledSummonCasts: "x" as never }))).toBe(false);
+    });
+
+    test("a queued form must be a shape", () => {
+      const actor = { kind: "character" as const, id: "p1" };
+      const action = { actor, source: { kind: "skill" as const, skillId: "change-of-skin" }, targets: [actor] };
+      expect(isSaveStateValid(combatWith({ queuedActions: [{ ...action, formId: "bear" }] }))).toBe(true);
+      for (const formId of ["feral", "poisoned"]) expect(isSaveStateValid(combatWith({ queuedActions: [{ ...action, formId }] }))).toBe(false);
+    });
+
+    test("status numbers consumed by combat must be finite numbers", () => {
+      for (const patch of [
+        { potencyPercent: "130" },
+        { shieldRemaining: -1 },
+        { sourceMagicPower: "9" },
+      ]) {
+        const state = combatWith({});
+        state.party[0]!.activeStatusEffects.push({ statusEffectId: "bark-ward", turnsRemaining: 2, ...patch } as never);
+        expect(isSaveStateValid(state)).toBe(false);
+      }
+    });
+
+    test("a queued action's upgraded flag must be a boolean when present", () => {
+      const state = validState();
+      const actor = { kind: "character" as const, id: state.party[0]!.id };
+      const action = (upgraded?: unknown) => ({ actor, skillId: "s", targets: [], ...(upgraded === undefined ? {} : { upgraded }) }) as never;
+      state.combat = combatWith({ queuedActions: [action(true), action(false), action()] }).combat;
+      expect(isSaveStateValid(state)).toBe(true);
+      state.combat = combatWith({ queuedActions: [action("yes")] }).combat;
+      expect(isSaveStateValid(state)).toBe(false);
+    });
+  });
 });
 
 function withGame(seed: number, fn: (game: Game) => void): void {
@@ -143,6 +489,24 @@ function withGame(seed: number, fn: (game: Game) => void): void {
 }
 
 describe("Save slots (isolated temp dir via bunfig.toml preload)", () => {
+  test("mid-combat save preserves upgraded copies and shield contributions", () => {
+    withGame(2, (game) => {
+      const owner = game.state.party[0]!;
+      const first = createArtifactInstance(game.state, "pendant-of-calm");
+      first.grade = 1;
+      const second = createArtifactInstance(game.state, "pendant-of-calm");
+      owner.equippedArtifacts = [first, second];
+      const rat = spawnMonster("dungeon-rat", 1);
+      game.ctx.monsters.push(rat);
+      game.state.combat = startCombat(game.state.currentRoomId, [rat.id], game.ctx, false);
+      grantArtifactShield(owner, { artifactInstanceId: first.instanceId, amount: 10 }, owner.maxHp);
+      game.currentSaveSlot = "slot2";
+      expect(saveRun(game)).not.toBeNull();
+      const resumed = gameFromSave(loadSave("slot2"), "slot2");
+      expect(resumed.state.party[0]!.equippedArtifacts).toEqual([first, second]);
+      expect(resumed.state.party[0]!.artifactShields).toEqual([{ artifactInstanceId: first.instanceId, amount: 10, originalAmount: 10 }]);
+    });
+  });
   test("saveRun writes to the run's slot, and listSlots/loadSave read it back", () => {
     withGame(2, (game) => {
       game.currentSaveSlot = "slot2";
@@ -354,6 +718,7 @@ describe("Save slots (isolated temp dir via bunfig.toml preload)", () => {
     test("a rename that fails does not stop the game from starting", () => {
       withGame(14, (game) => {
         try {
+          cleanUp();
           game.currentSaveSlot = "slot1";
           saveRun(game);
           writeLegacy();
@@ -850,13 +1215,26 @@ describe("a save taken mid-fight keeps a guard-room monster's state", () => {
     room.monsterIds = [boss.id, golem.id];
     room.cleared = false;
     game.state.combat = startCombat(room.id, [boss.id, add.id, golem.id], game.ctx, true);
-    golem.shell = { state: "broken", hitsLeft: 0, ownTurnsSinceBreak: 1 };
+    resolveSkillEffect({ kind: "damage", amount: 100, damageType: "fire" }, game.state.party[0]!, golem, { log: [] });
+    expect(golem.shell!.state).toBe("broken");
+    golem.shell!.ownTurnsSinceBreak = 1;
     return { boss, add, golem };
   }
   const roundTrip = (game: Game) => {
     saveRun(game);
     return gameFromSave(loadSave("slot1"), "slot1");
   };
+
+  test("a legacy hit-count shell loads with the new shield and defense bonus", () => {
+    withGame(14, (game) => {
+      const { golem } = midFight(game);
+      const original = spawnMonster("ancient-golem", 1, { tier: "boss" });
+      Object.assign(golem, { defense: original.defense, activeStatusEffects: [], shell: { state: "intact", hitsLeft: 1, ownTurnsSinceBreak: 0 } });
+      const loaded = roundTrip(game).ctx.monsters.find(m => m.id === golem.id)!;
+      expect(loaded.activeStatusEffects[0]!.shieldRemaining).toBe(Math.round(original.defense * 2.5));
+      expect(loaded.defense).toBe(Math.round(original.defense * 1.2));
+    });
+  });
 
   test("meter, phase, cooldowns, uses, shell and summoner all come back", () => {
     withGame(14, (game) => {
@@ -905,6 +1283,20 @@ describe("a save taken mid-fight keeps a guard-room monster's state", () => {
     });
   });
 
+  test("a boss saved in a rage reloads with its stacks, and only a boss may carry them", () => {
+    withGame(17, (game) => {
+      game.currentSaveSlot = "slot1";
+      const { statusEffectId } = BALANCE.combat.bossRage;
+      const boss = spawnMonster("dragon", 100, { tier: "boss" });
+      game.ctx.monsters.push(boss);
+      for (let i = 0; i < 2; i++) applyStatusEffectToActor(boss, statusEffectId, null, { log: [] });
+      const loaded = roundTrip(game).ctx.monsters.find((m) => m.id === boss.id)!;
+      expect(loaded).toEqual(boss);
+      expect(loaded.activeStatusEffects[0]).toMatchObject({ statusEffectId, stacks: 2 });
+      expect(isSaveMonstersValid([{ ...boss, tier: "elite" }])).toBe(false);
+    });
+  });
+
   test("a Founder saved before bars existed loads on bar 1 at the same share of HP, and emptying it moves him to bar 2", () => {
     const founder = spawnMonster("the-founder", 1, { tier: "boss" });
     const whole = founder.barBaseHp!;
@@ -948,7 +1340,7 @@ describe("a save taken mid-fight keeps a guard-room monster's state", () => {
   const shell = { state: "intact" as const, hitsLeft: 3, ownTurnsSinceBreak: 0 };
   const corruptions: [string, (boss: Saved, add: Saved, golem: Saved) => void][] = [
     ["a shell in an unknown state", (_b, _a, g) => { (g.shell as any).state = "cracked"; }],
-    ["a shell with a fractional hit count", (_b, _a, g) => { g.shell!.hitsLeft = 1.5; }],
+    ["a shell with a fractional turn count", (_b, _a, g) => { g.shell!.ownTurnsSinceBreak = 1.5; }],
     ["a shell on a monster whose archetype has none", (m) => { m.shell = { ...shell }; }],
     ["a shell on a normal-tier monster", (_boss, add) => { add.shell = { ...shell }; }],
     ["a null shell", (_b, _a, g) => { (g as any).shell = null; }],
@@ -975,4 +1367,121 @@ describe("a save taken mid-fight keeps a guard-room monster's state", () => {
       });
     });
   }
+});
+
+describe("A mid-fight save with Clockmaker devices", () => {
+  const bomb: StatusEffectDefinition = { id: "fx-save-bomb", name: "Save Bomb", description: "x", perTurnEffects: [], harmful: true, detonation: { amount: 10, offenseMultiplierPercent: 100, splashPercent: 100 } };
+  const mine: StatusEffectDefinition = { id: "fx-save-mine", name: "Save Mine", description: "x", perTurnEffects: [], harmful: true, stepTrigger: { chance: 0.5, primary: { amount: 20, offenseMultiplierPercent: 100 }, splashPercent: 25 } };
+  const gear: StatusEffectDefinition = { id: "fx-save-gear", name: "Save Gear", description: "x", perTurnEffects: [], stackable: true, maxStacks: 3, endsWithCombat: true };
+  const bot = { ...structuredClone(SUMMON_ARCHETYPES.find((a) => a.id === "shadow-clone")!), id: "fx-save-bot", name: "Save Bot" };
+  const botCast = { ...structuredClone(SUMMON_CASTS.find((c) => c.id === "shadow-clone")!), id: "fx-save-bot", archetypeId: "fx-save-bot", maxActions: 9, lifeTurns: 3, onDeath: { offenseMultiplierPercent: 100, amount: 10, sourceStat: "attack" as const, statusEffectChance: 0 } };
+  const ranks = [1, 2, 3] as const;
+  const strike = {
+    id: "fx-save-strike", name: "Save Strike", description: "x", mpCost: 5, target: "singleEnemy", slot: 1, unlockLevel: 1,
+    effects: [{ kind: "damage", amount: 10, offenseMultiplierPercent: 0 }],
+    ranks: ranks.map((rank) => ({ rank, unlockLevel: [1, 7, 15][rank - 1]!, mpCost: 5, effects: [{ kind: "damage", amount: rank * 20, offenseMultiplierPercent: 0 }, { kind: "applyStatusEffect", statusEffectId: bomb.id, durationTurns: 3 }] })),
+  } as SkillDefinition;
+  const windUp = { id: "fx-save-wind", name: "Save Wind-Up", description: "x", mpCost: 0, target: "self", slot: 2, unlockLevel: 1, effects: [{ kind: "summon", summonCastIds: [botCast.id] }] } as SkillDefinition;
+  const throwMine = { id: "fx-save-throw", name: "Save Mines", description: "x", mpCost: 0, target: "self", slot: 3, unlockLevel: 1, effects: [{ kind: "placeFieldStatus", statusEffectId: mine.id, durationTurns: 3 }] } as SkillDefinition;
+  const knight = getClass("knight");
+  const summoner = getClass("summoner");
+  const savedTokens = knight.passiveSkill.rankTokens;
+
+  beforeAll(() => {
+    STATUS_EFFECTS.push(bomb, mine, gear);
+    SUMMON_ARCHETYPES.push(bot);
+    SUMMON_CASTS.push(botCast);
+    knight.skills.push(strike, throwMine);
+    summoner.skills.push(windUp);
+    knight.passiveSkill.rankTokens = { statusEffectId: gear.id, gainOnBasicAttackHit: 1, gainPerRound: 1, overchargePercent: 50 };
+  });
+  afterAll(() => {
+    for (const def of [bomb, mine, gear]) STATUS_EFFECTS.splice(STATUS_EFFECTS.indexOf(def), 1);
+    SUMMON_ARCHETYPES.splice(SUMMON_ARCHETYPES.indexOf(bot), 1);
+    SUMMON_CASTS.splice(SUMMON_CASTS.indexOf(botCast), 1);
+    knight.skills.splice(knight.skills.indexOf(strike), 1);
+    knight.skills.splice(knight.skills.indexOf(throwMine), 1);
+    summoner.skills.splice(summoner.skills.indexOf(windUp), 1);
+    if (savedTokens) knight.passiveSkill.rankTokens = savedTokens;
+    else delete knight.passiveSkill.rankTokens;
+    SLOT_IDS.forEach(clearSlot);
+  });
+
+  let bombedId = "";
+  function midFight(): Game {
+    const game = new Game(7, ["knight", "summoner", "rogue", "acolyte"]);
+    const { ctx } = game;
+    const rats = [1, 2, 3].map(() => {
+      const m = spawnMonster("dungeon-rat", 1);
+      m.maxHp = m.hp = 100000;
+      m.defense = 0;
+      ctx.monsters.push(m);
+      return m;
+    });
+    const combat = startCombat("r1", rats.map((m) => m.id), ctx, false);
+    game.state.combat = combat;
+    const [owner, summonerChar] = ctx.party as [Character, Character];
+    applySkillEffects(throwMine, owner, livingTargetableMonsterRefs(combat, ctx).map((r) => getActorByRef(r, ctx)), combat, ctx, combat.log);
+    bombedId = rats[0]!.id;
+    resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: bomb.id, durationTurns: 1 }, owner, rats[0]!, { log: [], potencyPercent: 150 });
+    applyStatusEffectToActor(owner, gear.id, 99, { log: [] });
+    combat.rolledSummonCasts = { [summonerChar.id]: botCast.id };
+    const ref = (c: Character) => ({ kind: "character" as const, id: c.id });
+    expect(queueAction(combat, ref(owner), strike.id, [{ kind: "monster", id: rats[1]!.id }], ctx, { upgraded: true })).toBeNull();
+    expect(queueAction(combat, ref(summonerChar), windUp.id, [ref(summonerChar)], ctx)).toBeNull();
+    return game;
+  }
+
+  const outcome = (game: Game) => ({
+    party: game.ctx.party.map((c) => ({ hp: c.hp, mp: c.mp, statuses: c.activeStatusEffects })),
+    monsters: game.ctx.monsters.map((m) => ({ hp: m.hp, statuses: m.activeStatusEffects })),
+    summons: game.ctx.summons.map((s) => ({ archetypeId: s.archetypeId, hp: s.hp, lifeTurnsLeft: s.lifeTurnsLeft })),
+    logLength: game.state.combat!.log.length,
+    rolled: game.state.combat!.rolledSummonCasts,
+  });
+
+  test("refuses a malformed summon timer before resuming a saved fight", () => {
+    const game = midFight();
+    const combat = game.state.combat!;
+    game.ctx.rng.chance = () => true;
+    resolveRound(combat, game.ctx);
+    const summon = game.ctx.summons.find((entry) => entry.lifeTurnsLeft !== undefined)!;
+    expect(summon).toBeDefined();
+    game.currentSaveSlot = "slot1";
+    expect(saveRun(game)).not.toBeNull();
+    const save = loadSave("slot1");
+    save.summons!.find((entry) => entry.id === summon.id)!.lifeTurnsLeft = "3" as never;
+    expect(() => gameFromSave(save, "slot1")).toThrow("Save state failed validation");
+  });
+
+  test("loads with its devices and queued upgrade, and the next round resolves as it would have unsaved", () => {
+    const original = midFight();
+    original.currentSaveSlot = "slot1";
+    expect(saveRun(original)).not.toBeNull();
+    expect(original.ctx.monsters.find((m) => m.id === bombedId)!.activeStatusEffects.length).toBe(1);
+    expect(original.state.combat!.field).toHaveLength(1);
+    const reloaded = gameFromSave(loadSave("slot1"), "slot1", 99);
+    const saved = reloaded.state.combat!;
+    expect(saved.rolledSummonCasts).toEqual(original.state.combat!.rolledSummonCasts);
+    expect(saved.queuedActions.map((a) => a.upgraded)).toEqual([true, undefined]);
+    const placedBomb = (game: Game) => game.ctx.monsters.find((m) => m.id === bombedId)!.activeStatusEffects.find((s) => s.statusEffectId === bomb.id);
+    expect(reloaded.ctx.monsters.find((m) => m.id === bombedId)!.activeStatusEffects.map((s) => s.statusEffectId)).toEqual([bomb.id]);
+    expect(saved.field).toEqual(original.state.combat!.field);
+    expect(placedBomb(original)).toMatchObject({ sourceId: original.ctx.party[0]!.id, potencyPercent: 150, turnsRemaining: 1 });
+    expect(placedBomb(original)!.sourceOffense).toBeGreaterThan(0);
+    expect(placedBomb(reloaded)).toEqual(placedBomb(original));
+
+    for (const game of [original, reloaded]) game.ctx.rng.chance = () => true;
+    resolveRound(original.state.combat!, original.ctx);
+    resolveRound(saved, reloaded.ctx);
+    const expected = outcome(original);
+    for (const game of [original, reloaded]) {
+      const texts = game.state.combat!.log.map((l) => l.text);
+      expect(texts).toContain(`${bomb.name} on Dungeon Rat goes off.`);
+      expect(texts.some((text) => text.includes("A mine goes off"))).toBe(true);
+    }
+    expect(expected.summons.length).toBeGreaterThan(0);
+    expect(outcome(reloaded)).toEqual(expected);
+    SLOT_IDS.forEach(clearSlot);
+  });
 });

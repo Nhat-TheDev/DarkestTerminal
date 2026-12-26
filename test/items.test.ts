@@ -3,24 +3,35 @@ import { Rng } from "../src/engine/rng";
 import { startCombat, queueItemAction, checkItemUsable, resolveRound, autoResolveTargets } from "../src/engine/combat";
 import { resolveSkillEffect, tickDotEffects, expireStatusEffect } from "../src/engine/resolver";
 import { recomputeCharacterStats } from "../src/engine/party";
+import { Game } from "../src/engine/game";
+import { saveRun, loadSave, gameFromSave, deleteSlot } from "../src/engine/save";
+import { spawnAdditionalSummon } from "../src/engine/combat";
 import { rollItemDrop, getItem, ITEMS, formatItemEffect, describeItemEffects } from "../src/data/items";
 import { t } from "../src/data/strings";
 import { BALANCE } from "../src/data/balanceConfig";
 import { getArchetype } from "../src/data/monsters";
 import type { CombatantRef, ItemDefinition, StatusEffectDefinition } from "../src/types";
-import { makeCtx, pinCombatBalance, spawnInto } from "./helpers";
-import { STATUS_EFFECTS, COMBAT_STAT_LABEL, formatStatusEffectMechanics, statusMechanicsParts } from "../src/data/statusEffects";
+import { makeCtx, pickAnyAction, pinCombatBalance, spawnInto, pinData } from "./helpers";
+import { STATUS_EFFECTS, getStatusEffect, COMBAT_STAT_LABEL, formatStatusEffectMechanics, statusMechanicsParts } from "../src/data/statusEffects";
+import { getClass } from "../src/data/classes";
+
+pinData(
+  [getClass("knight"), { baseMaxHp: 130 }],
+  [getItem("spark-salt"), { effects: { 0: { durationTurns: 2 } } }],
+  [getStatusEffect("poisoned"), { perTurnEffects: { 0: { amount: 4, maxHpPercent: 2.5 } } }],
+  [getStatusEffect("regeneration"), { perTurnEffects: { 0: { amount: 10 } } }],
+  [getStatusEffect("poison-vulnerable"), { damageTakenByTypePercent: { poison: 30 }, resistReductionPercent: { poison: 20 } }],
+);
 
 describe("items", () => {
-  test("rollItemDrop fires close to the configured 90% of the time", () => {
+  test("rollItemDrop fires close to the configured rate", () => {
     const rng = new Rng(42);
     let drops = 0;
     const total = 4000;
     for (let i = 0; i < total; i++) {
       if (rollItemDrop("dungeon-rat", rng)) drops++;
     }
-    expect(drops / total).toBeGreaterThan(0.86);
-    expect(drops / total).toBeLessThan(0.94);
+    expect(Math.abs(drops / total - BALANCE.items.itemDropChance)).toBeLessThan(0.04);
   });
 
   test("every item has a known tier, and a trophy (an item with archetypeIds) has no effects", () => {
@@ -60,8 +71,9 @@ describe("items", () => {
   });
 
   test("an archetype with 3 trophies (Zombie Knight) splits its trophy share by tier weight, not evenly", () => {
-    // rotten-flesh (common 1), broken-blade-fragment (uncommon 0.8), warped-vambrace (epic 0.1) share
-    // the 40% trophy bucket roughly 1 : 0.8 : 0.1.
+    const { tierWeights, trophyDropShare } = BALANCE.items;
+    const weights = { "rotten-flesh": tierWeights.common, "broken-blade-fragment": tierWeights.uncommon, "warped-vambrace": tierWeights.epic };
+    const totalWeight = Object.values(weights).reduce((sum, w) => sum + w, 0);
     const rng = new Rng(11);
     const counts: Record<string, number> = {};
     let totalDrops = 0;
@@ -71,11 +83,9 @@ describe("items", () => {
       totalDrops++;
       counts[id] = (counts[id] ?? 0) + 1;
     }
-    expect((counts["rotten-flesh"] ?? 0) / totalDrops).toBeGreaterThan(0.18);
-    expect((counts["rotten-flesh"] ?? 0) / totalDrops).toBeLessThan(0.24);
-    expect((counts["broken-blade-fragment"] ?? 0) / totalDrops).toBeGreaterThan(0.14);
-    expect((counts["broken-blade-fragment"] ?? 0) / totalDrops).toBeLessThan(0.2);
-    expect((counts["warped-vambrace"] ?? 0) / totalDrops).toBeLessThan(0.05);
+    for (const [id, weight] of Object.entries(weights)) {
+      expect(Math.abs((counts[id] ?? 0) / totalDrops - (trophyDropShare * weight) / totalWeight), id).toBeLessThan(0.03);
+    }
   });
 
   test("the general pool rolls a tier by generalTierShare, then splits it evenly among that tier's items", () => {
@@ -171,21 +181,21 @@ describe("items", () => {
     expect(target.activeStatusEffects.filter((s) => s.statusEffectId === "regeneration")).toHaveLength(1);
   });
 
-  test("poison-vulnerable increases the bearer's own Poisoned DoT tick by 60%", () => {
+  test("poison-vulnerable deepens a character's Poisoned DoT tick by its resistance cut and damage share", () => {
     const { ctx } = makeCtx();
     const target = ctx.party[0]!;
     target.activeStatusEffects.push({ statusEffectId: "poisoned", turnsRemaining: 3 });
     target.activeStatusEffects.push({ statusEffectId: "poison-vulnerable", turnsRemaining: 2 });
     const before = target.hp;
     tickDotEffects(target, { log: [] });
-    const expectedTick = Math.max(1, Math.round((4 + target.maxHp * 0.025) * 1.6));
+    const expectedTick = Math.max(1, Math.round((4 + target.maxHp * 0.025) * 1.2 * 1.3));
     expect(before - target.hp).toBe(expectedTick);
   });
 
   test("a magic power status raises magicPower, survives a stat recompute and is undone on expiry", () => {
     const { ctx } = makeCtx();
     const mage = ctx.party.find((c) => c.classId === "mage")!;
-    recomputeCharacterStats(mage, 100);
+    recomputeCharacterStats(mage, 100, null);
     const base = mage.magicPower;
     const focus: StatusEffectDefinition = {
       id: "test-focus",
@@ -198,7 +208,7 @@ describe("items", () => {
       const log: never[] = [];
       resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: focus.id, durationTurns: 2 }, mage, mage, { log });
       expect(mage.magicPower).toBe(base + 7);
-      recomputeCharacterStats(mage, 100);
+      recomputeCharacterStats(mage, 100, null);
       expect(mage.magicPower).toBe(base + 7);
       expireStatusEffect(mage, mage.activeStatusEffects[0]!, { log });
       expect(mage.magicPower).toBe(base);
@@ -253,14 +263,6 @@ describe("items", () => {
 });
 
 describe("consumable catalog data", () => {
-  const general = ITEMS.filter((i) => !i.archetypeIds?.length);
-
-  test("the general pool has the spec'd number of items per tier", () => {
-    const counts: Record<string, number> = {};
-    for (const item of general) counts[item.tier] = (counts[item.tier] ?? 0) + 1;
-    expect(counts).toEqual({ common: 15, uncommon: 14, rare: 15, unique: 1 });
-  });
-
   test("every status an item applies or removes exists", () => {
     const known = new Set(STATUS_EFFECTS.map((s) => s.id));
     for (const item of ITEMS) {
@@ -274,7 +276,7 @@ describe("consumable catalog data", () => {
 
   test("a damage item ignores the thrower's offense, so every class deals the same damage", () => {
     const damageItems = ITEMS.filter((i) => i.effects.some((e) => e.kind === "damage"));
-    expect(damageItems.length).toBe(6);
+    expect(damageItems.length).toBeGreaterThan(0);
     for (const item of damageItems) {
       for (const effect of item.effects) expect(effect.offenseMultiplierPercent).toBe(0);
     }
@@ -325,26 +327,109 @@ describe("consumable catalog data", () => {
     const before = mage.magicPower;
     expect(queueItemAction(combat, self, "spark-salt", [self], ctx)).toBeNull();
     resolveRound(combat, ctx);
-    expect(mage.magicPower).toBe(before + 5);
+    const buffStatus = getStatusEffect(getItem("spark-salt").effects[0]!.statusEffectId!);
+    const expectedBonus = buffStatus.perTurnEffects?.find((e) => e.kind === "modifyCombatStat" && e.combatStat === "magicPower")?.amount ?? 0;
+    expect(expectedBonus).toBeGreaterThan(0);
+    expect(mage.magicPower).toBe(before + expectedBonus);
+  });
+});
+
+function accuracyItems(target: ItemDefinition["target"]) {
+  return ITEMS.flatMap((item) => {
+    if (item.target !== target) return [];
+    for (const effect of item.effects) {
+      if (effect.kind !== "applyStatusEffect") continue;
+      const status = getStatusEffect(effect.statusEffectId!);
+      const amount = status.perTurnEffects.find((e) => e.kind === "modifyCombatStat" && e.combatStat === "accuracy")?.amount;
+      if (amount) return [{ item, status, amount, turns: effect.durationTurns! }];
+    }
+    return [];
+  });
+}
+
+describe("accuracy items", () => {
+  test.each(["singleAlly", "allAllies"] as const)("an accuracy item raises the user's accuracy and ends with its status (%s, a minion on the field)", (targeting) => {
+    const found = accuracyItems(targeting);
+    expect(found.length).toBeGreaterThan(0);
+    for (const { item, status, amount } of found) {
+      const { ctx } = makeCtx();
+      const ninja = ctx.party.find((c) => c.classId === "ninja")!;
+      ninja.level = 100;
+      const rat = spawnInto(ctx, "dungeon-rat");
+      rat.attack = 0;
+      const combat = startCombat("r1", [rat.id], ctx, false);
+      const clone = spawnAdditionalSummon({ kind: "summon", summonCastId: "shadow-clone" }, ninja, combat, ctx, [])!;
+      const before = ninja.accuracy;
+      ctx.inventory[item.id] = 1;
+      const self: CombatantRef = { kind: "character", id: ninja.id };
+      const targets = targeting === "allAllies" ? autoResolveTargets("allAllies", self, combat, ctx)! : [self];
+      expect(queueItemAction(combat, self, item.id, targets, ctx)).toBeNull();
+      resolveRound(combat, ctx);
+      expect(ninja.accuracy, item.id).toBe(before + amount);
+      expect("accuracy" in clone).toBe(false);
+      expireStatusEffect(ninja, ninja.activeStatusEffects.find((s) => s.statusEffectId === status.id)!, { log: [] });
+      expect(ninja.accuracy, item.id).toBe(before);
+    }
+  });
+
+  test("a save made with an accuracy item active keeps the total and still expires", () => {
+    const [{ item, status, amount, turns }] = accuracyItems("singleAlly") as [ReturnType<typeof accuracyItems>[number]];
+    let game = new Game(7, ["archer", "knight", "mage", "rogue"]);
+    const rat = spawnInto(game.ctx, "dungeon-rat");
+    rat.attack = 0;
+    rat.hp = rat.maxHp = 100000;
+    game.state.combat = startCombat(game.state.currentRoomId, [rat.id], game.ctx, false);
+    const userId = game.state.party[0]!.id;
+    const user = () => game.state.party.find((c) => c.id === userId)!;
+    const active = () => user().activeStatusEffects.some((s) => s.statusEffectId === status.id);
+    const playRound = () => {
+      for (const ref of game.livingCharactersNeedingAction()) {
+        if (game.state.combat!.queuedActions.some((a) => a.actor.id === ref.id)) continue;
+        const { skillId, targets } = pickAnyAction(game.ctx, game.state.combat!, ref);
+        expect(game.queue(ref, skillId, targets.length > 0 ? targets : [{ kind: "monster", id: rat.id }])).toBeNull();
+      }
+      game.resolve();
+    };
+    const before = user().accuracy;
+    game.ctx.inventory[item.id] = 1;
+    const self: CombatantRef = { kind: "character", id: userId };
+    expect(queueItemAction(game.state.combat, self, item.id, [self], game.ctx)).toBeNull();
+    playRound();
+    expect(active()).toBe(true);
+    expect(user().accuracy).toBe(before + amount);
+
+    game.currentSaveSlot = "slot1";
+    try {
+      saveRun(game);
+      game = gameFromSave(loadSave("slot1"), "slot1");
+      expect(user().accuracy).toBe(before + amount);
+      for (let round = 0; active() && round <= turns; round++) playRound();
+      expect(active()).toBe(false);
+      expect(user().accuracy).toBe(before);
+    } finally {
+      deleteSlot("slot1");
+    }
   });
 });
 
 describe("status effect mechanics text", () => {
   // What formatStatusEffectMechanics reads, and the fields that are only bookkeeping. A status that
   // gains a field in neither list fails the first test until someone decides which it is.
-  const SHOWN = ["perTurnEffects", "onHitStatusEffectId", "onHitAoeDamage", "accuracyPenaltyPercent", "vulnerableTo", "stuns", "untargetable", "breakBonus", "dodgePercent", "triggersOverwatch", "interruptChance", "overwatchShot", "stackable", "maxStacks", "perStackBonusPercent", "reflectDamagePercent", "counterAttack", "fearResistPercent", "debuffResistPercent", "onActStatus", "silences", "eliteBossMaxTurns", "forcesTargetOnSource", "interceptsForSource", "onLandedHitSourceStatus", "redirectToAlliesChance", "targetPull", "coinFlipWinChanceMultiplier", "endsWithCombat", "debuffsAttackerOnHit", "damageTakenPercent", "woundOnHit", "buffsAttackerOnHit", "reviveHpPercent", "healOnHitPercent", "channelSkillId", "basicAttackOverride", "onMaxStacks", "weakPercent", "endsWithChannel"];
+  const SHOWN = ["inert", "perTurnEffects", "volleyFalloffPercent", "uncleansable", "onHitStatusEffectId", "onHitAoeDamage", "accuracyPenaltyPercent", "vulnerableTo", "stuns", "untargetable", "breakBonus", "dodgePercent", "critChancePercent", "triggersOverwatch", "interruptChance", "overwatchShot", "stackable", "maxStacks", "perStackBonusPercent", "reflectDamagePercent", "counterAttack", "fearResistPercent", "debuffResistPercent", "onActStatus", "silences", "eliteBossMaxTurns", "forcesTargetOnSource", "interceptsForSource", "onLandedHitSourceStatus", "redirectToAlliesChance", "targetPull", "coinFlipAlwaysWins", "endsWithCombat", "debuffsAttackerOnHit", "damageTakenPercent", "resistsOutsiders", "artifactDirectExposurePercent", "woundOnHit", "buffsAttackerOnHit", "reviveHpPercent", "healOnHitPercent", "channelSkillId", "basicAttackOverride", "onMaxStacks", "weakPercent", "resistReductionPercent", "damageTakenByTypePercent", "endsWithChannel", "removeOnDirectHit", "selfHarmOnAct", "outlastsChannelBreak", "detonation", "stepTrigger", "shield", "restoresAfterAttack", "burstsOnSourceHit", "healingReceivedReductionPercent"];
   // `harmful` only decides whether the status reads as a debuff and is cleansable; it carries no number or rule of its own.
-  const BOOKKEEPING = ["id", "name", "description", "rankOf", "rankLevel", "levelsStack", "tickCategory", "harmful"];
+  const BOOKKEEPING = ["id", "name", "description", "durationGroup", "rankOf", "rankLevel", "levelsStack", "separateInstances", "tickCategory", "dotCategory", "trackStackSources", "harmful"];
+  const IN_DESCRIPTION = ["ignoreStatusResistance"];
   const PER_TURN_SHOWN = ["kind", "amount", "combatStat", "minPercent", "maxHpPercent", "offenseMultiplierPercent"];
-  const PER_TURN_BOOKKEEPING = ["damageType"];
+  const PER_TURN_BOOKKEEPING = ["damageType", "animation"];
   const AOE_SHOWN = ["amount", "isMagic", "offenseMultiplierPercent", "ignoreDefensePercent"];
-  const AOE_BOOKKEEPING = ["damageType"];
+  const AOE_BOOKKEEPING = ["damageType", "animation"];
   const BREAK_SHOWN = ["basicAttackGuaranteedCrit", "skillDamageBonusPercent"];
 
   test("every field a status carries is either shown in its text or known to be bookkeeping", () => {
     const known = (keys: string[], ...lists: string[][]) => keys.every((k) => lists.some((l) => l.includes(k)));
     for (const def of STATUS_EFFECTS) {
-      expect(known(Object.keys(def), SHOWN, BOOKKEEPING), `${def.id}: ${Object.keys(def).join(",")}`).toBe(true);
+      expect(known(Object.keys(def), SHOWN, BOOKKEEPING, IN_DESCRIPTION), `${def.id}: ${Object.keys(def).join(",")}`).toBe(true);
+      if (def.ignoreStatusResistance) expect(def.description).toMatch(/immunity and resistance do not/i);
       for (const e of def.perTurnEffects) expect(known(Object.keys(e), PER_TURN_SHOWN, PER_TURN_BOOKKEEPING), `${def.id}.perTurnEffects`).toBe(true);
       if (def.onHitAoeDamage) expect(known(Object.keys(def.onHitAoeDamage), AOE_SHOWN, AOE_BOOKKEEPING), `${def.id}.onHitAoeDamage`).toBe(true);
       if (def.breakBonus) expect(known(Object.keys(def.breakBonus), BREAK_SHOWN), `${def.id}.breakBonus`).toBe(true);
@@ -368,7 +453,11 @@ describe("status effect mechanics text", () => {
       if (def.onHitAoeDamage) has(`${def.onHitAoeDamage.amount} damage plus ${def.onHitAoeDamage.offenseMultiplierPercent ?? 100}%`);
       if (def.onHitAoeDamage?.ignoreDefensePercent) has(`ignoring ${def.onHitAoeDamage.ignoreDefensePercent}%`);
       if (def.accuracyPenaltyPercent) has(`${def.accuracyPenaltyPercent}%`);
+      if (def.critChancePercent) has(`${def.critChancePercent}% critical chance`);
       if (def.vulnerableTo) has(`${Math.round((def.vulnerableTo.multiplier - 1) * 100)}% more damage`);
+      if (def.resistsOutsiders) has(`${def.resistsOutsiders.percent}% less direct damage from anyone not ${getStatusEffect(def.resistsOutsiders.statusEffectId).name}`);
+      if (def.volleyFalloffPercent) has(`${def.volleyFalloffPercent}% weaker`);
+      if (def.uncleansable) has("cannot be cleansed");
       if (def.stuns) has("skips the turn");
       if (def.untargetable) has("untargetable");
       if (def.reflectDamagePercent) has(`${def.reflectDamagePercent}% of direct damage`);

@@ -5,7 +5,13 @@ import { applyArtifactReflectDamage } from "../src/engine/combatHooks";
 import { resolveSkillEffect } from "../src/engine/resolver";
 import { getArchetype, getBossTelegraph, getMonsterSkill, spawnMonster } from "../src/data/monsters";
 import type { Character, Monster } from "../src/types";
-import { makeCtx, withoutDamageRolls } from "./helpers";
+import { artifactFixtures, makeCtx, withoutDamageRolls, pinData } from "./helpers";
+import { getForm } from "../src/data/forms";
+
+pinData(
+  [getForm("own-shape"), { statPercent: { maxHp: 100 } }],
+  [getForm("on-foot"), { statPercent: { maxHp: 100 } }],
+);
 
 withoutDamageRolls();
 
@@ -134,7 +140,7 @@ describe("the Founder's three HP bars", () => {
   test("an artifact reflect that would empty a bar moves him to the next bar instead of killing him", () => {
     const { ctx, founder } = founderFight();
     const bearer = ctx.party[0]!;
-    bearer.equippedArtifactIds = ["thorned-armor"];
+    bearer.equippedAbilityId = "thornhide";
     applyArtifactReflectDamage(bearer, founder, 1e9, []);
     expect(founder.hp).toBeGreaterThan(0);
     expect(founder.barIndex).toBe(1);

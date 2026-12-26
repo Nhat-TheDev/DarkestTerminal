@@ -93,9 +93,9 @@ describe("elite/boss skill rules", () => {
 
   test("guard-only archetypes keep their Monster Balance Points in the elite/boss band", () => {
     for (const a of MONSTER_ARCHETYPES.filter((m) => m.roles.includes("elite") && !m.roles.includes("normal") && !m.finalBoss)) {
-      const points = monsterBalancePoints({ attack: a.baseAttack, defense: a.baseDefense, hp: a.baseHp, speed: a.baseSpeed });
-      expect(points, a.id).toBeGreaterThanOrEqual(23);
-      expect(points, a.id).toBeLessThanOrEqual(25);
+      const points = monsterBalancePoints({ attack: a.baseAttack, defense: a.baseDefense, hp: a.baseHp, speed: a.baseSpeed, accuracy: a.baseAccuracy });
+      expect(points, a.id).toBeGreaterThanOrEqual(23.9);
+      expect(points, a.id).toBeLessThanOrEqual(25.9);
     }
   });
 });

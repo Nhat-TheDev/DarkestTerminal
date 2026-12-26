@@ -1,18 +1,18 @@
-import type { Character, CombatantRef, SkillDefinition, ItemDefinition, Id, CommandOrder } from "../types";
-import { getSkill, getEffectiveSkill } from "../data/classes";
+import type { ArtifactInstance, ForgeRequest, Character, CombatantRef, SkillDefinition, ItemDefinition, Id, CommandOrder, DiceCommand } from "../types";
+import { getSkill, getEffectiveSkill, getClass, activeFormId, skillInForm, basicAttackUpgrade, rankTokenCost } from "../data/classes";
+import { getStatusEffect, statusDisplayName } from "../data/statusEffects";
 import { getItem } from "../data/items";
 import { withBasicAttackOverride } from "../engine/combat";
 import { getEvent } from "../data/events";
 
 export type PickTargetSource =
-  | { kind: "skill"; skill: SkillDefinition }
+  | { kind: "skill"; skill: SkillDefinition; upgraded?: boolean; summonCastId?: Id; diceCommand?: DiceCommand }
   | { kind: "item"; item: ItemDefinition }
   /** A Command cast: `skill` is the minion skill as the caster casts it (`commandedSkill`), `commandSkillId` the Command itself. */
   | { kind: "command"; skill: SkillDefinition; commandSkillId: Id; order: CommandOrder };
 
 export type ItemDetailOrigin = { kind: "combat"; actorRef: CombatantRef } | { kind: "outOfCombat" };
 
-export type ArtifactDetailOrigin = { kind: "owned"; characterId: Id };
 
 export type RewardEntry = { kind: "item"; id: Id; qty: number } | { kind: "artifact"; id: Id } | { kind: "ability"; id: Id };
 
@@ -22,6 +22,8 @@ export type HpGambleKind = "hpGamble" | "rescueGamble";
 export type UiState =
   | { kind: "room" }
   | { kind: "rest" }
+  | { kind: "temple" }
+  | { kind: "templeDonors"; selectedIds: Id[] }
   | { kind: "runnerNotice" }
   | { kind: "runnerShop" }
   | { kind: "runnerSell" }
@@ -30,7 +32,8 @@ export type UiState =
   | { kind: "pickSkill"; actorRef: CombatantRef }
   | { kind: "pickItemInCombat"; actorRef: CombatantRef }
   | { kind: "pickTarget"; actorRef: CombatantRef; source: PickTargetSource; candidates: CombatantRef[] }
-  | { kind: "skillDetail"; actorRef: CombatantRef; skill: SkillDefinition }
+  | { kind: "skillDetail"; actorRef: CombatantRef; skill: SkillDefinition; upgraded?: boolean; summonCastId?: Id; diceCommand?: DiceCommand }
+  | { kind: "pickForm"; actorRef: CombatantRef; skill: SkillDefinition }
   | { kind: "pickCommandMinion"; actorRef: CombatantRef; skill: SkillDefinition }
   | { kind: "pickCommandSkill"; actorRef: CombatantRef; skill: SkillDefinition; summonId: Id }
   | { kind: "roundResolved" }
@@ -38,7 +41,7 @@ export type UiState =
   | { kind: "pickItemOutOfCombat" }
   | { kind: "itemDetail"; item: ItemDefinition; origin: ItemDetailOrigin }
   | { kind: "artifactMenu" }
-  | { kind: "artifactDetail"; artifactId: Id; origin: ArtifactDetailOrigin }
+  | { kind: "artifactDetail"; instanceId: string }
   | { kind: "artifactDecision" }
   | { kind: "artifactDecisionPickCharacter" }
   | { kind: "artifactDecisionPickReplace"; characterId: Id }
@@ -46,6 +49,10 @@ export type UiState =
   | { kind: "fullLog"; previous: UiState }
   | { kind: "roomReward"; entries: RewardEntry[]; viewing: RewardEntry | null }
   | { kind: "campPrompt" }
+  | { kind: "forgeTarget" }
+  | { kind: "forgePayment"; targetInstanceId: string }
+  | { kind: "forgePreview"; request: ForgeRequest }
+  | { kind: "forgeResult" }
   | { kind: "eventInstantReward" }
   | { kind: "eventArtifactShop"; viewingOfferIndex: number | null }
   | { kind: "eventCursedOffer" }
@@ -57,7 +64,8 @@ export type UiState =
   | { kind: "eventFortuneExchange" }
   | { kind: "eventFortuneExchangePickArtifact" }
   | { kind: "eventCombatReward" }
-  | { kind: "eventReflection" }
+  | { kind: "eventExit" }
+  | { kind: "choiceNarration" }
   | { kind: "campReflection" }
   | { kind: "floorMilestone" }
   | { kind: "memoryIntro" }
@@ -108,15 +116,30 @@ export function buildRewardEntries(drops: { itemIds: Id[]; artifactIds: Id[]; ab
   return entries;
 }
 
-export function ownedArtifactEntries(party: Character[]): { character: Character; artifactId: Id }[] {
-  return party.flatMap((character) => character.equippedArtifactIds.map((artifactId) => ({ character, artifactId })));
+export function ownedArtifactEntries(party: Character[]): { character: Character; instance: ArtifactInstance }[] {
+  return party.flatMap((character) => character.equippedArtifacts.map((instance) => ({ character, instance })));
 }
 
 export function skillEntries(actor: Character): SkillDefinition[] {
-  return actor.unlockedSkillIds.map((id) => {
-    const skill = getEffectiveSkill(getSkill(id), actor.level);
-    return skill.slot === 0 ? withBasicAttackOverride(skill, actor) : skill;
-  });
+  const form = activeFormId(actor);
+  return actor.unlockedSkillIds
+    .map((id) => getEffectiveSkill(getSkill(id), actor.level))
+    .filter((skill) => skillInForm(skill, form))
+    .map((skill) => (skill.slot === 0 ? withBasicAttackOverride(skill, actor) : skill));
+}
+
+/** The actor's class `rankTokens` status: its name, the stacks held and the most it can hold; null for a class without one. */
+export function rankTokenStacks(actor: Character): { name: string; held: number; max: number } | null {
+  const tokens = getClass(actor.classId).passiveSkill.rankTokens;
+  if (!tokens) return null;
+  const active = actor.activeStatusEffects.find((s) => s.statusEffectId === tokens.statusEffectId);
+  const def = getStatusEffect(tokens.statusEffectId);
+  return { name: statusDisplayName(def), held: active ? active.stacks ?? 1 : 0, max: def.maxStacks ?? 1 };
+}
+
+/** A basic attack needs an authored upgrade on its active override. */
+export function canUpgradeSkill(actor: Character, skill: SkillDefinition): boolean {
+  return (rankTokenStacks(actor)?.held ?? 0) >= rankTokenCost(actor, skill) && (skill.slot !== 0 || (basicAttackUpgrade(actor) !== undefined && (actor.cooldownsRemaining[skill.id] ?? 0) <= 0));
 }
 
 export function eventUiState(eventId: Id): UiState {

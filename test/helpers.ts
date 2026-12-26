@@ -1,18 +1,29 @@
 import { afterAll, beforeAll } from "bun:test";
-import { BALANCE } from "../src/data/balanceConfig";
+import { BALANCE, type AccuracyConfig } from "../src/data/balanceConfig";
 import { CLASSES, getSkill } from "../src/data/classes";
 import { createFloor } from "../src/data/floor";
 import { createCharacter } from "../src/engine/party";
 import { Rng } from "../src/engine/rng";
 import { getActorByRef, startCombat, autoResolveTargets, livingMonsterRefs, livingCharacterRefs, queueAction, resolveRound, isCombatOver, type EngineContext } from "../src/engine/combat";
 import { spawnMonster, MONSTER_ARCHETYPES, MONSTER_SKILLS } from "../src/data/monsters";
-import type { Character, CombatantRef } from "../src/types";
+import type { ArtifactInstance, Character, CombatantRef, Id } from "../src/types";
+
+let artifactFixtureSequence = 0;
+
+export function artifactFixtures(...artifactIds: Id[]): ArtifactInstance[] {
+  return artifactIds.map((artifactId) => ({ instanceId: `fixture-artifact:${++artifactFixtureSequence}`, artifactId, grade: 0 }));
+}
+
+export function artifactFixtureId(party: Character[], artifactId: Id): string {
+  return party.flatMap((character) => character.equippedArtifacts)
+    .find((artifact) => artifact.artifactId === artifactId)?.instanceId ?? `missing-fixture:${artifactId}`;
+}
 
 export function makeCtx(seed = 1) {
   const rng = new Rng(seed);
   const { floor, monsters } = createFloor(rng);
   const party = CLASSES.map((cls, i) => createCharacter(`p${i + 1}`, cls.name, cls));
-  const ctx: EngineContext = { party, monsters, summons: [], rng, inventory: {} };
+  const ctx: EngineContext = { party, monsters, summons: [], rng, inventory: {}, faith: BALANCE.faith.initial };
   return { ctx, floor, monsters, party };
 }
 
@@ -38,6 +49,41 @@ export function pickAnyAction(
   return { skillId: skill.id, targets };
 }
 
+/** A data record and the values it takes for a while, nested the way the record is. */
+export type Mock = [record: object, values: object];
+
+function mockData(record: object, values: object, undo: (() => void)[]): void {
+  const target = record as Record<string, unknown>;
+  for (const [key, value] of Object.entries(values)) {
+    const old = target[key];
+    if (old === undefined) throw new Error(`No "${key}" to mock`);
+    if (typeof value === "object" && value !== null) {
+      mockData(old as object, value, undo);
+      continue;
+    }
+    undo.push(() => (target[key] = old));
+    target[key] = value;
+  }
+}
+
+/** Puts every mock in place and returns what takes them back. */
+export function mockAll(mocks: Mock[]): () => void {
+  const undo: (() => void)[] = [];
+  const restore = () => undo.splice(0).reverse().forEach((step) => step());
+  try {
+    for (const [record, values] of mocks) mockData(record, values, undo);
+  } catch (error) {
+    restore();
+    throw error;
+  }
+  return restore;
+}
+
+/** The numbers a test file is written for, held from this call until the file ends, so a rebalance leaves its expected values alone. */
+export function pinData(...mocks: Mock[]): void {
+  afterAll(mockAll(mocks));
+}
+
 export function pinCombatBalance(values: Partial<typeof BALANCE.combat>): void {
   const saved: Partial<typeof BALANCE.combat> = {};
   beforeAll(() => {
@@ -46,6 +92,12 @@ export function pinCombatBalance(values: Partial<typeof BALANCE.combat>): void {
   });
   afterAll(() => {
     Object.assign(BALANCE.combat, saved);
+  });
+}
+
+export function pinAccuracy(over: Partial<AccuracyConfig> = {}): void {
+  pinCombatBalance({
+    accuracy: { baseHitPercent: 99, floorHitPercent: 90, neutralBand: 3, floorGap: 20, certainHitGap: 8, debuffThreshold: 10, debuffPercentPerPoint: 0.8, ...over },
   });
 }
 
@@ -90,4 +142,15 @@ export function withFixture(skills: any[], archetypeOver: any, body: () => void)
     for (const x of skills) MONSTER_SKILLS.splice(MONSTER_SKILLS.findIndex((y) => y.id === x.id), 1);
     MONSTER_ARCHETYPES.splice(MONSTER_ARCHETYPES.findIndex((a) => a.id === "fixture-boss"), 1);
   }
+}
+
+/** The Faith at which `faithFearMultiplier` is 1, so fear numbers read as the base config. */
+export const NEUTRAL_FAITH = (100 * (BALANCE.faith.fearGainMultiplierAtZero - 1)) / (BALANCE.faith.fearGainMultiplierAtZero - BALANCE.faith.fearGainMultiplierAtFull);
+
+/** A record without its numbers, at any depth: what is left says what it does, not how much. */
+export function withoutNumbers(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutNumbers);
+  if (typeof value !== "object" || value === null) return value;
+  const kept = Object.entries(value).filter(([, v]) => typeof v !== "number").map(([k, v]) => [k, withoutNumbers(v)] as const);
+  return Object.fromEntries(kept.filter(([, v]) => typeof v !== "object" || v === null || Object.keys(v).length > 0));
 }

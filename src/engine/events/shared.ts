@@ -1,13 +1,20 @@
+import { findEquippedArtifact } from "../artifactInstances";
 import type { Character, EventDefinition, EventKind, GameState, Id, Room } from "../../types";
 import type { PartyActionError } from "../party";
 import type { EngineContext } from "../combat";
 import { t } from "../../data/strings";
-import { getRoom } from "../dungeon";
+import { applyRoomCompletionSatiety, getRoom } from "../dungeon";
 import { escalationThreshold, getEvent } from "../../data/events";
 import { BALANCE } from "../../data/balanceConfig";
+import { isInert } from "../../data/statusEffects";
 import { LORE_EXPOSURE_EVENT_IDS } from "../../data/loreExposure";
 
+export function eventParticipants(state: GameState): Character[] {
+  return state.party.filter((c) => c.isAlive && !isInert(c));
+}
+
 export function payHpPercent(character: Character, percent: number): number | null {
+  if (!character.isAlive || isInert(character)) return null;
   const cost = Math.floor((character.maxHp * percent) / 100);
   if (cost >= character.hp) return null;
   character.hp -= cost;
@@ -20,6 +27,12 @@ export function recordEventOutcome(state: GameState, outcome: string): void {
   if (eventId) state.eventOutcomes[eventId] = outcome;
 }
 
+/** Refuses an action unless the current room is an uncleared event of `kind`, so a paid choice can't be taken twice. */
+export function openEventOfKindError(state: GameState, kind: EventKind): PartyActionError | null {
+  const room = getRoom(state.floor, state.currentRoomId);
+  return room.cleared || !room.rolledEventId || getEvent(room.rolledEventId).kind !== kind ? { reason: t("errors.nothingToDecide") } : null;
+}
+
 /** The pending offer state, only while it belongs to an event of `kind`. */
 export function activeEventOfKind(state: GameState, kind: EventKind): NonNullable<GameState["activeEvent"]> | null {
   const active = state.activeEvent;
@@ -28,6 +41,7 @@ export function activeEventOfKind(state: GameState, kind: EventKind): NonNullabl
 
 export function closeEvent(state: GameState): void {
   const room = getRoom(state.floor, state.currentRoomId);
+  if (!room.cleared && room.pendingCompletionSatietyDrain !== undefined) applyRoomCompletionSatiety(state, room);
   room.cleared = true;
   state.activeEvent = null;
   // Marked only once the visit closes: the events screen re-derives alreadyMet on every re-render, so
@@ -52,21 +66,30 @@ export function closeEvent(state: GameState): void {
   }
 }
 
+/** Leaving without engaging. The run-wide outcome tag can still hold an earlier visit's engagement, so the exit skips a reflection that needs one. */
+export function leaveEvent(state: GameState): void {
+  const eventId = getRoom(state.floor, state.currentRoomId).rolledEventId;
+  closeEvent(state);
+  if (eventId && getEvent(eventId).reflectionRequiresOutcome) state.pendingEventExit = { eventId, withReflection: false };
+}
+
 /**
- * Safe to call after any event action: until the room is cleared it no-ops and draws no rng.
+ * Safe to call after any event action: until the room is cleared it no-ops and draws no rng. Every cleared event room ends on the exit scene.
  * `discard` (a journal scene took the reflection's place) still draws the roll, so the run's rng stream doesn't depend on the journal.
  */
-export function maybeTriggerReflection(state: GameState, ctx: EngineContext, discard = false): void {
-  if (state.pendingReflection) return;
+export function armEventExit(state: GameState, ctx: EngineContext, discard = false): void {
+  if (state.pendingEventExit) return;
   const room = getRoom(state.floor, state.currentRoomId);
   if (!room.cleared || !room.rolledEventId) return;
   const event = getEvent(room.rolledEventId);
+  let withReflection = false;
   // A reflection may describe the event's core action; `reflectionRequiresOutcome` skips it when the party merely left.
-  if (!event.reflection) return;
-  if (event.reflectionRequiresOutcome && state.eventOutcomes[event.id] !== event.reflectionRequiresOutcome) return;
-  const alreadySeen = event.id in state.eventReflectionStances;
-  const chance = alreadySeen ? BALANCE.events.reflectionRepeatChance : 1;
-  if (ctx.rng.chance(chance) && !discard) state.pendingReflection = { eventId: event.id };
+  if (event.reflection && !(event.reflectionRequiresOutcome && state.eventOutcomes[event.id] !== event.reflectionRequiresOutcome)) {
+    const alreadySeen = event.id in state.eventReflectionStances;
+    const chance = alreadySeen ? BALANCE.events.reflectionRepeatChance : 1;
+    withReflection = ctx.rng.chance(chance) && !discard;
+  }
+  state.pendingEventExit = { eventId: event.id, withReflection };
 }
 
 /** How far an event's `escalation` has gone: 0 below its first threshold; tiers 2 and 3 also need their floor depth. Counters never reset, so no room-level flag is needed. */
@@ -94,10 +117,11 @@ export function pickReflectionPrompt(state: GameState, room: Room, event: EventD
 }
 
 export function findPartyMemberOrError(state: GameState, characterId: Id): Character | PartyActionError {
-  const character = state.party.find((c) => c.id === characterId);
+  const character = eventParticipants(state).find((c) => c.id === characterId);
   return character ?? { reason: t("errors.characterNotFound") };
 }
 
-export function findArtifactOwner(state: GameState, artifactId: Id): Character | undefined {
-  return state.party.find((c) => c.equippedArtifactIds.includes(artifactId));
+export function findArtifactOwner(state: GameState, instanceId: Id) {
+  const equipped = findEquippedArtifact(state, instanceId);
+  return equipped && eventParticipants(state).includes(equipped.owner) ? equipped : null;
 }

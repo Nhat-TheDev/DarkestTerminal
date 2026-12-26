@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createTestRenderer } from "@opentui/core/testing";
 import { App } from "../src/ui/app";
 import { Game } from "../src/engine/game";
-import { CLASSES } from "../src/data/classes";
+import { CLASSES, getClass } from "../src/data/classes";
 import { getRoom } from "../src/engine/dungeon";
 import { applySkillEffects, getActorByRef, snapshotCombatants, startCombat } from "../src/engine/combat";
 import { runInSession } from "../src/engine/logSession";
@@ -13,6 +13,12 @@ import { monsterStyle } from "../src/ui/layout";
 import { t } from "../src/data/strings";
 import { gameFromSave, loadSave } from "../src/engine/save";
 import type { Id, Monster, SkillDefinition, Summon } from "../src/types";
+import { pinData } from "./helpers";
+
+pinData(
+  [getClass("mage"), { baseMaxHp: 75 }],
+  [getClass("rogue").passiveSkill, { ranks: { 0: { swiftVenomChancePercent: 50 } } }],
+);
 
 const PARTY = CLASSES.slice(0, 4).map((c) => c.id);
 const count = (frame: string, glyph: string) => frame.split(glyph).length - 1;
@@ -76,7 +82,8 @@ describe("battlefield and log stay in step", () => {
       const fearing = new Set(fight.app.debugFearBeat ? (focus?.fearChangedIds ?? []).filter((id) => (fight.app.debugFocusFearDeltas.get(id) ?? 0) > 0) : []);
       const shown = (ids: Id[]) => ids.filter((id) => !fearing.has(id));
       expect(count(frame, FOCUS_GLYPH.shield)).toBe(shown(focus?.attackedIds ?? []).length);
-      expect(count(frame, FOCUS_GLYPH.debuff)).toBe(new Set(shown([...(focus?.debuffedIds ?? []), ...(focus?.buffLostIds ?? [])])).size);
+      const aimed = (focus?.debuffedIds ?? []).filter((id) => !focus!.attackedIds.includes(id));
+      expect(count(frame, FOCUS_GLYPH.debuff)).toBe(new Set(shown([...aimed, ...(focus?.debuffLandedIds ?? []), ...(focus?.buffLostIds ?? [])])).size);
       for (const id of fearing) expect(frame).toContain(`${FOCUS_GLYPH.fear} +${fight.app.debugFocusFearDeltas.get(id)}`);
       fight.app.tickReveal();
       await fight.renderOnce();
@@ -141,7 +148,8 @@ describe("battlefield and log stay in step", () => {
   }, 30000);
 
   test("a session changes HP only at its impact, and then shows each attacked unit's drop next to its icon", async () => {
-    const fight = await openFight({ goblinAttack: 40 });
+    // Low enough that no one dies: an overkill blow shows its full amount, not the HP it took.
+    const fight = await openFight({ goblinAttack: 30 });
     await playRound(fight);
     let held = fight.app.debugDisplaySnapshot;
     let lastFocus = fight.app.debugFocus;
@@ -157,7 +165,7 @@ describe("battlefield and log stay in step", () => {
       const frame = fight.captureCharFrame();
       if (focus && fight.app.debugRevealHolding) {
         expect(fight.app.debugDisplaySnapshot).toBe(held);
-        expect(frame).not.toMatch(/⛨ -\d/);
+        expect(frame).not.toMatch(/⛨▼? -\d/);
       } else if (focus) {
         for (const id of focus.attackedIds) {
           const fearGain = fight.app.debugFocusFearDeltas.get(id) ?? 0;
@@ -169,7 +177,7 @@ describe("battlefield and log stay in step", () => {
           const delta = fight.app.debugFocusDeltas.get(id);
           if (delta !== undefined && delta < 0) {
             impacts++;
-            expect(frame).toContain(`${FOCUS_GLYPH.shield} -${-delta}`);
+            expect(frame).toContain(`${FOCUS_GLYPH.shield}${focus.debuffLandedIds.includes(id) ? FOCUS_GLYPH.debuff : ""} -${-delta}`);
           }
         }
       }
@@ -646,13 +654,29 @@ describe("run log screen", () => {
     expect(fight.app.debugRunLog.length).toBe(before);
   }, 30000);
 
-  test("keeps the latest 500 entries of the run, across rooms", async () => {
-    const fight = await openFight();
-    for (let i = 0; i < 600; i++) fight.app.pushToast(`entry ${i}`);
-    fight.app.tickReveal(); // the first tick renders, which queues the toasts
-    for (let i = 0; i < 1000 && fight.app.debugRevealActive; i++) fight.app.tickReveal();
-    expect(fight.app.debugRunLog).toHaveLength(500);
-    expect(fight.app.debugRunLog.at(-1)!.text).toBe("entry 599");
-    expect(fight.app.debugRunLog[0]!.text).toBe("entry 100");
+  test("keeps the latest 500 entries in order after skipping a reveal", async () => {
+    const { app, mockInput, renderOnce } = await openFight();
+    const entries = Array.from({ length: 600 }, (_, i) => `entry ${i}`);
+    for (const text of entries) app.pushToast(text);
+    app.tickReveal();
+    expect(app.debugRevealActive).toBe(true);
+    mockInput.pressKey("1");
+    await renderOnce();
+    expect(app.debugRevealActive).toBe(false);
+    expect(app.debugRunLog.map((entry) => entry.text)).toEqual(entries.slice(-500));
   }, 30000);
+
+  test("preserves run history across rooms while clearing the room log", async () => {
+    const { app, game } = await openFight();
+    game.state.combat = null;
+    app.pushToast("first room");
+    expect(app.debugRoomLog.at(-1)?.text).toBe("first room");
+    const next = game.connectedRoomChoices()[0]!;
+    next.cleared = true;
+    game.move(next.id);
+    expect(game.state.currentRoomId).toBe(next.id);
+    app.pushToast("second room");
+    expect(app.debugRoomLog.map((entry) => entry.text)).toEqual(["second room"]);
+    expect(app.debugRunLog.slice(-2).map((entry) => entry.text)).toEqual(["first room", "second room"]);
+  });
 });

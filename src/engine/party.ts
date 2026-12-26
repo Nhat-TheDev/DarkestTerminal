@@ -1,9 +1,12 @@
-import type { ActiveStatusEffect, Character, CharacterClass, CombatStat, GameState, Id } from "../types";
+import type { ActiveBoon, ActiveStatusEffect, BoonStat, Character, CharacterClass, CharacterForm, CombatStat, GameState, Id } from "../types";
 import { classGrowthBonus, levelForTotalExp } from "../data/levelGrowth";
 import { getClass, passiveRankDef } from "../data/classes";
-import { getArtifact } from "../data/artifacts";
-import { getStatusEffect } from "../data/statusEffects";
-import { artifactStatBoostSum, curseAggroBoostSum, abilityWidenedStatBoost } from "./artifacts";
+import { getReligion, religionOf } from "../data/religions";
+import { getArtifact, getArtifactAtGrade } from "../data/artifacts";
+import { getStatusEffect, isInert } from "../data/statusEffects";
+import { artifactStatBoostSum, curseAggroBoostSum } from "./artifacts";
+import { abilityWidenedStatBoost } from "./abilityEffects";
+import { createArtifactInstance } from "./artifactInstances";
 import { applyExhaustedMultiplier } from "./survival";
 import { t } from "../data/strings";
 import { BALANCE } from "../data/balanceConfig";
@@ -11,9 +14,9 @@ import { GROWTH_WEIGHTS } from "../data/growthWeights";
 
 export const MAX_EQUIPPED_ARTIFACTS = BALANCE.party.maxEquippedArtifacts;
 
-/** Sums the stored `appliedAmounts` (what `expireStatusEffect` will undo); the JSON `amount` is only a fallback for entries saved without them. */
-export function activeStatusCombatStatSum(actor: { activeStatusEffects: ActiveStatusEffect[] }, stat: CombatStat): number {
-  let sum = 0;
+/** What the worn form and every status add to the stat. Sums the stored `appliedAmounts` (what `expireStatusEffect` will undo); the JSON `amount` is only a fallback for entries saved without them. */
+export function activeStatusCombatStatSum(actor: { activeStatusEffects: ActiveStatusEffect[]; form?: CharacterForm }, stat: CombatStat): number {
+  let sum = (actor.form?.shape.statAmounts[stat] ?? 0) + (actor.form?.overlay?.statAmounts[stat] ?? 0);
   for (const active of actor.activeStatusEffects) {
     const applied = active.appliedAmounts?.[stat];
     if (applied !== undefined) {
@@ -77,18 +80,19 @@ export function createCharacter(id: string, name: string, cls: CharacterClass, l
     magicPower: stats.magicPower,
     aggro: cls.baseAggro,
     speed: cls.baseSpeed,
+    accuracy: cls.baseAccuracy,
     survival: { ...INITIAL_SURVIVAL_STATS },
     unlockedSkillIds: stats.unlockedSkillIds,
     activeStatusEffects: [],
     isAlive: true,
     usesRemainingThisCombat: {},
     cooldownsRemaining: {},
-    equippedArtifactIds: [],
+    equippedArtifacts: [],
     equippedAbilityId: null,
   };
 }
 
-export type CharacterStat = "maxHp" | "maxMp" | "attack" | "defense" | "magicPower" | "speed" | "aggro";
+export type CharacterStat = "maxHp" | "maxMp" | "attack" | "defense" | "magicPower" | "speed" | "accuracy" | "aggro";
 
 /** `total` is the sum of the parts; `base` is already scaled down while Exhausted. */
 export interface StatBreakdown {
@@ -97,19 +101,44 @@ export interface StatBreakdown {
   artifact: number;
   ability: number;
   passive: number;
+  boon: number;
   status: number;
   total: number;
 }
 
+const BOON_STAT_GROUP: Partial<Record<CharacterStat, BoonStat>> = { attack: "offense", magicPower: "offense", defense: "defense", speed: "speed" };
+
+export function boonMatches(character: Character, boon: ActiveBoon): boolean {
+  return religionOf(character).id === boon.religionId;
+}
+
+function boonStatPercent(character: Character, stat: CharacterStat, boon: ActiveBoon | null): number {
+  const group = BOON_STAT_GROUP[stat];
+  if (!group || !boon) return 0;
+  const config = BALANCE.temple.boon;
+  const matching = boonMatches(character, boon);
+  if (getReligion(boon.religionId).boon.emphasis === group) {
+    return matching ? config.matchingEmphasisPercent : config.emphasisPercent;
+  }
+  return matching ? config.matchingStatPercent : config.statPercent;
+}
+
 /** Exhausted scales the base of every stat but maxHp/maxMp. Knight's passive multiplies maxHp/defense after
- *  equipment; status deltas come last and flat, the way the resolver applies and undoes them. */
-export function characterStatBreakdown(character: Character, satiety: number): Record<CharacterStat, StatBreakdown> {
+ *  equipment, then the floor's boon; status deltas come last and flat, the way the resolver applies and undoes them. */
+export function characterStatBreakdown(character: Character, satiety: number, boon: ActiveBoon | null): Record<CharacterStat, StatBreakdown> {
   const cls = getClass(character.classId);
   const base = statsForLevel(cls, character.level);
-  const reference: Record<CharacterStat, number> = { ...base, speed: cls.baseSpeed, aggro: cls.baseAggro };
-  // `artifactStatBoostSum` folds the equipped Ability's shared effects in with the Artifacts', so the
-  // Ability's share is subtracted back out to tell the two apart.
+  const reference: Record<CharacterStat, number> = { ...base, speed: cls.baseSpeed, accuracy: cls.baseAccuracy, aggro: cls.baseAggro };
   const boost = artifactStatBoostSum(character, { ...base, speed: cls.baseSpeed });
+  for (const { artifactId, grade } of character.equippedArtifacts) {
+    for (const rule of getArtifactAtGrade(artifactId, grade).rules ?? []) {
+      const op = rule.operations[0];
+      if (op?.kind !== "statsAtSatiety" || satiety >= op.threshold) continue;
+      boost.attack += Math.round(base.attack * op.attackPercent / 100);
+      boost.magicPower += Math.round(base.magicPower * op.magicPowerPercent / 100);
+      boost.defense -= Math.round(base.defense * op.defensePenaltyPercent / 100);
+    }
+  }
   const passiveRank = passiveRankDef(cls.passiveSkill, character.level);
   const passivePercent: Partial<Record<CharacterStat, number>> = {
     maxHp: passiveRank?.maxHpPercent ?? 0,
@@ -120,13 +149,16 @@ export function characterStatBreakdown(character: Character, satiety: number): R
   const build = (stat: CharacterStat): StatBreakdown => {
     const scalesWithExhausted = stat !== "maxHp" && stat !== "maxMp";
     const statBase = scalesWithExhausted ? applyExhaustedMultiplier(reference[stat], satiety) : reference[stat];
-    const ability = abilityWidenedStatBoost(character, stat, reference[stat]);
-    const artifact = stat === "aggro" ? curseAggroBoostSum(character) : boost[stat] - ability;
+    const ability = stat === "accuracy" ? 0 : abilityWidenedStatBoost(character, stat, reference[stat]);
+    const artifact = stat === "aggro" ? curseAggroBoostSum(character) : boost[stat];
     const beforePassive = statBase + artifact + ability;
     const percent = passivePercent[stat] ?? 0;
     const passive = percent ? Math.round(beforePassive * (1 + percent / 100)) - beforePassive : 0;
+    const beforeBoon = beforePassive + passive;
+    const boonPercent = boonStatPercent(character, stat, boon);
+    const boonDelta = boonPercent ? Math.round(beforeBoon * (1 + boonPercent / 100)) - beforeBoon : 0;
     const status = stat === "maxMp" ? 0 : activeStatusCombatStatSum(character, stat);
-    return { base: statBase, isExhausted: scalesWithExhausted && isExhausted, artifact, ability, passive, status, total: beforePassive + passive + status };
+    return { base: statBase, isExhausted: scalesWithExhausted && isExhausted, artifact, ability, passive, boon: boonDelta, status, total: beforeBoon + boonDelta + status };
   };
   return {
     maxHp: build("maxHp"),
@@ -135,63 +167,67 @@ export function characterStatBreakdown(character: Character, satiety: number): R
     defense: build("defense"),
     magicPower: build("magicPower"),
     speed: build("speed"),
+    accuracy: build("accuracy"),
     aggro: build("aggro"),
   };
 }
 
-export function recomputeCharacterStats(character: Character, satiety: number): void {
-  const stats = characterStatBreakdown(character, satiety);
+export function recomputeCharacterStats(character: Character, satiety: number, boon: ActiveBoon | null): void {
+  character.activeStatusEffects = character.activeStatusEffects.filter((status) => !status.requiresArtifactId
+    || character.equippedArtifacts.some((instance) => instance.artifactId === status.requiresArtifactId));
+  const stats = characterStatBreakdown(character, satiety, boon);
   character.maxHp = stats.maxHp.total;
   character.maxMp = stats.maxMp.total;
   character.attack = stats.attack.total;
   character.defense = stats.defense.total;
   character.magicPower = stats.magicPower.total;
   character.speed = stats.speed.total;
+  character.accuracy = stats.accuracy.total;
   character.aggro = stats.aggro.total;
   character.hp = Math.min(character.hp, character.maxHp);
   character.mp = Math.min(character.mp, character.maxMp);
 }
 
-/** Call whenever `GameState.satiety` changes: Exhausted is party-wide. */
+/** Call whenever `GameState.satiety` or `GameState.boon` changes: both are party-wide. */
 export function recomputeAllPartyStats(state: GameState): void {
-  for (const c of state.party) recomputeCharacterStats(c, state.satiety);
+  for (const c of state.party) recomputeCharacterStats(c, state.satiety, state.boon);
 }
 
 /** Permanent: there is no pool to return it to. */
-export function removeArtifactFromCharacter(state: GameState, characterId: Id, artifactId: Id): PartyActionError | null {
+export function removeArtifactFromCharacter(state: GameState, characterId: Id, instanceId: string): PartyActionError | null {
   const character = state.party.find((c) => c.id === characterId);
   if (!character) return { reason: t("errors.characterNotFound") };
-  const idx = character.equippedArtifactIds.indexOf(artifactId);
+  const idx = character.equippedArtifacts.findIndex((artifact) => artifact.instanceId === instanceId);
   if (idx === -1) return { reason: t("errors.artifactNotEquippedOnCharacter") };
 
-  character.equippedArtifactIds.splice(idx, 1);
-  recomputeCharacterStats(character, state.satiety);
+  character.equippedArtifacts.splice(idx, 1);
+  recomputeCharacterStats(character, state.satiety, state.boon);
   return null;
 }
 
 export function grantArtifact(state: GameState, artifactId: Id, forceEquip = false): void {
-  state.pendingArtifactDecision = { artifactId, forceEquip: forceEquip || getArtifact(artifactId).isCursed === true };
+  state.pendingArtifactDecision = { artifact: createArtifactInstance(state, artifactId), forceEquip: forceEquip || getArtifact(artifactId).isCursed === true };
 }
 
 /** Decisions resolve one at a time, so Gambling Den's second jackpot artifact waits until this one is done. */
 function chainNextGrantIfAny(state: GameState): void {
-  if (!state.secondJackpotArtifactId) return;
-  const nextId = state.secondJackpotArtifactId;
-  state.secondJackpotArtifactId = null;
-  grantArtifact(state, nextId);
+  const artifact = state.secondJackpotArtifact;
+  if (!artifact) return;
+  state.secondJackpotArtifact = null;
+  state.pendingArtifactDecision = { artifact, forceEquip: getArtifact(artifact.artifactId).isCursed === true };
 }
 
 export function discardPendingArtifact(state: GameState): PartyActionError | null {
   const pending = state.pendingArtifactDecision;
   if (!pending) return { reason: t("errors.noPendingArtifactDecision") };
   if (pending.forceEquip) return { reason: t("errors.cannotDiscardForced") };
-  state.message = t("game.artifactDiscarded", { artifact: getArtifact(pending.artifactId).name });
+  state.message = t("game.artifactDiscarded", { artifact: getArtifact(pending.artifact.artifactId).name });
   state.pendingArtifactDecision = null;
   chainNextGrantIfAny(state);
   return null;
 }
 
-export function resolveArtifactEquip(state: GameState, characterId: Id, replaceArtifactId?: Id): PartyActionError | null {
+export function resolveArtifactEquip(state: GameState, characterId: Id, replaceInstanceId?: string): PartyActionError | null {
   const pending = state.pendingArtifactDecision;
   if (!pending) return { reason: t("errors.noPendingArtifactDecision") };
   const character = state.party.find((c) => c.id === characterId);
@@ -199,20 +235,23 @@ export function resolveArtifactEquip(state: GameState, characterId: Id, replaceA
   if (!character.isAlive) return { reason: t("errors.needLivingCharacter") };
 
   let replacedName: string | null = null;
-  if (character.equippedArtifactIds.length >= MAX_EQUIPPED_ARTIFACTS) {
-    if (!replaceArtifactId) return { reason: t("errors.needUnequipFirst") };
-    if (!character.equippedArtifactIds.includes(replaceArtifactId)) return { reason: t("errors.artifactNotEquippedOnCharacter") };
-    if (getArtifact(replaceArtifactId).isCursed) return { reason: t("errors.artifactIsCursed") };
-    replacedName = getArtifact(replaceArtifactId).name;
-    const err = removeArtifactFromCharacter(state, characterId, replaceArtifactId);
-    if (err) return err;
+  if (character.equippedArtifacts.length >= MAX_EQUIPPED_ARTIFACTS) {
+    if (!replaceInstanceId) return { reason: t("errors.needUnequipFirst") };
+    const index = character.equippedArtifacts.findIndex((artifact) => artifact.instanceId === replaceInstanceId);
+    const replaced = character.equippedArtifacts[index];
+    if (!replaced) return { reason: t("errors.artifactNotEquippedOnCharacter") };
+    const definition = getArtifact(replaced.artifactId);
+    if (definition.isCursed) return { reason: t("errors.artifactIsCursed") };
+    replacedName = definition.name;
+    character.equippedArtifacts.splice(index, 1);
   }
 
-  character.equippedArtifactIds.push(pending.artifactId);
-  recomputeCharacterStats(character, state.satiety);
+  character.equippedArtifacts.push(pending.artifact);
+  recomputeCharacterStats(character, state.satiety, state.boon);
+  const artifactName = getArtifact(pending.artifact.artifactId).name;
   state.message = replacedName
-    ? t("game.artifactReplaced", { character: character.name, old: replacedName, artifact: getArtifact(pending.artifactId).name })
-    : t("game.artifactEquippedOn", { character: character.name, artifact: getArtifact(pending.artifactId).name });
+    ? t("game.artifactReplaced", { character: character.name, old: replacedName, artifact: artifactName })
+    : t("game.artifactEquippedOn", { character: character.name, artifact: artifactName });
   state.pendingArtifactDecision = null;
   chainNextGrantIfAny(state);
   return null;
@@ -227,9 +266,9 @@ export function applyPartyExp(state: GameState, gained: number): void {
     const stats = statsForLevel(cls, newLevel);
     character.level = newLevel;
     character.unlockedSkillIds = stats.unlockedSkillIds;
-    recomputeCharacterStats(character, state.satiety);
+    recomputeCharacterStats(character, state.satiety, state.boon);
     if (character.isAlive) {
-      character.hp = character.maxHp;
+      if (!isInert(character)) character.hp = character.maxHp;
       character.mp = character.maxMp;
     }
   }

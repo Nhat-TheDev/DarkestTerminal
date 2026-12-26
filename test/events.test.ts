@@ -1,18 +1,31 @@
+import { createArtifactInstance } from "../src/engine/artifactInstances";
+import { captureChoiceNarration, resolveChoiceNarration } from "../src/engine/choiceNarration";
+import { bloodAltarPay } from "../src/engine/events/bloodAltar";
 import { describe, test, expect } from "bun:test";
 import { Rng } from "../src/engine/rng";
 import { getRoom, moveToRoom, pickEventText } from "../src/engine/dungeon";
 import { rollArtifact, rollArtifactWithMinRarity, rollArtifactOrCursed, getArtifact } from "../src/data/artifacts";
-import { rollEvent, EVENTS, getEvent, assertEventDataConsistent } from "../src/data/events";
+import { rollEvent, EVENTS, getEvent, assertEventDataConsistent, eventTexts, eventTextParts, plainEventText } from "../src/data/events";
 import { curseAggroBoostSum } from "../src/engine/artifacts";
-import { removeArtifactFromCharacter } from "../src/engine/party";
+import { grantArtifact, recomputeAllPartyStats, removeArtifactFromCharacter } from "../src/engine/party";
+import { drainSatiety } from "../src/engine/survival";
 import { MERCHANT_PRICE_COINS } from "../src/engine/events/merchant";
 import { spawnEventGuardianMonsters } from "../src/data/floor";
 import { spawnMonster } from "../src/data/monsters";
 import { Game } from "../src/engine/game";
-import { maybeTriggerReflection, pickReflectionPrompt } from "../src/engine/events/shared";
-import { makeCtx } from "./helpers";
+import { armEventExit, pickReflectionPrompt } from "../src/engine/events/shared";
+import { artifactFixtureId, artifactFixtures, makeCtx, pinData } from "./helpers";
 import { BALANCE } from "../src/data/balanceConfig";
 import { getItem } from "../src/data/items";
+import { t } from "../src/data/strings";
+import { getClass } from "../src/data/classes";
+
+pinData(
+  [getArtifact("shackle-of-hunger"), { rules: { 1: { operations: { 0: { defensePenaltyPercent: 30, magicPowerPercent: 30, threshold: 50 } } } }, satietyDrain: { belowPercent: 50, percent: 20 }, statPackage: { attack: { flat: 12 } } }],
+  [getArtifact("unstable-core"), { statPackage: { maxMp: { flat: 30 } } }],
+  [BALANCE.events, { cursedArtifactChance: 0.3, gamblingDenPotMultiplier: 2 }],
+  [getClass("mage"), { baseDefense: 5, baseMagicPower: 16 }],
+);
 
 function forceEventRoom(game: Game, eventId: string) {
   const room = getRoom(game.state.floor, game.state.currentRoomId);
@@ -159,10 +172,10 @@ describe("events", () => {
     expect(monsters.length).toBeLessThanOrEqual(2);
     for (const m of monsters) {
       const base = spawnMonster(m.archetypeId, depth);
-      expect(m.maxHp).toBe(Math.round(base.maxHp * 1.7));
+      expect(m.maxHp).toBe(Math.round(base.maxHp * BALANCE.events.eventGuardianStatMultiplier.maxHp));
       expect(m.hp).toBe(m.maxHp);
-      expect(m.attack).toBe(Math.round(base.attack * 1.2));
-      expect(m.defense).toBe(Math.round(base.defense * 1.2));
+      expect(m.attack).toBe(Math.round(base.attack * BALANCE.events.eventGuardianStatMultiplier.attack));
+      expect(m.defense).toBe(Math.round(base.defense * BALANCE.events.eventGuardianStatMultiplier.defense));
       expect(m.expReward).toBe(base.expReward);
     }
   });
@@ -187,7 +200,7 @@ describe("events", () => {
     game.state.coins = cost;
     expect(game.merchantPurchase(0)).toBeNull();
     expect(game.state.coins).toBe(0);
-    expect(game.state.pendingArtifactDecision?.artifactId).toBe("iron-gauntlet");
+    expect(game.state.pendingArtifactDecision?.artifact.artifactId).toBe("iron-gauntlet");
     expect(getRoom(game.state.floor, game.state.currentRoomId).cleared).toBe(true);
 
     const game2 = new Game(5);
@@ -197,26 +210,29 @@ describe("events", () => {
     expect(game2.merchantPurchase(0)).not.toBeNull();
   });
 
-  test("merchantRefresh re-rolls offers, capped at 3 uses per visit", () => {
+  test("merchantRefresh re-rolls offers, capped per visit", () => {
     const game = new Game(6);
     forceEventRoom(game, "merchant");
     game.state.activeEvent = { eventId: "merchant", offerArtifactIds: ["iron-gauntlet", "sharp-claw", "ancient-sword", "heart-of-stone"], refreshCount: 0 };
-    game.state.coins = 100;
+    game.state.coins = 1000;
     expect(game.merchantRefresh()).toBeNull();
-    expect(game.state.coins).toBe(90);
+    expect(game.state.coins).toBe(1000 - BALANCE.events.merchantRefreshCostCoins);
     expect(game.state.activeEvent?.refreshCount).toBe(1);
-    expect(game.merchantRefresh()).toBeNull();
-    expect(game.merchantRefresh()).toBeNull();
-    expect(game.state.activeEvent?.refreshCount).toBe(3);
+    game.acknowledgeChoiceNarration();
+    for (let used = 1; used < BALANCE.events.merchantMaxRefreshes; used++) {
+      expect(game.merchantRefresh()).toBeNull();
+      game.acknowledgeChoiceNarration();
+    }
+    expect(game.state.activeEvent?.refreshCount).toBe(BALANCE.events.merchantMaxRefreshes);
     expect(game.merchantRefresh()).not.toBeNull(); // exhausted
   });
 
-  test("bloodAltarPay costs 25% maxHP for a random artifact", () => {
+  test("bloodAltarPay costs a share of max HP for a random artifact", () => {
     const game = new Game(7);
     forceEventRoom(game, "blood-altar");
     const c = game.state.party[0]!;
     const before = c.hp;
-    const cost = Math.floor((c.maxHp * 25) / 100);
+    const cost = Math.floor((c.maxHp * BALANCE.events.bloodAltarHpPercent) / 100);
     expect(game.bloodAltarPay(c.id)).toBeNull();
     expect(c.hp).toBe(before - cost);
     expect(game.state.pendingArtifactDecision).not.toBeNull();
@@ -227,7 +243,7 @@ describe("events", () => {
     forceEventRoom(game, "cursed-shrine");
     game.state.activeEvent = { eventId: "cursed-shrine", offerArtifactIds: ["blackened-locket"] };
     expect(game.cursedShrineDecide(true)).toBeNull();
-    expect(game.state.pendingArtifactDecision?.artifactId).toBe("blackened-locket");
+    expect(game.state.pendingArtifactDecision?.artifact.artifactId).toBe("blackened-locket");
     expect(game.state.pendingArtifactDecision?.forceEquip).toBe(true); // isCursed auto-detected
 
     const game2 = new Game(9);
@@ -243,23 +259,23 @@ describe("events", () => {
     game.state.activeEvent = { eventId: "twin-altars", offerArtifactIds: ["iron-gauntlet", "sharp-claw"] };
     const c = game.state.party[0]!;
     expect(game.twinAltarsChoose(0)).toBeNull();
-    expect(game.state.pendingArtifactDecision).toEqual({ artifactId: "iron-gauntlet", forceEquip: true });
+    expect(game.state.pendingArtifactDecision).toMatchObject({ artifact: { artifactId: "iron-gauntlet" }, forceEquip: true });
     expect(game.resolveArtifactEquip(c.id)).toBeNull();
-    expect(c.equippedArtifactIds).toContain("iron-gauntlet");
+    expect(c.equippedArtifacts.map((artifact) => artifact.artifactId)).toContain("iron-gauntlet");
 
     const game2 = new Game(11);
     const c2 = game2.state.party[0]!;
     for (const id of ["ancient-sword", "heart-of-stone", "eternal-vial"]) {
-      game2.state.pendingArtifactDecision = { artifactId: id, forceEquip: false };
+      grantArtifact(game2.state, id);
       expect(game2.resolveArtifactEquip(c2.id)).toBeNull();
     }
     forceEventRoom(game2, "twin-altars");
     game2.state.activeEvent = { eventId: "twin-altars", offerArtifactIds: ["iron-gauntlet", "sharp-claw"] };
     expect(game2.twinAltarsChoose(0)).toBeNull();
     expect(game2.resolveArtifactEquip(c2.id)).not.toBeNull(); // full, no replaceArtifactId
-    expect(game2.resolveArtifactEquip(c2.id, "ancient-sword")).toBeNull();
-    expect(c2.equippedArtifactIds).toContain("iron-gauntlet");
-    expect(c2.equippedArtifactIds).not.toContain("ancient-sword");
+    expect(game2.resolveArtifactEquip(c2.id, artifactFixtureId([c2], "ancient-sword"))).toBeNull();
+    expect(c2.equippedArtifacts.map((artifact) => artifact.artifactId)).toContain("iron-gauntlet");
+    expect(c2.equippedArtifacts.map((artifact) => artifact.artifactId)).not.toContain("ancient-sword");
   });
 
   test("sacrifice removes an artifact and rolls at/above its rarity", () => {
@@ -268,16 +284,33 @@ describe("events", () => {
     const c = game.state.party[0]!;
     let sawSubUnique = false;
     for (let i = 0; i < 60 && !sawSubUnique; i++) {
-      c.equippedArtifactIds = ["scholars-insight"];
-      expect(game.sacrifice("scholars-insight")).toBeNull();
-      const rarity = getArtifact(game.state.pendingArtifactDecision!.artifactId).rarity;
+      forceEventRoom(game, "sacrificial-circle");
+      c.equippedArtifacts = artifactFixtures("bloodthirsty-blade");
+      expect(game.sacrifice(artifactFixtureId(game.state.party, "bloodthirsty-blade"))).toBeNull();
+      const rarity = getArtifact(game.state.pendingArtifactDecision!.artifact.artifactId).rarity;
       if (rarity === "common" || rarity === "rare") sawSubUnique = true;
+      game.acknowledgeChoiceNarration();
       game.state.pendingArtifactDecision = null;
+      game.state.pendingEventExit = null;
     }
     expect(sawSubUnique).toBe(false);
-    expect(getRoom(game.state.floor, game.state.currentRoomId).cleared).toBe(false);
-    game.sacrificeLeave();
+  });
+
+  test("sacrificial-circle allows one sacrifice per visit, then the room closes", () => {
+    const game = new Game(12);
+    forceEventRoom(game, "sacrificial-circle");
+    const c = game.state.party[0]!;
+    c.equippedArtifacts = artifactFixtures("scholars-insight", "scholars-insight");
+    expect(game.sacrifice(artifactFixtureId(game.state.party, "scholars-insight"))).toBeNull();
     expect(getRoom(game.state.floor, game.state.currentRoomId).cleared).toBe(true);
+    expect(game.state.narrativeCounters.artifactsSacrificed).toBe(1);
+    expect(game.state.pendingEventExit).toEqual({ eventId: "sacrificial-circle", withReflection: true });
+    expect(game.state.pendingChoiceNarration?.caseKey).toBe("sacrifice");
+    game.acknowledgeChoiceNarration();
+    game.state.pendingArtifactDecision = null;
+    expect(game.sacrifice(artifactFixtureId(game.state.party, "scholars-insight"))).not.toBeNull();
+    expect(c.equippedArtifacts.map((artifact) => artifact.artifactId)).toEqual(["scholars-insight"]);
+    expect(game.state.narrativeCounters.artifactsSacrificed).toBe(1);
   });
 
   test("gambling den: enter, continue, stop, and loss flows", () => {
@@ -293,6 +326,7 @@ describe("events", () => {
       const gamble = game.state.activeEvent?.gambleState;
       if (gamble) {
         expect(gamble.pot).toBe(40);
+        game.acknowledgeChoiceNarration();
         expect(game.gamblingDenStop()).toBeNull();
         expect(game.state.coins).toBe(40);
         sawWin = true;
@@ -314,18 +348,19 @@ describe("events", () => {
       game.state.coins = 20;
       game.gamblingDenEnter();
       for (let round = 1; round <= 3 && game.state.activeEvent?.gambleState; round++) {
+        game.acknowledgeChoiceNarration();
         game.gamblingDenContinue();
       }
       if (game.state.pendingArtifactDecision && !game.state.activeEvent?.gambleState) {
         jackpotHit = true;
-        expect(getArtifact(game.state.pendingArtifactDecision.artifactId).rarity).toBe("epic");
-        expect(game.state.secondJackpotArtifactId).not.toBeNull();
+        expect(getArtifact(game.state.pendingArtifactDecision.artifact.artifactId).rarity).toBe("epic");
+        expect(game.state.secondJackpotArtifact).not.toBeNull();
         const c = game.state.party[0]!;
         expect(game.resolveArtifactEquip(c.id)).toBeNull();
         // the 2nd jackpot artifact chains in automatically once the 1st decision resolves
         expect(game.state.pendingArtifactDecision).not.toBeNull();
-        expect(getArtifact(game.state.pendingArtifactDecision!.artifactId).rarity).toBe("epic");
-        expect(game.state.secondJackpotArtifactId).toBeNull();
+        expect(getArtifact(game.state.pendingArtifactDecision!.artifact.artifactId).rarity).toBe("epic");
+        expect(game.state.secondJackpotArtifact).toBeNull();
       }
     }
     expect(jackpotHit).toBe(true);
@@ -335,19 +370,19 @@ describe("events", () => {
     const game = new Game(13);
     forceEventRoom(game, "wandering-hermit");
     const c = game.state.party[0]!;
-    c.equippedArtifactIds.push("blackened-locket"); // isCursed
-    game.state.coins = 50;
-    expect(game.hermitExchangeFortune("blackened-locket")).toBeNull();
+    c.equippedArtifacts.push(...artifactFixtures("blackened-locket")); // isCursed
+    game.state.coins = BALANCE.events.wanderingHermitExchangeCostCoins;
+    expect(game.hermitExchangeFortune(artifactFixtureId(game.state.party, "blackened-locket"))).toBeNull();
     expect(game.state.coins).toBe(0);
-    expect(c.equippedArtifactIds).not.toContain("blackened-locket");
+    expect(c.equippedArtifacts.map((artifact) => artifact.artifactId)).not.toContain("blackened-locket");
     expect(game.state.pendingArtifactDecision).not.toBeNull();
 
     const game2 = new Game(14);
     forceEventRoom(game2, "wandering-hermit");
     const c2 = game2.state.party[0]!;
-    c2.equippedArtifactIds.push("iron-gauntlet");
-    game2.state.coins = 49;
-    expect(game2.hermitExchangeFortune("iron-gauntlet")).not.toBeNull(); // not enough coins
+    c2.equippedArtifacts.push(...artifactFixtures("iron-gauntlet"));
+    game2.state.coins = BALANCE.events.wanderingHermitExchangeCostCoins - 1;
+    expect(game2.hermitExchangeFortune(artifactFixtureId(game2.state.party, "iron-gauntlet"))).not.toBeNull(); // not enough coins
   });
 
   test("collapsedFloorAttempt costs HP, grants an artifact rolled from the depth-scaled boss odds on success", () => {
@@ -362,7 +397,7 @@ describe("events", () => {
       expect(game.collapsedFloorAttempt(c.id)).toBeNull();
       expect(c.hp).toBeLessThan(hpBefore);
       if (game.state.pendingArtifactDecision) {
-        expect(["unique", "epic"]).toContain(getArtifact(game.state.pendingArtifactDecision.artifactId).rarity);
+        expect(["unique", "epic"]).toContain(getArtifact(game.state.pendingArtifactDecision.artifact.artifactId).rarity);
         sawSuccess = true;
       } else {
         sawFailure = true;
@@ -372,28 +407,41 @@ describe("events", () => {
     expect(sawFailure).toBe(true);
   });
 
-  test("curseAggroBoost adds flat aggro; Shackle of Hunger trades defense for attack", () => {
-    const { ctx } = makeCtx();
-    const c = ctx.party[0]!;
-    c.equippedArtifactIds.push("unstable-core");
-    expect(curseAggroBoostSum(c)).toBe(25);
+  test("Shackle of Hunger raises drain and trades Defense for attack and magic below half Satiety", () => {
+    const game = new Game(15, ["mage", "knight", "rogue", "acolyte"]);
+    const wearer = game.state.party[0]!;
+    const { attack, defense, magicPower } = wearer;
+    game.state.satiety = 60;
+    grantArtifact(game.state, "shackle-of-hunger");
+    expect(game.resolveArtifactEquip(wearer.id)).toBeNull();
+    expect(getArtifact("shackle-of-hunger").rarity).toBe("unique");
+    expect(wearer.defense).toBe(defense);
+    expect(wearer.attack).toBe(attack + 12);
+    expect(wearer.magicPower).toBe(magicPower);
 
-    const shackle = getArtifact("shackle-of-hunger");
-    expect(shackle.effects).toEqual([
-      { kind: "statBoost", stat: "defense", amount: -6 },
-      { kind: "statBoost", stat: "attack", amount: 8 },
-    ]);
+    drainSatiety(game.state, 10, []);
+    expect(game.state.satiety).toBe(48);
+    recomputeAllPartyStats(game.state);
+    expect(wearer.attack).toBe(attack + 13);
+    expect(wearer.magicPower).toBe(magicPower + Math.round(magicPower * 0.3));
+    expect(wearer.defense).toBe(defense - 2);
+    drainSatiety(game.state, 10, []);
+    expect(game.state.satiety).toBe(33);
   });
 
-  test("recomputeCharacterStats applies curseAggroBoost on equip, removes it on unequip", () => {
+  test("Unstable Core adds its MP stat package on equip without changing Aggro", () => {
     const game = new Game(15);
     const c = game.state.party[0]!;
     const baseAggro = c.aggro;
-    game.state.pendingArtifactDecision = { artifactId: "unstable-core", forceEquip: false };
+    const baseMp = c.maxMp;
+    grantArtifact(game.state, "unstable-core");
     expect(game.resolveArtifactEquip(c.id)).toBeNull();
-    expect(c.aggro).toBe(baseAggro + 25);
-    expect(removeArtifactFromCharacter(game.state, c.id, "unstable-core")).toBeNull();
+    expect(curseAggroBoostSum(c)).toBe(0);
     expect(c.aggro).toBe(baseAggro);
+    expect(c.maxMp).toBe(baseMp + 30);
+    expect(removeArtifactFromCharacter(game.state, c.id, artifactFixtureId([c], "unstable-core"))).toBeNull();
+    expect(c.aggro).toBe(baseAggro);
+    expect(c.maxMp).toBe(baseMp);
   });
 });
 
@@ -406,7 +454,7 @@ describe("recurring narrative NPCs (docs/gameplay-decisions/08-events.md §8.3)"
     room.rolledEventId = "merchant";
     moveToRoom(game.state, target.id, game.ctx);
     const merchantEvent = EVENTS.find((e) => e.id === "merchant")!;
-    expect(game.state.message).toBe(merchantEvent.description);
+    expect(game.state.message).toBe(plainEventText(merchantEvent.description));
     expect(game.state.metNarrativeNpcIds).not.toContain("merchant"); // still the 1st visit
     game.merchantLeave();
     expect(game.state.metNarrativeNpcIds).toContain("merchant"); // marked only once the visit closes
@@ -422,7 +470,7 @@ describe("recurring narrative NPCs (docs/gameplay-decisions/08-events.md §8.3)"
     moveToRoom(game.state, target.id, game.ctx);
     const hermitReturnDescription = EVENTS.find((e) => e.id === "wandering-hermit")!.returnDescription;
     expect(typeof hermitReturnDescription).toBe("string");
-    expect(game.state.message).toBe(hermitReturnDescription as string);
+    expect(game.state.message).toBe(plainEventText(hermitReturnDescription as string));
   });
 
   test("resolveEventEntry leaves events without a returnDescription unaffected by metNarrativeNpcIds (e.g. cursed-shrine)", () => {
@@ -433,7 +481,7 @@ describe("recurring narrative NPCs (docs/gameplay-decisions/08-events.md §8.3)"
     room.type = "event";
     room.rolledEventId = "cursed-shrine";
     moveToRoom(game.state, target.id, game.ctx);
-    expect(game.state.message).toBe(EVENTS.find((e) => e.id === "cursed-shrine")!.description);
+    expect(game.state.message).toBe(plainEventText(EVENTS.find((e) => e.id === "cursed-shrine")!.description));
   });
 
   test("gambling den closing paths set lastGamblingDenOutcome to lost/won/declined", () => {
@@ -446,6 +494,7 @@ describe("recurring narrative NPCs (docs/gameplay-decisions/08-events.md §8.3)"
       game.state.coins = 20;
       game.gamblingDenEnter();
       if (game.state.activeEvent?.gambleState) {
+        game.acknowledgeChoiceNarration();
         game.gamblingDenStop();
         expect(game.state.lastGamblingDenOutcome).toBe("won");
         sawBankedWin = true;
@@ -464,7 +513,10 @@ describe("recurring narrative NPCs (docs/gameplay-decisions/08-events.md §8.3)"
       game.state.activeEvent = { eventId: "gambling-den", offerArtifactIds: [] };
       game.state.coins = 20;
       game.gamblingDenEnter();
-      for (let round = 1; round <= 3 && game.state.activeEvent?.gambleState; round++) game.gamblingDenContinue();
+      for (let round = 1; round <= 3 && game.state.activeEvent?.gambleState; round++) {
+        game.acknowledgeChoiceNarration();
+        game.gamblingDenContinue();
+      }
       if (game.state.pendingArtifactDecision && !game.state.activeEvent?.gambleState) {
         expect(game.state.lastGamblingDenOutcome).toBe("won");
         jackpotHit = true;
@@ -492,7 +544,7 @@ describe("recurring narrative NPCs (docs/gameplay-decisions/08-events.md §8.3)"
       room.type = "event";
       room.rolledEventId = "gambling-den";
       moveToRoom(game.state, target.id, game.ctx);
-      expect(game.state.message).toBe(returnVariants[outcome]);
+      expect(game.state.message).toBe(plainEventText(returnVariants[outcome]));
     }
   });
 });
@@ -504,6 +556,7 @@ describe("Chain 1: The Guardian's Grudge (docs/gameplay-decisions/08-events.md �
     expect(game.skipGuardianFight()).toBeNull();
     expect(game.state.narrativeCounters.guardianFightsSkipped).toBe(1);
 
+    game.acknowledgeChoiceNarration();
     forceEventRoom(game, "desecrated-altar");
     expect(game.skipGuardianFight()).toBeNull();
     expect(game.state.narrativeCounters.guardianFightsSkipped).toBe(2);
@@ -520,7 +573,7 @@ describe("Chain 1: The Guardian's Grudge (docs/gameplay-decisions/08-events.md �
     const buildupDescription = EVENTS.find((e) => e.id === "guardian-fight")!.chainBuildupDescription;
     expect(room.chainVariant).toBe("buildup");
     expect(typeof buildupDescription).toBe("string");
-    expect(game.state.message).toBe(buildupDescription as string);
+    expect(game.state.message).toBe(plainEventText(buildupDescription as string));
     expect(game.skipGuardianFight()).toBeNull(); // still allowed at 2
   });
 
@@ -535,7 +588,7 @@ describe("Chain 1: The Guardian's Grudge (docs/gameplay-decisions/08-events.md �
     const forcedDescription = EVENTS.find((e) => e.id === "desecrated-altar")!.chainForcedDescription;
     expect(room.chainVariant).toBe("forced");
     expect(typeof forcedDescription).toBe("string");
-    expect(game.state.message).toBe(forcedDescription as string);
+    expect(game.state.message).toBe(plainEventText(forcedDescription as string));
     expect(game.skipGuardianFight()).not.toBeNull(); // rejected past the threshold
     expect(game.state.narrativeCounters.guardianFightsSkipped).toBe(3);
   });
@@ -563,7 +616,7 @@ describe("Chain 1: The Guardian's Grudge (docs/gameplay-decisions/08-events.md �
     room.rolledEventId = "guardian-fight";
     moveToRoom(game.state, target.id, game.ctx);
     expect(room.chainVariant).toBeUndefined();
-    expect(game.state.message).toBe(EVENTS.find((e) => e.id === "guardian-fight")!.description);
+    expect(game.state.message).toBe(plainEventText(EVENTS.find((e) => e.id === "guardian-fight")!.description));
   });
 
   test("12-world-bible.md §12.13 tier 2: the 2nd+ forced encounter past chainTier2MinFloorDepth shows chainForced2Description, Skip still rejected", () => {
@@ -579,7 +632,7 @@ describe("Chain 1: The Guardian's Grudge (docs/gameplay-decisions/08-events.md �
     const forced2Description = EVENTS.find((e) => e.id === "guardian-fight")!.chainForced2Description;
     expect(room.chainVariant).toBe("forced2");
     expect(typeof forced2Description).toBe("string");
-    expect(game.state.message).toBe(forced2Description as string);
+    expect(game.state.message).toBe(plainEventText(forced2Description as string));
     expect(game.skipGuardianFight()).not.toBeNull(); // still rejected at tier 2
   });
 
@@ -594,7 +647,7 @@ describe("Chain 1: The Guardian's Grudge (docs/gameplay-decisions/08-events.md �
     room.rolledEventId = "guardian-fight";
     moveToRoom(game.state, target.id, game.ctx);
     expect(room.chainVariant).toBe("forced");
-    expect(game.state.message).toBe(EVENTS.find((e) => e.id === "guardian-fight")!.chainForcedDescription as string);
+    expect(game.state.message).toBe(plainEventText(EVENTS.find((e) => e.id === "guardian-fight")!.chainForcedDescription as string));
   });
 
   test("guardianGrudgeFiredCount increments on every forced entry and never resets", () => {
@@ -619,9 +672,12 @@ describe("Chain 2/3: The Circle Remembers & Blood Debt (docs/gameplay-decisions/
     const c = game.state.party[0]!;
 
     for (let i = 0; i < 4; i++) {
-      c.equippedArtifactIds = ["scholars-insight"];
-      expect(game.sacrifice("scholars-insight")).toBeNull();
+      forceEventRoom(game, "sacrificial-circle");
+      c.equippedArtifacts = artifactFixtures("scholars-insight");
+      expect(game.sacrifice(artifactFixtureId(game.state.party, "scholars-insight"))).toBeNull();
+      game.acknowledgeChoiceNarration();
       game.state.pendingArtifactDecision = null;
+      game.state.pendingEventExit = null;
     }
     expect(game.state.narrativeCounters.artifactsSacrificed).toBe(4);
 
@@ -630,10 +686,10 @@ describe("Chain 2/3: The Circle Remembers & Blood Debt (docs/gameplay-decisions/
     room1.type = "event";
     room1.rolledEventId = "sacrificial-circle";
     moveToRoom(game.state, target1.id, game.ctx);
-    expect(game.state.message).toBe(EVENTS.find((e) => e.id === "sacrificial-circle")!.description); // still below 5
+    expect(game.state.message).toBe(plainEventText(EVENTS.find((e) => e.id === "sacrificial-circle")!.description)); // still below 5
 
-    c.equippedArtifactIds = ["scholars-insight"];
-    expect(game.sacrifice("scholars-insight")).toBeNull();
+    c.equippedArtifacts = artifactFixtures("scholars-insight");
+    expect(game.sacrifice(artifactFixtureId(game.state.party, "scholars-insight"))).toBeNull();
     expect(game.state.narrativeCounters.artifactsSacrificed).toBe(5);
 
     const escalated = EVENTS.find((e) => e.id === "sacrificial-circle")!.chainEscalatedDescription;
@@ -644,7 +700,7 @@ describe("Chain 2/3: The Circle Remembers & Blood Debt (docs/gameplay-decisions/
     room2.type = "event";
     room2.rolledEventId = "sacrificial-circle";
     moveToRoom(game.state, target2.id, game.ctx);
-    expect(game.state.message).toBe(escalated as string);
+    expect(game.state.message).toBe(plainEventText(escalated as string));
 
     // stays escalated — the counter never resets for Chain 2/3 (unlike Chain 1)
     expect(game.state.narrativeCounters.artifactsSacrificed).toBe(5);
@@ -658,9 +714,13 @@ describe("Chain 2/3: The Circle Remembers & Blood Debt (docs/gameplay-decisions/
     c.hp = c.maxHp;
     forceEventRoom(game, "blood-altar");
     expect(game.bloodAltarPay(c.id)).toBeNull();
+    game.acknowledgeChoiceNarration();
+    game.state.pendingArtifactDecision = null;
     c.hp = c.maxHp;
     forceEventRoom(game, "collapsed-floor");
     expect(game.collapsedFloorAttempt(c.id)).toBeNull();
+    game.acknowledgeChoiceNarration();
+    game.state.pendingArtifactDecision = null;
     c.hp = c.maxHp;
     forceEventRoom(game, "blood-altar");
     expect(game.bloodAltarPay(c.id)).toBeNull();
@@ -672,9 +732,12 @@ describe("Chain 2/3: The Circle Remembers & Blood Debt (docs/gameplay-decisions/
     room1.rolledEventId = "blood-altar";
     moveToRoom(game.state, target1.id, game.ctx);
     // Still below the chain-4 threshold, but the cross-event variant fires: collapsedFloorAttempt() set eventOutcomes["collapsed-floor"] to "rescued" or "failed", and either matches.
-    expect(game.state.message).toBe(EVENTS.find((e) => e.id === "blood-altar")!.crossEventVariants![1]!.description);
+    expect(game.state.message).toBe(plainEventText(EVENTS.find((e) => e.id === "blood-altar")!.crossEventVariants![1]!.description));
 
+    game.acknowledgeChoiceNarration();
+    game.state.pendingArtifactDecision = null;
     c.hp = c.maxHp;
+    forceEventRoom(game, "collapsed-floor");
     expect(game.collapsedFloorAttempt(c.id)).toBeNull();
     expect(game.state.narrativeCounters.altarPaymentsCount).toBe(4);
 
@@ -686,7 +749,7 @@ describe("Chain 2/3: The Circle Remembers & Blood Debt (docs/gameplay-decisions/
     room2.type = "event";
     room2.rolledEventId = "blood-altar";
     moveToRoom(game.state, target2.id, game.ctx);
-    expect(game.state.message).toBe(escalated as string);
+    expect(game.state.message).toBe(plainEventText(escalated as string));
   });
 
   test("collapsedFloorAttempt counts toward Chain 3 even when the 60% success roll fails — only the HP payment matters", () => {
@@ -695,6 +758,7 @@ describe("Chain 2/3: The Circle Remembers & Blood Debt (docs/gameplay-decisions/
       const game = new Game(seed);
       const c = game.state.party[0]!;
       c.hp = c.maxHp;
+      forceEventRoom(game, "collapsed-floor");
       expect(game.collapsedFloorAttempt(c.id)).toBeNull();
       if (!game.state.pendingArtifactDecision) {
         expect(game.state.narrativeCounters.altarPaymentsCount).toBe(1);
@@ -708,9 +772,12 @@ describe("Chain 2/3: The Circle Remembers & Blood Debt (docs/gameplay-decisions/
     const game = new Game(42);
     const c = game.state.party[0]!;
     for (let i = 0; i < BALANCE.events.circleRemembersThreshold2; i++) {
-      c.equippedArtifactIds = ["scholars-insight"];
-      expect(game.sacrifice("scholars-insight")).toBeNull();
+      forceEventRoom(game, "sacrificial-circle");
+      c.equippedArtifacts = artifactFixtures("scholars-insight");
+      expect(game.sacrifice(artifactFixtureId(game.state.party, "scholars-insight"))).toBeNull();
+      game.acknowledgeChoiceNarration();
       game.state.pendingArtifactDecision = null;
+      game.state.pendingEventExit = null;
     }
     expect(game.state.narrativeCounters.artifactsSacrificed).toBe(BALANCE.events.circleRemembersThreshold2);
 
@@ -720,7 +787,7 @@ describe("Chain 2/3: The Circle Remembers & Blood Debt (docs/gameplay-decisions/
     room1.type = "event";
     room1.rolledEventId = "sacrificial-circle";
     moveToRoom(game.state, target1.id, game.ctx);
-    expect(game.state.message).toBe(EVENTS.find((e) => e.id === "sacrificial-circle")!.chainEscalatedDescription as string);
+    expect(game.state.message).toBe(plainEventText(EVENTS.find((e) => e.id === "sacrificial-circle")!.chainEscalatedDescription as string));
 
     // deep enough now — tier 2 text takes over
     game.state.floor.depth = BALANCE.events.chainTier2MinFloorDepth;
@@ -731,7 +798,7 @@ describe("Chain 2/3: The Circle Remembers & Blood Debt (docs/gameplay-decisions/
     moveToRoom(game.state, target2.id, game.ctx);
     const escalated2 = EVENTS.find((e) => e.id === "sacrificial-circle")!.chainEscalated2Description;
     expect(typeof escalated2).toBe("string");
-    expect(game.state.message).toBe(escalated2 as string);
+    expect(game.state.message).toBe(plainEventText(escalated2 as string));
   });
 
   test("12-world-bible.md §12.13 tier 2: blood-altar needs both threshold2 and chainTier2MinFloorDepth", () => {
@@ -739,7 +806,10 @@ describe("Chain 2/3: The Circle Remembers & Blood Debt (docs/gameplay-decisions/
     const c = game.state.party[0]!;
     for (let i = 0; i < BALANCE.events.bloodDebtThreshold2; i++) {
       c.hp = c.maxHp;
+      forceEventRoom(game, "blood-altar");
       expect(game.bloodAltarPay(c.id)).toBeNull();
+      game.acknowledgeChoiceNarration();
+      game.state.pendingArtifactDecision = null;
     }
     expect(game.state.narrativeCounters.altarPaymentsCount).toBe(BALANCE.events.bloodDebtThreshold2);
 
@@ -748,7 +818,7 @@ describe("Chain 2/3: The Circle Remembers & Blood Debt (docs/gameplay-decisions/
     room1.type = "event";
     room1.rolledEventId = "blood-altar";
     moveToRoom(game.state, target1.id, game.ctx);
-    expect(game.state.message).toBe(EVENTS.find((e) => e.id === "blood-altar")!.chainEscalatedDescription as string);
+    expect(game.state.message).toBe(plainEventText(EVENTS.find((e) => e.id === "blood-altar")!.chainEscalatedDescription as string));
 
     game.state.floor.depth = BALANCE.events.chainTier2MinFloorDepth;
     const target2 = game.connectedRoomChoices().find((r) => r.id !== target1.id) ?? game.connectedRoomChoices()[0]!;
@@ -758,16 +828,16 @@ describe("Chain 2/3: The Circle Remembers & Blood Debt (docs/gameplay-decisions/
     moveToRoom(game.state, target2.id, game.ctx);
     const escalated2 = EVENTS.find((e) => e.id === "blood-altar")!.chainEscalated2Description;
     expect(typeof escalated2).toBe("string");
-    expect(game.state.message).toBe(escalated2 as string);
+    expect(game.state.message).toBe(plainEventText(escalated2 as string));
   });
 });
 
 describe("§8.6: Post-event reflection choice (docs/gameplay-decisions/08-events.md)", () => {
-  test("maybeTriggerReflection is a no-op until the room is actually cleared", () => {
+  test("armEventExit is a no-op until the room is actually cleared", () => {
     const game = new Game(60);
     forceEventRoom(game, "wandering-hermit"); // forceEventRoom leaves cleared: false
-    maybeTriggerReflection(game.state, game.ctx);
-    expect(game.state.pendingReflection).toBeFalsy();
+    armEventExit(game.state, game.ctx);
+    expect(game.state.pendingEventExit?.withReflection).toBeFalsy();
   });
 
   test("always triggers on the 1st encounter with an in-scope event; ~50% on repeat encounters", () => {
@@ -775,8 +845,8 @@ describe("§8.6: Post-event reflection choice (docs/gameplay-decisions/08-events
     const game = new Game(61);
     forceEventRoom(game, "merchant");
     getRoom(game.state.floor, game.state.currentRoomId).cleared = true;
-    maybeTriggerReflection(game.state, game.ctx);
-    expect(game.state.pendingReflection).toEqual({ eventId: "merchant" });
+    armEventExit(game.state, game.ctx);
+    expect(game.state.pendingEventExit).toEqual({ eventId: "merchant", withReflection: true });
 
     let sawTriggered = false;
     let sawSkipped = false;
@@ -785,8 +855,8 @@ describe("§8.6: Post-event reflection choice (docs/gameplay-decisions/08-events
       g.state.eventReflectionStances["merchant"] = "curious"; // already reflected once before
       forceEventRoom(g, "merchant");
       getRoom(g.state.floor, g.state.currentRoomId).cleared = true;
-      maybeTriggerReflection(g.state, g.ctx);
-      if (g.state.pendingReflection) sawTriggered = true;
+      armEventExit(g.state, g.ctx);
+      if (g.state.pendingEventExit?.withReflection) sawTriggered = true;
       else sawSkipped = true;
     }
     expect(sawTriggered).toBe(true);
@@ -798,8 +868,8 @@ describe("§8.6: Post-event reflection choice (docs/gameplay-decisions/08-events
       const game = new Game(62);
       forceEventRoom(game, eventId);
       getRoom(game.state.floor, game.state.currentRoomId).cleared = true;
-      maybeTriggerReflection(game.state, game.ctx);
-      expect(game.state.pendingReflection).toBeFalsy();
+      armEventExit(game.state, game.ctx);
+      expect(game.state.pendingEventExit?.withReflection).toBeFalsy();
     }
   });
 
@@ -838,40 +908,40 @@ describe("§8.6: Post-event reflection choice (docs/gameplay-decisions/08-events
     expect(prompt).not.toBe(event.reflection!.prompt);
   });
 
-  test("pickReflectionStance records the chosen stance and clears pendingReflection", () => {
+  test("pickReflectionAnswer records the chosen stance and clears pendingEventExit", () => {
     const game = new Game(64);
     forceEventRoom(game, "merchant");
     getRoom(game.state.floor, game.state.currentRoomId).cleared = true;
-    maybeTriggerReflection(game.state, game.ctx);
-    expect(game.state.pendingReflection).toEqual({ eventId: "merchant" });
+    armEventExit(game.state, game.ctx);
+    expect(game.state.pendingEventExit).toEqual({ eventId: "merchant", withReflection: true });
 
-    game.pickReflectionStance("wary");
-    expect(game.state.pendingReflection).toBeNull();
+    game.pickReflectionAnswer(1);
+    expect(game.state.pendingEventExit).toBeNull();
     expect(game.state.eventReflectionStances["merchant"]).toBe("wary");
   });
 
   test("completing a trade (hermitExchangeFortune) triggers a reflection end-to-end", () => {
     const game = new Game(65);
     const c = game.state.party[0]!;
-    c.equippedArtifactIds = ["scholars-insight"];
+    c.equippedArtifacts = artifactFixtures("scholars-insight");
     game.state.coins = BALANCE.events.wanderingHermitExchangeCostCoins;
     forceEventRoom(game, "wandering-hermit");
-    expect(game.hermitExchangeFortune("scholars-insight")).toBeNull();
-    expect(game.state.pendingReflection).toEqual({ eventId: "wandering-hermit" });
+    expect(game.hermitExchangeFortune(artifactFixtureId(game.state.party, "scholars-insight"))).toBeNull();
+    expect(game.state.pendingEventExit).toEqual({ eventId: "wandering-hermit", withReflection: true });
   });
 
   test("leaving wandering-hermit without trading doesn't trigger a reflection — nothing happened to reflect on", () => {
     const game = new Game(65);
     forceEventRoom(game, "wandering-hermit");
     game.hermitLeave();
-    expect(game.state.pendingReflection).toBeFalsy();
+    expect(game.state.pendingEventExit?.withReflection).toBeFalsy();
   });
 
   test("declining blood-altar (or failing to afford it) doesn't trigger a reflection", () => {
     const game = new Game(66);
     forceEventRoom(game, "blood-altar");
     game.bloodAltarLeave();
-    expect(game.state.pendingReflection).toBeFalsy();
+    expect(game.state.pendingEventExit?.withReflection).toBeFalsy();
     expect(game.state.eventOutcomes["blood-altar"]).toBe("declined");
   });
 
@@ -881,14 +951,45 @@ describe("§8.6: Post-event reflection choice (docs/gameplay-decisions/08-events
     c.hp = c.maxHp;
     forceEventRoom(game, "blood-altar");
     expect(game.bloodAltarPay(c.id)).toBeNull();
-    expect(game.state.pendingReflection).toEqual({ eventId: "blood-altar" });
+    expect(game.state.pendingEventExit).toEqual({ eventId: "blood-altar", withReflection: true });
   });
 
   test("leaving sacrificial-circle without ever sacrificing doesn't trigger a reflection", () => {
     const game = new Game(67);
     forceEventRoom(game, "sacrificial-circle");
     game.sacrificeLeave();
-    expect(game.state.pendingReflection).toBeFalsy();
+    expect(game.state.pendingEventExit?.withReflection).toBeFalsy();
+  });
+
+  test.each([
+    ["wandering-hermit", "traded", (g: Game) => g.hermitLeave()],
+    ["sacrificial-circle", "sacrificed", (g: Game) => g.sacrificeLeave()],
+  ] as const)("leaving %s after engaging on an earlier visit doesn't replay that visit's reflection", (eventId, outcome, leave) => {
+    const game = new Game(67);
+    forceEventRoom(game, eventId);
+    game.state.eventOutcomes[eventId] = outcome;
+    leave(game);
+    expect(game.state.pendingEventExit).toEqual({ eventId, withReflection: false });
+  });
+
+  test("a paid choice can't be taken twice once its room has closed", () => {
+    const game = new Game(66);
+    const c = game.state.party[0]!;
+    c.hp = c.maxHp;
+    game.state.coins = 10 * BALANCE.events.wanderingHermitExchangeCostCoins;
+    forceEventRoom(game, "blood-altar");
+    expect(game.bloodAltarPay(c.id)).toBeNull();
+    game.acknowledgeChoiceNarration();
+    game.state.pendingArtifactDecision = null;
+    const hp = c.hp;
+    expect(game.bloodAltarPay(c.id)?.reason).toBe(t("errors.nothingToDecide"));
+    expect(c.hp).toBe(hp);
+    expect(game.state.narrativeCounters.altarPaymentsCount).toBe(1);
+    expect(game.collapsedFloorAttempt(c.id)?.reason).toBe(t("errors.nothingToDecide"));
+    c.equippedArtifacts = artifactFixtures("scholars-insight");
+    const coins = game.state.coins;
+    expect(game.hermitExchangeFortune(artifactFixtureId(game.state.party, "scholars-insight"))?.reason).toBe(t("errors.nothingToDecide"));
+    expect(game.state.coins).toBe(coins);
   });
 
   test("skipping guardian-fight doesn't trigger a reflection written for having fought", () => {
@@ -899,7 +1000,7 @@ describe("§8.6: Post-event reflection choice (docs/gameplay-decisions/08-events
     room.rolledEventId = "guardian-fight";
     moveToRoom(game.state, target.id, game.ctx);
     expect(game.skipGuardianFight()).toBeNull();
-    expect(game.state.pendingReflection).toBeFalsy();
+    expect(game.state.pendingEventExit?.withReflection).toBeFalsy();
     expect(game.state.eventOutcomes["guardian-fight"]).toBe("skipped");
   });
 
@@ -914,7 +1015,7 @@ describe("§8.6: Post-event reflection choice (docs/gameplay-decisions/08-events
       game.gamblingDenEnter();
       if (game.state.activeEvent?.gambleState) {
         sawContinue = true;
-        expect(game.state.pendingReflection).toBeFalsy(); // pot doubled, visit still open
+        expect(game.state.pendingEventExit).toBeFalsy(); // pot doubled, visit still open
       }
     }
     expect(sawContinue).toBe(true);
@@ -926,9 +1027,12 @@ describe("Part C.2: chain tier 3 (10-event-narrative.md)", () => {
     const game = new Game(70);
     const c = game.state.party[0]!;
     for (let i = 0; i < BALANCE.events.circleRemembersThreshold3; i++) {
-      c.equippedArtifactIds = ["scholars-insight"];
-      expect(game.sacrifice("scholars-insight")).toBeNull();
+      forceEventRoom(game, "sacrificial-circle");
+      c.equippedArtifacts = artifactFixtures("scholars-insight");
+      expect(game.sacrifice(artifactFixtureId(game.state.party, "scholars-insight"))).toBeNull();
+      game.acknowledgeChoiceNarration();
       game.state.pendingArtifactDecision = null;
+      game.state.pendingEventExit = null;
     }
     expect(game.state.narrativeCounters.artifactsSacrificed).toBe(BALANCE.events.circleRemembersThreshold3);
 
@@ -939,7 +1043,7 @@ describe("Part C.2: chain tier 3 (10-event-narrative.md)", () => {
     room1.type = "event";
     room1.rolledEventId = "sacrificial-circle";
     moveToRoom(game.state, target1.id, game.ctx);
-    expect(game.state.message).toBe(EVENTS.find((e) => e.id === "sacrificial-circle")!.chainEscalated2Description as string);
+    expect(game.state.message).toBe(plainEventText(EVENTS.find((e) => e.id === "sacrificial-circle")!.chainEscalated2Description as string));
 
     // deep enough now — tier 3 text takes over
     game.state.floor.depth = BALANCE.events.chainTier3MinFloorDepth;
@@ -950,7 +1054,7 @@ describe("Part C.2: chain tier 3 (10-event-narrative.md)", () => {
     moveToRoom(game.state, target2.id, game.ctx);
     const escalated3 = EVENTS.find((e) => e.id === "sacrificial-circle")!.chainEscalated3Description;
     expect(typeof escalated3).toBe("string");
-    expect(game.state.message).toBe(escalated3 as string);
+    expect(game.state.message).toBe(plainEventText(escalated3 as string));
   });
 
   test("Chain 3 tier 3: blood-altar needs both threshold3 and chainTier3MinFloorDepth", () => {
@@ -958,7 +1062,10 @@ describe("Part C.2: chain tier 3 (10-event-narrative.md)", () => {
     const c = game.state.party[0]!;
     for (let i = 0; i < BALANCE.events.bloodDebtThreshold3; i++) {
       c.hp = c.maxHp;
+      forceEventRoom(game, "blood-altar");
       expect(game.bloodAltarPay(c.id)).toBeNull();
+      game.acknowledgeChoiceNarration();
+      game.state.pendingArtifactDecision = null;
     }
     expect(game.state.narrativeCounters.altarPaymentsCount).toBe(BALANCE.events.bloodDebtThreshold3);
 
@@ -968,7 +1075,7 @@ describe("Part C.2: chain tier 3 (10-event-narrative.md)", () => {
     room1.type = "event";
     room1.rolledEventId = "blood-altar";
     moveToRoom(game.state, target1.id, game.ctx);
-    expect(game.state.message).toBe(EVENTS.find((e) => e.id === "blood-altar")!.chainEscalated2Description as string);
+    expect(game.state.message).toBe(plainEventText(EVENTS.find((e) => e.id === "blood-altar")!.chainEscalated2Description as string));
 
     game.state.floor.depth = BALANCE.events.chainTier3MinFloorDepth;
     const target2 = game.connectedRoomChoices().find((r) => r.id !== target1.id) ?? game.connectedRoomChoices()[0]!;
@@ -978,7 +1085,7 @@ describe("Part C.2: chain tier 3 (10-event-narrative.md)", () => {
     moveToRoom(game.state, target2.id, game.ctx);
     const escalated3 = EVENTS.find((e) => e.id === "blood-altar")!.chainEscalated3Description;
     expect(typeof escalated3).toBe("string");
-    expect(game.state.message).toBe(escalated3 as string);
+    expect(game.state.message).toBe(plainEventText(escalated3 as string));
   });
 
   test("Chain 1 tier 3: forced3 requires guardianGrudgeFiredCount>=2 AND chainTier3MinFloorDepth — count alone falls back to forced2", () => {
@@ -1005,7 +1112,7 @@ describe("Part C.2: chain tier 3 (10-event-narrative.md)", () => {
     room.rolledEventId = "guardian-fight";
     moveToRoom(game.state, target.id, game.ctx);
     expect(room.chainVariant).toBe("forced3");
-    expect(game.state.message).toBe(EVENTS.find((e) => e.id === "guardian-fight")!.chainForced3Description as string);
+    expect(game.state.message).toBe(plainEventText(EVENTS.find((e) => e.id === "guardian-fight")!.chainForced3Description as string));
 
     const event = EVENTS.find((e) => e.id === "guardian-fight")!;
     const prompt = pickReflectionPrompt(game.state, room, event);
@@ -1094,9 +1201,11 @@ describe("Part B.1: cross-event continuity (10-event-narrative.md)", () => {
     const game = new Game(99);
     forceEventRoom(game, "sacrificial-circle");
     const c = game.state.party[0]!;
-    c.equippedArtifactIds = ["scholars-insight"];
-    expect(game.sacrifice("scholars-insight")).toBeNull();
+    c.equippedArtifacts = artifactFixtures("scholars-insight");
+    expect(game.sacrifice(artifactFixtureId(game.state.party, "scholars-insight"))).toBeNull();
     expect(game.state.eventOutcomes["sacrificial-circle"]).toBe("sacrificed");
+    game.acknowledgeChoiceNarration();
+    game.state.pendingArtifactDecision = null;
     game.sacrificeLeave();
     expect(game.state.eventOutcomes["sacrificial-circle"]).toBe("sacrificed");
   });
@@ -1205,7 +1314,7 @@ describe("Part C.3/D: depth gates and once-lifetime events (10-event-narrative.m
       const game = new Game(seed);
       forceEventRoom(game, "waiting-supplies");
       expect(game.openChest()).toBeNull();
-      expect(game.state.pendingArtifactDecision?.artifactId).toBe("travelers-ration");
+      expect(game.state.pendingArtifactDecision?.artifact.artifactId).toBe("travelers-ration");
     }
   });
 
@@ -1323,10 +1432,10 @@ describe("Part E: The Wanderer (10-event-narrative.md)", () => {
 
   test("resolving it grants no artifact", () => {
     const game = new Game(128);
-    const before = game.state.party[0]!.equippedArtifactIds.length;
+    const before = game.state.party[0]!.equippedArtifacts.length;
     forceEventRoom(game, "the-wanderer");
     expect(game.openChest()).toBeNull();
-    expect(game.state.party[0]!.equippedArtifactIds.length).toBe(before);
+    expect(game.state.party[0]!.equippedArtifacts.length).toBe(before);
     expect(game.state.pendingArtifactDecision).toBeFalsy();
   });
 
@@ -1341,8 +1450,8 @@ describe("Part E: The Wanderer (10-event-narrative.md)", () => {
     const game = new Game(130);
     const room = forceEventRoom(game, "the-wanderer");
     game.openChest();
-    maybeTriggerReflection(game.state, game.ctx);
-    expect(game.state.pendingReflection).toEqual({ eventId: "the-wanderer" });
+    armEventExit(game.state, game.ctx);
+    expect(game.state.pendingEventExit).toEqual({ eventId: "the-wanderer", withReflection: true });
     const event = EVENTS.find((e) => e.id === "the-wanderer")!;
     expect(pickReflectionPrompt(game.state, room, event)).toBe(event.reflection!.prompt);
   });
@@ -1386,7 +1495,7 @@ describe("waystone-shard's restricted drop source (10-event-narrative.md §F.4)"
       const c = game.state.party[0]!;
       c.hp = c.maxHp;
       game.bloodAltarPay(c.id);
-      expect(game.state.pendingArtifactDecision?.artifactId).not.toBe("waystone-shard");
+      expect(game.state.pendingArtifactDecision?.artifact.artifactId).not.toBe("waystone-shard");
       game.state.narrativeCounters.altarPaymentsCount = BALANCE.events.bloodDebtThreshold2 - 1; // hold below threshold
     }
   });
@@ -1398,8 +1507,11 @@ describe("waystone-shard's restricted drop source (10-event-narrative.md §F.4)"
       const c = game.state.party[0]!;
       c.hp = c.maxHp;
       game.state.narrativeCounters.altarPaymentsCount = BALANCE.events.bloodDebtThreshold2;
+      forceEventRoom(game, "blood-altar");
       game.bloodAltarPay(c.id);
-      if (game.state.pendingArtifactDecision?.artifactId === "waystone-shard") sawIt = true;
+      if (game.state.pendingArtifactDecision?.artifact.artifactId === "waystone-shard") sawIt = true;
+      game.acknowledgeChoiceNarration();
+      game.state.pendingArtifactDecision = null;
     }
     expect(sawIt).toBe(true);
   });
@@ -1410,21 +1522,21 @@ describe("Event-tied artifacts now wired (07-items-artifacts.md)", () => {
     const game = new Game(206);
     forceEventRoom(game, "vigil-candle");
     game.openChest();
-    expect(game.state.pendingArtifactDecision?.artifactId).toBe("vigil-cloth");
+    expect(game.state.pendingArtifactDecision?.artifact.artifactId).toBe("vigil-cloth");
   });
 
   test("broken-seal grants exactly torn-lock-plate", () => {
     const game = new Game(207);
     forceEventRoom(game, "broken-seal");
     game.openChest();
-    expect(game.state.pendingArtifactDecision?.artifactId).toBe("torn-lock-plate");
+    expect(game.state.pendingArtifactDecision?.artifact.artifactId).toBe("torn-lock-plate");
   });
 
   test("half-a-warning grants exactly worn-chalk-stub", () => {
     const game = new Game(208);
     forceEventRoom(game, "half-a-warning");
     game.openChest();
-    expect(game.state.pendingArtifactDecision?.artifactId).toBe("worn-chalk-stub");
+    expect(game.state.pendingArtifactDecision?.artifact.artifactId).toBe("worn-chalk-stub");
   });
 });
 
@@ -1490,10 +1602,37 @@ describe("Chain 4: 'Taken, Never Given' (08-events.md §8.5)", () => {
 });
 
 describe("assertEventDataConsistent", () => {
-  const base = { id: "test-event", name: "Test", description: "x", kind: "instantReward", tier: "common" } as const;
+  const base = { id: "test-event", name: "Test", description: "x", kind: "instantReward", tier: "common", narration: { moveOn: "The party leaves." } } as const;
 
   test("the shipped catalog passes", () => {
     expect(() => assertEventDataConsistent(EVENTS)).not.toThrow();
+  });
+
+  test("[[ ]] highlight marks must open and close in pairs, unnested", () => {
+    for (const description of ["a [[b", "a ]] b", "a [[b [[c]] d]]", "a ]]b[[ c"]) {
+      expect(() => assertEventDataConsistent([{ ...base, description }])).toThrow(/don't pair up/);
+    }
+    expect(() => assertEventDataConsistent([{ ...base, description: "a [[b]] c [[d]]" }])).not.toThrow();
+  });
+
+  test("a room that gives, asks or fights highlights every text it can show; a room that gives nothing highlights none", () => {
+    for (const event of EVENTS) {
+      const givesNothing = event.kind === "instantReward" && event.noArtifactReward && !event.guaranteedItems?.length;
+      for (const text of eventTexts(event)) {
+        const highlights = eventTextParts(text).filter((part) => part.highlight).length;
+        if (givesNothing) expect({ id: event.id, highlights }).toEqual({ id: event.id, highlights: 0 });
+        else expect({ id: event.id, text, has: highlights > 0 }).toEqual({ id: event.id, text, has: true });
+      }
+    }
+  });
+
+  test("the plain text drops the marks and keeps every word", () => {
+    expect(plainEventText("A [[chest]] sits in the [[far]] corner.")).toBe("A chest sits in the far corner.");
+    expect(eventTextParts("A [[chest]] sits.")).toEqual([
+      { text: "A ", highlight: false },
+      { text: "chest", highlight: true },
+      { text: " sits.", highlight: false },
+    ]);
   });
 
   test("freeTake needs an instantReward that grants an artifact", () => {
@@ -1506,4 +1645,362 @@ describe("assertEventDataConsistent", () => {
     expect(() => assertEventDataConsistent([{ ...base, reflectionRequiresOutcome: "paid" }])).toThrow(/has no reflection/);
     expect(() => assertEventDataConsistent([{ ...base, reflection, reflectionRequiresOutcome: "skipped" }])).toThrow(/is not one of/);
   });
+});
+
+
+describe("event choice narration catalog", () => {
+  const required = {
+    instantReward: ["moveOn"],
+    combatReward: ["fight", "leave"],
+    artifactShop: ["purchase", "refresh", "leave"],
+    hpGamble: ["pay", "leave"],
+    cursedOffer: ["accept", "decline"],
+    pairedOffer: ["chooseFirst", "chooseSecond"],
+    artifactSacrifice: ["sacrifice", "leave.untouched", "leave.afterOffering", "leave.legacy"],
+    fortuneExchange: ["exchange", "leave"],
+    rescueGamble: ["rescue.success", "rescue.failure", "leave"],
+    coinGamble: ["enter.win", "enter.loss", "continue.win", "continue.loss", "jackpot", "stop", "leave"],
+  } as const;
+  const base = { id: "test-event", name: "Test", description: "A room.", tier: "common" } as const;
+
+  test("every non-scripted kind requires its action cases, without unrelated source overrides", () => {
+    for (const kind of Object.keys(required) as (keyof typeof required)[]) {
+      const narration = Object.fromEntries(required[kind].map((key) => [key, "The party waits."]));
+      const event = { ...base, kind, narration };
+      expect(() => assertEventDataConsistent([event])).not.toThrow();
+      for (const key of required[kind]) {
+        const missing = { ...narration };
+        delete missing[key];
+        expect(() => assertEventDataConsistent([{ ...event, narration: missing }]), `${kind}: ${key}`).toThrow(/narration/);
+      }
+    }
+    expect(() => assertEventDataConsistent([{ ...base, kind: "scripted" }])).not.toThrow();
+  });
+
+  test("every shipped narration case is nonempty and every required source override is present", () => {
+    expect(() => assertEventDataConsistent(EVENTS)).not.toThrow();
+    for (const event of EVENTS.filter((event) => event.kind !== "scripted")) {
+      expect(event.narration, event.id).toBeDefined();
+      for (const key of Object.keys(event.narration!)) {
+        const narration = { ...event.narration };
+        delete narration[key];
+        if (key === "moveOn.habit") continue;
+        expect(() => assertEventDataConsistent([{ ...event, narration }]), `${event.id}: ${key}`).toThrow(/narration/);
+      }
+    }
+  });
+
+  test("missing maps, blank or non-text passages, unsupported cases and placeholders fail", () => {
+    const event = EVENTS.find((event) => event.kind === "artifactShop")!;
+    for (const narration of [undefined, null, [], {}, { ...event.narration, purchase: "  " }, { ...event.narration, purchase: 2 }, { ...event.narration, invented: "A passage." }, { ...event.narration, purchase: "{{coins}}" }]) {
+      expect(() => assertEventDataConsistent([{ ...event, narration: narration as never }])).toThrow(/narration/);
+    }
+    expect(() => assertEventDataConsistent([{ ...event, narration: { ...event.narration, purchase: "{{character}} {{artifact}} {{oldArtifact}} {{newArtifact}}" } }])).not.toThrow();
+  });
+
+  test("instant rewards use one scene family and support habit text only for an escalated source", () => {
+    const event = { ...base, kind: "instantReward" } as const;
+    expect(() => assertEventDataConsistent([{ ...event, narration: { "take.chest": "A chest." } }])).not.toThrow();
+    expect(() => assertEventDataConsistent([{ ...event, narration: { moveOn: "A room.", "take.chest": "A chest." } }])).toThrow(/narration/);
+    expect(() => assertEventDataConsistent([{ ...event, narration: { "take.chest": "A chest.", "take.lockbox": "A lockbox." } }])).toThrow(/narration/);
+    expect(() => assertEventDataConsistent([{ ...event, narration: { moveOn: "A room.", "moveOn.habit": "A habit." } }])).toThrow(/narration/);
+    expect(() => assertEventDataConsistent([{ ...event, chainEscalatedDescription: "A habit.", narration: { moveOn: "A room." } }])).not.toThrow();
+    expect(() => assertEventDataConsistent([{ ...event, chainEscalatedDescription: "A habit.", narration: { moveOn: "A room.", "moveOn.habit": "A habit." } }])).not.toThrow();
+    const renamed = { ...EVENTS.find((event) => event.narration?.["take.chest"])!, id: "another-chest" };
+    expect(() => assertEventDataConsistent([renamed])).not.toThrow();
+  });
+
+  test("chest narration rejects an additional unsupported description variant", () => {
+    const chest = EVENTS.find((event) => event.narration?.["take.chest"])!;
+    const descriptionVariants = [...chest.descriptionVariants!, "A sealed urn rests in a narrow alcove."];
+    expect(() => assertEventDataConsistent([{ ...chest, descriptionVariants }])).toThrow(/narration.*unsupported.*descriptionVariants/);
+  });
+
+  test("forced, tier and variant cases require their corresponding source fields", () => {
+    const forced = EVENTS.find((event) => event.kind === "combatReward")!;
+    for (const field of ["chainForcedDescription", "chainForced2Description", "chainForced3Description"] as const) {
+      expect(() => assertEventDataConsistent([{ ...forced, [field]: undefined }]), field).toThrow(/narration/);
+    }
+    const tiered = EVENTS.find((event) => event.kind === "hpGamble")!;
+    for (const field of ["escalation", "chainEscalatedDescription", "chainEscalated2Description", "chainEscalated3Description"] as const) {
+      expect(() => assertEventDataConsistent([{ ...tiered, [field]: undefined }]), field).toThrow(/narration/);
+    }
+    const chest = EVENTS.find((event) => event.narration?.["take.chest"])!;
+    expect(() => assertEventDataConsistent([{ ...chest, descriptionVariants: undefined }])).toThrow(/narration/);
+    expect(() => assertEventDataConsistent([{ ...chest, descriptionVariants: chest.descriptionVariants!.slice(0, 1) }])).toThrow(/narration/);
+    expect(() => assertEventDataConsistent([{ ...chest, chainEscalatedDescription: undefined }])).toThrow(/narration/);
+  });
+});
+
+describe("choice narration resolution", () => {
+  test("choice narration captures committed effects once", () => {
+    const game = new Game(1);
+    forceEventRoom(game, "blood-altar");
+    const actor = game.state.party[0]!;
+    const before = captureChoiceNarration(game.state)!;
+    const hp = actor.hp;
+    expect(bloodAltarPay(game.state, game.ctx, actor.id)).toBeNull();
+    const narration = resolveChoiceNarration(before, game.state, "pay", { characterId: actor.id });
+    expect(narration.result.hpChanges).toEqual([{ characterId: actor.id, name: actor.name, before: hp, after: actor.hp }]);
+    expect(narration.result.offeredArtifacts?.[0]?.name).toBe(getArtifact(game.state.pendingArtifactDecision!.artifact.artifactId).name);
+    expect(narration.text).toContain(actor.name);
+  });
+});
+
+describe("choice narration edge cases", () => {
+  test("choice narration does not consume rng and pins the pre-action tier", () => {
+    const game = new Game(2);
+    forceEventRoom(game, "blood-altar");
+    game.state.narrativeCounters.altarPaymentsCount = BALANCE.events.bloodDebtThreshold - 1;
+    const rngState = game.ctx.rng.getState();
+    const before = captureChoiceNarration(game.state)!;
+    expect(game.ctx.rng.getState()).toBe(rngState);
+    const actor = game.state.party[0]!;
+    expect(bloodAltarPay(game.state, game.ctx, actor.id)).toBeNull();
+    const afterRoll = game.ctx.rng.getState();
+    expect(resolveChoiceNarration(before, game.state, "pay", { characterId: actor.id }).caseKey).toBe("pay");
+    expect(game.ctx.rng.getState()).toBe(afterRoll);
+  });
+
+  test("stopping the den reports the pot it banked", () => {
+    const game = new Game(4);
+    forceEventRoom(game, "gambling-den");
+    game.state.activeEvent = { eventId: "gambling-den", offerArtifactIds: [], gambleState: { round: 1, pot: 40, maxRounds: BALANCE.events.gamblingDenRounds.length } };
+    expect(game.gamblingDenStop()).toBeNull();
+    expect(game.state.pendingChoiceNarration?.result.gamble).toEqual({ round: 1, potBefore: 40, potAfter: 40, outcome: "banked" });
+  });
+
+  test("an open chest shown with any other scene narrates as the plain chest", () => {
+    const game = new Game(5);
+    const chest = EVENTS.find((event) => event.narration?.["take.chest"])!;
+    forceEventRoom(game, chest.id);
+    const before = { ...captureChoiceNarration(game.state)!, scene: "A text no variant holds." };
+    expect(resolveChoiceNarration(before, game.state, "take").caseKey).toBe("take.chest");
+  });
+
+  test("{{character}} names the chosen member, not the first whose HP moved", () => {
+    const game = new Game(6);
+    forceEventRoom(game, "blood-altar");
+    const [other, chosen] = [game.state.party[0]!, game.state.party[1]!];
+    const before = captureChoiceNarration(game.state)!;
+    other.hp -= 1;
+    expect(bloodAltarPay(game.state, game.ctx, chosen.id)).toBeNull();
+    const narration = resolveChoiceNarration(before, game.state, "pay", { characterId: chosen.id });
+    expect(narration.result.hpChanges?.[0]?.name).toBe(other.name);
+    expect(narration.text.startsWith(chosen.name)).toBe(true);
+  });
+
+  test("ritual narration uses this room history", () => {
+    const game = new Game(3);
+    const room = forceEventRoom(game, "sacrificial-circle");
+    for (const [count, key] of [[undefined, "leave.legacy"], [0, "leave.untouched"], [2, "leave.afterOffering"]] as const) {
+      room.eventSacrificesThisVisit = count;
+      expect(resolveChoiceNarration(captureChoiceNarration(game.state)!, game.state, "leave").caseKey).toBe(key);
+    }
+    room.type = "rest";
+    expect(captureChoiceNarration(game.state)).toBeNull();
+    room.type = "event";
+    room.rolledEventId = "missing";
+    expect(captureChoiceNarration(game.state)).toBeNull();
+  });
+
+  test("jackpot reports duplicate offers and entry stake", () => {
+    const rounds = BALANCE.events.gamblingDenRounds;
+    const saved = rounds.splice(1);
+    try {
+      const game = new Game(4);
+      forceEventRoom(game, "gambling-den");
+      game.state.activeEvent = { eventId: "gambling-den", offerArtifactIds: [] };
+      game.state.coins = rounds[0]!.stake;
+      const before = captureChoiceNarration(game.state)!;
+      game.ctx.rng.chance = () => true;
+      expect(game.gamblingDenEnter()).toBeNull();
+      game.state.secondJackpotArtifact = createArtifactInstance(game.state, game.state.pendingArtifactDecision!.artifact.artifactId);
+      const narration = resolveChoiceNarration(before, game.state, "enter");
+      expect(narration.caseKey).toBe("jackpot");
+      expect(narration.result.gamble).toEqual({ round: 1, potBefore: before.coins, potAfter: 0, outcome: "jackpot" });
+      expect(narration.result.offeredArtifacts).toHaveLength(2);
+      expect(narration.result.offeredArtifacts![0]).toEqual(narration.result.offeredArtifacts![1]);
+    } finally {
+      rounds.push(...saved);
+    }
+  });
+
+  test("temple narration reports selected donors and capped faith", () => {
+    const game = new Game(5);
+    const room = getRoom(game.state.floor, game.state.currentRoomId);
+    room.type = "temple";
+    room.cleared = false;
+    room.templeReligionId = "light-and-glory";
+    game.state.faith = 99.9;
+    const donor = game.state.party[0]!;
+    const oldHp = donor.hp;
+    const before = captureChoiceNarration(game.state)!;
+    expect(game.templeGiveBlood([donor.id])).toBeNull();
+    const result = resolveChoiceNarration(before, game.state, "giveBlood", { donorIds: [donor.id] }).result;
+    expect(result.faithDelta).toBe(0.1);
+    expect(result.hpChanges).toEqual([{ characterId: donor.id, name: donor.name, before: oldHp, after: donor.hp }]);
+  });
+});
+
+describe("choice narration snapshots", () => {
+  test("uses lower authored scene tiers when higher descriptions are absent", () => {
+    const game = new Game(7);
+    const room = forceEventRoom(game, "blood-altar");
+    game.state.floor.depth = BALANCE.events.chainTier3MinFloorDepth;
+    game.state.narrativeCounters.altarPaymentsCount = BALANCE.events.bloodDebtThreshold3;
+    const before = captureChoiceNarration(game.state)!;
+    delete before.cases["pay.tier3"];
+    delete before.cases["pay.tier2"];
+    const actor = game.state.party[0]!;
+    expect(bloodAltarPay(game.state, game.ctx, actor.id)).toBeNull();
+    expect(resolveChoiceNarration(before, game.state, "pay", { characterId: actor.id }).caseKey).toBe("pay.tier1");
+    room.cleared = false;
+    room.rolledEventId = "guardian-fight";
+    room.chainVariant = "forced3";
+    const guardian = captureChoiceNarration(game.state)!;
+    delete guardian.cases["fight.forced3"];
+    expect(resolveChoiceNarration(guardian, game.state, "fight").caseKey).toBe("fight.forced2");
+  });
+
+  test("preserves zero-cost selected payer and duplicate removed artifacts", () => {
+    const game = new Game(8);
+    forceEventRoom(game, "blood-altar");
+    const actor = game.state.party[0]!;
+    actor.maxHp = 1;
+    actor.hp = 1;
+    actor.equippedArtifacts = artifactFixtures("iron-gauntlet", "iron-gauntlet");
+    const before = captureChoiceNarration(game.state)!;
+    expect(bloodAltarPay(game.state, game.ctx, actor.id)).toBeNull();
+    actor.equippedArtifacts.pop();
+    const result = resolveChoiceNarration(before, game.state, "pay", { characterId: actor.id }).result;
+    expect(result.hpChanges).toEqual([{ characterId: actor.id, name: actor.name, before: 1, after: 1 }]);
+    expect(result.removedArtifacts).toEqual([{ artifactId: "iron-gauntlet", name: getArtifact("iron-gauntlet").name }]);
+  });
+
+  test("active gamble pot takes precedence over stale jackpot outcome", () => {
+    const game = new Game(9);
+    forceEventRoom(game, "gambling-den");
+    game.state.activeEvent = { eventId: "gambling-den", offerArtifactIds: [] };
+    game.state.lastGamblingDenOutcome = "won";
+    game.state.coins = BALANCE.events.gamblingDenRounds[0]!.stake;
+    const before = captureChoiceNarration(game.state)!;
+    game.ctx.rng.chance = () => true;
+    expect(game.gamblingDenEnter()).toBeNull();
+    const result = resolveChoiceNarration(before, game.state, "enter");
+    expect(result.caseKey).toBe("enter.win");
+    expect(result.result.gamble?.potAfter).toBe(game.state.activeEvent!.gambleState!.pot);
+    expect(result.result.coinsDelta).toBe(-before.coins);
+  });
+});
+
+test("choice narration captures committed effects once", () => {
+  const game = new Game(1);
+  forceEventRoom(game, "open-chest");
+  expect(game.openChest()).toBeNull();
+  expect(game.state.pendingChoiceNarration?.caseKey).toStartWith("take");
+  const first = game.state.pendingChoiceNarration;
+  expect(game.openChest()).not.toBeNull();
+  expect(game.state.pendingChoiceNarration).toBe(first);
+  game.acknowledgeChoiceNarration();
+  expect(game.state.pendingChoiceNarration).toBeNull();
+  expect(game.state.pendingArtifactDecision).not.toBeNull();
+});
+
+test("Game narrates supported event choices and rejects invalid actions", () => {
+  const cases: [string, string, (game: Game) => unknown][] = [
+    ["old-count", "moveOn", g => g.openChest()],
+    ["merchant", "purchase", g => { g.state.coins = 999; g.state.activeEvent = { eventId: "merchant", offerArtifactIds: ["iron-gauntlet"], refreshCount: 0 }; return g.merchantPurchase(0); }],
+    ["merchant", "refresh", g => { g.state.coins = 999; g.state.activeEvent = { eventId: "merchant", offerArtifactIds: ["iron-gauntlet"], refreshCount: 0 }; return g.merchantRefresh(); }],
+    ["merchant", "leave", g => g.merchantLeave()],
+    ["blood-altar", "pay", g => g.bloodAltarPay(g.state.party[0]!.id)],
+    ["blood-altar", "leave", g => g.bloodAltarLeave()],
+    ["cursed-shrine", "accept", g => { g.state.activeEvent = { eventId: "cursed-shrine", offerArtifactIds: ["blackened-locket"] }; return g.cursedShrineDecide(true); }],
+    ["cursed-shrine", "decline", g => { g.state.activeEvent = { eventId: "cursed-shrine", offerArtifactIds: ["blackened-locket"] }; return g.cursedShrineDecide(false); }],
+    ["twin-altars", "chooseFirst", g => { g.state.activeEvent = { eventId: "twin-altars", offerArtifactIds: ["iron-gauntlet", "sharp-claw"] }; return g.twinAltarsChoose(0); }],
+    ["twin-altars", "chooseSecond", g => { g.state.activeEvent = { eventId: "twin-altars", offerArtifactIds: ["iron-gauntlet", "sharp-claw"] }; return g.twinAltarsChoose(1); }],
+    ["sacrificial-circle", "sacrifice", g => { g.state.party[0]!.equippedArtifacts = artifactFixtures("scholars-insight"); return g.sacrifice(artifactFixtureId(g.state.party, "scholars-insight")); }],
+    ["sacrificial-circle", "leave.legacy", g => g.sacrificeLeave()],
+    ["gambling-den", "leave", g => { g.state.activeEvent = { eventId: "gambling-den", offerArtifactIds: [] }; return g.gamblingDenLeave(); }],
+    ["wandering-hermit", "exchange", g => { g.state.coins = 999; g.state.party[0]!.equippedArtifacts = artifactFixtures("iron-gauntlet"); return g.hermitExchangeFortune(artifactFixtureId(g.state.party, "iron-gauntlet")); }],
+    ["wandering-hermit", "leave", g => g.hermitLeave()],
+    ["collapsed-floor", "leave", g => g.collapsedFloorLeave()],
+    ["guardian-fight", "fight", g => g.enterGuardianFight()],
+    ["guardian-fight", "leave", g => g.skipGuardianFight()],
+  ];
+  for (const [id, key, act] of cases) {
+    const game = new Game(1);
+    forceEventRoom(game, id);
+    expect(act(game), id).toBeFalsy();
+    expect(game.state.pendingChoiceNarration?.caseKey, id).toBe(key);
+  }
+  const game = new Game(1);
+  forceEventRoom(game, "merchant");
+  game.state.activeEvent = { eventId: "merchant", offerArtifactIds: ["iron-gauntlet"], refreshCount: 0 };
+  game.state.coins = 0;
+  expect(game.merchantPurchase(0)).not.toBeNull();
+  expect(game.state.pendingChoiceNarration).toBeNull();
+});
+
+test("ritual visit history is updated only after a successful offering", () => {
+  const game = new Game(1);
+  const room = forceEventRoom(game, "sacrificial-circle");
+  expect(game.sacrifice(artifactFixtureId(game.state.party, "scholars-insight"))).not.toBeNull();
+  expect(room.eventSacrificesThisVisit).toBeUndefined();
+  game.state.party[0]!.equippedArtifacts = artifactFixtures("scholars-insight");
+  expect(game.sacrifice(artifactFixtureId(game.state.party, "scholars-insight"))).toBeNull();
+  expect(room.eventSacrificesThisVisit).toBe(1);
+  game.acknowledgeChoiceNarration();
+  game.state.pendingArtifactDecision = null;
+  expect(room.cleared).toBe(true);
+  game.sacrificeLeave();
+  expect(game.state.pendingChoiceNarration).toBeNull();
+  expect(room.eventSacrificesThisVisit).toBe(1);
+});
+
+test("rescue narration follows each actual outcome", () => {
+  const outcomes = new Set<string>();
+  for (let seed = 1; seed < 100 && outcomes.size < 2; seed++) {
+    const game = new Game(seed);
+    forceEventRoom(game, "collapsed-floor");
+    const actor = game.state.party[0]!;
+    const hp = actor.hp;
+    expect(game.collapsedFloorAttempt(actor.id)).toBeNull();
+    const narration = game.state.pendingChoiceNarration!;
+    expect(narration.caseKey).toBe(game.state.eventOutcomes["collapsed-floor"] === "rescued" ? "rescue.success" : "rescue.failure");
+    expect(narration.result.hpChanges?.[0]).toMatchObject({ characterId: actor.id, before: hp, after: actor.hp });
+    outcomes.add(narration.caseKey);
+  }
+  expect(outcomes.size).toBe(2);
+});
+
+test("narration acknowledgement clears only an empty exit and retains rewards", () => {
+  const game = new Game(1);
+  forceEventRoom(game, "open-chest");
+  expect(game.openChest()).toBeNull();
+  const reward = game.state.pendingArtifactDecision;
+  game.state.pendingEventExit = { eventId: "open-chest", withReflection: false };
+  game.acknowledgeChoiceNarration();
+  expect(game.state.pendingEventExit).toBeNull();
+  expect(game.state.pendingArtifactDecision).toEqual(reward);
+  expect(game.openChest()?.reason).toBe("Resolve the offered artifact before taking another action.");
+});
+
+test("gambling narration follows the active pot through jackpot", () => {
+  const game = new Game(1);
+  forceEventRoom(game, "gambling-den");
+  game.state.activeEvent = { eventId: "gambling-den", offerArtifactIds: [] };
+  game.state.coins = BALANCE.events.gamblingDenRounds[0]!.stake;
+  game.ctx.rng.chance = () => true;
+  expect(game.gamblingDenEnter()).toBeNull();
+  expect(game.state.pendingChoiceNarration?.caseKey).toBe("enter.win");
+  const pot = game.state.activeEvent!.gambleState!.pot;
+  expect(game.gamblingDenContinue()).not.toBeNull();
+  expect(game.state.activeEvent!.gambleState!.pot).toBe(pot);
+  while (game.state.activeEvent?.gambleState) {
+    game.acknowledgeChoiceNarration();
+    expect(game.gamblingDenContinue()).toBeNull();
+  }
+  expect(game.state.pendingChoiceNarration?.caseKey).toBe("jackpot");
+  expect(game.state.pendingChoiceNarration?.result.offeredArtifacts).toHaveLength(2);
 });

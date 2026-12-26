@@ -3,6 +3,7 @@
     {
       "id": "shadow-clone",
       "name": "Shadow Clone",
+      "abbr": "CLN",
       "speed": 1,
       "attackRange": "melee",
       "actionWeights": {
@@ -17,6 +18,7 @@
     {
       "id": "goblin-thrower",
       "name": "Goblin Thrower",
+      "abbr": "GTH",
       "speed": 12,
       "attackRange": "ranged",
       "actionWeights": {
@@ -30,6 +32,7 @@
     {
       "id": "stone-golem",
       "name": "Stone Golem",
+      "abbr": "GLM",
       "speed": 6,
       "attackRange": "melee",
       "actionWeights": {
@@ -43,6 +46,7 @@
     {
       "id": "hellfire-imp",
       "name": "Hellfire Imp",
+      "abbr": "IMP",
       "speed": 16,
       "attackRange": "ranged",
       "actionWeights": {
@@ -56,6 +60,7 @@
     {
       "id": "healer-spirit",
       "name": "Healer Spirit",
+      "abbr": "SPR",
       "speed": 10,
       "attackRange": "ranged",
       "actionWeights": {
@@ -69,13 +74,60 @@
     },
     {
       "id": "recall-totem",
+      "amplifyLinkedAura": true,
       "name": "Recall Totem",
+      "abbr": "TTM",
       "speed": 1,
       "attackRange": "melee",
       "passive": true
+    },
+    {
+      "id": "cog-brawler",
+      "name": "Cog Brawler",
+      "abbr": "COG",
+      "speed": 8,
+      "attackRange": "melee",
+      "targetLowestHp": true,
+      "actionWeights": {
+        "basicAttack": 1
+      }
+    },
+    {
+      "id": "anvil",
+      "targetPull": 0.15,
+      "name": "Anvil",
+      "abbr": "ANV",
+      "speed": 5,
+      "attackRange": "melee",
+      "actionWeights": {
+        "basicAttack": 1
+      }
+    },
+    {
+      "id": "skitterer",
+      "name": "Skitterer",
+      "abbr": "SKT",
+      "speed": 18,
+      "attackRange": "melee",
+      "actionWeights": {
+        "basicAttack": 1,
+        "ember-rocket": 1
+      },
+      "signatureSkillIds": ["ember-rocket"]
     }
   ],
   "skills": [
+    {
+      "id": "ember-rocket",
+      "name": "Ember Rocket",
+      "description": "The rocket bursts above the enemy line. Four live mines drop among the embers.",
+      "mpCost": 0,
+      "target": "allEnemies",
+      "effects": [{ "kind": "damage", "amount": 0, "offenseMultiplierPercent": 60, "damageType": "fire", "animation": "explosion" }],
+      "fieldAfterCast": { "statusEffectId": "ember-mine", "durationTurns": 3, "count": 4 },
+      "slot": 0,
+      "unlockLevel": 1
+    },
     {
       "id": "rock-throw",
       "name": "Rock Throw",
@@ -86,7 +138,8 @@
         {
           "kind": "damage",
           "amount": 8,
-          "offenseMultiplierPercent": 110
+          "offenseMultiplierPercent": 110,
+          "animation": "rock"
         }
       ],
       "slot": 0,
@@ -102,7 +155,8 @@
         {
           "kind": "damage",
           "amount": 10,
-          "offenseMultiplierPercent": 90
+          "offenseMultiplierPercent": 90,
+          "animation": "shockwave"
         }
       ],
       "slot": 0,
@@ -119,14 +173,15 @@
         {
           "kind": "damage",
           "amount": 10,
-          "offenseMultiplierPercent": 130
+          "offenseMultiplierPercent": 130,
+          "animation": "fireball"
         },
         {
           "kind": "applyStatusEffect",
           "statusEffectId": "agony",
           "chance": 0.6,
-          "durationTurns": 3
-
+          "durationTurns": 3,
+          "animation": "burn"
         }
       ],
       "slot": 0,
@@ -143,7 +198,8 @@
         {
           "kind": "heal",
           "amount": 6,
-          "offenseMultiplierPercent": 100
+          "offenseMultiplierPercent": 100,
+          "animation": "heal"
         }
       ],
       "slot": 0,
@@ -160,7 +216,8 @@
         {
           "kind": "heal",
           "amount": 4,
-          "offenseMultiplierPercent": 80
+          "offenseMultiplierPercent": 80,
+          "animation": "heal"
         }
       ],
       "slot": 0,
@@ -197,11 +254,23 @@
         }
       },
       "onDeath": {
-        "offenseMultiplierPercent": [30, 40, 50],
-        "amount": [10, 15, 22],
+        "offenseMultiplierPercent": [
+          30,
+          40,
+          50
+        ],
+        "amount": [
+          10,
+          15,
+          22
+        ],
         "sourceStat": "attack",
         "statusEffectId": "bleeding",
-        "statusEffectChance": [0.3, 0.33, 0.37],
+        "statusEffectChance": [
+          0.3,
+          0.33,
+          0.37
+        ],
         "durationTurns": 3
       }
     },
@@ -242,6 +311,14 @@
       "id": "summon-spirit",
       "skillId": "summon-spirit",
       "archetypeId": "healer-spirit",
+      "healTriage": {
+        "fromRank": 2,
+        "singleSkillId": "spirit-heal-single",
+        "partySkillId": "spirit-heal-party",
+        "criticalHpPercent": 35,
+        "groupMissingHpPercent": 15,
+        "groupMinAllies": 2
+      },
       "maxActions": 3,
       "aggro": 5,
       "stat": {
@@ -364,6 +441,179 @@
           "percent": 0,
           "sourceStat": "magicPower"
         }
+      }
+    },
+    {
+      "id": "cog-brawler",
+      "archetypeId": "cog-brawler",
+      "durationGroup": "automaton",
+      "coreCost": 2,
+      "maxActivePerType": 2,
+      "skillId": "key-wound-automaton",
+      "maxActions": 3,
+      "lifeTurns": 3,
+      "stacksWithSameType": true,
+      "burstsWhenEvicted": true,
+      "aggro": 8,
+      "stat": {
+        "maxHp": {
+          "base": 16,
+          "percent": [30, 35, 40, 45],
+          "sourceStat": "maxHp"
+        },
+        "attack": {
+          "base": 15,
+          "percent": [
+            75,
+            100,
+            120,
+            135
+          ],
+          "sourceStat": "attack"
+        },
+        "defense": {
+          "base": 2,
+          "percent": [25, 28, 32, 36],
+          "sourceStat": "defense"
+        },
+        "magicPower": {
+          "base": 0,
+          "percent": 0,
+          "sourceStat": "magicPower"
+        }
+      },
+      "onDeath": {
+        "offenseMultiplierPercent": [
+          130,
+          150,
+          170,
+          190
+        ],
+        "amount": [
+          14,
+          20,
+          26,
+          32
+        ],
+        "sourceStat": "attack",
+        "statusEffectChance": 0,
+        "target": "random"
+      }
+    },
+    {
+      "id": "anvil",
+      "archetypeId": "anvil",
+      "durationGroup": "automaton",
+      "coreCost": 3,
+      "maxActivePerType": 2,
+      "skillId": "key-wound-automaton",
+      "maxActions": 3,
+      "lifeTurns": 3,
+      "stacksWithSameType": true,
+      "burstsWhenEvicted": true,
+      "aggro": 20,
+      "stat": {
+        "maxHp": {
+          "base": 30,
+          "percent": [90, 105, 120, 130],
+          "sourceStat": "maxHp"
+        },
+        "attack": {
+          "base": 1,
+          "percent": [18, 22, 25, 28],
+          "sourceStat": "attack"
+        },
+        "defense": {
+          "base": 6,
+          "percent": [
+            120,
+            140,
+            160,
+            180
+          ],
+          "sourceStat": "defense"
+        },
+        "magicPower": {
+          "base": 0,
+          "percent": 0,
+          "sourceStat": "magicPower"
+        }
+      },
+      "onDeath": {
+        "offenseMultiplierPercent": [
+          50,
+          60,
+          70,
+          80
+        ],
+        "amount": [
+          6,
+          9,
+          12,
+          15
+        ],
+        "sourceStat": "attack",
+        "statusEffectId": "stunned",
+        "statusEffectChance": [
+          0.65,
+          0.7,
+          0.75,
+          0.8
+        ],
+        "durationTurns": 1,
+        "target": "random"
+      }
+    },
+    {
+      "id": "skitterer",
+      "archetypeId": "skitterer",
+      "durationGroup": "automaton",
+      "coreCost": 2,
+      "maxActivePerType": 2,
+      "skillId": "key-wound-automaton",
+      "maxActions": 3,
+      "lifeTurns": 3,
+      "stacksWithSameType": true,
+      "burstsWhenEvicted": true,
+      "aggro": 4,
+      "stat": {
+        "maxHp": {
+          "base": 8,
+          "percent": [20, 25, 30, 35],
+          "sourceStat": "maxHp"
+        },
+        "attack": {
+          "base": 2,
+          "percent": [30, 35, 45, 55],
+          "sourceStat": "attack"
+        },
+        "defense": {
+          "base": 0,
+          "percent": [12, 15, 18, 21],
+          "sourceStat": "defense"
+        },
+        "magicPower": {
+          "base": 0,
+          "percent": 0,
+          "sourceStat": "magicPower"
+        }
+      },
+      "onDeath": {
+        "offenseMultiplierPercent": [
+          60,
+          75,
+          90,
+          105
+        ],
+        "amount": [
+          6,
+          9,
+          12,
+          15
+        ],
+        "sourceStat": "attack",
+        "statusEffectChance": 0,
+        "target": "all"
       }
     }
   ]

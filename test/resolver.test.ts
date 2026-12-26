@@ -1,13 +1,33 @@
 import { describe, test, expect } from "bun:test";
+import { getSkill, getClass } from "../src/data/classes";
 import { resolveSkillEffect, getFearTier, rollLosesControl, tickDotEffects, tickStatModEffects, mitigatedOffense, statusCategory, isHelpfulStatusEffect } from "../src/engine/resolver";
 import type { LogEntry, CombatantRef, StatusEffectDefinition, SkillDefinition, SkillEffect } from "../src/types";
-import { makeCtx, pinCombatBalance, spawnInto } from "./helpers";
+import { artifactFixtures, makeCtx, NEUTRAL_FAITH, pinCombatBalance, spawnInto, pinData } from "./helpers";
 import { Game } from "../src/engine/game";
 import { applySkillEffects, resolveRound, startCombat, passiveDebuffResistPercent } from "../src/engine/combat";
 import { getRoom } from "../src/engine/dungeon";
 import { spawnMonster } from "../src/data/monsters";
 import { STATUS_EFFECTS, assertRankWeights, getStatusEffect } from "../src/data/statusEffects";
 import { BALANCE } from "../src/data/balanceConfig";
+import { getRace } from "../src/data/monsterRaces";
+import { getAbility } from "../src/data/abilities";
+
+pinData(
+  [getAbility("unerring-will"), { effects: { 0: { chance: 20 }, 1: { percent: 12 } } }],
+  [BALANCE.combat, { defaultCritMultiplierPercent: 150, resistance: { maxPercent: 100 } }],
+  [BALANCE.floorGeneration, { eventRoomWeight: 0.25 }],
+  [getClass("knight"), { baseMaxHp: 130 }],
+  [getClass("acolyte").passiveSkill, { ranks: { 1: { debuffResistPercent: 20 }, 2: { debuffResistPercent: 30 }, 3: { debuffResistPercent: 40 } } }],
+  [getRace("undead"), { subRaces: { 0: { profile: { resistPercent: { bleed: 100 } } } } }],
+  [getRace("slime"), { subRaces: { 1: { profile: { resistPercent: { poison: 100 } } } } }],
+  [getRace("elemental"), { subRaces: { 0: { profile: { resistPercent: { fire: 100 } } } } }],
+  [getStatusEffect("guard"), { perTurnEffects: { 0: { amount: 6, minPercent: 10 } } }],
+  [getStatusEffect("poisoned"), { perTurnEffects: { 0: { amount: 4, maxHpPercent: 2.5 } } }],
+  [getStatusEffect("weakened"), { perTurnEffects: { 0: { amount: -6, minPercent: -10 } } }],
+  [getStatusEffect("bleeding"), { maxStacks: 5 }],
+  [getStatusEffect("deep-wound"), { woundOnHit: { amount: 4, minMaxHpPercent: 2 } }],
+  [getStatusEffect("shredded"), { maxStacks: 3, perTurnEffects: { 0: { amount: -5 } } }],
+);
 
 describe("resolver", () => {
   test("damage formula: max(1, round(amount + mitigatedOffense(attack, defense)))", () => {
@@ -159,13 +179,13 @@ describe("resolver", () => {
   test("modifyStat fear: a rise is reduced by fearResist and logged with its decimal, a drop is not resisted", () => {
     const { ctx } = makeCtx();
     const target = ctx.party[0]!;
-    target.equippedArtifactIds.push("pendant-of-calm");
+    target.equippedAbilityId = "unerring-will";
     const log: LogEntry[] = [];
-    resolveSkillEffect({ kind: "modifyStat", stat: "fear", amount: 5 }, target, target, { log });
-    expect(target.survival.fear).toBe(4.5);
-    expect(log.at(-1)!.text).toContain("4.5");
+    resolveSkillEffect({ kind: "modifyStat", stat: "fear", amount: 5 }, target, target, { log, faith: NEUTRAL_FAITH });
+    expect(target.survival.fear).toBe(4.4);
+    expect(log.at(-1)!.text).toContain("4.4");
     resolveSkillEffect({ kind: "modifyStat", stat: "fear", amount: -2 }, target, target, { log });
-    expect(target.survival.fear).toBe(2.5);
+    expect(target.survival.fear).toBe(2.4);
   });
 
   test("modifyCombatStat buff installs immediately and undoes on expiry", () => {
@@ -532,11 +552,11 @@ describe("Acolyte passive: own-healing-output boost", () => {
   test("healing cast by an Acolyte via their own skill is boosted", () => {
     const { ctx } = makeCtx();
     const acolyte = ctx.party.find((p) => p.classId === "acolyte")!;
-    acolyte.level = 35; // rank 3: +25%
+    acolyte.level = 35; // rank 3: +15%
     const target = ctx.party[1]!;
     target.hp = 1;
     const healed = resolveSkillEffect({ kind: "heal", amount: 20 }, acolyte, target, { log: [], castByOwnClassSkill: true });
-    expect(healed).toBe(Math.round(20 * 1.25));
+    expect(healed).toBe(Math.round(20 * 1.15));
   });
 
   test("healing from an item the Acolyte uses (not their own class skill) is unaffected", () => {
@@ -570,14 +590,14 @@ describe("Acolyte passive: own-healing-output boost", () => {
 });
 
 describe("Acolyte passive: passiveDebuffResistPercent", () => {
-  test("scales with the unlocked passive rank: 0/30/40/50 at rank 0/1/2/3", () => {
+  test("scales with the unlocked passive rank: 0/20/30/40 at rank 0/1/2/3", () => {
     const { ctx } = makeCtx();
     const acolyte = ctx.party.find((p) => p.classId === "acolyte")!;
     for (const [level, expected] of [
       [1, 0],
-      [5, 30],
-      [20, 40],
-      [35, 50],
+      [5, 20],
+      [20, 30],
+      [35, 40],
     ] as const) {
       acolyte.level = level;
       expect(passiveDebuffResistPercent(acolyte)).toBe(expected);
@@ -860,7 +880,14 @@ describe("crit and variance inside a cast", () => {
         a.level = 35;
         return a;
       };
-      expect(crits(cast(strike(), () => 0.05, archer))).toBe(1);
+      const primed = (ctx: ReturnType<typeof makeCtx>["ctx"]) => {
+        const a = archer(ctx);
+        a.activeStatusEffects.push({ statusEffectId: "archer-focus", turnsRemaining: 9, stacks: 3 });
+        return a;
+      };
+      const shot = { ...getSkill("aimed-shot"), effects: strike().effects, mpCost: 6 };
+      expect(crits(cast(shot, () => 0.05, primed))).toBe(1);
+      expect(crits(cast(shot, () => 0.05, archer))).toBe(0);
       const { ctx } = makeCtx();
       const a = archer(ctx);
       a.maxHp = 1000;

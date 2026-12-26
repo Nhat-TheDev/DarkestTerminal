@@ -6,14 +6,18 @@ import type { ScreenContext } from "./context";
 import { t } from "../../data/strings";
 import { MONSTER_ARCHETYPES, getArchetype, getBossTelegraph, getMonsterSkill } from "../../data/monsters";
 import { getRace, getSubRace, getTrait, resolveRaceProfile } from "../../data/monsterRaces";
-import { getStatusEffect, statusDisplayName, formatStatusEffectMechanics } from "../../data/statusEffects";
+import { getStatusEffect, formatStatusEffectMechanics } from "../../data/statusEffects";
+import { BALANCE } from "../../data/balanceConfig";
 import { getActorByRef } from "../../engine/combat";
+import { effectiveResistPercent } from "../../engine/damageMath";
+import { toxicityCap } from "../../engine/formula";
+import { toxicityChunks } from "../panels";
 import { activeStatusCombatStatSum } from "../../engine/party";
 import { PALETTE, boldColorChunk, colorChunk, hpColorFor, joinLines, plainChunk } from "../theme";
 import { digitHint } from "../keyHints";
 import { PAGE_SIZE } from "../pagination";
 import { wrapText } from "../layout";
-import { MONSTER_TARGET_SUFFIX, skillEffectLine, skillMechanicLines, statusTurnsSuffix } from "./combat";
+import { MONSTER_TARGET_SUFFIX, skillEffectLine, skillMechanicLines, statusLabel, statusTurnsSuffix } from "./combat";
 
 export type MonsterInfoUiState = Extract<UiState, { kind: "monsterInfo" }>;
 export type BestiaryUiState = Extract<UiState, { kind: "bestiary" }>;
@@ -85,11 +89,12 @@ function skillsFor(archetype: MonsterArchetype, tier: MonsterTier | null): Skill
   return archetype.skillIds.filter((id) => ids.has(id)).map(getMonsterSkill);
 }
 
-function percentList(values: Record<DamageType, number>): string | null {
+function percentList(values: Record<DamageType, number>, stunPercent = 0): string | null {
   const parts = (Object.keys(DAMAGE_TYPE_LABEL) as DamageType[])
-    .filter((type) => values[type] > 0)
+    .filter((type) => values[type] !== 0)
     .sort((a, b) => values[b] - values[a])
     .map((type) => t("ui.monsterDamagePercent", { type: DAMAGE_TYPE_LABEL[type], percent: values[type] }));
+  if (stunPercent > 0) parts.push(t("ui.monsterDamagePercent", { type: t("ui.monsterStunResistName"), percent: stunPercent }));
   return parts.length > 0 ? parts.join(", ") : null;
 }
 
@@ -104,13 +109,15 @@ function natureText(source: { race: Id; subRace?: Id }, archetype: MonsterArchet
 }
 
 /** Traits and the damage it takes more or less of, highest first. */
-function natureRows(source: { race: Id; subRace?: Id; traitIds?: Id[] }): TextChunk[][] {
+function natureRows(source: { race: Id; subRace?: Id; traitIds?: Id[] }, live?: Monster): TextChunk[][] {
   const lines: TextChunk[][] = [];
   const traitIds = source.traitIds ?? [];
   if (traitIds.length > 0) lines.push(row(t("ui.monsterTraitsLabel"), traitIds.map((id) => getTrait(id).name).join(", "), PALETTE.text));
   const profile = resolveRaceProfile(source.race, source.subRace, traitIds);
   const weak = percentList(profile.weakPercent);
-  const resist = percentList(profile.resistPercent);
+  const resist = percentList(live
+    ? Object.fromEntries(Object.keys(DAMAGE_TYPE_LABEL).map((type) => [type, effectiveResistPercent(live, type as DamageType)])) as Record<DamageType, number>
+    : profile.resistPercent, live && BALANCE.combat.stunResistPercentByTier[live.tier]);
   if (weak) lines.push(row(t("ui.monsterWeakLabel"), weak, PALETTE.hpHigh));
   if (resist) lines.push(row(t("ui.monsterResistLabel"), resist, PALETTE.hpLow));
   return lines;
@@ -130,7 +137,9 @@ export function statRows(label: string, shown: string, base: number, status: num
   return lines;
 }
 
-function liveStatRows(monster: Monster): TextChunk[][] {
+const accuracyRows = (accuracy: number): TextChunk[][] => statRows(t("ui.characterInfoStatAccuracy"), String(accuracy), accuracy, 0, PALETTE.text);
+
+function liveStatRows(monster: Monster, archetype: MonsterArchetype): TextChunk[][] {
   const status = (stat: CombatStat) => activeStatusCombatStatSum(monster, stat);
   const hpStatus = status("maxHp");
   return [
@@ -138,6 +147,7 @@ function liveStatRows(monster: Monster): TextChunk[][] {
     ...(["attack", "defense", "speed"] as const).flatMap((stat) =>
       statRows(t(STAT_LABEL_KEY[stat]), String(monster[stat]), monster[stat] - status(stat), status(stat), PALETTE.text)
     ),
+    ...accuracyRows(archetype.baseAccuracy),
   ];
 }
 
@@ -188,19 +198,24 @@ export function renderMain(game: Game, ui: MonsterInfoUiState, width: number): S
   const lines: TextChunk[][] = [
     picker,
     [boldColorChunk(t("ui.monsterInfoHeading", { name: archetype.name, tier: TIER_LABEL[monster.tier], nature: natureText(monster, archetype) }), PALETTE.title)],
-    ...natureRows(monster),
+    ...natureRows(monster, monster),
   ];
   if (monster.hp <= 0) {
     lines.push([colorChunk(t("ui.monsterFallenLine"), PALETTE.dead)]);
   } else {
-    lines.push(...liveStatRows(monster));
+    lines.push(...liveStatRows(monster, archetype));
+    const toxicityMax = toxicityCap(game.state.party);
+    if (toxicityMax !== undefined) {
+      lines.push(toxicityChunks(monster.toxicity?.value ?? 0, toxicityMax), ...detail(t("ui.toxicityDescription"), width));
+    }
     const bars = monster.tier === "boss" ? archetype.bars : undefined;
     const barIndex = monster.barIndex ?? 0;
     if (bars) lines.push([colorChunk(t("ui.monsterBarPhase", { n: barIndex + 1, total: bars.length }), PALETTE.dim)]);
     if (monster.shell) {
+      const shield = monster.activeStatusEffects.find(s => s.shieldRemaining !== undefined);
       lines.push([
-        monster.shell.state === "intact"
-          ? colorChunk(monster.shell.hitsLeft === 1 ? t("ui.shellIntactOne") : t("ui.shellIntact", { hits: monster.shell.hitsLeft }), PALETTE.mp)
+        shield
+          ? colorChunk(t("ui.shellIntact", { hp: shield.shieldRemaining!, max: shield.shieldMax! }), PALETTE.mp)
           : colorChunk(t("ui.shellBroken"), PALETTE.fearPanic),
       ]);
     }
@@ -224,8 +239,8 @@ export function renderMain(game: Game, ui: MonsterInfoUiState, width: number): S
     for (const active of monster.activeStatusEffects) {
       const def = getStatusEffect(active.statusEffectId);
       const stacks = active.stacks && active.stacks > 1 ? t("ui.statusStacksSuffix", { stacks: active.stacks }) : "";
-      lines.push([colorChunk(`${t("ui.characterInfoListItem", { name: statusDisplayName(def) })}${statusTurnsSuffix(active.turnsRemaining)}${stacks}`, PALETTE.text)]);
-      lines.push(...detail(formatStatusEffectMechanics(def, { applied: active.appliedAmounts }), width));
+      lines.push([colorChunk(`${t("ui.characterInfoListItem", { name: statusLabel(def, active) })}${statusTurnsSuffix(active.turnsRemaining)}${stacks}`, PALETTE.text)]);
+      lines.push(...detail(formatStatusEffectMechanics(def, { applied: active.appliedAmounts, artifactDirectExposurePercent: active.artifactDirectExposurePercent }), width));
     }
   }
   lines.push([]);
@@ -248,6 +263,7 @@ function renderEntry(archetype: MonsterArchetype, width: number): TextChunk[][] 
   lines.push(...statRows(t("ui.characterInfoStatAttack"), String(archetype.baseAttack), archetype.baseAttack, 0, PALETTE.text));
   lines.push(...statRows(t("ui.characterInfoStatDefense"), String(archetype.baseDefense), archetype.baseDefense, 0, PALETTE.text));
   lines.push(...statRows(t("ui.characterInfoStatSpeed"), String(archetype.baseSpeed), archetype.baseSpeed, 0, PALETTE.text));
+  lines.push(...accuracyRows(archetype.baseAccuracy));
   lines.push([colorChunk(t("ui.monsterBaseStatsNote"), PALETTE.dim)]);
   lines.push([]);
   lines.push(...skillLines(skillsFor(archetype, null), catalogSkillHead, width));

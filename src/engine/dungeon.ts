@@ -1,10 +1,13 @@
-import type { EventDefinition, Floor, GameState, Room } from "../types";
+import type { EventDefinition, Floor, GameState, LogEntry, ReflectionStance, Room } from "../types";
 import type { EngineContext } from "./combat";
 import { startCombat } from "./combat";
-import { drainSatiety, SATIETY_DRAIN_COMBAT, SATIETY_DRAIN_EVENT } from "./survival";
-import { getEvent, rollEvent } from "../data/events";
+import { artifactRoomCompletionDrain, hasRoomCompletionArtifact } from "./artifactRuntime";
+import { drainFaithOnFirstEntry, drainSatiety, SATIETY_DRAIN_COMBAT, SATIETY_DRAIN_EVENT } from "./survival";
+import { getEvent, plainEventText, rollEvent } from "../data/events";
 import { rollArtifact, rollArtifactOrCursed } from "../data/artifacts";
-import { recomputeAllPartyStats } from "./party";
+import { boonMatches, recomputeAllPartyStats } from "./party";
+import { isInert } from "../data/statusEffects";
+import { getReligion } from "../data/religions";
 import { t } from "../data/strings";
 import { BALANCE } from "../data/balanceConfig";
 import { campReflectionTier, highestAnsweredCampReflectionTier } from "../data/loreExposure";
@@ -32,7 +35,26 @@ function roomHasLivingMonsters(room: Room, ctx: EngineContext): boolean {
   });
 }
 
+function recoverUnderBoon(state: GameState): void {
+  const boon = state.boon;
+  if (!boon || boon.depth !== state.floor.depth || !getReligion(boon.religionId).boon.recoversHpMp) return;
+  const { recoveryPerRoom, matchingRecoveryPerRoom } = BALANCE.temple.boon;
+  for (const c of state.party) {
+    if (!c.isAlive) continue;
+    const share = boonMatches(c, boon) ? matchingRecoveryPerRoom : recoveryPerRoom;
+    if (!isInert(c)) c.hp = Math.min(c.maxHp, c.hp + Math.round(c.maxHp * share));
+    c.mp = Math.min(c.maxMp, c.mp + Math.round(c.maxMp * share));
+  }
+}
+
 /** Also used by the dev save dump to jump to a room, so it gets the same side effects as a real arrival. */
+export function applyRoomCompletionSatiety(state: GameState, room: Room, additionalDrain = 0, log: LogEntry[] = []): void {
+  const drain = additionalDrain + (room.pendingCompletionSatietyDrain ?? 0);
+  delete room.pendingCompletionSatietyDrain;
+  drainSatiety(state, artifactRoomCompletionDrain(state, drain, log), log);
+  if (drain > 0) recomputeAllPartyStats(state);
+}
+
 export function enterRoom(state: GameState, room: Room, ctx: EngineContext): void {
   delete room.hidden;
   // A room that starts a fight drains satiety on victory, not on the ambush itself.
@@ -45,7 +67,7 @@ export function enterRoom(state: GameState, room: Room, ctx: EngineContext): voi
   }
 
   if (room.type === "rest" && !room.cleared) {
-    if (!state.pendingReflection && state.pendingCampReflectionTier === null) {
+    if (!state.pendingEventExit && state.pendingCampReflectionTier === null) {
       const tier = campReflectionTier(state.loreExposureCount);
       if (tier !== null && tier > highestAnsweredCampReflectionTier(state.campReflectionChoices)) {
         state.pendingCampReflectionTier = tier;
@@ -58,15 +80,24 @@ export function enterRoom(state: GameState, room: Room, ctx: EngineContext): voi
 
   if (room.type === "event" && !room.cleared) {
     resolveEventEntry(state, room, ctx);
-    if (!state.combat) {
-      drainSatiety(state, SATIETY_DRAIN_EVENT, []);
-      recomputeAllPartyStats(state);
+    if (!state.combat && room.pendingCompletionSatietyDrain === undefined) {
+      if (hasRoomCompletionArtifact(state)) room.pendingCompletionSatietyDrain = SATIETY_DRAIN_EVENT;
+      else {
+        drainSatiety(state, SATIETY_DRAIN_EVENT, []);
+        recomputeAllPartyStats(state);
+      }
     }
     return;
   }
 
-  drainSatiety(state, SATIETY_DRAIN_COMBAT, []);
-  recomputeAllPartyStats(state);
+  if (room.type === "temple" && !room.cleared && (room.pendingCompletionSatietyDrain !== undefined || hasRoomCompletionArtifact(state))) {
+    room.pendingCompletionSatietyDrain ??= SATIETY_DRAIN_COMBAT;
+  } else if (room.cleared || room.type === "temple") {
+    drainSatiety(state, SATIETY_DRAIN_COMBAT, []);
+    recomputeAllPartyStats(state);
+  } else {
+    applyRoomCompletionSatiety(state, room, SATIETY_DRAIN_COMBAT);
+  }
   state.message = t("dungeon.arrived", { room: room.name });
 }
 
@@ -77,9 +108,16 @@ export function moveToRoom(state: GameState, targetRoomId: string, ctx: EngineCo
     return;
   }
 
+  const firstEntry = !state.roomPath.includes(targetRoomId);
   state.currentRoomId = targetRoomId;
+  for (const c of state.party) {
+    delete c.emergencyRepair;
+    if (c.diceBreak) c.diceBreak.roomUses = 0;
+  }
   state.roomPath.push(targetRoomId);
   const room = getRoom(state.floor, targetRoomId);
+  drainFaithOnFirstEntry(state, room, firstEntry);
+  recoverUnderBoon(state);
   // Counted before the room's own effects, so a fight that starts on arrival is already blessed.
   const blessingNote = countBlessedRoom(state, room);
   enterRoom(state, room, ctx);
@@ -98,13 +136,13 @@ function pickCrossEventVariant(state: GameState, event: EventDefinition): string
   return undefined;
 }
 
-function dominantReflectionStance(state: GameState): "curious" | "wary" | "dismissive" | undefined {
-  const counts = { curious: 0, wary: 0, dismissive: 0 };
+function dominantReflectionStance(state: GameState): ReflectionStance | undefined {
+  const counts = new Map<ReflectionStance, number>();
   for (const stance of Object.values(state.eventReflectionStances)) {
-    if (stance) counts[stance]++;
+    if (stance) counts.set(stance, (counts.get(stance) ?? 0) + 1);
   }
-  const [best, second] = (Object.entries(counts) as ["curious" | "wary" | "dismissive", number][]).sort((a, b) => b[1] - a[1]);
-  if (!best || best[1] === 0 || best[1] === second?.[1]) return undefined;
+  const [best, second] = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  if (!best || best[1] === second?.[1]) return undefined;
   return best[0];
 }
 
@@ -165,6 +203,7 @@ export function resolveEventEntry(state: GameState, room: Room, ctx: EngineConte
     room.rolledEventId = rollEvent(ctx.rng, state.floor.depth, state.firedOnceEventIds);
     // Pinned at roll time so re-renders within a visit stay consistent. 0 = base `description`.
     const rolledEvent = getEvent(room.rolledEventId);
+    if (rolledEvent.kind === "artifactSacrifice") room.eventSacrificesThisVisit = 0;
     if (rolledEvent.descriptionVariants && rolledEvent.descriptionVariants.length > 0) {
       room.descriptionVariantIndex = ctx.rng.int(0, rolledEvent.descriptionVariants.length);
     }
@@ -182,7 +221,7 @@ export function resolveEventEntry(state: GameState, room: Room, ctx: EngineConte
     room.chainVariant = pastForced ? (tier3 ? "forced3" : tier2 ? "forced2" : "forced") : skips === forcedThreshold - 1 ? "buildup" : undefined;
   }
 
-  state.message = pickEventText(state, room, event);
+  state.message = plainEventText(pickEventText(state, room, event));
   // `metNarrativeNpcIds` is marked in `closeEvent()`, not here, so `alreadyMet` stays false across re-renders of the first visit.
 
   if (event.kind === "instantReward" || event.kind === "combatReward") {

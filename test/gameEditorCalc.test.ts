@@ -1,10 +1,42 @@
 import { describe, expect, test } from "bun:test";
-import { computeDamage, levelByDepthFloorSeed, previewSkillDamage, simulateLevelByDepth } from "../tools/game-editor/calc";
+import { computeDamage, computeMatchup, computeMonster, computeSkillPreview, levelByDepthFloorSeed, previewSkillDamage, simulateLevelByDepth } from "../tools/game-editor/calc";
 import { getEffectiveSkill, getSkill } from "../src/data/classes";
 import { BALANCE } from "../src/data/balanceConfig";
 import { createFloor } from "../src/data/floor";
 import { Rng } from "../src/engine/rng";
 import type { Room } from "../src/types";
+import { pinAccuracy, pinData } from "./helpers";
+import { gapHitChance } from "../src/engine/damageMath";
+import { getFearAccuracyPenalty } from "../src/engine/resolver";
+import { MONSTER_ARCHETYPES } from "../src/data/monsters";
+
+pinData(
+  [getSkill("rending-frenzy"), { ranks: { 0: { effects: { 0: { amount: 5, offenseMultiplierPercent: 45 }, 1: { amount: 5, offenseMultiplierPercent: 45 } } } } }],
+);
+
+test("multi-hit preview separates the primary and other enemy", () => {
+  const skill = getEffectiveSkill(getSkill("rending-frenzy"), 10);
+  const preview = previewSkillDamage(skill, { attack: 100 }, { defense: 0 }, 1, true);
+  expect(preview.totalFinalDamage).toBe(150);
+  expect(preview.perEffect.map((effect) => [effect.hitCount, effect.target])).toEqual([[2, "primary"], [1, "randomOtherEnemy"]]);
+});
+
+test("random hit range shows its bounds and averages damage per target", () => {
+  const skill = getEffectiveSkill(getSkill("shuriken-storm"), 65);
+  const preview = previewSkillDamage(skill, { attack: 100 }, { defense: 0 }, 1, true);
+  const hit = preview.perEffect[0]!;
+  expect(hit.hitCountRange).toEqual({ min: 2, max: 3 });
+  expect(hit.hitCount).toBe(2.5);
+  expect(preview.totalFinalDamage).toBe(hit.finalDamage * 2.5);
+  expect(preview.totalExpectedDamage).toBe(hit.expectedDamage! * 2.5);
+});
+
+test("random hit range includes extra-hit chance in the average", () => {
+  const skill = getEffectiveSkill(getSkill("shuriken-storm"), 65);
+  const effect = { ...skill.effects![0]!, extraHitChance: 0.5 };
+  const preview = previewSkillDamage({ ...skill, effects: [effect] }, { attack: 100 }, { defense: 0 }, 1, true);
+  expect(preview.totalFinalDamage).toBe(preview.perEffect[0]!.finalDamage * 3.75);
+});
 
 describe("game-editor computeDamage: the range of one swing", () => {
   const hit = () => {
@@ -72,5 +104,66 @@ describe("previewSkillDamage", () => {
     const skill = getEffectiveSkill(getSkill("cross-slash"), 10);
     const preview = (magicPower: number) => previewSkillDamage(skill, { attack: 20, magicPower }, { defense: 0 }, 1, true).totalFinalDamage;
     expect(preview(30)).toBeGreaterThan(preview(0));
+  });
+});
+
+test("a computed monster reports its accuracy beside its speed", () => {
+  const archetype = MONSTER_ARCHETYPES.find((a) => a.roles.includes("normal"))!;
+  const monster = computeMonster(archetype.id, 1, "normal");
+  if ("error" in monster) throw new Error(monster.error);
+  expect(monster.final.accuracy).toBe(archetype.baseAccuracy);
+});
+
+describe("game-editor hit chance: accuracy against speed", () => {
+  // Every point of gap either way changes the chance.
+  pinAccuracy({ neutralBand: 0, floorHitPercent: 0, floorGap: 40, certainHitGap: 40 });
+  const fear = 3;
+  const calmShare = () => 1 - getFearAccuracyPenalty(fear);
+  const damage = (opts: Partial<Parameters<typeof computeDamage>[0]>) => {
+    const result = computeDamage({ offense: 100, defense: 0, amount: 0, fearTier: fear, ...opts });
+    if ("error" in result) throw new Error(result.error);
+    return result;
+  };
+  const skillOf = (id: string) => getEffectiveSkill(getSkill(id), 100);
+  const hitOf = (skill: ReturnType<typeof skillOf>, accuracy: number, speed: number, sourceIsCharacter: boolean) =>
+    previewSkillDamage(skill, { attack: 100, accuracy }, { defense: 0, speed }, fear, sourceIsCharacter).perEffect[0]!.hitChancePercent!;
+
+  test("a character's chance is the gap chance times what Fear leaves", () => {
+    const result = damage({ accuracy: 10, targetSpeed: 25 });
+    expect(result.hitChancePercent).toBeCloseTo(gapHitChance(15) * calmShare() * 100);
+    expect(result.expectedDamage).toBeCloseTo(result.finalDamage * gapHitChance(15) * calmShare(), 1);
+  });
+
+  test("a monster rolls the gap too", () => {
+    expect(damage({ accuracy: 10, targetSpeed: 25, sourceIsCharacter: false }).hitChancePercent).toBeCloseTo(gapHitChance(15) * 100);
+  });
+
+  test("free-typed numbers with no speeds use a gap of 0", () => {
+    expect(damage({ sourceIsCharacter: false }).hitChancePercent).toBeCloseTo(gapHitChance(0) * 100);
+    expect(damage({}).hitChancePercent).toBeCloseTo(gapHitChance(0) * calmShare() * 100);
+  });
+
+  test("a skill that always hits and an ultimate show a certain hit", () => {
+    const basic = skillOf("rending-frenzy");
+    expect(hitOf(basic, 10, 25, true)).toBeLessThan(100);
+    expect(hitOf({ ...basic, alwaysHits: true }, 10, 25, true)).toBe(100);
+    expect(hitOf({ ...basic, isUltimate: true }, 10, 25, true)).toBe(100);
+  });
+
+  test("the skill preview reads the picked attacker's accuracy and target's speed", () => {
+    const preview = computeSkillPreview({ skillId: "basic-attack", sourceAttack: 50, sourceAccuracy: 10, targetDefense: 0, targetSpeed: 25, sourceIsCharacter: false });
+    if ("error" in preview) throw new Error(preview.error);
+    expect(preview.perEffect[0]!.hitChancePercent).toBeCloseTo(gapHitChance(15) * 100);
+  });
+
+  test("the matchup rolls each side's accuracy against the other's speed", () => {
+    const archetype = MONSTER_ARCHETYPES.find((a) => a.roles.includes("normal"))!;
+    const matchup = computeMatchup({ classId: "rogue", level: 10, archetypeId: archetype.id, depth: 1, tier: "normal" });
+    if ("error" in matchup) throw new Error(matchup.error);
+    const { character, monster } = matchup;
+    const outgoing = matchup.outgoing.flatMap((preview) => preview.perEffect)[0]!;
+    expect(outgoing.hitChancePercent).toBeCloseTo(gapHitChance(monster.final.speed - character.final.accuracy) * 100);
+    const incoming = matchup.incoming[0]!.perEffect[0]!;
+    expect(incoming.hitChancePercent).toBeCloseTo(gapHitChance(character.final.speed - monster.final.accuracy) * 100);
   });
 });

@@ -8,13 +8,13 @@
 
 ### Scaling formula by floor depth (`floorDepth`, floor 1 = depth 1)
 
-Current implementation: `monsterGrowthBonus(stat, floorDepth, typeWeight)` (`src/data/levelGrowth.ts`), which is `growthBonusForDepth(stat, floorDepth)` times the archetype's type weight below, using the same tapered curve as characters — see `06-level-system.md` **§6.3/§6.6**. `speed = baseSpeed` (does not scale with floor).
+Current implementation: `monsterGrowthBonus(stat, floorDepth, typeWeight)` (`src/data/levelGrowth.ts`), which is `growthBonusForDepth(stat, floorDepth)` times the archetype's type weight below, using the same tapered curve as characters — see `06-level-system.md` **§6.3/§6.6**. `speed = baseSpeed` (does not scale with floor). `baseAccuracy` does not scale either and is not copied onto the instance: it is read from the archetype, the same at every tier.
 
 This is the archetype → instance formula, used when spawning monsters into `Room.monsterIds`; the `attack/defense/hp/maxHp/speed` fields on a `Monster` are always the resolved values — the formula itself is never stored.
 
 ### Monster type (`MonsterType`) — stat-budget archetype
 
-Every `MonsterArchetype` carries a fixed `monsterType`, mirroring how a character class's `growthWeights` (§6.8) reshapes its stat budget. Each type has a per-stat weight `{ attack, defense, maxHp }` in `data/growth-weights.json` → `monsterGrowthWeights` (loaded as `MONSTER_TYPE_MULTIPLIER`, `src/data/monsters.ts`), summing to **3** — the 3-stat equivalent of a class's budget summing to 5 across its 5 weighted stats. Check the JSON directly for the current type list and values rather than trusting a hand-copied table here — it drifts the moment `monsterGrowthWeights` is retuned.
+Every `MonsterArchetype` carries a fixed `monsterType`, mirroring how a character class's `growthWeights` (§6.8) reshapes its stat budget. Each type has a per-stat weight `{ attack, defense, maxHp }` in `data/growth-weights.json` → `monsterGrowthWeights` (loaded as `MONSTER_TYPE_MULTIPLIER`, `src/data/monsters.ts`), always summing to 3, so a type is a shape and not a size. Check the JSON directly for the current type list and values rather than trusting a hand-copied table here — it drifts the moment `monsterGrowthWeights` is retuned.
 
 <!-- docs:begin monsterTypeWeights -->
 *Generated from `data/growth-weights.json` (`monsterGrowthWeights`) by `bun run docs:sync`. Do not edit.*
@@ -30,6 +30,15 @@ Every `MonsterArchetype` carries a fixed `monsterType`, mirroring how a characte
 | `sentinel` | 0.7 | 1.1 | 1.2 |
 <!-- docs:end -->
 
+The size comes from the archetype's own speed and accuracy. Neither grows with depth, so each takes a share of the growth total first and the type splits what is left (`archetypeGrowthWeights`, `src/data/monsters.ts`):
+
+```
+left         = monsterGrowthTotal − baseSpeed/fixedStatRates.speed − baseAccuracy/fixedStatRates.accuracy
+weight[stat] = type weight[stat] × left / 3
+```
+
+`monsterGrowthTotal` and `fixedStatRates` are in `data/growth-weights.json`; the rates are the ones Balance Points use. A slow, inaccurate monster therefore grows more than a fast, accurate one of the same type, the same trade a class makes (§6.8). The weights are worked out from the base stats each time a monster spawns, so changing `baseSpeed` or `baseAccuracy` moves its growth too. An archetype whose shares use up the whole total is refused at load.
+
 What each type is for:
 
 - `tanky` — high HP
@@ -39,7 +48,7 @@ What each type is for:
 - `bruiser` — attack + HP, low defense
 - `sentinel` — defense + HP, low attack
 
-Same rule as `growthWeights` for characters (§6.4/§6.8): the type weight scales **only the per-depth growth increment**, never `baseX` — `round(growthBonusForDepth(stat, floorDepth) × monsterType's weight)` (`monsterGrowthBonus`, `src/data/levelGrowth.ts`), added back onto `baseX` afterward. `eliteMultiplier`/`bossMultiplier` (§6.5), the depth-buff, and race/subRace/traits `statBuff` are the ones that scale the *entire* `base + weighted growth` total in `spawnMonster()`, and they stack multiplicatively with each other. `speed` and `expReward` are unaffected by `monsterType`.
+Same rule as `growthWeights` for characters (§6.4/§6.8): the growth weight scales **only the per-depth growth increment**, never `baseX` — `round(growthBonusForDepth(stat, floorDepth) × weight[stat])` (`monsterGrowthBonus`, `src/data/levelGrowth.ts`), added back onto `baseX` afterward. `eliteMultiplier`/`bossMultiplier` (§6.5), the depth-buff, and race/subRace/traits `statBuff` are the ones that scale the *entire* `base + weighted growth` total in `spawnMonster()`, and they stack multiplicatively with each other. `speed` and `expReward` are unaffected by `monsterType`.
 
 Current per-archetype assignment: `data/monsters.json` field `monsterType` — check the JSON directly rather than trusting an enumeration here.
 
@@ -65,16 +74,27 @@ stay inherited) and **adds** to `statBuff`; every trait's whole profile then **a
 game percent-scales speed), clamped to a minimum of 1 so a heavily-`speedFlat`-stacked archetype
 (e.g. Ancient Golem: Golem race `-5` + `massive` trait `-4`) never goes to 0 or negative.
 
-`resistPercent`/`weakPercent` apply per-hit, in `resolveSkillEffect`'s `"damage"` case
-(`src/engine/resolver.ts`): `finalMultiplier = (1 - resist/100) * (1 + weak/100)` for the
-effect's `damageType` (defaults to `"physical"` when the effect doesn't declare one). A 100%
-resist yields **exactly 0 damage** — not the usual floor-of-1 every other damage instance gets —
-this is what makes an undead Skeletal archetype (full bleed resist) genuinely immune to bleeding
-out, instead of still losing 1 HP/turn. A damage-over-time status whose every tick the target
-fully resists (Bleeding on a Skeletal monster) is not applied at all: the log says
-`resolver.statusImmune` ("Skeleton is immune to Bleeding.") and the hit wears no ⁂. A status that
-does anything besides that damage (Agony also cuts a stat) still lands. Resist/weak never applies
-to a `Character` target, only a `Monster`.
+Resistance and weakness apply per hit, DoT tick and wound through one calculation
+(`raceMultiplierFor`, `src/engine/damageMath.ts`), for the effect's `damageType` (`"physical"` when it
+declares none; Burning is `fire`):
+
+1. Statuses that lower resistance (`resistReductionPercent`) add up in points, to at most
+   `combat.resistance.maxReductionPercent` (200).
+2. Effective resistance is the race's resistance less that total, held between
+   `combat.resistance.minPercent` (-100) and `combat.resistance.maxPercent` (100). Below 0 the damage
+   grows: at -100 it doubles.
+3. Weakness (the race's `weakPercent` plus a status's) applies after it, then a status's
+   `damageTakenByTypePercent` (Poison Vulnerable): `(1 - resist/100) * (1 + weak/100) * (1 + taken/100)`.
+
+An effective resistance of 100 yields **exactly 0 damage**, not the usual floor of 1 every other damage
+instance gets. It is not a hard immunity: any reduction lets damage through again. A damage-over-time
+status whose every tick the target resists this way (Bleeding on a Skeletal monster) is not applied at
+all: the log says `resolver.statusImmune` ("Skeleton is immune to Bleeding.") and the hit wears no ⁂. A
+status that does anything besides that damage (Agony also cuts a stat) still lands. Poison has no
+separate roll to resist the status. A source that ignores status resistance (Magic Poison) gets no
+protection from the target's resistance, and keeps the extra damage of a resistance lowered below 0.
+A `Character` has no race resistance or weakness. The monster viewer's "Resists" row shows the
+effective figure.
 
 ### Floor-depth buff
 
@@ -100,7 +120,7 @@ Every time the player clears the boss/guard room of a floor whose depth is a mul
 shows one atmospheric line, dismissed with Enter — deliberately never stating "monsters got
 stronger" outright, matching this game's flavor-text tone. `GameState.pendingFloorMilestoneOmenId`
 / `Game.clearFinishedCombat()` / `Game.dismissFloorMilestoneMessage()` drive it; it takes priority
-in `syncUiToGameState()` the same way `pendingReflection`/`pendingCampReflectionTier` do.
+in `syncUiToGameState()` the same way `pendingEventExit`/`pendingCampReflectionTier` do.
 
 The lines live in `data/floor-milestones.json`, each with an `id`, a `maxFloor` and its `text`, and are
 banded by depth (each band shares one `maxFloor`, in order: mild physical oddities first, then
@@ -123,17 +143,21 @@ This gates 2 things, both in `src/data/floor.ts`: which **archetype** fills a ti
 (`eligibleAtDepth`: `minFloor ?? 0` at or below the depth), and — more importantly —
 which **`floorGeneration.roomCompositionTemplates` entry** (`data/balance-config.json`) **is even selectable** at a given depth
 (`poolsAtDepth`: a template is only eligible if *every* tier it lists has at least 1
-archetype available at that depth). This is deliberately not "fall back to the one low-`minFloor`
-archetype in that tier" — a template needing "strong" tier simply isn't rolled at all below
-whatever floor the earliest strong-tier archetype unlocks at, so early floors stop rolling
-strong-tier encounters entirely instead of always resolving to one repetitive stand-in.
+archetype available at that depth). A template needing a tier with no eligible archetypes
+is excluded rather than filled from another tier. Within each eligible tier, every archetype
+has an equal chance for each slot; slots are drawn independently, so repeated archetypes
+in one room remain possible.
+
+The early strong-tier pool is shared by Skeleton Guard and Zombie. Goblin Shaman joins
+at its own `minFloor`, so strong slots have more alternatives as the party descends.
 
 **Crash-safety invariant**, also enforced by the same validator: the weak tier, the medium tier,
 and the guard-room pool (`roles` including both `"elite"` and `"boss"`) must each have at least 1
 archetype at `minFloor: 0` — otherwise a room at floor 1 could have nothing eligible to spawn.
 Skeleton Guard (the roster's one triple-role archetype, in both the regular-combat and guard-room
-pools) is the one strong-tier/guard-eligible archetype that has to stay at `minFloor: 0` to satisfy
-the guard-room side of this invariant.
+pools) remains available at `minFloor: 0` to satisfy the guard-room side of this invariant.
+Zombie and Goblin Shaman have only the normal role; their strong power tier does not add
+them to the elite/boss guard-room pool.
 
 ### Targeting
 
@@ -200,7 +224,7 @@ A pattern is a key of `targeting.profiles` in `data/balance-config.json`; adding
 
   `runMonsterTurn` (`src/engine/monsterAI.ts`) also intercepts before the normal `actionWeights` roll: for a **normal-tier** monster whose archetype has `aiPattern: "defensive"`, once its HP drops below `combat.defensiveLowHpThresholdFraction` (40%) of its max HP, it has `combat.defensiveLowHpSkillChance` (70%) to use a self-targeted skill instead of rolling a normal action. No other pattern has this branch.
 
-  The branch looks for a skill whose `target` is `self` **and whose id is a key of the tier's own `actionWeights`** (a weight of 0 still counts: Zombie and Skeleton Warrior keep their skill at weight 0, so it fires only from this branch). It does not take the first entry of `skillIds`: that list holds every skill an archetype can roll at any tier, so a positional pick would reach into the guard-room kit. Skeleton Guard is the case that matters — its `skillIds` hold self-targeted guard-room skills (a guard stance, a riposte stance), but its normal weights name only the basic attack, so a normal-tier Skeleton Guard never reaches them. In practice the branch is live for Zombie and Skeleton Warrior (see "Regular monster skill kits" below). The guard-room `defensive` archetypes (Skeleton Guard, Zombie Knight, Dark Knight, Ancient Golem) use their self-targeted skills through their elite/boss weights and AI rules instead (`06-level-system.md` §6.12).
+  The branch looks for a skill whose `target` is `self` **and whose id is a key of the tier's own `actionWeights`** (a weight of 0 still counts: Zombie and Skeleton Warrior keep their skill at weight 0, so it fires only from this branch). It does not take the first entry of `skillIds`: that list holds every skill an archetype can roll at any tier, so a positional pick would reach into the guard-room kit. Skeleton Guard is the case that matters — its `skillIds` hold self-targeted guard-room skills (a guard stance, a riposte stance), but its normal weights name only the basic attack, so a normal-tier Skeleton Guard never reaches them. Zombie, Skeleton Warrior and Water Elemental use this branch. Both selection paths check skill availability and start the same cooldown. The guard-room `defensive` archetypes (Skeleton Guard, Zombie Knight, Dark Knight, Ancient Golem) use their self-targeted skills through their elite/boss weights and AI rules instead (`06-level-system.md` §6.12).
 - **`opportunistic`** — has both a reason and a means to get past the front line: it flies, it is small and low enough to slip through, or it is clever enough to choose. It ignores `aggro` entirely, so only a taunt's `targetPull` reaches it, and it goes for the wounded and the frightened.
 - **`dread`** — feeds on fear. It finds whoever is shaking and stays on them; calming the party is the counter.
 - **`tactical`** — chooses its target by how it fights. `range` carries most of its weight: a melee one closes on the front line, a ranged one keeps to the archers and casters at the back, and the rest of the pick still answers `aggro`.
@@ -210,7 +234,7 @@ A pattern is a key of `targeting.profiles` in `data/balance-config.json`; adding
 
 ### Archetype roles — normal / guard / triple / final boss
 
-Every archetype in `data/monsters.json` declares `roles: MonsterTier[]` (`MonsterArchetype`, `src/types.ts`), the single source of truth for where it can spawn:
+Every archetype in `data/monsters.json` declares `roles: MonsterTier[]` (`MonsterArchetype`, `src/types/monsters.ts`), the single source of truth for where it can spawn:
 
 - **Trash** (`roles: ["normal"]` + `powerTier`): appear randomly in ordinary combat rooms — `COMBAT_ROOM_ARCHETYPES` in `src/data/monsters.ts`.
 - **Guard-only** (`roles: ["elite","boss"]`, no `powerTier`): guard the boss/elite room at the end of each floor — `GUARD_ROOM_ARCHETYPES`, 1 randomly chosen when building a `boss` room. Never appear as ordinary trash (e.g. Dragon never shows up as filler).
@@ -248,7 +272,8 @@ Every monster skill in `data/monster-skills.json`, with the archetypes that carr
 | `whispered-name` | Whispered Name | singleEnemy | damage 15 + 100% ATK | Cultist Initiate (aggressive) |
 | `poison-bite` | Poison Bite | singleEnemy | damage 12 + 100% ATK; status poisoned (3 turns, 50% chance) | Toxic Toad (defensive), Snake (opportunistic) |
 | `bone-throw` | Bone Throw | singleEnemy | damage 12 + 100% ATK | Skeleton (aggressive), Skeleton Mage (tactical) |
-| `regeneration` | Regeneration | self | heal 15 (20% max HP) | Zombie (defensive), Water Elemental (defensive) |
+| `regeneration` | Regeneration | self | heal 15 (20% max HP) | Zombie (defensive) |
+| `water-regeneration` | Regeneration | self | heal 15 (20% max HP) | Water Elemental (defensive) |
 | `quick-bite` | Quick Bite | singleEnemy | damage 13 + 100% ATK | Lizard (aggressive), Dire Wolf (bloodthirsty) |
 | `web-spit` | Web Spit | singleEnemy | damage 13 + 100% ATK; status webbed (2 turns, 50% chance) | Spider (aggressive) |
 | `grave-chill` | Grave Chill | singleEnemy | damage 13 + 100% ATK; status weakened (2 turns, 50% chance) | Ghost (dread) |
@@ -259,66 +284,69 @@ Every monster skill in `data/monster-skills.json`, with the archetypes that carr
 | `bone-breaker` | Bone Breaker | singleEnemy | damage 14 + 100% ATK; status weakened (2 turns, 50% chance) | Orc Brute (aggressive) |
 | `maul` | Maul | singleEnemy | damage 13 + 100% ATK; status bleeding (3 turns, 50% chance) | Cave Bear (aggressive) |
 | `hold-the-line` | Hold the Line | self | status held-ground (3 turns) | Skeleton Guard (defensive) |
-| `shield-bash` | Shield Bash | singleEnemy | damage 18 + 170% ATK; status enfeebled (2 turns, 50% chance) | Skeleton Guard (defensive) |
-| `riposte-stance` | Riposte Stance | self | status riposte (1 turn) | Skeleton Guard (defensive) |
-| `overhead-cut` | Overhead Cut | singleEnemy | damage 60 + 190% ATK (ignores 40% defense); status weakened (2 turns) | Skeleton Guard (defensive) |
-| `web-barrage` | Web Barrage | singleEnemy | damage 10 + 40% ATK; status webbed (2 turns, 60% chance) | Giant Spider (aggressive) |
-| `venom-bite` | Venom Bite | singleEnemy | damage 22 + 60% ATK; status poisoned-ii (3 turns) | Giant Spider (aggressive) |
-| `cocoon` | Cocoon | singleEnemy | damage 40 + 190% ATK; status cocooned (1 turn, requiresTargetStatusId webbed); status poisoned-iii (3 turns) | Giant Spider (aggressive) |
-| `feed` | Feed | singleEnemy | damage 24 + 110% ATK | Giant Spider (aggressive) |
+| `shield-bash` | Shield Bash | singleEnemy | damage 17 + 141% ATK; damage 19 + 114% ATK (requiresTargetStatusId singled-out); status enfeebled (2 turns, 50% chance) | Skeleton Guard (defensive) |
+| `riposte-stance` | Riposte Stance | self | status riposte (2 turns) | Skeleton Guard (defensive) |
+| `overhead-cut` | Overhead Cut | singleEnemy | damage 69 + 280% ATK (ignores 40% defense); status weakened (2 turns) | Skeleton Guard (defensive) |
+| `web-barrage` | Web Barrage | singleEnemy | damage 10 + 40% ATK; status webbed (3 turns, 90% chance) | Giant Spider (aggressive) |
+| `venom-bite` | Venom Bite | singleEnemy | damage 28 + 118% ATK; damage 63 + 118% ATK (requiresTargetControl true); status poisoned-iii (4 turns) | Giant Spider (aggressive) |
+| `cocoon` | Cocoon | singleEnemy | damage 71 + 280% ATK; status cocooned (2 turns, requiresTargetStatusId webbed); status poisoned-iii (3 turns) | Giant Spider (aggressive) |
+| `feed` | Feed | singleEnemy | damage 30 + 118% ATK; damage 63 + 118% ATK (requiresTargetControl true) | Giant Spider (aggressive) |
 | `into-the-rafters` | Into the Rafters | self | status airborne (1 turn) | Giant Spider (aggressive) |
-| `claw-rake` | Claw Rake | singleEnemy | damage 14 + 65% ATK (1–2 hits) | Dragon (aggressive) |
+| `claw-rake` | Claw Rake | singleEnemy | damage 13 + 62% ATK (1–2 hits); damage 13 + 62% ATK (requiresTargetStatusId burning) | Dragon (aggressive) |
 | `dragon-fire-breath` | Fire Breath | allEnemies | damage 10 + 55% ATK; status burning (2 turns, 50% chance) | Dragon (aggressive) |
-| `brand` | Brand | singleEnemy | damage 12 + 90% ATK; status burning-vulnerable (3 turns) | Dragon (aggressive) |
-| `inferno` | Inferno | allEnemies | damage 10 + 190% ATK; status burning (2 turns) | Dragon (aggressive) |
+| `brand` | Brand | singleEnemy | damage 12 + 110% ATK; status burning-vulnerable (3 turns) | Dragon (aggressive) |
+| `inferno` | Inferno | allEnemies | status flammable (2 turns, requiresTargetStatusId burning); damage 10 + 195% ATK (fire); status burning (2 turns) | Dragon (aggressive) |
 | `old-fire-wakes` | Old Fire Wakes | self | status empower (99 turns) | Dragon (aggressive) |
-| `diseased-blade` | Diseased Blade | singleEnemy | damage 50 + 170% ATK; status enfeebled (2 turns) | Zombie Knight (defensive) |
+| `diseased-blade` | Diseased Blade | singleEnemy | damage 81 + 170% ATK; status enfeebled (2 turns) | Zombie Knight (defensive) |
 | `guard-position` | Guard Position | self | status guard-ii (2 turns) | Zombie Knight (defensive) |
-| `undying` | Undying | self | heal 0 (35% max HP) | Zombie Knight (defensive) |
-| `rotting-embrace` | Rotting Embrace | singleEnemy | damage 60 + 200% ATK; status agony (3 turns) | Zombie Knight (defensive) |
-| `salute` | Salute | singleEnemy | status challenged (3 turns); fear 8 | Dark Knight (defensive) |
-| `measured-cut` | Measured Cut | singleEnemy | damage 50 + 170% ATK (crit 25%) | Dark Knight (defensive) |
-| `parry-stance` | Parry Stance | self | status fortify (2 turns) | Dark Knight (defensive) |
+| `undying` | Undying | self | status knitting-iii (3 turns) | Zombie Knight (defensive) |
+| `rotting-embrace` | Rotting Embrace | singleEnemy | damage 98 + 280% ATK; status agony (3 turns) | Zombie Knight (defensive) |
+| `salute` | Salute | singleEnemy | status challenged (4 turns); fear 8; status duel (4 turns, target self) | Dark Knight (defensive) |
+| `measured-cut` | Measured Cut | singleEnemy | damage 49 + 110% ATK; damage 49 + 110% ATK (requiresTargetStatusId challenged) | Dark Knight (defensive) |
+| `parry-stance` | Parry Stance | self | status closed-guard (2 turns, target self) | Dark Knight (defensive) |
 | `dread-presence` | Dread Presence | allEnemies | fear 6 | Dark Knight (defensive) |
-| `abyssal-judgment` | Abyssal Judgment | singleEnemy | damage 70 + 200% ATK; status stunned (1 turn) | Dark Knight (defensive) |
-| `second-salute` | Second Salute | singleEnemy | status challenged (3 turns); fear 8 | Dark Knight (defensive) |
-| `skullsplitter` | Skullsplitter | singleEnemy | damage 28 + 120% ATK | Orc Chieftain (aggressive) |
-| `call-the-warband` | Call the Warband | self | summonMonster (monsterArchetypeId goblin, count 1) | Orc Chieftain (aggressive) |
+| `abyssal-judgment` | Abyssal Judgment | singleEnemy | damage 138 + 280% ATK; status stunned (1 turn) | Dark Knight (defensive) |
+| `second-salute` | Second Salute | singleEnemy | status challenged (4 turns); fear 8; status duel (4 turns, target self) | Dark Knight (defensive) |
+| `skullsplitter` | Skullsplitter | singleEnemy | damage 28 + 120% ATK (+25% per living ally) | Orc Chieftain (aggressive) |
+| `call-the-warband` | Call the Warband | self | summonMonster (monsterArchetypeId goblin, count 2) | Orc Chieftain (aggressive) |
 | `war-cry` | War Cry | allAllies | status rallied-ii (2 turns) | Orc Chieftain (aggressive) |
-| `rout` | Rout | singleEnemy | damage 16 + 70% ATK; status weakened (2 turns) | Orc Chieftain (aggressive) |
+| `rout` | Rout | singleEnemy | damage 16 + 90% ATK; status weakened (2 turns) | Orc Chieftain (aggressive) |
 | `gets-up` | Gets Up | self | status bloodrage (99 turns); summonMonster (monsterArchetypeId orc-brute, count 1) | Orc Chieftain (aggressive) |
-| `crimson-talon` | Crimson Talon | singleEnemy | damage 20 + 80% ATK; status bleeding (3 turns) | Vampire Lord (bloodthirsty) |
-| `drink` | Drink | singleEnemy | damage 16 + 85% ATK (+20% per bleeding stack, 60% lifesteal) | Vampire Lord (bloodthirsty) |
+| `crimson-talon` | Crimson Talon | singleEnemy | damage 21 + 94% ATK; status bleeding (4 turns); damage 21 + 94% ATK; status bleeding (4 turns) ×2 | Vampire Lord (bloodthirsty) |
+| `drink` | Drink | singleEnemy | damage 13 + 85% ATK (+24% per bleeding stack, 80% lifesteal) | Vampire Lord (bloodthirsty) |
 | `bat-swarm` | Bat Swarm | self | summonMonster (monsterArchetypeId vampire-bat, count 2) | Vampire Lord (bloodthirsty) |
-| `final-draught` | Final Draught | singleEnemy | damage 10 + 190% ATK (100% lifesteal) | Vampire Lord (bloodthirsty) |
-| `grasping-remnants` | Grasping Remnants | singleEnemy | damage 14 + 70% ATK; status shredded (3 turns) | Void Amalgamation (aggressive) |
-| `unravelling-tide` | Unravelling Tide | allEnemies | damage 12 + 65% ATK; status corroded (2 turns, 50% chance) | Void Amalgamation (aggressive) |
-| `old-work` | Old Work | self | status regeneration (3 turns) | Void Amalgamation (aggressive) |
-| `subsume` | Subsume | singleEnemy | damage 40 + 145% ATK (50% lifesteal) | Void Amalgamation (aggressive) |
+| `final-draught` | Final Draught | singleEnemy | damage 14 + 280% ATK (+50% per bleeding stack, 100% lifesteal) | Vampire Lord (bloodthirsty) |
+| `grasping-remnants` | Grasping Remnants | singleEnemy | damage 9 + 44% ATK (4–5 hits, 100% shredded per hit (3 turns)) | Void Amalgamation (aggressive) |
+| `unravelling-tide` | Unravelling Tide | allEnemies | damage 12 + 75% ATK (2–3 hits, 50% corroded per hit (3 turns)) | Void Amalgamation (aggressive) |
+| `old-work` | Old Work | singleEnemy | damage 9 + 44% ATK (4–5 hits); status agony (3 turns, 60% chance); status withered (3 turns, 60% chance); status blinded (2 turns, 40% chance); status slowed (2 turns, 60% chance) | Void Amalgamation (aggressive) |
+| `subsume` | Subsume | singleEnemy | damage 38 + 107% ATK (+25% per debuff on the target, 60% lifesteal) | Void Amalgamation (aggressive) |
 | `stoneshear` | Stoneshear | singleEnemy | damage 70 + 170% ATK | Ancient Golem (defensive) |
-| `tremor` | Tremor | allEnemies | damage 20 + 110% ATK; status slowed (2 turns) | Ancient Golem (defensive) |
-| `sealing-blow` | Sealing Blow | singleEnemy | damage 90 + 210% ATK; status stunned (1 turn, target allEnemies, 60% chance) | Ancient Golem (defensive) |
+| `tremor` | Tremor | allEnemies | damage 20 + 110% ATK; status slowed (1 turn) | Ancient Golem (defensive) |
+| `sealing-blow` | Sealing Blow | singleEnemy | damage 90 + 210% ATK; status stunned (1 turn, target allEnemies, 30% chance) | Ancient Golem (defensive) |
 | `crumbling-shell` | Crumbling Shell | self | status empower (99 turns) | Ancient Golem (defensive) |
-| `withering-touch` | Withering Touch | singleEnemy | damage 22 + 135% ATK; status withered (3 turns) | Lich (dread) |
+| `withering-touch` | Withering Touch | singleEnemy | damage 40 + 112% ATK; damage 33 + 99% ATK (requiresTargetStatusId marked); status withered (3 turns) | Lich (dread) |
 | `raise-the-dead` | Raise the Dead | self | summonMonster (monsterArchetypeId skeleton-mage, count 1); summonMonster (monsterArchetypeId skeleton, count 1) | Lich (dread) |
 | `ledger-mark` | Ledger Mark | singleEnemy | status marked (4 turns) | Lich (dread) |
 | `name-struck-out` | Name Struck Out | singleEnemy | damage 65 + 280% ATK; remove marked | Lich (dread) |
 | `unhurried` | Unhurried | allEnemies | status marked (4 turns); summonMonster (monsterArchetypeId skeleton, count 2) | Lich (dread) |
-| `paid-in-full` | Paid In Full | singleEnemy | damage 20 + 115% ATK | What's Left of Him (dread) |
-| `the-same-price` | The Same Price | allEnemies | damage 16 + 100% ATK (ignores 100% defense) | What's Left of Him (dread) |
-| `whats-left-listening` | What's Left Listening | singleEnemy | damage 22 + 155% ATK; status blinded (2 turns); fear 8 | What's Left of Him (dread) |
-| `everything-you-asked-for` | Everything You Asked For | singleEnemy | damage 70 + 250% ATK (ignores 40% defense) | What's Left of Him (dread) |
-| `ask-properly` | Ask Properly | singleEnemy | damage 60 + 205% ATK (ignores 50% defense) | What's Left of Him (dread) |
-| `the-answer` | The Answer | allEnemies | damage 70 + 190% ATK (ignores 60% defense) | What's Left of Him (dread) |
+| `paid-in-full` | Paid In Full | singleEnemy | damage 20 + 115% ATK; status owed (6 turns) | What's Left of Him (dread) |
+| `the-same-price` | The Same Price | allEnemies | damage 16 + 100% ATK (ignores 100% defense); status owed (6 turns) | What's Left of Him (dread) |
+| `whats-left-listening` | What's Left Listening | singleEnemy | damage 22 + 155% ATK; status blinded (2 turns); fear 8; status owed (6 turns) ×2 | What's Left of Him (dread) |
+| `everything-you-asked-for` | Everything You Asked For | singleEnemy | damage 70 + 200% ATK (+25% per owed stack, ignores 40% defense); remove owed | What's Left of Him (dread) |
+| `ask-properly` | Ask Properly | singleEnemy | damage 60 + 190% ATK (+25% per owed stack, ignores 50% defense); remove owed | What's Left of Him (dread) |
+| `the-answer` | The Answer | allEnemies | damage 70 + 190% ATK (+25% per owed stack, ignores 60% defense); remove owed | What's Left of Him (dread) |
 | `hung-lower` | Hung Lower | self | status knitting-ii (6 turns) | What's Left of Him (dread) |
 | `the-last-of-it` | The Last of It | allEnemies | fear 12 | What's Left of Him (dread) |
 | `self-destruct` | Self-Destruct | allEnemies | damage 30 + 200% ATK (ignores 30% defense); damage 99999 + 100% ATK (target self) | Lava Slime (defensive) |
+| `grave-communion` | Grave Communion | allAllies | heal 0 (20% max HP) | Lich (dread) |
+| `grave-cleaver` | Grave Cleaver | singleEnemy | damage 64 + 108% ATK; damage 64 + 108% ATK (requiresTargetStatusId enfeebled) | Zombie Knight (defensive) |
 <!-- docs:end -->
 
 Notes on some of them:
 
 - `blood-drain` (Black Bat) — `damage` + `lifestealPercent` (see below).
 - `acid-spit` (Slime) — `damage` + chance to `applyStatusEffect "corroded"`.
+- `water-regeneration` (Water Elemental) — Below 60% HP, Regeneration heals 20% of max HP with a minimum of 15 HP. The two-turn cooldown allows a cast on turn 1 and another on turn 3, even when the defensive bias applies.
 - `regeneration` (Zombie) — `heal`. Trigger: **only** via the `defensive` low-HP logic above.
 - `poison-bite` (Snake) — `damage` + chance to `applyStatusEffect "poisoned"` (`01-class-skill.md` §1.6).
 - `web-spit` (Spider) — `damage` + chance to `applyStatusEffect "webbed"`.
@@ -393,15 +421,15 @@ Skeleton Guard (triple-role, shared with regular combat) plus the archetypes wit
 
 ### Monster Balance Points
 
-Extends the char "Base stats balancing formula (Balance Points)" (`01-class-skill.md`) to monster archetypes, using the same `speed` term the char formula has — neither char nor monster `speed` scales with level/floor depth (see "Scaling formula by floor depth" above), so there's no `tier1` growth rate to derive a conversion constant from the way `attack`/`defense`/`maxHp` do; both use the same hand-picked `speedRate` instead.
+Extends the char "Base stats balancing formula (Balance Points)" (`01-class-skill.md`) to monster archetypes, using the same `speed` and `accuracy` terms the char formula has — neither scales with level/floor depth (see "Scaling formula by floor depth" above), so there's no `tier1` growth rate to derive a conversion constant from the way `attack`/`defense`/`maxHp` do; both formulas use the same hand-picked `speedRate` and `accuracyRate` instead.
 
 **Formula**:
 
 ```
-MonsterBalancePoints = baseAttack/tier1.attack + baseDefense/tier1.defense + baseHp/tier1.maxHp + baseSpeed/speedRate
+MonsterBalancePoints = baseAttack/tier1.attack + baseDefense/tier1.defense + baseHp/tier1.maxHp + baseSpeed/speedRate + baseAccuracy/accuracyRate
 ```
 
-using the same `tier1` rates as the char formula (`data/level-growth.json` → `tiers[0]`), plus `speedRate`, a hand-picked constant in `tools/game-editor/calc.ts` (not derived from any growth table; there isn't a `tier1`-equivalent for speed to derive one from). It sits a little above the pooled average `baseSpeed` across every monster archetype and character class (`data/monsters.json`, `data/classes.json`). `maxMp`/`magicPower` terms from the char formula are dropped entirely (not set to 0) since monster archetypes don't carry those stats.
+using the same `tier1` rates as the char formula (`data/level-growth.json` → `tiers[0]`), plus `speedRate`, a hand-picked constant (`fixedStatRates.speed` in `data/growth-weights.json`, not derived from any growth table; there isn't a `tier1`-equivalent for speed to derive one from), and `accuracyRate` (`fixedStatRates.accuracy`), which uses the same hand-picked value as `speedRate`. `speedRate` sits a little above the pooled average `baseSpeed` across every monster archetype and character class (`data/monsters.json`, `data/classes.json`). `maxMp`/`magicPower` terms from the char formula are dropped entirely (not set to 0) since monster archetypes don't carry those stats.
 
 This formula is computed off raw `baseAttack`/`baseDefense`/`baseHp` and deliberately ignores `monsterType` — the type multiplier only reshapes the *scaled instance* (see "Monster type" above), so it doesn't shift an archetype's base-stat BalancePoints or its tier band.
 
@@ -409,14 +437,14 @@ This formula is computed off raw `baseAttack`/`baseDefense`/`baseHp` and deliber
 
 | Tier | Target BalancePoints | Tolerance |
 |---|---|---|
-| weak | 14 | ±0.3 <!-- docs:intent --> |
-| medium | 17 | ±0.4 <!-- docs:intent --> |
-| strong | 20 | ±0.5 <!-- docs:intent --> |
-| Elite/Boss (archetypes with no `normal` role) | 24 | ±1 <!-- docs:intent --> |
+| weak | 14.9 | ±0.3 <!-- docs:intent --> |
+| medium | 17.9 | ±0.4 <!-- docs:intent --> |
+| strong | 20.9 | ±0.5 <!-- docs:intent --> |
+| Elite/Boss (archetypes with no `normal` role) | 24.9 | ±1 <!-- docs:intent --> |
 
 An archetype with the `normal` role is judged against its own `powerTier` band, so Skeleton Guard — the triple-role archetype shared with regular combat — sits in the strong band, not the Elite/Boss one; the game editor's Rebalance tab groups its tier averages the same way. The final boss (`finalBoss: true`) is outside the Elite/Boss band: its base stats sit well above it.
 
-Same caveat as "Balance verification" below: don't hand-maintain a per-archetype BalancePoints table here — `baseAttack`/`baseDefense`/`baseHp`/`baseSpeed` drift independently as tuning continues. Recompute `MonsterBalancePoints` against the current `data/monsters.json` whenever this needs re-checking (the game-editor tool, `tools/game-editor` — Rebalance tab — surfaces this number directly for both classes and monster archetypes).
+Same caveat as "Balance verification" below: don't hand-maintain a per-archetype BalancePoints table here — `baseAttack`/`baseDefense`/`baseHp`/`baseSpeed`/`baseAccuracy` drift independently as tuning continues. Recompute `MonsterBalancePoints` against the current `data/monsters.json` whenever this needs re-checking (the game-editor tool, `tools/game-editor` — Rebalance tab — surfaces this number directly for both classes and monster archetypes).
 
 ### Balance verification
 

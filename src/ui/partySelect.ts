@@ -8,6 +8,8 @@ import { spriteForClass, renderSpriteInSlot, spriteHeight } from "./sprites";
 import { wrapText } from "./layout";
 import { paginateByRows } from "./pagination";
 import { t } from "../data/strings";
+import { getReligion } from "../data/religions";
+import { skillInForm } from "../data/classes";
 import { BALANCE } from "../data/balanceConfig";
 
 const PARTY_SIZE = BALANCE.party.size;
@@ -75,8 +77,8 @@ function panelText(text: string, color: string, width: number, indent = ""): Tex
   return wrapText(text, width - 2 - indent.length).map((line) => [colorChunk(` ${indent}${line}`, color)]);
 }
 
-function previewSkills(cls: CharacterClass): SkillDefinition[] {
-  return PREVIEW_SLOTS.map((slot) => cls.skills.find((s) => s.slot === slot)).filter((s): s is SkillDefinition => s !== undefined);
+export function previewSkills(cls: CharacterClass): SkillDefinition[] {
+  return PREVIEW_SLOTS.map((slot) => cls.skills.find((s) => s.slot === slot && skillInForm(s, cls.defaultFormId))).filter((s): s is SkillDefinition => s !== undefined);
 }
 
 function skillsPanel(cls: CharacterClass): TextChunk[][] {
@@ -96,12 +98,14 @@ function passivePanel(cls: CharacterClass): TextChunk[][] {
 
 function statsPanel(cls: CharacterClass): TextChunk[][] {
   const pad = (value: number) => String(value).padStart(3);
+  const religion = getReligion(cls.religionId);
   return [
     [boldColorChunk(` ${cls.name.toUpperCase()}`, PALETTE.title)],
     ...panelText(cls.roleTags.join(" · "), PALETTE.dim, STATS_WIDTH),
+    [colorChunk(` ${t("partySelect.religion", { name: religion.name })}`, religion.style.color)],
     [],
     [colorChunk(` ${t("partySelect.statsRow1", { hp: pad(cls.baseMaxHp), attack: pad(cls.baseAttack), magic: pad(cls.baseMagicPower), aggro: pad(cls.baseAggro) })}`, PALETTE.text)],
-    [colorChunk(` ${t("partySelect.statsRow2", { mp: pad(cls.baseMaxMp), defense: pad(cls.baseDefense), speed: pad(cls.baseSpeed) })}`, PALETTE.text)],
+    [colorChunk(` ${t("partySelect.statsRow2", { mp: pad(cls.baseMaxMp), defense: pad(cls.baseDefense), speed: pad(cls.baseSpeed), accuracy: pad(cls.baseAccuracy) })}`, PALETTE.text)],
   ];
 }
 

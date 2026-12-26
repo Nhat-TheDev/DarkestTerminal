@@ -11,6 +11,7 @@
     "baseAttack": 20,
     "baseDefense": 5,
     "baseSpeed": 12,
+    "baseAccuracy": 11,
     "monsterType": "balanced",
     "aiPattern": "opportunistic",
     "attackRange": "melee",
@@ -43,10 +44,11 @@
       "color": "#5a4778"
     },
     "description": "A leathery snap overhead, then a draft across the back of the neck. It is against you for half a second, then the draft is on the far side of the room.",
-    "baseHp": 50,
+    "baseHp": 45,
     "baseAttack": 23,
     "baseDefense": 3,
     "baseSpeed": 18,
+    "baseAccuracy": 13,
     "monsterType": "striker",
     "aiPattern": "opportunistic",
     "attackRange": "melee",
@@ -83,6 +85,7 @@
     "baseAttack": 21,
     "baseDefense": 5,
     "baseSpeed": 5,
+    "baseAccuracy": 8,
     "monsterType": "tanky",
     "aiPattern": "aggressive",
     "attackRange": "melee",
@@ -116,6 +119,7 @@
     "baseAttack": 23,
     "baseDefense": 3,
     "baseSpeed": 16,
+    "baseAccuracy": 13,
     "monsterType": "striker",
     "aiPattern": "opportunistic",
     "attackRange": "melee",
@@ -149,6 +153,7 @@
     "baseAttack": 25,
     "baseDefense": 3,
     "baseSpeed": 10,
+    "baseAccuracy": 11,
     "monsterType": "balanced",
     "aiPattern": "aggressive",
     "attackRange": "ranged",
@@ -182,6 +187,7 @@
     "baseAttack": 25,
     "baseDefense": 2,
     "baseSpeed": 14,
+    "baseAccuracy": 11,
     "monsterType": "balanced",
     "aiPattern": "opportunistic",
     "attackRange": "melee",
@@ -215,6 +221,7 @@
     "baseAttack": 22,
     "baseDefense": 3,
     "baseSpeed": 20,
+    "baseAccuracy": 13,
     "monsterType": "striker",
     "aiPattern": "bloodthirsty",
     "attackRange": "melee",
@@ -251,6 +258,7 @@
     "baseAttack": 18,
     "baseDefense": 7,
     "baseSpeed": 8,
+    "baseAccuracy": 11,
     "monsterType": "balanced",
     "aiPattern": "defensive",
     "attackRange": "melee",
@@ -287,6 +295,7 @@
     "baseAttack": 21,
     "baseDefense": 6,
     "baseSpeed": 8,
+    "baseAccuracy": 11,
     "monsterType": "balanced",
     "aiPattern": "aggressive",
     "attackRange": "melee",
@@ -316,10 +325,11 @@
       "color": "#5a7a3a"
     },
     "description": "It smells of turned earth and cold meat, and its feet drag a furrow through the dust. Already the wound you opened is smaller. Nothing in its face changed before, during, or since; it comes on at the pace it started at.",
-    "baseHp": 90,
+    "baseHp": 105,
     "baseAttack": 17,
-    "baseDefense": 9,
+    "baseDefense": 13,
     "baseSpeed": 4,
+    "baseAccuracy": 8,
     "monsterType": "sentinel",
     "aiPattern": "defensive",
     "attackRange": "melee",
@@ -327,7 +337,7 @@
       "regeneration"
     ],
     "expReward": 12,
-    "powerTier": "medium",
+    "powerTier": "strong",
     "actionWeights": {
       "normal": {
         "basicAttack": 100,
@@ -353,6 +363,7 @@
     "baseAttack": 27,
     "baseDefense": 4,
     "baseSpeed": 16,
+    "baseAccuracy": 14,
     "monsterType": "glass",
     "aiPattern": "opportunistic",
     "attackRange": "melee",
@@ -389,6 +400,7 @@
     "baseAttack": 24,
     "baseDefense": 8,
     "baseSpeed": 11,
+    "baseAccuracy": 9,
     "monsterType": "armored",
     "aiPattern": "aggressive",
     "attackRange": "melee",
@@ -422,6 +434,7 @@
     "baseAttack": 26,
     "baseDefense": 6,
     "baseSpeed": 16,
+    "baseAccuracy": 10,
     "monsterType": "bruiser",
     "aiPattern": "aggressive",
     "attackRange": "melee",
@@ -454,10 +467,11 @@
       "color": "#7a9a4a"
     },
     "description": "Smoke from a bundle of burning herbs hangs around it, bitter and green. A stick, with things tied to it, and it believes in the stick completely. Twice now the stick has answered. The things tied to it have been retied tighter since.",
-    "baseHp": 70,
-    "baseAttack": 27,
-    "baseDefense": 4,
+    "baseHp": 90,
+    "baseAttack": 28,
+    "baseDefense": 6,
     "baseSpeed": 12,
+    "baseAccuracy": 14,
     "monsterType": "glass",
     "aiPattern": "defensive",
     "attackRange": "ranged",
@@ -465,7 +479,7 @@
       "acid-spit"
     ],
     "expReward": 8,
-    "powerTier": "medium",
+    "powerTier": "strong",
     "actionWeights": {
       "normal": {
         "basicAttack": 50,
@@ -491,6 +505,7 @@
     "baseAttack": 27,
     "baseDefense": 4,
     "baseSpeed": 12,
+    "baseAccuracy": 13,
     "monsterType": "striker",
     "aiPattern": "aggressive",
     "attackRange": "ranged",
@@ -524,6 +539,7 @@
     "baseAttack": 27,
     "baseDefense": 1,
     "baseSpeed": 18,
+    "baseAccuracy": 14,
     "monsterType": "glass",
     "aiPattern": "dread",
     "attackRange": "ranged",
@@ -560,6 +576,7 @@
     "baseAttack": 30,
     "baseDefense": 3,
     "baseSpeed": 10,
+    "baseAccuracy": 14,
     "monsterType": "glass",
     "aiPattern": "tactical",
     "attackRange": "ranged",
@@ -589,10 +606,11 @@
       "color": "#6a6a74"
     },
     "description": "Its breath steams in the cold, and its fur is matted dark along one flank. It hunts as though others are with it, and nobody gets a look behind it to check. The party spends the whole fight listening for a second set of claws that may never arrive.",
-    "baseHp": 62,
+    "baseHp": 60,
     "baseAttack": 25,
     "baseDefense": 6,
     "baseSpeed": 16,
+    "baseAccuracy": 13,
     "monsterType": "striker",
     "aiPattern": "bloodthirsty",
     "attackRange": "melee",
@@ -629,6 +647,7 @@
     "baseAttack": 18,
     "baseDefense": 7,
     "baseSpeed": 5,
+    "baseAccuracy": 8,
     "monsterType": "tanky",
     "aiPattern": "aggressive",
     "attackRange": "melee",
@@ -662,6 +681,7 @@
     "baseAttack": 23,
     "baseDefense": 4,
     "baseSpeed": 4,
+    "baseAccuracy": 8,
     "monsterType": "tanky",
     "aiPattern": "defensive",
     "attackRange": "melee",
@@ -695,6 +715,7 @@
     "baseAttack": 32,
     "baseDefense": 2,
     "baseSpeed": 14,
+    "baseAccuracy": 13,
     "monsterType": "striker",
     "aiPattern": "aggressive",
     "attackRange": "ranged",
@@ -728,18 +749,19 @@
     "baseAttack": 28,
     "baseDefense": 5,
     "baseSpeed": 12,
+    "baseAccuracy": 11,
     "monsterType": "balanced",
     "aiPattern": "defensive",
     "attackRange": "melee",
     "skillIds": [
-      "regeneration"
+      "water-regeneration"
     ],
     "expReward": 10,
     "powerTier": "medium",
     "actionWeights": {
       "normal": {
         "basicAttack": 80,
-        "regeneration": 20
+        "water-regeneration": 20
       }
     },
     "roles": [
@@ -761,6 +783,7 @@
     "baseAttack": 17,
     "baseDefense": 10,
     "baseSpeed": 10,
+    "baseAccuracy": 9,
     "monsterType": "armored",
     "aiPattern": "defensive",
     "attackRange": "melee",
@@ -797,6 +820,7 @@
     "baseAttack": 26,
     "baseDefense": 3,
     "baseSpeed": 10,
+    "baseAccuracy": 11,
     "monsterType": "balanced",
     "aiPattern": "bloodthirsty",
     "attackRange": "melee",
@@ -833,6 +857,7 @@
     "baseAttack": 30,
     "baseDefense": 7,
     "baseSpeed": 12,
+    "baseAccuracy": 14,
     "monsterType": "glass",
     "aiPattern": "tactical",
     "attackRange": "ranged",
@@ -866,6 +891,7 @@
     "baseAttack": 20,
     "baseDefense": 12,
     "baseSpeed": 8,
+    "baseAccuracy": 9,
     "monsterType": "armored",
     "aiPattern": "defensive",
     "attackRange": "melee",
@@ -899,6 +925,7 @@
     "baseAttack": 27,
     "baseDefense": 5,
     "baseSpeed": 8,
+    "baseAccuracy": 10,
     "monsterType": "bruiser",
     "aiPattern": "aggressive",
     "attackRange": "melee",
@@ -935,6 +962,7 @@
     "baseAttack": 35,
     "baseDefense": 4,
     "baseSpeed": 15,
+    "baseAccuracy": 13,
     "monsterType": "striker",
     "aiPattern": "dread",
     "attackRange": "ranged",
@@ -971,6 +999,7 @@
     "baseAttack": 25,
     "baseDefense": 12,
     "baseSpeed": 6,
+    "baseAccuracy": 9,
     "monsterType": "armored",
     "aiPattern": "defensive",
     "attackRange": "melee",
@@ -1007,6 +1036,7 @@
     "baseAttack": 28,
     "baseDefense": 5,
     "baseSpeed": 8,
+    "baseAccuracy": 10,
     "monsterType": "bruiser",
     "aiPattern": "aggressive",
     "attackRange": "melee",
@@ -1043,6 +1073,7 @@
     "baseAttack": 20,
     "baseDefense": 12,
     "baseSpeed": 4,
+    "baseAccuracy": 8,
     "monsterType": "sentinel",
     "aiPattern": "defensive",
     "attackRange": "melee",
@@ -1076,6 +1107,7 @@
     "baseAttack": 20,
     "baseDefense": 10,
     "baseSpeed": 15,
+    "baseAccuracy": 10,
     "monsterType": "bruiser",
     "aiPattern": "aggressive",
     "attackRange": "melee",
@@ -1109,6 +1141,7 @@
     "baseAttack": 18,
     "baseDefense": 12,
     "baseSpeed": 4,
+    "baseAccuracy": 8,
     "monsterType": "sentinel",
     "aiPattern": "defensive",
     "attackRange": "melee",
@@ -1130,11 +1163,46 @@
         "shield-bash": 45
       },
       "boss": {
-        "basicAttack": 10,
-        "hold-the-line": 45,
-        "shield-bash": 60,
-        "riposte-stance": 40
+        "basicAttack": 25,
+        "hold-the-line": 40,
+        "shield-bash": 50,
+        "riposte-stance": 35
       }
+    },
+    "weightRules": {
+      "elite": [
+        {
+          "if": {
+            "selfHpBelowPercent": 50,
+            "selfLacksStatusId": "held-ground"
+          },
+          "weights": {
+            "basicAttack": 5,
+            "hold-the-line": 80
+          }
+        }
+      ],
+      "boss": [
+        {
+          "if": {
+            "selfHpBelowPercent": 50,
+            "selfLacksStatusId": "held-ground"
+          },
+          "weights": {
+            "basicAttack": 5,
+            "hold-the-line": 80
+          }
+        },
+        {
+          "if": {
+            "targetHasStatusId": "singled-out"
+          },
+          "weights": {
+            "basicAttack": 5,
+            "shield-bash": 75
+          }
+        }
+      ]
     },
     "roles": [
       "normal",
@@ -1150,6 +1218,10 @@
     "bossTelegraph": {
       "skillId": "overhead-cut",
       "meterLength": 5
+    },
+    "bossHp": {
+      "percent": 112,
+      "percentPerTenFloors": -3.3
     }
   },
   {
@@ -1164,7 +1236,8 @@
     "baseAttack": 24,
     "baseDefense": 8,
     "baseSpeed": 14,
-    "monsterType": "glass",
+    "baseAccuracy": 14,
+    "monsterType": "balanced",
     "aiPattern": "aggressive",
     "attackRange": "melee",
     "skillIds": [
@@ -1182,11 +1255,36 @@
         "venom-bite": 35
       },
       "boss": {
-        "basicAttack": 10,
-        "web-barrage": 25,
-        "venom-bite": 25,
-        "feed": 15
+        "basicAttack": 20,
+        "web-barrage": 65,
+        "venom-bite": 35,
+        "feed": 50
       }
+    },
+    "weightRules": {
+      "elite": [
+        {
+          "if": {
+            "targetHasStatusId": "webbed"
+          },
+          "weights": {
+            "basicAttack": 5,
+            "venom-bite": 75
+          }
+        }
+      ],
+      "boss": [
+        {
+          "if": {
+            "targetHasStatusId": "webbed"
+          },
+          "weights": {
+            "basicAttack": 5,
+            "web-barrage": 45,
+            "venom-bite": 75
+          }
+        }
+      ]
     },
     "roles": [
       "elite",
@@ -1203,17 +1301,33 @@
         "tier": "boss",
         "hpBelowPercent": 40,
         "weights": {
-          "basicAttack": 8,
+          "basicAttack": 20,
+          "web-barrage": 65,
           "venom-bite": 35,
-          "feed": 30,
-          "web-barrage": 10
+          "feed": 60
         },
+        "weightRules": [
+          {
+            "if": {
+              "targetHasStatusId": "webbed"
+            },
+            "weights": {
+              "basicAttack": 5,
+              "web-barrage": 45,
+              "venom-bite": 75
+            }
+          }
+        ],
         "onEnterSkillId": "into-the-rafters"
       }
     ],
     "bossTelegraph": {
       "skillId": "cocoon",
       "meterLength": 4
+    },
+    "bossHp": {
+      "percent": 215,
+      "percentPerTenFloors": 26
     }
   },
   {
@@ -1228,6 +1342,7 @@
     "baseAttack": 31,
     "baseDefense": 12,
     "baseSpeed": 10,
+    "baseAccuracy": 13,
     "monsterType": "bruiser",
     "aiPattern": "aggressive",
     "attackRange": "melee",
@@ -1246,11 +1361,37 @@
         "dragon-fire-breath": 25
       },
       "boss": {
-        "basicAttack": 10,
+        "basicAttack": 15,
         "claw-rake": 25,
         "dragon-fire-breath": 20,
         "brand": 15
       }
+    },
+    "weightRules": {
+      "elite": [
+        {
+          "if": {
+            "targetsBelowHpPercent": 50,
+            "atLeast": 2
+          },
+          "weights": {
+            "basicAttack": 5,
+            "dragon-fire-breath": 50
+          }
+        }
+      ],
+      "boss": [
+        {
+          "if": {
+            "targetsBelowHpPercent": 50,
+            "atLeast": 2
+          },
+          "weights": {
+            "basicAttack": 5,
+            "dragon-fire-breath": 40
+          }
+        }
+      ]
     },
     "roles": [
       "elite",
@@ -1265,19 +1406,34 @@
     "phases": [
       {
         "tier": "boss",
-        "hpBelowPercent": 50,
+        "hpBelowPercent": 60,
         "weights": {
-          "basicAttack": 8,
+          "basicAttack": 10,
           "claw-rake": 20,
           "dragon-fire-breath": 30,
           "brand": 10
         },
+        "weightRules": [
+          {
+            "if": {
+              "targetsBelowHpPercent": 50,
+              "atLeast": 2
+            },
+            "weights": {
+              "basicAttack": 5,
+              "dragon-fire-breath": 60
+            }
+          }
+        ],
         "onEnterSkillId": "old-fire-wakes"
       }
     ],
     "bossTelegraph": {
       "skillId": "inferno",
       "meterLength": 4
+    },
+    "bossHp": {
+      "percent": 97
     }
   },
   {
@@ -1292,6 +1448,7 @@
     "baseAttack": 25,
     "baseDefense": 14,
     "baseSpeed": 6,
+    "baseAccuracy": 12,
     "monsterType": "armored",
     "aiPattern": "defensive",
     "attackRange": "melee",
@@ -1299,22 +1456,65 @@
       "diseased-blade",
       "guard-position",
       "undying",
-      "rotting-embrace"
+      "rotting-embrace",
+      "grave-cleaver"
     ],
     "expReward": 17,
     "actionWeights": {
       "elite": {
-        "basicAttack": 15,
+        "basicAttack": 20,
         "diseased-blade": 60,
         "guard-position": 40
       },
       "boss": {
-        "basicAttack": 10,
-        "diseased-blade": 45,
+        "basicAttack": 20,
+        "diseased-blade": 40,
         "guard-position": 40,
-        "undying": 60
+        "undying": 100,
+        "grave-cleaver": 10
       }
     },
+    "weightRules": {
+      "boss": [
+        {
+          "if": {
+            "targetHasStatusId": "enfeebled"
+          },
+          "weights": {
+            "basicAttack": 5,
+            "grave-cleaver": 60,
+            "guard-position": 10,
+            "diseased-blade": 10
+          }
+        }
+      ]
+    },
+    "phases": [
+      {
+        "tier": "boss",
+        "hpBelowPercent": 40,
+        "weights": {
+          "basicAttack": 10,
+          "diseased-blade": 20,
+          "guard-position": 20,
+          "undying": 100,
+          "grave-cleaver": 5
+        },
+        "weightRules": [
+          {
+            "if": {
+              "targetHasStatusId": "enfeebled"
+            },
+            "weights": {
+              "basicAttack": 5,
+              "grave-cleaver": 50,
+              "guard-position": 10,
+              "diseased-blade": 10
+            }
+          }
+        ]
+      }
+    ],
     "roles": [
       "elite",
       "boss"
@@ -1328,6 +1528,10 @@
     "bossTelegraph": {
       "skillId": "rotting-embrace",
       "meterLength": 5
+    },
+    "bossHp": {
+      "percent": 140,
+      "percentPerTenFloors": -3
     }
   },
   {
@@ -1342,6 +1546,7 @@
     "baseAttack": 25,
     "baseDefense": 13,
     "baseSpeed": 10,
+    "baseAccuracy": 14,
     "monsterType": "balanced",
     "aiPattern": "defensive",
     "attackRange": "melee",
@@ -1361,12 +1566,25 @@
         "measured-cut": 65
       },
       "boss": {
-        "basicAttack": 10,
-        "salute": 40,
-        "measured-cut": 50,
-        "parry-stance": 8,
-        "dread-presence": 8
+        "basicAttack": 20,
+        "salute": 100,
+        "measured-cut": 60,
+        "parry-stance": 10,
+        "dread-presence": 10
       }
+    },
+    "weightRules": {
+      "boss": [
+        {
+          "if": {
+            "selfLacksStatusId": "duel"
+          },
+          "weights": {
+            "basicAttack": 5,
+            "measured-cut": 20
+          }
+        }
+      ]
     },
     "roles": [
       "elite",
@@ -1383,18 +1601,33 @@
         "tier": "boss",
         "hpBelowPercent": 50,
         "weights": {
-          "basicAttack": 8,
-          "salute": 40,
-          "measured-cut": 50,
-          "parry-stance": 8,
-          "dread-presence": 8
+          "basicAttack": 15,
+          "salute": 100,
+          "measured-cut": 70,
+          "parry-stance": 10,
+          "dread-presence": 10
         },
+        "weightRules": [
+          {
+            "if": {
+              "selfLacksStatusId": "duel"
+            },
+            "weights": {
+              "basicAttack": 5,
+              "measured-cut": 20
+            }
+          }
+        ],
         "onEnterSkillId": "second-salute"
       }
     ],
     "bossTelegraph": {
       "skillId": "abyssal-judgment",
       "meterLength": 3
+    },
+    "bossHp": {
+      "percent": 260,
+      "percentPerTenFloors": 25
     }
   },
   {
@@ -1409,6 +1642,7 @@
     "baseAttack": 26,
     "baseDefense": 8,
     "baseSpeed": 10,
+    "baseAccuracy": 13,
     "monsterType": "bruiser",
     "aiPattern": "aggressive",
     "attackRange": "melee",
@@ -1427,12 +1661,24 @@
         "call-the-warband": 30
       },
       "boss": {
-        "basicAttack": 10,
-        "skullsplitter": 25,
-        "call-the-warband": 15,
+        "basicAttack": 20,
+        "skullsplitter": 45,
+        "call-the-warband": 60,
         "war-cry": 15,
-        "rout": 25
+        "rout": 45
       }
+    },
+    "weightRules": {
+      "boss": [
+        {
+          "if": {
+            "alliesFewerThan": 1
+          },
+          "weights": {
+            "basicAttack": 5
+          }
+        }
+      ]
     },
     "roles": [
       "elite",
@@ -1444,20 +1690,36 @@
       "massive"
     ],
     "minFloor": 40,
-    "phases": [
+    "bars": [
       {
-        "tier": "boss",
-        "hpBelowPercent": 50,
+        "hpMultiplier": 1
+      },
+      {
+        "hpMultiplier": 0.4,
         "weights": {
-          "basicAttack": 8,
-          "skullsplitter": 40,
-          "call-the-warband": 10,
-          "war-cry": 15,
-          "rout": 20
+          "basicAttack": 20,
+          "skullsplitter": 60,
+          "call-the-warband": 60,
+          "war-cry": 10,
+          "rout": 45
         },
+        "weightRules": [
+          {
+            "if": {
+              "alliesFewerThan": 1
+            },
+            "weights": {
+              "basicAttack": 5
+            }
+          }
+        ],
         "onEnterSkillId": "gets-up"
       }
-    ]
+    ],
+    "bossHp": {
+      "percent": 81,
+      "percentPerTenFloors": 4
+    }
   },
   {
     "id": "vampire-lord",
@@ -1471,6 +1733,7 @@
     "baseAttack": 35,
     "baseDefense": 8,
     "baseSpeed": 12,
+    "baseAccuracy": 16,
     "monsterType": "striker",
     "aiPattern": "bloodthirsty",
     "attackRange": "melee",
@@ -1488,11 +1751,37 @@
         "drink": 25
       },
       "boss": {
-        "basicAttack": 10,
-        "crimson-talon": 25,
+        "basicAttack": 15,
+        "crimson-talon": 40,
         "drink": 25,
         "bat-swarm": 15
       }
+    },
+    "weightRules": {
+      "elite": [
+        {
+          "if": {
+            "targetHasStatusId": "bleeding"
+          },
+          "weights": {
+            "basicAttack": 5,
+            "drink": 75
+          }
+        }
+      ],
+      "boss": [
+        {
+          "if": {
+            "targetHasStatusId": "bleeding"
+          },
+          "weights": {
+            "basicAttack": 5,
+            "drink": 75,
+            "crimson-talon": 25,
+            "bat-swarm": 5
+          }
+        }
+      ]
     },
     "roles": [
       "elite",
@@ -1506,16 +1795,32 @@
         "tier": "boss",
         "hpBelowPercent": 40,
         "weights": {
-          "basicAttack": 8,
-          "crimson-talon": 20,
+          "basicAttack": 10,
+          "crimson-talon": 25,
           "drink": 75,
           "bat-swarm": 15
-        }
+        },
+        "weightRules": [
+          {
+            "if": {
+              "targetHasStatusId": "bleeding"
+            },
+            "weights": {
+              "basicAttack": 5,
+              "drink": 100,
+              "bat-swarm": 5
+            }
+          }
+        ]
       }
     ],
     "bossTelegraph": {
       "skillId": "final-draught",
       "meterLength": 4
+    },
+    "bossHp": {
+      "percent": 235,
+      "percentPerTenFloors": 17
     }
   },
   {
@@ -1530,6 +1835,7 @@
     "baseAttack": 35,
     "baseDefense": 9,
     "baseSpeed": 9,
+    "baseAccuracy": 14,
     "monsterType": "balanced",
     "aiPattern": "aggressive",
     "attackRange": "melee",
@@ -1547,12 +1853,24 @@
         "unravelling-tide": 25
       },
       "boss": {
-        "basicAttack": 10,
-        "grasping-remnants": 25,
-        "unravelling-tide": 20,
-        "old-work": 5,
-        "subsume": 15
+        "basicAttack": 25,
+        "grasping-remnants": 35,
+        "unravelling-tide": 60,
+        "old-work": 30,
+        "subsume": 40
       }
+    },
+    "weightRules": {
+      "boss": [
+        {
+          "if": {
+            "targetHasStatusId": "shredded"
+          },
+          "weights": {
+            "basicAttack": 5
+          }
+        }
+      ]
     },
     "roles": [
       "elite",
@@ -1564,7 +1882,11 @@
     "race": "shadow-creature",
     "subRace": "void",
     "minFloor": 70,
-    "targeting": "random"
+    "targeting": "random",
+    "bossHp": {
+      "percent": 200,
+      "percentPerTenFloors": 1.5
+    }
   },
   {
     "id": "ancient-golem",
@@ -1578,6 +1900,7 @@
     "baseAttack": 28,
     "baseDefense": 2,
     "baseSpeed": 5,
+    "baseAccuracy": 11,
     "monsterType": "sentinel",
     "aiPattern": "defensive",
     "attackRange": "melee",
@@ -1595,7 +1918,7 @@
         "tremor": 25
       },
       "boss": {
-        "basicAttack": 10,
+        "basicAttack": 15,
         "stoneshear": 45,
         "tremor": 30
       }
@@ -1609,13 +1932,13 @@
     "traitIds": [
       "massive"
     ],
-    "minFloor": 90,
+    "minFloor": 70,
     "phases": [
       {
         "tier": "boss",
         "hpBelowPercent": 50,
         "weights": {
-          "basicAttack": 5,
+          "basicAttack": 15,
           "stoneshear": 70,
           "tremor": 15
         },
@@ -1623,18 +1946,19 @@
       }
     ],
     "shell": {
-      "hitsToBreak": {
-        "min": 2,
-        "max": 3
-      },
-      "hitDamageCapMaxHpPercent": 9,
+      "shieldStatusId": "stone-shell",
+      "brokenStatusId": "exposed-stone",
       "breakStatusId": "stunned",
       "breakDurationTurns": 1,
-      "reformAfterOwnTurns": 6
+      "reformAfterOwnTurns": 5
     },
     "bossTelegraph": {
       "skillId": "sealing-blow",
       "meterLength": 5
+    },
+    "bossHp": {
+      "percent": 108,
+      "percentPerTenFloors": -2
     }
   },
   {
@@ -1649,7 +1973,8 @@
     "baseAttack": 42,
     "baseDefense": 6,
     "baseSpeed": 14,
-    "monsterType": "glass",
+    "baseAccuracy": 14,
+    "monsterType": "balanced",
     "aiPattern": "dread",
     "attackRange": "ranged",
     "skillIds": [
@@ -1657,7 +1982,8 @@
       "raise-the-dead",
       "ledger-mark",
       "name-struck-out",
-      "unhurried"
+      "unhurried",
+      "grave-communion"
     ],
     "expReward": 24,
     "actionWeights": {
@@ -1667,11 +1993,34 @@
         "raise-the-dead": 30
       },
       "boss": {
-        "basicAttack": 10,
-        "withering-touch": 80,
-        "raise-the-dead": 12,
-        "ledger-mark": 20
+        "basicAttack": 20,
+        "withering-touch": 35,
+        "raise-the-dead": 25,
+        "ledger-mark": 15,
+        "grave-communion": 100
       }
+    },
+    "weightRules": {
+      "boss": [
+        {
+          "if": {
+            "selfHpBelowPercent": 70,
+            "alliesAtLeast": 1
+          },
+          "weights": {
+            "basicAttack": 5
+          }
+        },
+        {
+          "if": {
+            "targetHasStatusId": "marked"
+          },
+          "weights": {
+            "basicAttack": 10,
+            "ledger-mark": 5
+          }
+        }
+      ]
     },
     "roles": [
       "elite",
@@ -1685,17 +2034,42 @@
         "tier": "boss",
         "hpBelowPercent": 50,
         "weights": {
-          "basicAttack": 8,
-          "withering-touch": 80,
-          "raise-the-dead": 12,
-          "ledger-mark": 20
+          "basicAttack": 20,
+          "withering-touch": 35,
+          "raise-the-dead": 40,
+          "ledger-mark": 15,
+          "grave-communion": 100
         },
+        "weightRules": [
+          {
+            "if": {
+              "selfHpBelowPercent": 70,
+              "alliesAtLeast": 1
+            },
+            "weights": {
+              "basicAttack": 5
+            }
+          },
+          {
+            "if": {
+              "targetHasStatusId": "marked"
+            },
+            "weights": {
+              "basicAttack": 10,
+              "ledger-mark": 5
+            }
+          }
+        ],
         "onEnterSkillId": "unhurried"
       }
     ],
     "bossTelegraph": {
       "skillId": "name-struck-out",
       "meterLength": 5
+    },
+    "bossHp": {
+      "percent": 208,
+      "percentPerTenFloors": -4
     }
   },
   {
@@ -1706,10 +2080,11 @@
       "color": "#8a7690"
     },
     "description": "It smells like a sickroom. More brain than body, hung in the dark on ropes of tissue where the legs should be. Your torchlight will not settle on it; it keeps finding somewhere else to fall. Whoever is holding the torch has stopped correcting for that.",
-    "baseHp": 166,
+    "baseHp": 165,
     "baseAttack": 37,
     "baseDefense": 3,
     "baseSpeed": 10,
+    "baseAccuracy": 11,
     "monsterType": "sentinel",
     "aiPattern": "dread",
     "attackRange": "ranged",
@@ -1726,7 +2101,7 @@
     "expReward": 20,
     "actionWeights": {
       "boss": {
-        "basicAttack": 10,
+        "basicAttack": 15,
         "paid-in-full": 30,
         "whats-left-listening": 30
       }
@@ -1748,7 +2123,7 @@
       {
         "hpMultiplier": 0.35,
         "weights": {
-          "basicAttack": 8,
+          "basicAttack": 15,
           "paid-in-full": 25,
           "the-same-price": 20,
           "whats-left-listening": 25
@@ -1762,7 +2137,7 @@
       {
         "hpMultiplier": 0.25,
         "weights": {
-          "basicAttack": 8,
+          "basicAttack": 15,
           "paid-in-full": 20,
           "the-same-price": 15,
           "whats-left-listening": 40
@@ -1773,6 +2148,9 @@
           "meterLength": 5
         }
       }
-    ]
+    ],
+    "bossHp": {
+      "percent": 100
+    }
   }
 ]

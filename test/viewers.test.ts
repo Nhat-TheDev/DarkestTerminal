@@ -9,8 +9,8 @@ import { loadProfile, parseProfile, saveProfile } from "../src/engine/profile";
 import { STATUS_EFFECTS } from "../src/data/statusEffects";
 import { t } from "../src/data/strings";
 
-async function boot(game: Game) {
-  const setup = await createTestRenderer({ width: 150, height: 45 });
+async function boot(game: Game, height = 45) {
+  const setup = await createTestRenderer({ width: 150, height });
   const app = new App(setup.renderer, game);
   await setup.renderOnce();
   const press = async (key: string) => {
@@ -87,6 +87,15 @@ describe("floor map viewer", () => {
 });
 
 describe("monster viewer", () => {
+  test("live status details show the saved Hourkeeper exposure magnitude", async () => {
+    const game = gameInFight(3, ["dungeon-rat"]);
+    game.ctx.monsters.at(-1)!.activeStatusEffects.push({ statusEffectId: "hourkeepers-opening", turnsRemaining: 2,
+      artifactDirectExposurePercent: 31.25 });
+    const { frame, press } = await boot(game, 65);
+    await press("v");
+    expect(panelOf(frame(), t("ui.panelMain"))).toContain("31.25% more direct damage");
+  });
+
   test("[v] in a fight shows the monsters one at a time in the Dungeon panel, a digit picks one, [Esc] returns to the fight", async () => {
     const [first, second] = MONSTER_ARCHETYPES.filter((a) => a.roles.includes("normal"));
     const game = gameInFight(3, [first!.id, second!.id]);
@@ -122,6 +131,32 @@ describe("monster viewer", () => {
     expect(main).toContain(t("ui.characterInfoStatLine", { stat: t("ui.characterInfoStatAttack").padEnd(12), total: base + 4 }).trim());
     expect(main).toContain(`${base} ${t("ui.characterInfoStatTag", { sign: "+", amount: 4 })}`);
     expect(main).not.toContain(`${monster.defense} (`);
+  });
+
+  test("accuracy sits under speed, in a fight and in the bestiary", async () => {
+    const archetype = MONSTER_ARCHETYPES.find((a) => a.roles.includes("normal"))!;
+    const line = (key: string, total: number) => t("ui.characterInfoStatLine", { stat: t(key).padEnd(12), total }).trim();
+    const under = (panel: string, speed: number) => {
+      const rows = panel.split("\n").map((r) => r.trim());
+      const at = rows.indexOf(line("ui.characterInfoStatSpeed", speed));
+      expect(at).toBeGreaterThanOrEqual(0);
+      expect(rows[at + 1]).toBe(line("ui.characterInfoStatAccuracy", archetype.baseAccuracy));
+    };
+
+    const fight = gameInFight(6, [archetype.id]);
+    const live = await boot(fight);
+    await live.press("v");
+    under(panelOf(live.frame(), t("ui.panelMain")), fight.ctx.monsters.at(-1)!.speed);
+
+    const game = new Game(11);
+    game.state.combat = null;
+    getRoom(game.state.floor, game.state.currentRoomId).cleared = true;
+    game.seenMonsterIds = [archetype.id];
+    const { frame, press } = await boot(game);
+    await press("p");
+    await press("v");
+    await press("1");
+    under(panelOf(frame(), t("ui.panelMain")), archetype.baseSpeed);
   });
 
   test("a fight adds its monsters to the slot's bestiary, kept in the profile, without any screen", () => {

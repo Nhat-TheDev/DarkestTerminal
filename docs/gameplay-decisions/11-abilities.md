@@ -5,8 +5,8 @@
 `data/abilities.json` is the authoritative catalog; the tables in §11.2 are
 generated from it. Engine logic lives in `src/engine/profile.ts` (persistent pool), `src/data/abilities.ts`
 (catalog + roll), `src/engine/artifacts.ts` (shared effect hooks),
-`src/engine/combat.ts` (`alwaysHit`), and `src/engine/game.ts` (drop/grant on
-Elite/Boss kill, death-flow guaranteed loss + Stardust buyback). UI lives in
+`src/engine/combatHits.ts` (`alwaysHit`), `src/engine/victoryRewards.ts` (drop/grant on
+Elite/Boss kill) and `src/engine/abilityLoss.ts` (death-flow guaranteed loss + Stardust buyback). UI lives in
 `src/ui/partySelect.ts`, `src/ui/screens/abilityBuyback.ts`, and the
 Elite/Boss unlock reveal folded into `src/ui/screens/rewards.ts` alongside
 Item/Artifact drops.
@@ -18,7 +18,7 @@ What an Ability is, vs. an Item, vs. an Artifact:
 | Nature | Consumable | Permanent relic for 1 run | **Permanent talent, persists *across* runs** |
 | Slots | Inventory count | Up to 3 per character | **Exactly 1 per character, no more** |
 | When chosen | On pickup, used freely | On pickup, immediate equip/discard | **Before the run starts**, at character select |
-| Where it "lives" | `GameState.inventory` | `Character.equippedArtifactIds` | **The save slot's profile file, outside any single run's save** |
+| Where it "lives" | `GameState.inventory` | `Character.equippedArtifacts` | **The save slot's profile file, outside any single run's save** |
 | Lost when | Used up | Party wipe (with the run) | **Guaranteed on party wipe** if non-common — every non-common equipped ability is struck from the slot's profile the moment the run ends, no roll involved (recoverable only by spending that run's Stardust, §11.1 "Death flow") |
 | Rarity | None | Common/Rare/Unique/Epic | **Common/Rare/Unique/Epic** (reuses `ArtifactRarity`) |
 
@@ -33,8 +33,8 @@ started in that slot picks it up.
 
 ### Data structure
 
-Reuses `ArtifactRarity` (`src/types.ts`) as-is, no forked rarity type.
-Reuses the exact `ArtifactEffect` union (`src/types.ts`) minus
+Reuses `ArtifactRarity` (`src/types/items.ts`) as-is, no forked rarity type.
+Reuses the exact `ArtifactEffect` union (`src/types/items.ts`) minus
 `curseAggroBoost`, which stays exclusive to cursed Artifacts — Abilities
 are never cursed. That union includes `alwaysHit` (§11.1.1),
 `debuffResist` (§11.1.2) and `statBoost` on `magicPower`/`speed`, which
@@ -104,7 +104,7 @@ fixed for the entire run (no mid-run swapping, no respec). The
 `ArtifactEffect`-derived part of `AbilityEffect` applies through the exact
 same engine hooks Artifacts already use (`07-items-artifacts.md` §7.2
 "Engine hooks for the Group 2-4 effects") — those hooks scan
-`equippedArtifactIds` plus the 1 `equippedAbilityId`. `alwaysHit` has its
+`equippedArtifacts` plus the 1 `equippedAbilityId`. `alwaysHit` has its
 own hook — see §11.1.1.
 
 #### 11.1.1 `alwaysHit` — pre-empts the game's own hit/proc rolls
@@ -116,21 +116,21 @@ miss, fall through to that roll exactly as if `alwaysHit` didn't exist —
 it can only ever help, never hurt.
 
 The 2 roll points it intercepts, both in
-`applySkillEffects` (`src/engine/combat.ts`):
+`applySkillEffects` (`src/engine/combatCast.ts`):
 
-1. **The fear-accuracy roll** (`rollHits`, `src/engine/resolver.ts`) —
+1. **The hit roll** (`rollHits`, `src/engine/damageMath.ts`) —
    rolled once per enemy the wearer targets (skipped entirely for
    ultimates, which already always hit — `04-fear-combat.md` §4.1 — so
    `alwaysHit` has nothing to add there). A single-target skill only ever
    has 1 enemy in its target list, so this looks like "once per skill
    use" for those, but it's the identical per-target mechanism an AoE
    skill uses to roll separately for each enemy it hits (`04-fear-combat.md`
-   §4.1) — not a coarser, once-per-activation check. This is the roll fear
-   tiers Uneasy/Panicked/Broken already impose a miss chance on
-   (`getFearAccuracyPenalty`, capped at 20% — `04-fear-combat.md` §4); at
-   Calm, this roll never misses to begin with, so `alwaysHit` adds nothing
-   there either. Its real value against this roll only shows up once the
-   wearer is already at least Uneasy.
+   §4.1) — not a coarser, once-per-activation check. The roll weighs the
+   wearer's accuracy against the target's speed, then Fear
+   (`getFearAccuracyPenalty` — `04-fear-combat.md` §4) and status accuracy
+   penalties (§4.4), so a Calm wearer can miss too and `alwaysHit` has value
+   at every Fear tier. It adds nothing only when the hit is already certain:
+   accuracy far enough above the target's speed, and no penalty.
 2. **The per-effect chance roll** (`effect.chance` on a `SkillEffect`,
    checked once per effect per target inside `applySkillEffects`) — this
    is what gates most class skills' debuff/status-application effects
@@ -138,7 +138,9 @@ The 2 roll points it intercepts, both in
    **independently for every qualifying effect on every target**, at the
    exact same per-target granularity as point 1 above — so a
    multi-target or multi-effect skill re-rolls `alwaysHit` fresh each
-   time, exactly like the underlying roll it's guarding already does.
+   time, exactly like the underlying roll it's guarding already does. For a
+   harmful status on the other side, the chance being rolled already
+   carries the accuracy bonus (`04-fear-combat.md` §4.5).
 
 **Explicitly out of scope** (not intercepted, to keep the mechanic's
 footprint to the 2 rolls actually named "hit" and "debuff chance" in the
@@ -147,7 +149,7 @@ the *target's* own `dodgeChance` roll against the wearer's attack (that's
 the target's evasion, not the wearer's accuracy); any Artifact/Ability
 `poisonOnHit`-style on-hit rider, which resolves through its own
 dedicated engine hook (`07-items-artifacts.md` §7.2), not through
-`SkillEffect.chance`; and monster accuracy (this only ever applies to a
+`SkillEffect.chance`; and monsters' rolls (this only ever applies to a
 Character wearer's own actions, mirroring how every other Group 2 effect
 in this system is scoped to "the exact character wearing it").
 
@@ -166,7 +168,7 @@ skill applies to the bearer. A 60% status against `debuffResist 30` lands
 `60% × (1 − 30%) = 42%` of the time.
 
 - **What counts as harmful:** any status for which `isHelpfulStatusEffect`
-  (`src/engine/resolver.ts`) is false — stuns, damage-over-time, accuracy
+  (`src/engine/statusRoles.ts`) is false — stuns, damage-over-time, accuracy
   penalties, vulnerabilities, negative stat mods. A skill that applies several
   statuses at once (`alsoApplyStatusEffectIds`) is one application: it lands or
   is thrown off whole, and counts as harmful if any of them is.
@@ -183,10 +185,10 @@ skill applies to the bearer. A 60% status against `debuffResist 30` lands
   Ability and the passive scale the land chance down on their own, so they
   combine as `1 − Π(1 − pᵢ)` (`debuffResistPercent` and `combinePercents`,
   `src/engine/artifacts.ts`; `passiveDebuffResistPercent`,
-  `src/engine/combat.ts`) and never reach 100% from sources below 100%.
+  `src/engine/combatHits.ts`) and never reach 100% from sources below 100%.
 - **Scope:** only enemy skills acting on a Character inside combat, at the
   same call site as `alwaysHit`'s per-effect roll (`applySkillEffects`,
-  `src/engine/combat.ts`). Statuses from events, hunger, items or allies are
+  `src/engine/combatCast.ts`). Statuses from events, hunger, items or allies are
   untouched, and it is unrelated to `fearResist`, which scales fear gain.
 - **Calibration:** 10 / 16 / 24 / 32 by tier is a first-pass ladder, not
   derived from an expected-value model the way `dodgeChance`/`lifesteal` were —
@@ -262,7 +264,7 @@ generator runs.
 
 Both hook into the exact same trigger point as the guaranteed
 Artifact drop (`07-items-artifacts.md` §7.2 "Drop source" —
-`src/engine/game.ts`, the per-monster loop on room-clear,
+`src/engine/victoryRewards.ts`, the per-monster loop on room-clear,
 `monster.tier === "elite" || "boss"`), and both roll independently
 of the Artifact drop on the same kill.
 
@@ -369,7 +371,8 @@ the profile's `unlockedAbilityIds` in catalog order; commons are never listed.
 
 ### Death flow (party wipe)
 
-Runs from `Game.triggerDefeat()` (`src/engine/game.ts`), the one place
+`runAbilityDeathFlow` (`src/engine/abilityLoss.ts`), called by
+`Game.triggerDefeat()` (`src/engine/game.ts`), the one place
 `gameOver` becomes `"defeat"` — reached from `postMoveCheck()` and from a
 lost combat — before `App.syncUiToGameState()` triggers `deleteSlot`. The
 run keeps its `currentSaveSlot` through the buyback, so every write below
@@ -552,7 +555,7 @@ a monster would have dealt to the wearer (the *bigger* number in this
 game — monsters hit harder than a level-1 character does) while
 `lifesteal` is a cut of what the wearer deals out (the *smaller* number).
 Computed directly from the game's own damage formula (`mitigatedOffense`,
-`src/engine/resolver.ts`, `combat.defenseMitigationX/Y = 40/10`) against a
+`src/engine/damageMath.ts`, `combat.defenseMitigationX/Y = 40/10`) against a
 representative early fight — a depth-2 Dungeon Rat (atk 25, def 7) vs. the
 level-1 party-average character (atk 10, def 7, from `data/classes.json`),
 over a ~4-round fight (the game's own "quick victory" benchmark is 3
@@ -620,7 +623,7 @@ used for `magicPower`**: that method gives an absurd result.
 `speedRate = 12` (`01-class-skill.md` §"Base stats balancing formula") —
 matching Rare's other abilities' ballpark (~2.7-4.0 balance points each)
 would mean `speed +32` to `+48`. `speed` only spans a narrow range across
-all 12 classes at level 1 (`baseSpeed`, `data/classes.json`; Paladin slowest,
+all classes at level 1 (`baseSpeed`, `data/classes.json`; Paladin slowest,
 Rogue fastest) — a `+32` would make the
 *slowest* class in the game faster than the *fastest* one, by a wide
 margin. The reason the formula breaks down here: `attack`/`defense`/
@@ -748,7 +751,7 @@ already causes.
 - **Save-scumming the ability roll**: the roll shares the Artifact drop's
   hook, and a won fight's rewards draw from a stream of their own, seeded
   by the run and the room (`derivedRng(runSeed, "rewards", depth, roomId)`,
-  `Game.grantVictoryRewards`). What an Elite or Boss drops is therefore
+  `grantVictoryRewards`). What an Elite or Boss drops is therefore
   fixed before the fight starts: restoring a copied save and playing the
   fight another way gives the same Artifact and the same Ability. Which
   event a room holds and how an event's own rolls land still come from

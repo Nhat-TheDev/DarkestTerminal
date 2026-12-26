@@ -1,7 +1,9 @@
 {
   "combat": {
+    "basicAttackMpPercent": 1,
+    "magicBasicAttackMpPercent": 2,
     "statusLastsFightFromTurns": 99,
-    "defenseMitigationX": 40,
+    "defenseMitigationX": 60,
     "defenseMitigationY": 10,
     "defensiveLowHpSkillChance": 0.7,
     "maxSummonedMonsters": 2,
@@ -16,6 +18,20 @@
       "normal": 10,
       "elite": 20,
       "boss": 40
+    },
+    "stunResistPercentByTier": {
+      "normal": 0,
+      "elite": 0,
+      "boss": 50
+    },
+    "bossRage": {
+      "everyRounds": 5,
+      "statusEffectId": "mounting-fury"
+    },
+    "resistance": {
+      "maxReductionPercent": 200,
+      "minPercent": -100,
+      "maxPercent": 100
     },
     "fearTierThresholds": [
       40,
@@ -40,7 +56,16 @@
       0.9,
       0.75,
       0.6
-    ]
+    ],
+    "accuracy": {
+      "baseHitPercent": 99,
+      "floorHitPercent": 90,
+      "neutralBand": 3,
+      "floorGap": 20,
+      "certainHitGap": 8,
+      "debuffThreshold": 10,
+      "debuffPercentPerPoint": 0.8
+    }
   },
   "targeting": {
     "lowHpRankScores": [
@@ -111,6 +136,62 @@
       }
     }
   },
+  "faith": {
+    "initial": 100,
+    "typicalLevel": 35,
+    "decayFlatPerRoom": 1,
+    "decayPercentPerRoom": 0.03,
+    "fearGainMultiplierAtZero": 1.2,
+    "fearGainMultiplierAtFull": 0.5,
+    "torchFrameThresholds": [
+      75,
+      50,
+      25,
+      0
+    ]
+  },
+  "reflection": {
+    "effectSizes": {
+      "faith": {
+        "small": 3,
+        "medium": 6,
+        "large": 10
+      },
+      "fear": {
+        "small": 5,
+        "medium": 10,
+        "large": 20
+      },
+      "satiety": {
+        "small": 5,
+        "medium": 10,
+        "large": 20
+      },
+      "hp": {
+        "small": 0.05,
+        "medium": 0.1,
+        "large": 0.2
+      },
+      "mp": {
+        "small": 0.05,
+        "medium": 0.1,
+        "large": 0.2
+      }
+    }
+  },
+  "rest": {
+    "pray": {
+      "faith": 20,
+      "fearRelief": 5
+    },
+    "chat": {
+      "faithByGroupSize": {
+        "2": 3,
+        "3": 8,
+        "4": 12
+      }
+    }
+  },
   "survival": {
     "initialFear": 0,
     "initialSatiety": 100,
@@ -155,6 +236,34 @@
       "small-mana-potion": 4
     },
     "startingCoins": 50
+  },
+  "temple": {
+    "chance": 0.8,
+    "giveBlood": {
+      "hpFloor": 0.01,
+      "matching": {
+        "minHpFraction": 0.5,
+        "hpCost": 0.5,
+        "faithGain": 18,
+        "lowMinHpFraction": 0.3,
+        "lowFaithGain": 6
+      },
+      "other": {
+        "minHpFraction": 0.55,
+        "hpCost": 0.55,
+        "faithGain": 15
+      }
+    },
+    "boon": {
+      "faithCost": 20,
+      "statPercent": 8,
+      "matchingStatPercent": 12,
+      "emphasisPercent": 15,
+      "matchingEmphasisPercent": 20,
+      "recoveryPerRoom": 0.07,
+      "matchingRecoveryPerRoom": 0.1,
+      "decayMultiplier": 0.5
+    }
   },
   "gatekeeper": {
     "tollCoins": 50,
@@ -318,6 +427,8 @@
   },
   "barter": {
     "offerCount": 2,
+    "inventoryMaxWeight": 5,
+    "inventoryHalfSaturation": 5,
     "activeDurationTurns": 999,
     "statStatusIds": {
       "attack": "blooded",
@@ -355,6 +466,18 @@
     }
   },
   "artifacts": {
+    "permanentSpeedBonusCap": 6,
+    "permanentAccuracyBonusCap": 8,
+    "mpRefundCapPercent": 80,
+    "mpDiscountCapPercent": 45,
+    "mitigationCapPercent": 40,
+    "damageBonusCapPercent": 100,
+    "forgeMilestoneInterval": 5,
+    "forgeCoinFees": { "common": 25, "rare": 35, "unique": 50, "epic": 75 },
+    "forgeSuccessPercent": 50,
+    "forgeDestructionPercent": 5,
+    "shieldCeilingBaseHpPercent": 30,
+    "shieldCeilingCurrentMaxHpPercent": 50,
     "floorsPerStep": 10,
     "anchorFirstFloor": 31,
     "tilt": 2.5,
@@ -381,8 +504,14 @@
     }
   },
   "abilities": {
-    "dropChance": { "elite": 0.35, "boss": 1 },
-    "dropMinDepth": { "elite": 5, "boss": 1 },
+    "dropChance": {
+      "elite": 0.35,
+      "boss": 1
+    },
+    "dropMinDepth": {
+      "elite": 5,
+      "boss": 1
+    },
     "depthCap": 30,
     "rarityWeightsByDepth": {
       "elite": {

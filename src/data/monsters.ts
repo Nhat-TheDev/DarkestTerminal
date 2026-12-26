@@ -1,4 +1,4 @@
-import type { BossTelegraph, Id, MonsterAiPredicate, MonsterAiRule, MonsterArchetype, Monster, MonsterTier, SkillDefinition } from "../types";
+import type { BossTelegraph, Id, MonsterAiPredicate, MonsterAiRule, MonsterWeightRule, MonsterArchetype, MonsterGrowthWeights, Monster, MonsterTier, SkillDefinition } from "../types";
 import monstersJson from "../../data/monsters.json";
 import monsterSkillsJson from "../../data/monster-skills.json";
 import {
@@ -14,7 +14,7 @@ import { t } from "./strings";
 import { assertRaceDataConsistent, resolveRaceProfile } from "./monsterRaces";
 import { STATUS_EFFECTS, assertRankWeights } from "./statusEffects";
 
-import { GROWTH_WEIGHTS } from "./growthWeights";
+import { GROWTH_WEIGHTS, MONSTER_TYPE_WEIGHT_SUM } from "./growthWeights";
 
 export const MONSTER_ARCHETYPES = monstersJson as unknown as MonsterArchetype[];
 
@@ -24,6 +24,20 @@ export function getArchetype(id: string): MonsterArchetype {
   const found = MONSTER_ARCHETYPES.find((m) => m.id === id);
   if (!found) throw new Error(`Unknown monster archetype: ${id}`);
   return found;
+}
+
+export const MONSTER_TYPE_MULTIPLIER = GROWTH_WEIGHTS.monsterGrowthWeights;
+
+/** The part of the growth total left for attack, defense and max HP once speed and accuracy, which never grow, take their shares. */
+function growingShare(archetype: MonsterArchetype): number {
+  const { monsterGrowthTotal, fixedStatRates } = GROWTH_WEIGHTS;
+  return monsterGrowthTotal - archetype.baseSpeed / fixedStatRates.speed - archetype.baseAccuracy / fixedStatRates.accuracy;
+}
+
+export function archetypeGrowthWeights(archetype: MonsterArchetype): MonsterGrowthWeights {
+  const type = MONSTER_TYPE_MULTIPLIER[archetype.monsterType];
+  const scale = growingShare(archetype) / MONSTER_TYPE_WEIGHT_SUM;
+  return { attack: type.attack * scale, defense: type.defense * scale, maxHp: type.maxHp * scale };
 }
 
 export function getBossTelegraph(archetype: MonsterArchetype, barIndex = 0): BossTelegraph | undefined {
@@ -58,6 +72,12 @@ export function assertMonsterDataConsistent(archetypes: MonsterArchetype[]): voi
     }
     if (!/^[A-Z]{3}$/.test(archetype.style?.abbr ?? "") || !/^#[0-9a-f]{6}$/i.test(archetype.style?.color ?? "")) {
       throw new Error(`data/monsters.json: "${archetype.id}" needs a "style" with a 3-letter uppercase "abbr" and a "#rrggbb" "color"`);
+    }
+    if (!Number.isInteger(archetype.baseAccuracy) || archetype.baseAccuracy < 0) {
+      throw new Error(`data/monsters.json: "${archetype.id}" needs a "baseAccuracy" that is a non-negative whole number`);
+    }
+    if (!(growingShare(archetype) > 0)) {
+      throw new Error(`data/monsters.json: "${archetype.id}" has "baseSpeed" and "baseAccuracy" that use up "monsterGrowthTotal" (data/growth-weights.json)`);
     }
     for (const role of archetype.roles) {
       if (!validTiers.includes(role)) {
@@ -129,6 +149,24 @@ function assertRules(where: string, rules: MonsterAiRule[] | undefined): void {
   }
 }
 
+/** Weights share one scale, so a table reads the same at every tier, phase and condition. */
+function assertWeights(where: string, weights: Record<string, number>): void {
+  for (const [key, weight] of Object.entries(weights)) {
+    if (!(weight >= 0 && weight <= 100 && weight % 5 === 0)) throw new Error(`${where}: weight "${key}" must be a multiple of 5 from 0 to 100`);
+  }
+}
+
+function assertWeightTable(where: string, weights: Record<string, number> | undefined, rules: MonsterWeightRule[] | undefined): void {
+  assertWeights(where, weights ?? {});
+  for (const [i, rule] of (rules ?? []).entries()) {
+    assertPredicate(`${where} weightRules[${i}].if`, rule.if);
+    for (const key of Object.keys(rule.weights)) {
+      if (weights?.[key] === undefined) throw new Error(`${where} weightRules[${i}]: weight key "${key}" is not in the table it changes`);
+    }
+    assertWeights(`${where} weightRules[${i}]`, rule.weights);
+  }
+}
+
 /**
  * The AI and mechanic fields a kit declares (`aiCondition`, `targetCount`, `summonMonster`,
  * `phases`, `shell`) name statuses, archetypes and skills by id and carry ranges; a typo or an
@@ -139,7 +177,6 @@ export function assertMonsterKitConsistent(archetypes: MonsterArchetype[], skill
   for (const skill of skills) {
     const where = `data/monster-skills.json: "${skill.id}"`;
     assertPredicate(`${where} aiCondition`, skill.aiCondition);
-    assertRules(`${where} aiRules`, skill.aiRules);
     assertRules(`${where} targetRules`, skill.targetRules);
     if (skill.attackRange !== undefined && !ATTACK_RANGES.includes(skill.attackRange)) throw new Error(`${where}: attackRange must be ${ATTACK_RANGES.join(" or ")}`);
     // Cooldowns and uses land in the saved Monster as counts; a fraction or a negative would make that save unloadable.
@@ -165,7 +202,14 @@ export function assertMonsterKitConsistent(archetypes: MonsterArchetype[], skill
         throw new Error(`${where}: targetCount needs target "singleEnemy" and 1 <= min <= max`);
       }
     }
+    if (skill.extraTargetPerAlly && skill.target !== "singleEnemy") throw new Error(`${where}: extraTargetPerAlly needs target "singleEnemy"`);
+    if (skill.alliesStrikeFirst && !(skill.alliesStrikeFirst.offenseMultiplierPercent > 0 && !skill.telegraph && (skill.target === "singleEnemy" || skill.target === "allEnemies"))) {
+      throw new Error(`${where}: alliesStrikeFirst needs an enemy target, no telegraph and an offenseMultiplierPercent above 0`);
+    }
     for (const effect of [...(skill.effects ?? []), ...(skill.chargeEffects ?? [])]) {
+      if (effect.scalesWithAllyCount && !(effect.kind === "damage" && effect.scalesWithAllyCount.percentPerAlly > 0)) {
+        throw new Error(`${where}: scalesWithAllyCount needs a damage effect and a percentPerAlly above 0`);
+      }
       if (effect.kind !== "summonMonster") continue;
       const summoned = archetypes.find((a) => a.id === effect.monsterArchetypeId);
       if (!summoned || !summoned.roles.includes("normal")) {
@@ -216,6 +260,12 @@ export function assertMonsterKitConsistent(archetypes: MonsterArchetype[], skill
       if (!archetype.roles.includes("boss")) throw new Error(`${where}: bossTelegraph needs the role "boss"`);
       checkTelegraph(archetype.bossTelegraph, "bossTelegraph");
     }
+    if (archetype.bossHp) {
+      if (!archetype.roles.includes("boss")) throw new Error(`${where}: bossHp needs the role "boss"`);
+      if (!(archetype.bossHp.percent > 0) || !(bossHpMultiplier(archetype, BALANCE.endings.founderFloorDepth) > 0)) {
+        throw new Error(`${where}: bossHp needs a percent above 0 that stays above 0 down to the final boss's floor`);
+      }
+    }
     if (archetype.bars) {
       if (!archetype.roles.includes("boss")) throw new Error(`${where}: bars need the role "boss"`);
       if (archetype.phases) throw new Error(`${where}: bars and phases cannot be combined`);
@@ -231,7 +281,6 @@ export function assertMonsterKitConsistent(archetypes: MonsterArchetype[], skill
           if (key !== "basicAttack" && !declared.has(key)) throw new Error(`${where}: bar ${i} weight key "${key}" is not in its skillIds`);
         }
         if (bar.bossTelegraph) checkTelegraph(bar.bossTelegraph, `bar ${i} bossTelegraph`);
-        else if (!archetype.bossTelegraph) throw new Error(`${where}: bar ${i} has no telegraph and the archetype declares none`);
       }
     }
     for (const weights of [...Object.values(archetype.actionWeights ?? {}), ...(archetype.phases ?? []).map((p) => p.weights), ...(archetype.bars ?? []).flatMap((b) => (b.weights ? [b.weights] : []))]) {
@@ -239,14 +288,24 @@ export function assertMonsterKitConsistent(archetypes: MonsterArchetype[], skill
         if (isTelegraph(key)) throw new Error(`${where}: telegraph "${key}" is in an action weight; a boss telegraph is released by its meter`);
       }
     }
+    for (const tier of new Set([...Object.keys(archetype.actionWeights ?? {}), ...Object.keys(archetype.weightRules ?? {})]) as Set<MonsterTier>) {
+      assertWeightTable(`${where}: ${tier}`, archetype.actionWeights?.[tier], archetype.weightRules?.[tier]);
+    }
+    for (const [i, phase] of (archetype.phases ?? []).entries()) assertWeightTable(`${where}: phase ${i}`, phase.weights, phase.weightRules);
+    for (const [i, bar] of (archetype.bars ?? []).entries()) assertWeightTable(`${where}: bar ${i}`, bar.weights, bar.weightRules);
     if (archetype.shell) {
-      const { hitsToBreak, breakStatusId, hitDamageCapMaxHpPercent, breakDurationTurns, reformAfterOwnTurns } = archetype.shell;
-      if (!(hitDamageCapMaxHpPercent > 0)) throw new Error(`${where}: shell hitDamageCapMaxHpPercent must be above 0`);
+      const { shieldStatusId, brokenStatusId, breakStatusId, breakDurationTurns, reformAfterOwnTurns } = archetype.shell;
+      for (const id of [shieldStatusId, brokenStatusId]) {
+        const status = STATUS_EFFECTS.find((s) => s.id === id);
+        if (!status?.perTurnEffects.some(e => e.kind === "modifyCombatStat" && e.combatStat === "defense" && e.minPercent)) {
+          throw new Error(`${where}: shell status "${id}" must modify defense`);
+        }
+        if (id === shieldStatusId && (status.shield?.stat !== "defense" || status.shield.percent <= 0)) {
+          throw new Error(`${where}: shell needs a defense shield`);
+        }
+      }
       for (const [field, value] of [["breakDurationTurns", breakDurationTurns], ["reformAfterOwnTurns", reformAfterOwnTurns]] as const) {
         if (!(Number.isInteger(value) && value >= 1)) throw new Error(`${where}: shell ${field} must be a positive integer`);
-      }
-      if (!(hitsToBreak.min >= 1 && hitsToBreak.min <= hitsToBreak.max)) {
-        throw new Error(`${where}: shell hitsToBreak needs 1 <= min <= max`);
       }
       if (!STATUS_EFFECTS.some((s) => s.id === breakStatusId)) {
         throw new Error(`${where}: shell breakStatusId "${breakStatusId}" is not a status`);
@@ -258,6 +317,16 @@ export function assertMonsterKitConsistent(archetypes: MonsterArchetype[], skill
   }
 }
 
+/** The rage a boss builds is read as a share of its attack, so its status must raise attack by a percent. */
+function assertBossRageStatus(): void {
+  const { statusEffectId } = BALANCE.combat.bossRage;
+  const status = STATUS_EFFECTS.find((s) => s.id === statusEffectId);
+  if (!status?.stackable || !status.perTurnEffects.some((e) => e.kind === "modifyCombatStat" && e.combatStat === "attack" && (e.minPercent ?? 0) > 0)) {
+    throw new Error(`data/balance-config.json: combat.bossRage names "${statusEffectId}", which is not a stackable status that raises attack by a percent`);
+  }
+}
+
+assertBossRageStatus();
 assertMonsterDataConsistent(MONSTER_ARCHETYPES);
 assertMonsterKitConsistent(MONSTER_ARCHETYPES, MONSTER_SKILLS);
 assertRaceDataConsistent(MONSTER_ARCHETYPES);
@@ -270,12 +339,17 @@ export const GUARD_ROOM_ARCHETYPES = MONSTER_ARCHETYPES.filter(
 
 export const FINAL_BOSS_ARCHETYPE = MONSTER_ARCHETYPES.find((a) => a.finalBoss)!;
 
+/** What `bossHp` multiplies a boss's max HP by at this depth. */
+function bossHpMultiplier(archetype: MonsterArchetype, floorDepth: number): number {
+  const { percent, percentPerTenFloors = 0 } = archetype.bossHp ?? { percent: 100 };
+  const floorsPastFirst = Math.max(0, Math.min(floorDepth, BALANCE.endings.founderFloorDepth) - (archetype.minFloor ?? floorDepth));
+  return (percent + (percentPerTenFloors * floorsPastFirst) / 10) / 100;
+}
+
 let monsterCounter = 0;
 
 const TIER_MULTIPLIER = { elite: ELITE_MULTIPLIER, boss: BOSS_MULTIPLIER };
 const TIER_NAME_SUFFIX = { elite: t("monster.eliteNameSuffix"), boss: t("monster.bossNameSuffix") };
-
-export const MONSTER_TYPE_MULTIPLIER = GROWTH_WEIGHTS.monsterGrowthWeights;
 
 export function spawnMonster(archetypeId: string, floorDepth: number, opts?: { tier?: MonsterTier }): Monster {
   const archetype = getArchetype(archetypeId);
@@ -284,18 +358,19 @@ export function spawnMonster(archetypeId: string, floorDepth: number, opts?: { t
     throw new Error(`Cannot spawn "${archetypeId}" as "${tier}" — roles are [${archetype.roles.join(",")}]`);
   }
   const tierMultiplier = tier === "elite" || tier === "boss" ? TIER_MULTIPLIER[tier] : undefined;
-  const typeMultiplier = MONSTER_TYPE_MULTIPLIER[archetype.monsterType];
+  const growthWeights = archetypeGrowthWeights(archetype);
   const race = resolveRaceProfile(archetype.race, archetype.subRace, archetype.traitIds ?? []);
   const depthBonus = monsterDepthBuffPercent(floorDepth);
 
-  const weightedGrowthMaxHp = monsterGrowthBonus("maxHp", floorDepth, typeMultiplier.maxHp);
-  const weightedGrowthAttack = monsterGrowthBonus("attack", floorDepth, typeMultiplier.attack);
-  const weightedGrowthDefense = monsterGrowthBonus("defense", floorDepth, typeMultiplier.defense);
+  const weightedGrowthMaxHp = monsterGrowthBonus("maxHp", floorDepth, growthWeights.maxHp);
+  const weightedGrowthAttack = monsterGrowthBonus("attack", floorDepth, growthWeights.attack);
+  const weightedGrowthDefense = monsterGrowthBonus("defense", floorDepth, growthWeights.defense);
   const scaledExp = archetype.expReward + Math.floor(floorDepth * EXP_REWARD_DEPTH_RATE);
 
   const maxHp = Math.round(
     (archetype.baseHp + weightedGrowthMaxHp) *
       (tierMultiplier?.maxHp ?? 1) *
+      (tier === "boss" ? bossHpMultiplier(archetype, floorDepth) : 1) *
       (1 + (depthBonus * MONSTER_DEPTH_BUFF_STAT_COEFFICIENTS.maxHp) / 100) *
       (1 + race.statBuff.maxHpPercent / 100)
   );

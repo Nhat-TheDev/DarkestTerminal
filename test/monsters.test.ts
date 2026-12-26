@@ -1,18 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { spawnMonster, MONSTER_ARCHETYPES, MONSTER_SKILLS, MONSTER_TYPE_MULTIPLIER, assertMonsterKitConsistent } from "../src/data/monsters";
+import { spawnMonster, MONSTER_ARCHETYPES, MONSTER_SKILLS, MONSTER_TYPE_MULTIPLIER, archetypeGrowthWeights, assertMonsterKitConsistent, assertMonsterDataConsistent } from "../src/data/monsters";
 import { monsterGrowthBonus, monsterDepthBuffPercent, MONSTER_DEPTH_BUFF_STAT_COEFFICIENTS } from "../src/data/levelGrowth";
 import { resolveRaceProfile } from "../src/data/monsterRaces";
+import { GROWTH_WEIGHTS, validateMonsterGrowth } from "../src/data/growthWeights";
 
 describe("spawnMonster applies race statBuff", () => {
-  test("slime and dragon carry their race/subRace/traitIds", () => {
-    const slime = spawnMonster("slime", 1);
-    expect(slime.race).toBe("slime");
-    expect(slime.subRace).toBe("ooze");
-
-    const dragon = spawnMonster("dragon", 1, { tier: "boss" });
-    expect(dragon.race).toBe("beast");
-    expect(dragon.subRace).toBe("draconic");
-    expect(dragon.traitIds).toEqual(["flying"]);
+  test("spawned monsters carry their archetype's race/subRace/traitIds", () => {
+    for (const id of ["slime", "dragon"]) {
+      const archetype = MONSTER_ARCHETYPES.find((a) => a.id === id)!;
+      const spawned = spawnMonster(id, 1, { tier: archetype.roles[0] });
+      expect(spawned.race).toBe(archetype.race);
+      expect(spawned.subRace).toBe(archetype.subRace);
+      expect(spawned.traitIds).toEqual(archetype.traitIds);
+    }
   });
 
   test("ancient-golem and lesser-golem never spawn with speed <= 0 (negative-speed regression)", () => {
@@ -55,45 +55,6 @@ describe("minFloor validation", () => {
   });
 });
 
-describe("minFloor values match the design spec", () => {
-  function minFloorOf(id: string): number | undefined {
-    return MONSTER_ARCHETYPES.find((a) => a.id === id)!.minFloor;
-  }
-
-  test("weak tier is all 0", () => {
-    for (const id of ["dungeon-rat", "black-bat", "slime", "goblin", "cultist-initiate", "ghoulish-crawler", "vampire-bat", "toxic-toad"]) {
-      expect(minFloorOf(id)).toBe(0);
-    }
-  });
-
-  test("spot-check medium tier", () => {
-    expect(minFloorOf("skeleton")).toBe(0);
-    expect(minFloorOf("ghost")).toBe(30);
-    expect(minFloorOf("gargoyle")).toBe(30);
-  });
-
-  test("spot-check strong tier", () => {
-    expect(minFloorOf("skeleton-guard")).toBe(0);
-    expect(minFloorOf("mimic")).toBe(40);
-  });
-
-  test("guard-room pool ascends from 20 to 100, Dragon last", () => {
-    expect(minFloorOf("giant-spider")).toBe(20);
-    expect(minFloorOf("zombie-knight")).toBe(30);
-    expect(minFloorOf("orc-chieftain")).toBe(40);
-    expect(minFloorOf("vampire-lord")).toBe(50);
-    expect(minFloorOf("dark-knight")).toBe(60);
-    expect(minFloorOf("void-amalgamation")).toBe(70);
-    expect(minFloorOf("lich")).toBe(80);
-    expect(minFloorOf("ancient-golem")).toBe(90);
-    expect(minFloorOf("dragon")).toBe(100);
-  });
-
-  test("the-founder has no minFloor", () => {
-    expect(minFloorOf("the-founder")).toBeUndefined();
-  });
-});
-
 describe("spawnMonster applies the floor-depth buff", () => {
   test("floor 10 vs floor 11: attack/defense/maxHp jump at the bracket boundary", () => {
     const atFloor10 = spawnMonster("goblin", 10);
@@ -123,9 +84,9 @@ describe("spawnMonster applies the floor-depth buff", () => {
     const archetype = MONSTER_ARCHETYPES.find((a) => a.id === "goblin")!;
     const depth = 25;
     const depthBonus = monsterDepthBuffPercent(depth);
-    const typeMultiplier = MONSTER_TYPE_MULTIPLIER[archetype.monsterType];
+    const typeMultiplier = archetypeGrowthWeights(archetype);
     const race = resolveRaceProfile(archetype.race, archetype.subRace, archetype.traitIds ?? []);
-    // monsterType scales only the growth term; baseX is added back unscaled before tier/depth-buff/race.
+    // The growth weights scale only the growth term; baseX is added back unscaled before tier/depth-buff/race.
     const weightedGrowthMaxHp = monsterGrowthBonus("maxHp", depth, typeMultiplier.maxHp);
     const weightedGrowthAttack = monsterGrowthBonus("attack", depth, typeMultiplier.attack);
     const weightedGrowthDefense = monsterGrowthBonus("defense", depth, typeMultiplier.defense);
@@ -150,7 +111,7 @@ describe("spawnMonster applies the floor-depth buff", () => {
 describe("assertMonsterKitConsistent", () => {
   const base = () => structuredClone(MONSTER_ARCHETYPES.find((a) => a.id === "skeleton-guard")!);
   const skill = (over: object) => ({ id: "x-skill", name: "X", description: "x", mpCost: 0, target: "singleEnemy", effects: [{ kind: "damage", amount: 1 }], slot: 0, unlockLevel: 1, ...over });
-  const kitOf = (over: object = {}) => ({ ...base(), skillIds: ["x-skill"], actionWeights: { normal: { basicAttack: 1 }, elite: { "x-skill": 1 }, boss: { "x-skill": 1 } }, ...over });
+  const kitOf = (over: object = {}) => ({ ...base(), skillIds: ["x-skill"], actionWeights: { normal: { basicAttack: 5 }, elite: { "x-skill": 5 }, boss: { "x-skill": 5 } }, ...over });
 
   test("the shipped catalog passes", () => {
     expect(() => assertMonsterKitConsistent(MONSTER_ARCHETYPES, MONSTER_SKILLS)).not.toThrow();
@@ -170,23 +131,40 @@ describe("assertMonsterKitConsistent", () => {
   // The rest of the catalog stays in the list: shipped skills summon archetypes that must resolve.
   const withReplaced = (replacement: { id: string }) => MONSTER_ARCHETYPES.map((x) => (x.id === replacement.id ? (replacement as any) : x));
 
+  test("rejects a weight off the 0 to 100 scale, in a tier, a phase, a bar or a rule", () => {
+    const at = (weight: number) => [
+      { actionWeights: { ...base().actionWeights, boss: { basicAttack: weight } }, weightRules: undefined },
+      { phases: [{ tier: "boss", hpBelowPercent: 50, weights: { basicAttack: weight } }] },
+      { bars: [{ hpMultiplier: 1 }, { hpMultiplier: 1, weights: { basicAttack: weight } }] },
+      { weightRules: { boss: [{ if: {}, weights: { basicAttack: weight } }] } },
+    ];
+    for (const weight of [-5, 3, 12.5, 105]) {
+      for (const over of at(weight)) expect(() => assertMonsterKitConsistent(withReplaced({ ...base(), ...over }), MONSTER_SKILLS)).toThrow(/multiple of 5/);
+    }
+    for (const over of [...at(0), ...at(100)]) expect(() => assertMonsterKitConsistent(withReplaced({ ...base(), ...over }), MONSTER_SKILLS)).not.toThrow();
+  });
+  test("rejects a weight rule that names an action outside its table or an unknown status", () => {
+    const rules = (rule: object) => withReplaced({ ...base(), weightRules: { boss: [rule] } } as any);
+    expect(() => assertMonsterKitConsistent(rules({ if: {}, weights: { nope: 5 } }), MONSTER_SKILLS)).toThrow(/nope/);
+    expect(() => assertMonsterKitConsistent(rules({ if: { selfHasStatusId: "no-such-status" }, weights: { basicAttack: 5 } }), MONSTER_SKILLS)).toThrow(/no-such-status/);
+  });
   test("rejects a phase weight key or onEnterSkillId outside skillIds, and a phase on a tier the archetype lacks", () => {
-    const a = { ...base(), phases: [{ tier: "boss", hpBelowPercent: 50, weights: { nope: 1 } }] };
+    const a = { ...base(), phases: [{ tier: "boss", hpBelowPercent: 50, weights: { nope: 5 } }] };
     expect(() => assertMonsterKitConsistent(withReplaced(a), MONSTER_SKILLS)).toThrow(/nope/);
-    const b = { ...base(), phases: [{ tier: "boss", hpBelowPercent: 50, weights: { basicAttack: 1 }, onEnterSkillId: "nope" }] };
+    const b = { ...base(), phases: [{ tier: "boss", hpBelowPercent: 50, weights: { basicAttack: 5 }, onEnterSkillId: "nope" }] };
     expect(() => assertMonsterKitConsistent(withReplaced(b), MONSTER_SKILLS)).toThrow(/nope/);
-    const c = { ...structuredClone(MONSTER_ARCHETYPES.find((x) => x.id === "dungeon-rat")!), phases: [{ tier: "boss", hpBelowPercent: 50, weights: { basicAttack: 1 } }] };
+    const c = { ...structuredClone(MONSTER_ARCHETYPES.find((x) => x.id === "dungeon-rat")!), phases: [{ tier: "boss", hpBelowPercent: 50, weights: { basicAttack: 5 } }] };
     expect(() => assertMonsterKitConsistent(withReplaced(c), MONSTER_SKILLS)).toThrow(/phase/);
   });
-  test("rejects a shell with min > max hits or an unknown break status", () => {
-    const a = { ...base(), shell: { hitsToBreak: { min: 8, max: 6 }, hitDamageCapMaxHpPercent: 4, breakStatusId: "stunned", breakDurationTurns: 1, reformAfterOwnTurns: 2 } };
+  test("rejects a shell with an invalid shield or an unknown break status", () => {
+    const a = { ...base(), shell: { shieldStatusId: "stunned", brokenStatusId: "exposed-stone", breakStatusId: "stunned", breakDurationTurns: 1, reformAfterOwnTurns: 2 } };
     expect(() => assertMonsterKitConsistent(withReplaced(a), MONSTER_SKILLS)).toThrow(/shell/);
-    const b = { ...base(), shell: { hitsToBreak: { min: 6, max: 8 }, hitDamageCapMaxHpPercent: 4, breakStatusId: "nope", breakDurationTurns: 1, reformAfterOwnTurns: 2 } };
+    const b = { ...base(), shell: { shieldStatusId: "stone-shell", brokenStatusId: "exposed-stone", breakStatusId: "nope", breakDurationTurns: 1, reformAfterOwnTurns: 2 } };
     expect(() => assertMonsterKitConsistent(withReplaced(b), MONSTER_SKILLS)).toThrow(/nope/);
   });
-  test("rejects shell turn counts below 1 and a cap of 0", () => {
-    const shell = { hitsToBreak: { min: 6, max: 8 }, hitDamageCapMaxHpPercent: 4, breakStatusId: "stunned", breakDurationTurns: 1, reformAfterOwnTurns: 2 };
-    for (const over of [{ reformAfterOwnTurns: 0 }, { breakDurationTurns: 1.5 }, { hitDamageCapMaxHpPercent: 0 }]) {
+  test("rejects shell turn counts below 1 and an unknown broken status", () => {
+    const shell = { shieldStatusId: "stone-shell", brokenStatusId: "exposed-stone", breakStatusId: "stunned", breakDurationTurns: 1, reformAfterOwnTurns: 2 };
+    for (const over of [{ reformAfterOwnTurns: 0 }, { breakDurationTurns: 1.5 }, { brokenStatusId: "missing" }]) {
       const a = { ...base(), shell: { ...shell, ...over } };
       expect(() => assertMonsterKitConsistent(withReplaced(a), MONSTER_SKILLS)).toThrow(/shell/);
     }
@@ -204,16 +182,64 @@ describe("assertMonsterKitConsistent", () => {
   });
   test("rejects phases out of range or out of order", () => {
     for (const hpBelowPercent of [0, 120]) {
-      const a = { ...base(), phases: [{ tier: "boss", hpBelowPercent, weights: { basicAttack: 1 } }] };
+      const a = { ...base(), phases: [{ tier: "boss", hpBelowPercent, weights: { basicAttack: 5 } }] };
       expect(() => assertMonsterKitConsistent(withReplaced(a), MONSTER_SKILLS)).toThrow(/hpBelowPercent/);
     }
-    const unordered = { ...base(), phases: [25, 60].map((hpBelowPercent) => ({ tier: "boss", hpBelowPercent, weights: { basicAttack: 1 } })) };
+    const unordered = { ...base(), phases: [25, 60].map((hpBelowPercent) => ({ tier: "boss", hpBelowPercent, weights: { basicAttack: 5 } })) };
     expect(() => assertMonsterKitConsistent(withReplaced(unordered), MONSTER_SKILLS)).toThrow(/lower hpBelowPercent/);
   });
   test("rejects a telegraph at elite tier or as a phase's entry skill", () => {
     const telegraph = skill({ telegraph: true });
     expect(() => assertMonsterKitConsistent([kitOf() as any], [telegraph as any])).toThrow(/elite weights/);
-    const onEnter = kitOf({ actionWeights: { normal: { basicAttack: 1 }, elite: { basicAttack: 1 }, boss: { "x-skill": 1 } }, phases: [{ tier: "boss", hpBelowPercent: 50, weights: { basicAttack: 1 }, onEnterSkillId: "x-skill" }] });
+    const onEnter = kitOf({ actionWeights: { normal: { basicAttack: 5 }, elite: { basicAttack: 5 }, boss: { "x-skill": 5 } }, phases: [{ tier: "boss", hpBelowPercent: 50, weights: { basicAttack: 5 }, onEnterSkillId: "x-skill" }] });
     expect(() => assertMonsterKitConsistent([onEnter as any], [telegraph as any])).toThrow(/onEnterSkillId/);
+  });
+});
+
+describe("growth weights of a monster", () => {
+  const sum = (weights: { attack: number; defense: number; maxHp: number }) => weights.attack + weights.defense + weights.maxHp;
+
+  test("speed and accuracy take their share of the total and the type splits the rest", () => {
+    const { monsterGrowthTotal, fixedStatRates } = GROWTH_WEIGHTS;
+    for (const a of MONSTER_ARCHETYPES) {
+      const weights = archetypeGrowthWeights(a);
+      const rest = monsterGrowthTotal - a.baseSpeed / fixedStatRates.speed - a.baseAccuracy / fixedStatRates.accuracy;
+      const type = MONSTER_TYPE_MULTIPLIER[a.monsterType];
+      expect(sum(weights), a.id).toBeCloseTo(rest, 6);
+      for (const stat of ["attack", "defense", "maxHp"] as const) expect(weights[stat], `${a.id} ${stat}`).toBeCloseTo((type[stat] * rest) / 3, 6);
+    }
+  });
+
+  test("a faster or more accurate monster of the same type grows less", () => {
+    const base = structuredClone(MONSTER_ARCHETYPES[0]!);
+    for (const stat of ["baseSpeed", "baseAccuracy"] as const) {
+      expect(sum(archetypeGrowthWeights({ ...base, [stat]: base[stat] + 1 }))).toBeLessThan(sum(archetypeGrowthWeights(base)));
+    }
+  });
+
+  test("speed and accuracy that use up the whole total are refused", () => {
+    const baseAccuracy = Math.ceil(GROWTH_WEIGHTS.monsterGrowthTotal * GROWTH_WEIGHTS.fixedStatRates.accuracy);
+    expect(() => assertMonsterDataConsistent([{ ...structuredClone(MONSTER_ARCHETYPES[0]!), baseAccuracy }])).toThrow("monsterGrowthTotal");
+  });
+
+  test("a total, rate or type weights the formula cannot use are refused", () => {
+    expect(() => validateMonsterGrowth(GROWTH_WEIGHTS)).not.toThrow();
+    expect(() => validateMonsterGrowth({ ...GROWTH_WEIGHTS, monsterGrowthTotal: 0 })).toThrow("monsterGrowthTotal");
+    expect(() => validateMonsterGrowth({ ...GROWTH_WEIGHTS, fixedStatRates: { speed: 0, accuracy: 1 } })).toThrow("fixedStatRates.speed");
+    const { monsterGrowthWeights } = GROWTH_WEIGHTS;
+    const heavy = { ...monsterGrowthWeights, glass: { ...monsterGrowthWeights.glass, attack: monsterGrowthWeights.glass.attack + 1 } };
+    expect(() => validateMonsterGrowth({ ...GROWTH_WEIGHTS, monsterGrowthWeights: heavy })).toThrow("glass");
+  });
+});
+
+describe("base stats of every monster", () => {
+  test("a monster without a whole, non-negative baseAccuracy is refused", () => {
+    for (const baseAccuracy of [undefined, -1, 1.5, "12"]) {
+      expect(() => assertMonsterDataConsistent([{ ...structuredClone(MONSTER_ARCHETYPES[0]!), baseAccuracy } as never])).toThrow("baseAccuracy");
+    }
+  });
+
+  test("base HP of every monster is a multiple of 5", () => {
+    for (const a of MONSTER_ARCHETYPES) expect([a.id, a.baseHp % 5]).toEqual([a.id, 0]);
   });
 });

@@ -11,7 +11,35 @@ import { getItem } from "../src/data/items";
 import { ARTIFACTS } from "../src/data/artifacts";
 import { spawnMonster } from "../src/data/monsters";
 import type { Character, CombatantRef, Monster } from "../src/types";
-import { makeCtx, spawnInto, sk, withFixture, withoutDamageRolls } from "./helpers";
+import { artifactFixtures, makeCtx, spawnInto, sk, withFixture, withoutDamageRolls, NEUTRAL_FAITH, pinData } from "./helpers";
+
+pinData(
+  [getSkill("breach"), { ranks: { 0: { effects: { 1: { durationTurns: 1 } } } } }],
+  [getClass("acolyte"), { baseMagicPower: 12, baseMaxMp: 50 }],
+  [getSkill("heal"), { ranks: { 0: { effects: { 0: { amount: 16, highFearHealBonus: { maxBonusPercent: 40 }, offenseMultiplierPercent: 90 } } } } }],
+  [getSkill("sanctuary"), { ranks: { 0: { effects: { 1: { durationTurns: 2 }, 2: { durationTurns: 2 } }, mpCost: 48 } } }],
+  [getClass("summoner"), { baseMaxMp: 55 }],
+  [getSkill("command"), { ranks: { 0: { effects: { 0: { powerPercent: 100 } }, mpCost: 54 }, 1: { effects: { 0: { powerPercent: 115 } } }, 2: { effects: { 0: { powerPercent: 130 } } } } }],
+  [getClass("jester"), { dice: { maxCount: 12, maxPerTarget: 6 } }],
+  [getClass("jester").passiveSkill, { ranks: { 0: { faceWeights: { high: 1.6, low: 0.4 } } } }],
+  [getClass("paladin"), { baseMaxHp: 125 }],
+  [getSkill("lay-on-hands"), { ranks: { 0: { effects: { 0: { amount: 10, casterMaxHpPercent: 10, lowHpHealBonus: { fullBonusBelowHpPercent: 20, maxBonusPercent: 40 } } } } } }],
+  [getSkill("cross-slash"), { ranks: { 0: { effects: { 2: { durationTurns: 3 } } } } }],
+  [getSkill("vigil"), { ranks: { 0: { effects: { 2: { durationTurns: 2 }, 4: { durationTurns: 2 } } } } }],
+  [getClass("warlock").passiveSkill, { ranks: { 3: { deathSpreadChancePercentPerStack: 20 } }, stackBurst: { removeStacks: 3 } }],
+  [getSkill("blood-pact"), { hpCost: { atFullHpPercent: 10 } }],
+  [getSkill("doom"), { ranks: { 0: { effects: { 1: { overflowDamage: { maxHitsPerTarget: 2 } } } } } }],
+  [getStatusEffect("breached"), { buffsAttackerOnHit: { durationTurns: 2 }, damageTakenPercent: 8 }],
+  [getStatusEffect("riposte"), { reflectDamagePercent: 40 }],
+  [getStatusEffect("engaged"), { counterAttack: { maxCounters: 2 } }],
+  [getStatusEffect("hexed"), { maxStacks: 4 }],
+  [getStatusEffect("defiance"), { debuffsAttackerOnHit: { durationTurns: 2 } }],
+  [getStatusEffect("defiance-iii"), { debuffsAttackerOnHit: { durationTurns: 2 } }],
+  [getStatusEffect("guardian-angel"), { reviveHpPercent: 30 }],
+  [getStatusEffect("searing-light"), { maxStacks: 3 }],
+  [getStatusEffect("martyrs-grace"), { healOnHitPercent: 90 }],
+  [getStatusEffect("chilled"), { maxStacks: 2 }],
+);
 
 function unlock(character: Character, level: number, ...skillIds: string[]): void {
   character.level = level;
@@ -276,7 +304,7 @@ describe("Breach (Knight)", () => {
     ARTIFACTS.push(fixture);
     try {
       const { ctx, knight, rogue, rat, combat } = setup();
-      rogue.equippedArtifactIds.push(fixture.id);
+      rogue.equippedArtifacts.push(...artifactFixtures(fixture.id));
       rat.activeStatusEffects.push({ statusEffectId: "breached", turnsRemaining: 1 });
       queueAction(combat, ref(knight), "slash", [monsterRef(rat)], ctx);
       queueAction(combat, ref(rogue), "stab", [monsterRef(rat)], ctx);
@@ -330,7 +358,9 @@ describe("Venom Brand (Rogue)", () => {
     tickDotEffects(branded, { log: [] });
     const plainLoss = plain.maxHp - plain.hp;
     const brandedLoss = branded.maxHp - branded.hp;
-    expect(brandedLoss).toBe(Math.round(plainLoss * getStatusEffect("poison-vulnerable").vulnerableTo!.multiplier));
+    const brand = getStatusEffect("poison-vulnerable");
+    const multiplier = (1 + brand.resistReductionPercent!.poison! / 100) * (1 + brand.damageTakenByTypePercent!.poison! / 100);
+    expect(Math.abs(brandedLoss - plainLoss * multiplier)).toBeLessThanOrEqual(1);
   });
 
   test("it always brands the target", () => {
@@ -383,12 +413,12 @@ describe("Acolyte heals and fear", () => {
 
   test("being healed leaves Consoled, which cuts fear gains and refreshes instead of stacking", () => {
     const { ctx, acolyte, ally, combat } = setup();
-    const before = resistedFearGain(ally, 10);
+    const before = resistedFearGain(ally, 10, NEUTRAL_FAITH);
     const heal = getEffectiveSkill(getSkill("heal"), 1);
     applySkillEffects(heal, acolyte, [ally], combat, ctx, combat.log);
     applySkillEffects(heal, acolyte, [ally], combat, ctx, combat.log);
     expect(ally.activeStatusEffects.filter((s) => s.statusEffectId === "consoled")).toHaveLength(1);
-    expect(resistedFearGain(ally, 10)).toBeCloseTo(before * (1 - getStatusEffect("consoled").fearResistPercent! / 100), 5);
+    expect(resistedFearGain(ally, 10, NEUTRAL_FAITH)).toBeCloseTo(before * (1 - getStatusEffect("consoled").fearResistPercent! / 100), 5);
     clearCombatResources(ctx);
     expect(ally.activeStatusEffects.some((s) => s.statusEffectId === "consoled")).toBe(false);
   });
@@ -406,9 +436,9 @@ describe("Sanctuary (Acolyte)", () => {
   test("Steadfast cuts fear gains by its fearResistPercent", () => {
     const { ctx } = makeCtx();
     const target = ctx.party[0]!;
-    const before = resistedFearGain(target, 10);
+    const before = resistedFearGain(target, 10, NEUTRAL_FAITH);
     applyStatusEffectToActor(target, "steadfast", 2, { log: [] });
-    expect(resistedFearGain(target, 10)).toBeCloseTo(before * (1 - getStatusEffect("steadfast").fearResistPercent! / 100), 5);
+    expect(resistedFearGain(target, 10, NEUTRAL_FAITH)).toBeCloseTo(before * (1 - getStatusEffect("steadfast").fearResistPercent! / 100), 5);
   });
 
   test("it puts a heal over time and Steadfast on the whole party", () => {
@@ -692,7 +722,9 @@ describe("Jester", () => {
     const { ctx } = makeCtx();
     const jester = ctx.party.find((c) => c.classId === "jester")!;
     unlock(jester, level, "jeer", "battle-ballad", "rigged-game", "double-or-nothing", "finale");
-    recomputeCharacterStats(jester, 100);
+    recomputeCharacterStats(jester, 100, null);
+    jester.hp = jester.maxHp;
+    jester.mp = jester.maxMp;
     const rats = Array.from({ length: ratCount }, () => tank(spawnInto(ctx, "dungeon-rat")));
     const combat = startCombat("r1", rats.map((r) => r.id), ctx, false);
     const target = rats[0]!;
@@ -704,21 +736,20 @@ describe("Jester", () => {
     return { ctx, jester, rats, target, combat, cast };
   }
 
-  test("a lost coin flip misses, slows the Jester, rigs the next toss and resets the cooldown", () => {
+  test("a lost die gamble misses, slows the Jester, rigs the next throw and resets the cooldown", () => {
     const { ctx, jester, cast } = jesterFight(25);
-    const realChance = ctx.rng.chance.bind(ctx.rng);
-    ctx.rng.chance = () => false;
+    // Every die shows the lowest face the roll allows.
+    ctx.rng.int = (min) => min;
     jester.cooldownsRemaining["double-or-nothing"] = 3;
     expect(cast("double-or-nothing")).toBe(0);
     for (const id of ["slowed", "rigged"]) expect(jester.activeStatusEffects.some((s) => s.statusEffectId === id)).toBe(true);
     expect(jester.cooldownsRemaining["double-or-nothing"]).toBe(0);
 
-    // Rigged doubles a 50% toss: the next one cannot lose.
-    ctx.rng.chance = realChance;
+    // Rigged leaves only winning faces: the next one cannot lose.
     expect(cast("double-or-nothing")).toBeGreaterThan(0);
   });
 
-  test("Two-Faced logs and applies a round-long face each round, leaving the base stats at 1:1 growth", () => {
+  test("Two-Faced turns a face on each cast and leaves the base stats at 1:1 growth afterwards", () => {
     const { ctx, jester, rats, combat } = jesterFight(50);
     const base = { attack: jester.attack, magicPower: jester.magicPower };
     const faceIds = ["sharp-face", "dull-face", "bright-face", "dim-face"];
@@ -727,17 +758,16 @@ describe("Jester", () => {
       const from = combat.log.length;
       queueAction(combat, ref(jester), "loaded-dice", [monsterRef(rats[0]!)], ctx);
       resolveRound(combat, ctx);
-      const line = combat.log.slice(from).find((l) => l.text.includes("turns a new face"));
+      const line = combat.log.slice(from).find((l) => l.text.includes("turns the mask"));
       expect(line).toBeDefined();
-      seen.add(line!.text.includes("attack +") ? "attack" : "magic");
-      // The face lasts the round: it is gone again once the round has ended.
+      seen.add(line!.text.includes("ATK High") ? "attack" : "magic");
       expect(jester.activeStatusEffects.some((s) => faceIds.includes(s.statusEffectId))).toBe(false);
       expect(jester.attack).toBe(base.attack);
       expect(jester.magicPower).toBe(base.magicPower);
     }
     expect(seen.size).toBe(2);
     // Character Info's base stays at the class's own 1:1 growth.
-    const breakdown = characterStatBreakdown(jester, 100);
+    const breakdown = characterStatBreakdown(jester, 100, null);
     expect(breakdown.attack.base).toBe(base.attack);
   });
 
@@ -769,11 +799,11 @@ describe("Jester", () => {
     expect(jester.magicPower).toBe(before);
   });
 
-  test("below the passive's first rank no face is turned", () => {
+  test("rank 0 already turns a face", () => {
     const { ctx, jester, rats, combat } = jesterFight(1);
     queueAction(combat, ref(jester), "loaded-dice", [monsterRef(rats[0]!)], ctx);
     resolveRound(combat, ctx);
-    expect(combat.log.some((l) => l.text.includes("turns a new face"))).toBe(false);
+    expect(combat.log.some((l) => l.text.includes("turns the mask"))).toBe(true);
   });
 
   test("Finale's dice take turns between attack and magic power", () => {
@@ -796,7 +826,11 @@ describe("Jester", () => {
     const { jester, target, cast } = jesterFight(1);
     target.defense = 0;
     const effect = getEffectiveSkill(getSkill("loaded-dice"), 1).effects![0]!;
-    const possible = new Set(effect.damageRollFaces!.map((face) => Math.round(effect.amount! + (jester.attack * Math.round((effect.offenseMultiplierPercent! * face) / 100)) / 100)));
+    // Rank 0 turns attack to x1.6 or x0.4 for the cast, and the die scales the flat part with the rest.
+    const attack = getClass("jester").baseAttack;
+    expect(jester.attack).toBe(attack);
+    const possible = new Set([1.6, 0.4].flatMap((weight) => effect.damageRollFaces!.map((face) =>
+      Math.round(Math.round((effect.amount! * face) / 100) + (Math.round(attack * weight) * Math.round((effect.offenseMultiplierPercent! * face) / 100)) / 100))));
     const seen = new Set<number>();
     for (let i = 0; i < 60; i++) seen.add(cast("loaded-dice"));
     for (const hit of seen) expect(possible.has(hit)).toBe(true);
@@ -846,6 +880,7 @@ describe("Jester", () => {
     jester.maxHp = jester.hp = 1e6;
     const others = ctx.party.filter((c) => c !== jester);
     const hpBefore = others.map((c) => c.hp);
+    ctx.rng.chance = () => false;
     for (let i = 0; i < 6; i++) runMonsterTurn(monsterRef(target), combat, ctx);
     others.forEach((c, i) => expect(c.hp).toBe(hpBefore[i]!));
     expect(jester.hp).toBeLessThan(1e6);
@@ -893,36 +928,33 @@ describe("Paladin", () => {
     const { ctx } = makeCtx();
     const paladin = ctx.party.find((c) => c.classId === "paladin")!;
     unlock(paladin, level, "defiance", "cross-slash", "guardian-angel", "vigil", "martyrs-oath");
-    recomputeCharacterStats(paladin, 100);
+    recomputeCharacterStats(paladin, 100, null);
     paladin.hp = paladin.maxHp;
+    paladin.mp = paladin.maxMp;
     const rats = Array.from({ length: ratCount }, () => tank(spawnInto(ctx, "dungeon-rat")));
     const combat = startCombat("r1", rats.map((r) => r.id), ctx, false);
     return { ctx, paladin, rats, combat };
   }
 
-  test("Retribution turns its rank's share of a direct hit back on the attacker", () => {
+  test("a direct hit is no longer turned back on the attacker", () => {
     const { ctx, paladin } = paladinFight(5);
     const rat = tank(spawnInto(ctx, "dungeon-rat"));
     rat.attack = 200;
-    const dealt = resolveSkillEffect({ kind: "damage", amount: 0 }, rat, paladin, { log: [] });
-    const percent = getClass("paladin").passiveSkill.ranks[0]!.reflectPercent!;
-    expect(rat.maxHp - rat.hp).toBe(Math.round((dealt * percent) / 100));
+    resolveSkillEffect({ kind: "damage", amount: 0 }, rat, paladin, { log: [] });
+    expect(rat.hp).toBe(rat.maxHp);
   });
 
-  test("from rank 1, fear builds but its penalties never apply", () => {
+  test("max fear costs the Paladin control like anyone else", () => {
     const { ctx, paladin, rats, combat } = paladinFight(5);
     paladin.survival.fear = 100;
+    paladin.maxHp = paladin.hp = 1e9;
     const rat = rats[0]!;
     rat.defense = 0;
-    // A fearless character at max fear still hits for its full damage and never loses control.
-    const before = rat.hp;
     for (let i = 0; i < 20; i++) {
       queueAction(combat, ref(paladin), getClass("paladin").skills[0]!.id, [monsterRef(rat)], ctx);
       resolveRound(combat, ctx);
     }
-    expect(combat.log.some((l) => l.text.includes(paladin.name) && l.text.toLowerCase().includes("loses control"))).toBe(false);
-    expect(rat.hp).toBeLessThan(before);
-    expect(paladin.survival.fear).toBe(100);
+    expect(combat.log.some((l) => l.text.includes(paladin.name) && l.text.includes("freezes up"))).toBe(true);
   });
 
   test("Lay on Hands adds the Paladin's max HP share and heals more the lower the target", () => {
@@ -935,8 +967,9 @@ describe("Paladin", () => {
       resolveSkillEffect(effect, paladin, target, { log: [] });
       return target.hp - before;
     };
+    paladin.maxHp = 1000;
     const base = effect.amount! + (paladin.maxHp * effect.casterMaxHpPercent!) / 100;
-    target.maxHp = 10000;
+    target.maxHp = 1_000_000;
     expect(healAt(0.99)).toBe(Math.round(base * (1 + (40 * 0.01) / 0.8 / 100)));
     expect(healAt(0.1)).toBe(Math.round(base * 1.4));
     expect(healAt(0.6)).toBe(Math.round(base * 1.2));
@@ -1113,7 +1146,7 @@ describe("Warlock", () => {
     const { ctx } = makeCtx();
     const warlock = ctx.party.find((c) => c.classId === "warlock")!;
     unlock(warlock, level, "blood-pact", "bind-tongue", "soul-rend", "withering-curse", "doom");
-    recomputeCharacterStats(warlock, 100);
+    recomputeCharacterStats(warlock, 100, null);
     warlock.hp = warlock.maxHp;
     warlock.mp = warlock.maxMp;
     const rats = Array.from({ length: ratCount }, () => tank(spawnInto(ctx, "dungeon-rat")));
@@ -1169,9 +1202,11 @@ describe("Warlock", () => {
     const { ctx, warlock, rats, combat } = warlockFight(1);
     rats[0]!.attack = 0;
     warlock.mp = 20;
+    const skill = getEffectiveSkill(getSkill("blood-pact"), warlock.level);
+    const restored = skill.effects!.find((e) => e.kind === "restoreMp")!.amount!;
     queueAction(combat, ref(warlock), "blood-pact", [ref(warlock)], ctx);
     resolveRound(combat, ctx);
-    expect(warlock.mp).toBe(20 - 4 + 10);
+    expect(warlock.mp).toBe(20 - skill.mpCost + restored);
   });
 
   test("Blood Pact can be cast on an ally: the ally gets Pact and MP, the Warlock pays the HP", () => {
@@ -1218,7 +1253,7 @@ describe("Warlock", () => {
     };
     queueAction(combat, ref(warlock), "blood-pact", [ref(warlock)], ctx);
     resolveRound(combat, ctx);
-    const perStack = getClass("warlock").passiveSkill.ranks[2]!.deathSpreadChancePercentPerStack!;
+    const perStack = getClass("warlock").passiveSkill.ranks[3]!.deathSpreadChancePercentPerStack!;
     expect(asked).toContain((perStack * 3) / 100);
     expect(hexStacks(next)).toBe(1);
     expect(hexStacks(fallen)).toBe(0);

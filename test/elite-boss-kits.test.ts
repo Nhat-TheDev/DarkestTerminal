@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test";
+import { BALANCE } from "../src/data/balanceConfig";
 import { MONSTER_ARCHETYPES, getArchetype, getBossTelegraph, getMonsterSkill } from "../src/data/monsters";
 import type { SkillDefinition, SkillEffect } from "../src/types";
 
@@ -90,6 +91,28 @@ describe("elite/boss kits", () => {
     }
     expect(without.sort()).toEqual(["orc-chieftain", "void-amalgamation"]);
   });
+  /** Every weight table a guard fights with, beside the rules laid over it. */
+  const weightTables = GUARDS.flatMap((a) => [
+    ...(["elite", "boss"] as const).flatMap((tier) => (a.actionWeights?.[tier] ? [{ at: `${a.id} ${tier}`, weights: a.actionWeights[tier]!, rules: a.weightRules?.[tier] ?? [], least: 0.15 }] : [])),
+    ...(a.phases ?? []).map((p) => ({ at: `${a.id} phase`, weights: p.weights, rules: p.weightRules ?? [], least: 0.1 })),
+    ...(a.bars ?? []).flatMap((b, i) => (b.weights ? [{ at: `${a.id} bar ${i}`, weights: b.weights, rules: b.weightRules ?? [], least: 0.1 }] : [])),
+  ]);
+  test("the basic attack keeps a real share until a condition holds, and no condition raises it", () => {
+    for (const { at, weights, rules, least } of weightTables) {
+      // A skill whose own condition is the one a rule waits for is out of reach until then.
+      const waits = (id: string) => rules.some((r) => JSON.stringify(r.if) === JSON.stringify(getMonsterSkill(id).aiCondition));
+      const lowHpOnly = (id: string) => getMonsterSkill(id).aiCondition?.selfHpBelowPercent !== undefined;
+      const open = Object.entries(weights).filter(([id]) => id === "basicAttack" || !(waits(id) || lowHpOnly(id)));
+      const share = weights.basicAttack! / open.reduce((sum, [, w]) => sum + w, 0);
+      expect({ at, enough: share >= least }).toEqual({ at, enough: true });
+      for (const r of rules) expect(r.weights.basicAttack ?? 0).toBeLessThanOrEqual(weights.basicAttack!);
+    }
+  });
+  test("a condition moves no weight by more than 50", () => {
+    for (const { at, weights, rules } of weightTables) {
+      for (const r of rules) for (const [id, w] of Object.entries(r.weights)) expect({ at, id, far: Math.abs(w - weights[id]!) > 50 }).toEqual({ at, id, far: false });
+    }
+  });
   test("meter lengths are 3 to 5 and differ within a band", () => {
     const bands = [
       ["skeleton-guard", "giant-spider"],
@@ -119,7 +142,7 @@ describe("elite/boss kits", () => {
   });
   test("Orc Chieftain's phase summon always has room under the cap", () => {
     const call = getMonsterSkill("call-the-warband");
-    expect(call.aiCondition?.alliesFewerThan).toBe(1);
+    expect(call.aiCondition!.alliesFewerThan! - 1 + call.effects![0]!.count!).toBeLessThanOrEqual(BALANCE.combat.maxSummonedMonsters);
   });
   test("no old shared-kit skill remains", () => {
     for (const a of GUARDS) for (const id of a.skillIds) expect(id).not.toMatch(/^(elite-strike|elite-cleave|boss-debuff|boss-execute)-/);
@@ -146,13 +169,13 @@ describe("elite/boss kits", () => {
       "skeleton-guard": [2, 4],
       "giant-spider": [2, 5],
       dragon: [2, 5],
-      "zombie-knight": [2, 4],
+      "zombie-knight": [2, 5],
       "dark-knight": [2, 6],
       "orc-chieftain": [2, 5],
       "vampire-lord": [2, 4],
       "void-amalgamation": [2, 4],
       "ancient-golem": [2, 4],
-      lich: [2, 5],
+      lich: [2, 6],
       "the-founder": [null, 8],
     };
     for (const [id, [elite, boss]] of Object.entries(expected)) {

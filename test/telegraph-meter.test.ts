@@ -1,9 +1,15 @@
 import { describe, test, expect } from "bun:test";
 import { startCombat, queueAction, resolveRound, livingCharacterRefs, applySkillEffects } from "../src/engine/combat";
 import { fillTelegraphMeter, runMonsterTurn, finishMonsterTurn } from "../src/engine/monsterAI";
-import { getBossTelegraph, getArchetype, spawnMonster, MONSTER_SKILLS } from "../src/data/monsters";
+import { getBossTelegraph, getArchetype, spawnMonster, MONSTER_SKILLS, getMonsterSkill } from "../src/data/monsters";
 import { getSkill, getEffectiveSkill } from "../src/data/classes";
-import { makeCtx, pickAnyAction, withoutDamageRolls } from "./helpers";
+import { makeCtx, pickAnyAction, withoutDamageRolls, pinData } from "./helpers";
+import { BALANCE } from "../src/data/balanceConfig";
+
+pinData(
+  [BALANCE.floorGeneration, { crossMergeChance: 0.35 }],
+  [getMonsterSkill("inferno"), { chargeEffects: { 0: { durationTurns: 2 } } }],
+);
 
 withoutDamageRolls();
 
@@ -148,7 +154,7 @@ describe("boss telegraph meter", () => {
     const { ctx, boss, turn, released } = bossFight("dark-knight");
     const target = ctx.party[3]!;
     target.activeStatusEffects.push({ statusEffectId: "challenged", turnsRemaining: 9 });
-    for (let i = 0; i < 2; i++) turn();
+    boss.telegraphMeter = getArchetype("dark-knight").bossTelegraph!.meterLength - 1;
     const before = ctx.party.map((c) => c.hp);
     turn();
     expect(released()).toBe(1);

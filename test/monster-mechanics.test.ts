@@ -10,16 +10,32 @@ import {
   dismissOrphanedMonsterSummons,
   applySkillEffects,
 } from "../src/engine/combat";
-import { STATUS_EFFECTS } from "../src/data/statusEffects";
-import { resolveSkillEffect, tickDotEffects } from "../src/engine/resolver";
+import { STATUS_EFFECTS, getStatusEffect } from "../src/data/statusEffects";
+import { applyStatusEffectToActor, resolveSkillEffect, tickDotEffects } from "../src/engine/resolver";
 import { applyArtifactReflectDamage } from "../src/engine/combatHooks";
 import type { CombatantRef } from "../src/types";
-import { MONSTER_SKILLS, spawnMonster } from "../src/data/monsters";
+import { MONSTER_SKILLS, spawnMonster, getArchetype, getMonsterSkill } from "../src/data/monsters";
 import { BALANCE } from "../src/data/balanceConfig";
+import { advanceShellAfterOwnTurn } from "../src/engine/monsterShell";
+import { detonateMine, detonateStatus } from "../src/engine/combatDevices";
 import { runMonsterTurn } from "../src/engine/monsterAI";
-import { makeCtx, pickAnyAction, spawnInto, sk, withFixture } from "./helpers";
+import { artifactFixtures, makeCtx, pickAnyAction, spawnInto, sk, withFixture, pinData } from "./helpers";
 import { CLASSES, getSkill, getEffectiveSkill } from "../src/data/classes";
 import { createCharacter } from "../src/engine/party";
+import { GROWTH_WEIGHTS } from "../src/data/growthWeights";
+import { getRace } from "../src/data/monsterRaces";
+
+pinData(
+  [BALANCE.combat, { resistance: { maxPercent: 100 } }],
+  [GROWTH_WEIGHTS, { monsterGrowthTotal: 5, fixedStatRates: { speed: 12, accuracy: 12 }, monsterGrowthWeights: { sentinel: { defense: 1.1 } } }],
+  [getRace("golem"), { profile: { statBuff: { defensePercent: 7 } }, subRaces: { 0: { profile: { resistPercent: { bleed: 100 } } } } }],
+  [getMonsterSkill("undying"), { cooldownTurns: 8, effects: { 0: { durationTurns: 3 } } }],
+  [getMonsterSkill("grave-communion"), { effects: { 0: { maxHpPercent: 45 } } }],
+  [getArchetype("ancient-golem"), { baseDefense: 2, baseSpeed: 5, baseAccuracy: 11 }],
+  [getStatusEffect("riposte"), { reflectDamagePercent: 40 }],
+  [getStatusEffect("stone-shell"), { perTurnEffects: { 0: { minPercent: 20 }, 1: { minPercent: 35 } }, shield: { percent: 250 } }],
+  [getStatusEffect("exposed-stone"), { perTurnEffects: { 0: { minPercent: -50 }, 1: { minPercent: -40 } } }],
+);
 
 function bossFight(seed = 1) {
   const { ctx } = makeCtx(seed);
@@ -229,7 +245,7 @@ describe("untargetable monsters", () => {
 });
 
 describe("breakable shell", () => {
-  const shell = { hitsToBreak: { min: 3, max: 3 }, hitDamageCapMaxHpPercent: 5, breakStatusId: "stunned", breakDurationTurns: 1, reformAfterOwnTurns: 2 };
+  const shell = { shieldStatusId: "stone-shell", brokenStatusId: "exposed-stone", breakStatusId: "stunned", breakDurationTurns: 1, reformAfterOwnTurns: 2 };
 
   function withShell(skills: any[], archetypeOver: any, body: () => void) {
     withFixture(skills, { shell, actionWeights: { boss: { basicAttack: 100 } }, ...archetypeOver }, body);
@@ -238,14 +254,15 @@ describe("breakable shell", () => {
   function shellFight() {
     const { ctx } = makeCtx(1);
     const boss = spawnMonster("fixture-boss", 1, { tier: "boss" });
+    boss.defense = 10;
     boss.maxHp = 1000;
     boss.hp = 1000;
     ctx.monsters.push(boss);
     const combat = startCombat("r1", [boss.id], ctx, true);
     const hitter = ctx.party[0]!;
-    const hit = (amount = 400) => {
+    const hit = (amount = 10) => {
       const before = boss.hp;
-      resolveSkillEffect({ kind: "damage", amount }, hitter, boss, { log: combat.log });
+      resolveSkillEffect({ kind: "damage", amount, offenseMultiplierPercent: 0, ignoreDefensePercent: 100 }, hitter, boss, { log: combat.log });
       return before - boss.hp;
     };
     const turn = () => runMonsterTurn({ kind: "monster", id: boss.id }, combat, ctx);
@@ -254,19 +271,80 @@ describe("breakable shell", () => {
     return { ctx, boss, combat, hitter, hit, turn, lines, status };
   }
 
-  test("a shell bearer starts the fight with its shell intact and a rolled hit count", () => {
+  test("a shell bearer starts the fight with a shield based on its unbuffed defense", () => {
     withShell([], {}, () => {
       const { boss } = shellFight();
-      expect(boss.shell).toEqual({ state: "intact", hitsLeft: 3, ownTurnsSinceBreak: 0 });
+      expect(boss.shell).toEqual({ state: "intact", ownTurnsSinceBreak: 0 });
+      expect(boss.defense).toBe(12);
+      expect(boss.activeStatusEffects.find(s => s.shieldMax)?.shieldRemaining).toBe(25);
     });
   });
 
-  test("an intact shell caps a direct hit at its share of max HP and counts it", () => {
+  test("the shell moves each stat by its own percentage of that stat without its statuses", () => {
+    withShell([], {}, () => {
+      const { ctx } = makeCtx(1);
+      const boss = spawnMonster("fixture-boss", 1, { tier: "boss" });
+      Object.assign(boss, { defense: 100, attack: 1000, maxHp: 1e6, hp: 1e6 });
+      applyStatusEffectToActor(boss, "empower", 5, { log: [] }, { amount: 500, minPercent: 0 });
+      ctx.monsters.push(boss);
+      const combat = startCombat("r1", [boss.id], ctx, true);
+      expect([boss.attack, boss.defense]).toEqual([1850, 120]);
+      resolveSkillEffect({ kind: "damage", amount: 251, offenseMultiplierPercent: 0, ignoreDefensePercent: 100 }, ctx.party[0]!, boss, { log: combat.log });
+      expect(boss.shell!.state).toBe("broken");
+      expect([boss.attack, boss.defense]).toEqual([1100, 50]);
+    });
+  });
+
+  test("damage beyond the remaining shield reaches HP", () => {
     withShell([], {}, () => {
       const { boss, hit } = shellFight();
-      expect(hit(400)).toBe(50);
-      expect(boss.shell!.hitsLeft).toBe(2);
+      expect(hit(10)).toBe(0);
+      expect(boss.activeStatusEffects[0]!.shieldRemaining).toBe(15);
+      expect(hit(400)).toBe(385);
+      expect(boss.defense).toBe(5);
     });
+  });
+
+  test("the fifth turn restores defense without stacking, preserving charges and mines", () => {
+    const { ctx } = makeCtx();
+    const boss = spawnMonster("ancient-golem", 90, { tier: "boss" });
+    ctx.monsters.push(boss);
+    const base = boss.defense;
+    const combat = startCombat("golem", [boss.id], ctx, true);
+    const hero = ctx.party[0]!;
+    const bomb = { statusEffectId: "limpet", turnsRemaining: 2, sourceId: hero.id, sourceOffense: 50 };
+    const mine = { ...bomb, statusEffectId: "underfoot-mine" };
+    combat.field = [mine];
+    boss.activeStatusEffects.push(bomb);
+    for (let cycle = 0; cycle < 2; cycle++) {
+      expect(boss.defense).toBe(base + Math.round(base * 0.2));
+      resolveSkillEffect({ kind: "damage", amount: Math.round(base * 2.5), damageType: "fire", ignoreDefensePercent: 100, offenseMultiplierPercent: 0 }, hero, boss, { log: [] });
+      expect(boss.defense).toBe(base + Math.round(-base * 0.5));
+      boss.activeStatusEffects.push({ statusEffectId: "burning", turnsRemaining: 3 });
+      for (let i = 0; i < 4; i++) advanceShellAfterOwnTurn(boss, ctx.rng, { log: [] });
+      expect(boss.shell?.state).toBe("broken");
+      advanceShellAfterOwnTurn(boss, ctx.rng, { log: [] });
+      expect(boss.activeStatusEffects.map(s => s.statusEffectId)).toEqual(["limpet", "stone-shell"]);
+      expect(boss.activeStatusEffects[1]!.shieldRemaining).toBe(Math.round(base * 2.5));
+      expect(combat.field[0]).toBe(mine);
+      expect(bomb.turnsRemaining).toBe(2);
+    }
+    detonateStatus(boss, bomb, combat, ctx, combat.log);
+    detonateMine(hero.id, boss, combat, ctx, combat.log);
+    expect(combat.field).toHaveLength(0);
+    expect(boss.activeStatusEffects).not.toContain(bomb);
+    expect(boss.activeStatusEffects.find(s => s.shieldMax)!.shieldRemaining).toBeLessThan(Math.round(base * 2.5));
+  });
+
+  test("stone golems resist bleeding and both wound ranks, but mimics can bleed", () => {
+    const { ctx } = makeCtx();
+    for (const id of ["lesser-golem", "gargoyle", "ancient-golem", "mimic"]) {
+      const target = spawnMonster(id, 90, { tier: id === "ancient-golem" ? "boss" : "normal" });
+      for (const statusEffectId of ["bleeding", "deep-wound", "deep-wound-ii"]) {
+        resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId, durationTurns: 3 }, ctx.party[0]!, target, { log: [] });
+        expect(target.activeStatusEffects.some(s => s.statusEffectId === statusEffectId)).toBe(id === "mimic");
+      }
+    }
   });
 
   test("an intact shell turns a status tick away", () => {
@@ -281,7 +359,7 @@ describe("breakable shell", () => {
   test("a multi-hit counts every hit, an area skill counts the bearer once", () => {
     withShell([], {}, () => {
       const { ctx, boss, combat, hitter } = shellFight();
-      const multi = { id: "fx-multi", name: "fx-multi", description: "x", mpCost: 0, target: "singleEnemy", effects: [{ kind: "damage", amount: 1, hitCountRange: { min: 3, max: 3 } }], slot: 0, unlockLevel: 1 } as any;
+      const multi = { id: "fx-multi", name: "fx-multi", description: "x", mpCost: 0, target: "singleEnemy", effects: [{ kind: "damage", amount: 11, hitCountRange: { min: 3, max: 3 } }], slot: 0, unlockLevel: 1 } as any;
       applySkillEffects(multi, hitter, [boss], combat, ctx, combat.log);
       expect(boss.shell!.state).toBe("broken");
     });
@@ -291,11 +369,11 @@ describe("breakable shell", () => {
       combat.combatants.push({ ref: { kind: "monster", id: rat.id }, speed: rat.speed });
       const area = { id: "fx-area", name: "fx-area", description: "x", mpCost: 0, target: "allEnemies", effects: [{ kind: "damage", amount: 1 }], slot: 0, unlockLevel: 1 } as any;
       applySkillEffects(area, hitter, [boss, rat], combat, ctx, combat.log);
-      expect(boss.shell!.hitsLeft).toBe(2);
+      expect(boss.activeStatusEffects[0]!.shieldRemaining).toBeLessThan(25);
     });
   });
 
-  test("breaking stuns the bearer once, lifts the cap and lets ticks bite", () => {
+  test("breaking stuns the bearer once, halves defense and lets ticks bite", () => {
     withShell([], {}, () => {
       const { boss, hit, lines, combat } = shellFight();
       hit();
@@ -318,24 +396,70 @@ describe("breakable shell", () => {
       hit();
       hit();
       hit();
-      boss.activeStatusEffects.push(status("burning"), status("weakened"), status("empower"));
+      boss.activeStatusEffects.push(status("burning"), status("empower"));
+      resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: "weakened", durationTurns: 5 }, boss, boss, { log: [] });
       turn();
       expect(boss.shell!.state).toBe("broken");
       turn();
-      expect(boss.shell).toEqual({ state: "intact", hitsLeft: 3, ownTurnsSinceBreak: 0 });
+      expect(boss.shell).toEqual({ state: "intact", ownTurnsSinceBreak: 0 });
+      expect(boss.defense).toBe(12);
+      expect(boss.activeStatusEffects.find(s => s.shieldMax)?.shieldRemaining).toBe(25);
       expect(lines("closes over again")).toBe(1);
-      expect(boss.activeStatusEffects.map((s) => s.statusEffectId)).toEqual(["empower"]);
+      expect(boss.activeStatusEffects.map((s) => s.statusEffectId)).toEqual(["empower", "stone-shell"]);
     });
   });
 
-  test("an artifact's reflect is capped by the intact shell and does not count as a hit", () => {
+  for (const remaining of [360, 40, 3]) {
+    test(`a reflect hits Stone Shell before HP with ${remaining} shield left`, () => {
+      const { ctx } = makeCtx();
+      const boss = spawnMonster("ancient-golem", 90, { tier: "boss" });
+      boss.defense = 144;
+      ctx.monsters.push(boss);
+      const { log } = startCombat("r1", [boss.id], ctx, true);
+      const paladin = createCharacter("paladin", "Paladin", CLASSES.find(c => c.id === "paladin")!, 5);
+      const shield = boss.activeStatusEffects.find(s => s.shieldRemaining)!;
+      expect(shield.shieldRemaining).toBe(360);
+      shield.shieldRemaining = remaining;
+      paladin.activeStatusEffects.push({ statusEffectId: "riposte", turnsRemaining: 2 });
+      const hp = boss.hp;
+      const hit = () => resolveSkillEffect({ kind: "damage", amount: 100, offenseMultiplierPercent: 0, ignoreDefensePercent: 100 }, boss, paladin, { log });
+      hit();
+      expect(shield.shieldRemaining).toBe(Math.max(0, remaining - 40));
+      expect(hp - boss.hp).toBe(Math.max(0, 40 - remaining));
+      expect(boss.shell?.state).toBe(remaining > 40 ? "intact" : "broken");
+      if (remaining <= 40) {
+        expect(boss.defense).toBe(72);
+        expect(boss.activeStatusEffects.some(s => s.statusEffectId === "stunned")).toBe(true);
+        const before = boss.hp;
+        paladin.hp = paladin.maxHp;
+        hit();
+        expect(before - boss.hp).toBe(40);
+      }
+    });
+  }
+
+  test("Riposte and Thornhide each drain the shell once on the same hit", () => {
+    withShell([], {}, () => {
+      const { boss, hitter, combat, status } = shellFight();
+      hitter.activeStatusEffects.push(status("riposte"));
+      hitter.equippedAbilityId = "thornhide";
+      const dealt = resolveSkillEffect({ kind: "damage", amount: 20, offenseMultiplierPercent: 0, ignoreDefensePercent: 100 }, boss, hitter, { log: combat.log });
+      const shield = boss.activeStatusEffects.find(s => s.shieldRemaining)!;
+      expect(shield.shieldRemaining).toBe(17);
+      applyArtifactReflectDamage(hitter, boss, dealt, combat.log);
+      expect(shield.shieldRemaining).toBe(14);
+      expect(boss.hp).toBe(1000);
+    });
+  });
+
+  test("an artifact reflection drains the shell and carries excess damage through", () => {
     withShell([], {}, () => {
       const { boss, hitter, combat } = shellFight();
-      hitter.equippedArtifactIds.push("spiked-cloak");
+      hitter.equippedAbilityId = "thornhide";
       const before = boss.hp;
       applyArtifactReflectDamage(hitter, boss, 5000, combat.log);
-      expect(before - boss.hp).toBe(50);
-      expect(boss.shell!.hitsLeft).toBe(3);
+      expect(before - boss.hp).toBeGreaterThan(0);
+      expect(boss.shell!.state).toBe("broken");
     });
   });
 });
@@ -353,11 +477,11 @@ describe("a party caster felled by riposte", () => {
     second.hp = 1e6;
     ctx.monsters.push(guard, second);
     const hero = createCharacter("hero", "Hero", CLASSES.find((c) => c.id === classId)!, level);
-    hero.equippedArtifactIds = artifactIds;
+    hero.equippedArtifacts = artifactFixtures(...artifactIds);
     hero.attack = 5000;
     hero.magicPower = 5000;
     hero.hp = 1;
-    ctx.party[0] = hero;
+    ctx.party[ctx.party.findIndex((c) => c.classId === classId)] = hero;
     const combat = startCombat("r1", [guard.id, second.id], ctx, true);
     const cast = (skillId: string) => applySkillEffects(getEffectiveSkill(getSkill(skillId), level), hero, [guard, second], combat, ctx, combat.log);
     return { hero, guard, second, combat, cast };
@@ -410,7 +534,7 @@ describe("a monster turn lost to Overwatch", () => {
       STATUS_EFFECTS.splice(STATUS_EFFECTS.findIndex((s) => s.id === "fx-watch"), 1);
     }
   }
-  const shell = { hitsToBreak: { min: 1, max: 1 }, hitDamageCapMaxHpPercent: 5, breakStatusId: "stunned", breakDurationTurns: 1, reformAfterOwnTurns: 2 };
+  const shell = { shieldStatusId: "stone-shell", brokenStatusId: "exposed-stone", breakStatusId: "stunned", breakDurationTurns: 1, reformAfterOwnTurns: 2 };
 
   /** The fixture boss alone against the party, with the Archer primed on Overwatch. */
   function watchedFight() {
@@ -439,7 +563,7 @@ describe("a monster turn lost to Overwatch", () => {
     withWatch(0, () => {
       withFixture([], { shell, actionWeights: { boss: { basicAttack: 100 } } }, () => {
         const { ctx, boss, combat } = watchedFight();
-        expect(boss.shell!.hitsLeft).toBe(1);
+        boss.activeStatusEffects.find(s => s.shieldRemaining)!.shieldRemaining = 1;
         resolveRound(combat, ctx);
         expect(boss.shell!.state).toBe("broken");
         expect(combat.log.some((l) => l.text.includes(`${boss.name} is stunned`))).toBe(true);
@@ -453,6 +577,7 @@ describe("a monster turn lost to Overwatch", () => {
     withWatch(1, () => {
       withFixture([], { shell, actionWeights: { boss: { basicAttack: 100 } } }, () => {
         const { ctx, boss, combat } = watchedFight();
+        boss.activeStatusEffects.find(s => s.shieldRemaining)!.shieldRemaining = 1;
         resolveRound(combat, ctx);
         expect(boss.shell!.state).toBe("broken");
         expect(boss.activeStatusEffects.some((s) => s.statusEffectId === "stunned")).toBe(false);
@@ -478,14 +603,14 @@ describe("a summoner killed by artifact auto-damage", () => {
           combat.combatants.find((c) => c.ref.id === add.id)!.speed = 999;
         }
         boss.hp = 1;
-        ctx.party[0]!.equippedArtifactIds = ["thunder-totem"];
+        ctx.party[0]!.equippedAbilityId = "thunderous-aura";
         const logStart = combat.log.length;
         resolveRound(combat, ctx);
         const roundLog = combat.log.slice(logStart).map((l) => l.text);
         const bossFellAt = roundLog.findIndex((l) => l.startsWith(`${boss.name} is defeated`));
         if (bossFellAt === -1) continue;
         // Only seeds where the auto-damage itself landed on the summoner prove anything.
-        if (!roundLog.slice(0, bossFellAt).some((l) => l.includes("Thunder Totem"))) continue;
+        if (!roundLog.slice(0, bossFellAt).some((l) => l.includes("Thunderous Aura"))) continue;
         checked += 1;
         const addNames = new Set(addsOf().map((a) => a.name));
         expect(roundLog.some((l) => [...addNames].some((n) => l.startsWith(`${n} attacks`) || l.startsWith(`${n} uses`)))).toBe(false);
@@ -493,5 +618,67 @@ describe("a summoner killed by artifact auto-damage", () => {
       }
       expect(checked).toBeGreaterThan(0);
     });
+  });
+});
+
+test("Predator's Instinct checks control before the attack and adds at most one hit", () => {
+  withFixture([], { actionWeights: { boss: { basicAttack: 100 } } }, () => {
+    const { ctx, combat, boss } = bossFight();
+    const target = ctx.party[0]!;
+    const feed = MONSTER_SKILLS.find(s => s.id === "feed")!;
+    for (const [statuses, hits] of [[[], 1], [["poisoned-iii"], 1], [["weakened"], 1], [["webbed"], 2], [["stunned", "slowed"], 2]] as const) {
+      target.activeStatusEffects = statuses.map(statusEffectId => ({ statusEffectId, turnsRemaining: 2 }));
+      combat.log = [];
+      applySkillEffects({ ...feed, alwaysHits: true }, boss, [target], combat, ctx, combat.log);
+      expect(combat.log.filter(e => e.hit?.targetId === target.id)).toHaveLength(hits);
+    }
+  });
+});
+
+test("Grave Communion heals the caster and living adds without reviving the dead", () => {
+  const weights = { "fx-summon": 1, "grave-communion": 0 };
+  withFixture([summonGoblins(2)], { actionWeights: { boss: weights } }, () => {
+    const { boss, turn, addsOf } = bossFight();
+    turn();
+    const [living, dead] = addsOf();
+    dead!.hp = 0;
+    living!.maxHp = 100;
+    living!.hp = 50;
+    boss.hp = 50000;
+    weights["fx-summon"] = 0;
+    weights["grave-communion"] = 1;
+    turn();
+    expect([boss.hp, living!.hp, dead!.hp]).toEqual([95000, 95, 0]);
+  });
+});
+
+test("Undying heals over three rounds and cannot be recast until the cooldown ends", () => {
+  withFixture([], { actionWeights: { boss: { undying: 1 } } }, () => {
+    const { boss, combat, turn } = bossFight();
+    boss.hp = 10000;
+    turn();
+    expect(boss.hp).toBe(10000);
+    for (const hp of [16000, 22000, 28000, 28000]) {
+      tickDotEffects(boss, { log: combat.log });
+      expect(boss.hp).toBe(hp);
+    }
+    for (let i = 0; i < 7; i++) turn();
+    expect(boss.activeStatusEffects).toHaveLength(0);
+    turn();
+    expect(boss.activeStatusEffects.some(s => s.statusEffectId === "knitting-iii")).toBe(true);
+  });
+});
+
+test("Grave Cleaver adds a second hit only against Enfeebled", () => {
+  withFixture([], {}, () => {
+    const { ctx, combat, boss } = bossFight();
+    const target = ctx.party[0]!;
+    const skill = MONSTER_SKILLS.find(s => s.id === "grave-cleaver")!;
+    for (const statusEffectId of ["weakened", "enfeebled"]) {
+      target.activeStatusEffects = [{ statusEffectId, turnsRemaining: 2 }];
+      combat.log = [];
+      applySkillEffects({ ...skill, alwaysHits: true }, boss, [target], combat, ctx, combat.log);
+      expect(combat.log.filter(e => e.hit?.targetId === target.id)).toHaveLength(statusEffectId === "enfeebled" ? 2 : 1);
+    }
   });
 });

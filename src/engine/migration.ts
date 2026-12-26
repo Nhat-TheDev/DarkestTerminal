@@ -1,17 +1,23 @@
+import { reserveRankTokens } from "./combatQueue";
 import { randomUUID } from "node:crypto";
-import type { ActiveStatusEffect, CombatantSnapshot, CombatState, GameState, Id, LogSession, Monster, Summon } from "../types";
+import type { ActiveStatusEffect, ArtifactInstance, CombatantSnapshot, CombatState, GameState, Id, LogSession, Monster, Summon } from "../types";
 import { MAX_EQUIPPED_ARTIFACTS, characterBaseStats } from "./party";
+import { ARTIFACT_INVENTORY_REVISION, createArtifactInstance } from "./artifactInstances";
 import { Rng, derivedRng } from "./rng";
 import { getItem } from "../data/items";
-import { RETIRED_CHARACTER_EVENT_IDS } from "../data/events";
-import { getClass, getSkill } from "../data/classes";
+import { getEvent, RETIRED_CHARACTER_EVENT_IDS } from "../data/events";
+import { getReligion } from "../data/religions";
+import { CLASSES, getClass, getSkill } from "../data/classes";
 import { SUMMON_ARCHETYPES } from "../data/summons";
 import { getStatusEffect } from "../data/statusEffects";
+import { getArtifact } from "../data/artifacts";
 import { ABILITIES } from "../data/abilities";
 import { BALANCE } from "../data/balanceConfig";
 import { getArchetype, getBossTelegraph } from "../data/monsters";
 import { getFloorMilestoneOmen, pickFloorMilestoneOmen } from "../data/floorMilestones";
 import { getJournalEcho, getJournalFragment, getJournalLine } from "../data/journal";
+import { diceHandOf } from "./dice";
+import { applyShellState } from "./monsterShell";
 import { MAX_LEVEL } from "../data/levelGrowth";
 
 export function isVersion(version: string): boolean {
@@ -135,11 +141,21 @@ function migrateToV1_2_1(state: GameState): void {
   for (const room of state.floor.rooms) room.name = V1_2_1_ROOM_RENAMES[room.name] ?? room.name;
 }
 
+/** Saves before 1.3.0, which added Faith and moved the pending reflection into the exit scene. */
+function migrateToV1_3_0(state: GameState & { pendingReflection?: { eventId: Id } | null }): void {
+  if (typeof state.faith !== "number") state.faith = BALANCE.faith.initial;
+  if (state.boon === undefined) state.boon = null;
+  const pending = state.pendingReflection;
+  if (pending && state.pendingEventExit === undefined) state.pendingEventExit = { eventId: pending.eventId, withReflection: true };
+  delete state.pendingReflection;
+}
+
 /** One step per release that changed what a saved value means, oldest first. */
 const VERSION_MIGRATIONS: { version: string; migrate: (state: GameState) => void }[] = [
   { version: "1.1.1", migrate: migrateToV1_1_1 },
   { version: "1.2.0", migrate: migrateToV1_2_0 },
   { version: "1.2.1", migrate: migrateToV1_2_1 },
+  { version: "1.3.0", migrate: migrateToV1_3_0 },
 ];
 
 /**
@@ -162,6 +178,14 @@ function dropUnknownStatuses(bearer: { activeStatusEffects: ActiveStatusEffect[]
   });
 }
 
+function migrateStackDurations(bearer: { activeStatusEffects: ActiveStatusEffect[] }): void {
+  for (const active of bearer.activeStatusEffects) {
+    if (getStatusEffect(active.statusEffectId).trackStackSources && active.stackRemainingTurns === undefined) {
+      active.stackRemainingTurns = Array<number>(active.stacks ?? 1).fill(active.turnsRemaining ?? 1);
+    }
+  }
+}
+
 function isKnown(lookup: (id: Id) => unknown, id: Id): boolean {
   try {
     lookup(id);
@@ -174,7 +198,8 @@ function isKnown(lookup: (id: Id) => unknown, id: Id): boolean {
 /** Snapshots are display-only: no stat to take back. */
 function stripUnknownStatuses(snapshot: CombatantSnapshot[] | undefined): void {
   for (const unit of snapshot ?? []) {
-    if (unit.activeStatusEffects) unit.activeStatusEffects = unit.activeStatusEffects.filter((s) => isKnown(getStatusEffect, s.statusEffectId));
+    if (!unit.activeStatusEffects) continue;
+    unit.activeStatusEffects = unit.activeStatusEffects.filter((s) => isKnown(getStatusEffect, s.statusEffectId));
   }
 }
 
@@ -197,14 +222,18 @@ const SESSION_ID_LISTS = [
 ] as const satisfies readonly (keyof LogSession)[];
 
 /**
- * Dropping a queued action with an unknown id is safe: a skill commits nothing until it executes,
- * and an item's stock left the inventory with its id. The character is asked for a new action.
+ * A queued action with an unknown id is dropped: an item's stock left the inventory with its id.
+ * An upgraded skill's `reservedTokens` go with it, so removing such a skill needs a remap. The character is asked for a new action.
  */
 function migrateCombat(combat: CombatState): void {
-  combat.queuedActions = combat.queuedActions.filter((a) =>
-    a.source.kind === "skill" ? isKnown(getSkill, a.source.skillId) : isKnown(getItem, a.source.itemId)
-  );
+  combat.queuedActions = combat.queuedActions.filter(({ source, targets }) => {
+    if (source.kind === "item") return isKnown(getItem, source.itemId);
+    if (!isKnown(getSkill, source.skillId)) return false;
+    // Older saves queued Walking Engine on its caster before it gained an enemy blast.
+    return source.skillId !== "walking-engine" || targets.every((target) => target.kind === "monster");
+  });
   stripUnknownStatuses(combat.roundStartSnapshot);
+  if (combat.field) combat.field = combat.field.filter((s) => isKnown(getStatusEffect, s.statusEffectId));
   for (const entry of combat.log) {
     stripUnknownStatuses(entry.snapshot);
     const session = entry.session;
@@ -226,6 +255,16 @@ function reconstructRoomPath(state: GameState): Id[] {
   return path;
 }
 
+/** An upgrade queued by a save that held no tokens for it reserves them now; it stays unreserved when they are short. */
+function reserveQueuedUpgrades(state: GameState): void {
+  for (const queued of state.combat!.queuedActions) {
+    if (!queued.upgraded || queued.reservedTokens !== undefined || queued.source.kind !== "skill") continue;
+    const actor = state.party.find((c) => c.id === queued.actor.id);
+    const reserved = actor && reserveRankTokens(actor, getSkill(queued.source.skillId));
+    if (reserved) queued.reservedTokens = reserved;
+  }
+}
+
 /** Without `saveVersion`, no `VERSION_MIGRATIONS` step runs. */
 export function migrateGameState(raw: unknown, saveVersion?: string): GameState {
   const state = raw as GameState & { unequippedArtifactIds?: string[]; pendingFloorMilestoneMessage?: string | null };
@@ -236,10 +275,16 @@ export function migrateGameState(raw: unknown, saveVersion?: string): GameState 
 
   if (typeof state.runId !== "string") state.runId = randomUUID();
   if (typeof state.runSeed !== "number") state.runSeed = derivedRng(0, state.runId).getState();
+  if (state.postBoss === undefined) {
+    const room = state.floor.rooms.find((candidate) => candidate.id === state.currentRoomId);
+    const committedCombat = state.combat?.phase === "over" && state.combat.outcome === "victory";
+    state.postBoss = (!state.combat || committedCombat) && room?.type === "boss" && room.cleared
+      ? { floorDepth: state.floor.depth, roomId: room.id, stage: committedCombat ? "rewards" : "advance", forgeEligible: false }
+      : null;
+  }
   if (typeof state.coins !== "number") state.coins = 0;
   if (typeof state.satiety !== "number") state.satiety = BALANCE.survival.initialSatiety;
-  if (state.pendingArtifactDecision === undefined) state.pendingArtifactDecision = null;
-  if (state.secondJackpotArtifactId === undefined) state.secondJackpotArtifactId = null;
+  migrateArtifactInventory(state);
   if (!Array.isArray(state.metNarrativeNpcIds)) state.metNarrativeNpcIds = [];
   if (!state.narrativeCounters)
     state.narrativeCounters = { guardianFightsSkipped: 0, artifactsSacrificed: 0, altarPaymentsCount: 0, guardianGrudgeFiredCount: 0, freeRewardsTakenCount: 0 };
@@ -250,6 +295,15 @@ export function migrateGameState(raw: unknown, saveVersion?: string): GameState 
   if (typeof state.narrativeCounters.guardianGrudgeFiredCount !== "number") state.narrativeCounters.guardianGrudgeFiredCount = 0;
   if (typeof state.narrativeCounters.freeRewardsTakenCount !== "number") state.narrativeCounters.freeRewardsTakenCount = 0;
   if (!state.eventReflectionStances) state.eventReflectionStances = {};
+  if (state.pendingEventExit === undefined) state.pendingEventExit = null;
+  const narration = state.pendingChoiceNarration;
+  const narrationRoom = state.floor.rooms.find((room) => room.id === narration?.roomId && room.id === state.currentRoomId);
+  const validNarrationSource = narration?.source === "event"
+    ? narrationRoom?.type === "event" && narrationRoom.rolledEventId === narration.sourceId && isKnown(getEvent, narration.sourceId)
+    : narration?.source === "temple" && narrationRoom?.type === "temple" && narrationRoom.templeReligionId === narration.sourceId && isKnown(getReligion, narration.sourceId);
+  if (!narration || narration.floorDepth !== state.floor.depth || !validNarrationSource) {
+    state.pendingChoiceNarration = null;
+  }
   if (!state.eventOutcomes) state.eventOutcomes = {};
   if (!Array.isArray(state.firedOnceEventIds)) state.firedOnceEventIds = [];
   if (typeof state.loreExposureCount !== "number") state.loreExposureCount = 0;
@@ -301,6 +355,7 @@ export function migrateGameState(raw: unknown, saveVersion?: string): GameState 
   if (state.lastRoomDrops && !Array.isArray(state.lastRoomDrops.abilityIds)) state.lastRoomDrops.abilityIds = [];
   for (const character of state.party) {
     if (character.equippedAbilityId === undefined) character.equippedAbilityId = null;
+    if (character.accuracy === undefined) character.accuracy = getClass(character.classId).baseAccuracy;
     // Re-derived from class and level, so a skill id renamed in data/classes.json never leaves a saved character holding the old one.
     character.unlockedSkillIds = characterBaseStats(character).unlockedSkillIds;
     for (const counters of [character.cooldownsRemaining, character.usesRemainingThisCombat]) {
@@ -308,16 +363,6 @@ export function migrateGameState(raw: unknown, saveVersion?: string): GameState 
     }
   }
   if (state.combat) migrateCombat(state.combat);
-
-  // A legacy shared pool of unequipped artifacts: each goes to the first open slot, or is dropped.
-  const legacyPool = state.unequippedArtifactIds;
-  if (legacyPool && legacyPool.length > 0) {
-    for (const artifactId of legacyPool) {
-      const target = state.party.find((c) => c.equippedArtifactIds.length < MAX_EQUIPPED_ARTIFACTS);
-      if (target) target.equippedArtifactIds.push(artifactId);
-    }
-  }
-  delete state.unequippedArtifactIds;
 
   for (const id of Object.keys(state.inventory)) {
     try {
@@ -327,7 +372,11 @@ export function migrateGameState(raw: unknown, saveVersion?: string): GameState 
     }
   }
 
-  for (const character of state.party) dropUnknownStatuses(character);
+  for (const character of state.party) {
+    dropUnknownStatuses(character);
+    migrateStackDurations(character);
+    if (!diceHandOf(character)) delete character.dice;
+  }
 
   for (const character of state.party) {
     if (character.equippedAbilityId && !ABILITIES.some((a) => a.id === character.equippedAbilityId)) {
@@ -335,13 +384,68 @@ export function migrateGameState(raw: unknown, saveVersion?: string): GameState 
     }
   }
 
+  if (state.combat?.phase === "command") reserveQueuedUpgrades(state);
   return state;
+}
+
+function migrateArtifactInventory(state: GameState & { unequippedArtifactIds?: Id[] }): void {
+  if (state.artifactInventoryRevision === undefined) {
+    const legacy = state as unknown as {
+      party: { id: Id; equippedArtifactIds: Id[] }[];
+      pendingArtifactDecision?: { artifactId: Id; forceEquip: boolean } | null;
+      secondJackpotArtifactId?: Id | null;
+    };
+    const equipment = legacy.party.map((owner) => owner.equippedArtifactIds);
+    const pending = legacy.pendingArtifactDecision;
+    for (const [index, owner] of state.party.entries()) {
+      owner.equippedArtifacts = equipment[index]!.map((artifactId, slot) => ({
+        instanceId: `${state.runId}:legacy:owner:${owner.id}:${slot}`, artifactId, grade: 0,
+      }));
+      delete (owner as Partial<(typeof legacy.party)[number]>).equippedArtifactIds;
+    }
+    state.artifactInstanceSequence = 0;
+    state.pendingArtifactDecision = pending ? {
+      artifact: { instanceId: `${state.runId}:legacy:reward:0`, artifactId: pending.artifactId, grade: 0 },
+      forceEquip: pending.forceEquip,
+    } : null;
+    state.secondJackpotArtifact = legacy.secondJackpotArtifactId === null || legacy.secondJackpotArtifactId === undefined ? null : {
+      instanceId: `${state.runId}:legacy:reward:1`, artifactId: legacy.secondJackpotArtifactId, grade: 0,
+    };
+    delete legacy.secondJackpotArtifactId;
+    state.artifactInventoryRevision = ARTIFACT_INVENTORY_REVISION;
+  }
+
+  const keepSupportedGrade = (artifact: ArtifactInstance) => {
+    if (artifact.grade !== 1) return;
+    try {
+      if (!getArtifact(artifact.artifactId).upgradeProfile) artifact.grade = 0;
+    } catch {
+      artifact.grade = 0;
+    }
+  };
+  for (const owner of state.party) for (const artifact of owner.equippedArtifacts) keepSupportedGrade(artifact);
+  if (state.pendingArtifactDecision) keepSupportedGrade(state.pendingArtifactDecision.artifact);
+  if (state.secondJackpotArtifact) keepSupportedGrade(state.secondJackpotArtifact);
+
+  // Shared pools in old saves fill the first available slots in order.
+  for (const artifactId of state.unequippedArtifactIds ?? []) {
+    const target = state.party.find((owner) => owner.equippedArtifacts.length < MAX_EQUIPPED_ARTIFACTS);
+    if (target) target.equippedArtifacts.push(createArtifactInstance(state, artifactId));
+  }
+  delete state.unequippedArtifactIds;
 }
 
 /** Monsters saved without `race`/`subRace`/`traitIds` would throw in `resolveRaceProfile` when hit. */
 export function migrateMonsters(monsters: Monster[]): Monster[] {
   for (const monster of monsters) {
     dropUnknownStatuses(monster);
+    const shell = monster.shell;
+    if (shell && typeof shell === "object" && "hitsLeft" in shell && Number.isInteger(shell.hitsLeft) &&
+        (shell.state === "intact" || shell.state === "broken") && monster.tier !== "normal" && getArchetype(monster.archetypeId).shell) {
+      delete shell.hitsLeft;
+      applyShellState(monster, { log: [] });
+    }
+    migrateStackDurations(monster);
     const saved = monster as Monster & { charging?: unknown };
     if (saved.charging !== undefined) {
       monster.telegraphMeter = getBossTelegraph(getArchetype(monster.archetypeId))?.meterLength ?? 0;
@@ -367,6 +471,9 @@ export function migrateMonsters(monsters: Monster[]): Monster[] {
 /** A summon with an unknown archetype is dropped as if expired; `pruneOrphanedSummonRefs` clears the fight's refs to it. */
 export function migrateSummons(summons: Summon[]): Summon[] {
   const known = summons.filter((s) => SUMMON_ARCHETYPES.some((a) => a.id === s.archetypeId));
-  for (const summon of known) dropUnknownStatuses(summon);
+  for (const summon of known) {
+    dropUnknownStatuses(summon);
+    migrateStackDurations(summon);
+  }
   return known;
 }
