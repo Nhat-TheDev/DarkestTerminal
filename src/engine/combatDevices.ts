@@ -80,7 +80,7 @@ export function detonateStatus(bearer: Actor, active: ActiveStatusEffect, combat
           const reach = target === bearer ? 1 : detonation.splashPercent / 100;
           blastTarget(source, target, detonation, blast, combat, ctx, log, share * reach);
           if (detonation.statusEffectId && isActorAlive(target) && (detonation.statusChance === undefined || ctx.rng.chance(detonation.statusChance))) {
-            resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: detonation.statusEffectId, durationTurns: detonation.statusDurationTurns }, source, target, { log, potencyPercent: bomb.potencyPercent });
+            resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: detonation.statusEffectId, durationTurns: detonation.statusDurationTurns }, source, target, { log, rollDamage: () => ctx.rng.next(), potencyPercent: bomb.potencyPercent });
           }
         }
       });
@@ -130,7 +130,7 @@ export function rollMineStep(monster: Monster, combat: CombatState, ctx: EngineC
     runInSession(combat, unitId(source), () => {
       log.push({ text: t("combat.mineDetonation", { actor: monster.name }), kind: "attack" });
       blastTarget(source, monster, trigger.primary, { ...trigger, statusDisplayName: getStatusEffect(single.statusEffectId).name, offense: single.sourceOffense ?? 0, potencyPercent: single.potencyPercent }, combat, ctx, log);
-      if (trigger.statusEffectId && isActorAlive(monster)) resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: trigger.statusEffectId, durationTurns: trigger.statusDurationTurns }, source, monster, { log });
+      if (trigger.statusEffectId && isActorAlive(monster)) resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: trigger.statusEffectId, durationTurns: trigger.statusDurationTurns }, source, monster, { log, rollDamage: () => ctx.rng.next() });
     }, { snapshot: sessionSnapshot(combat, ctx) });
   }
   if (!damaging || !isActorAlive(monster)) return;

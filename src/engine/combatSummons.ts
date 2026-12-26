@@ -246,7 +246,7 @@ function triggerSummonDeathBurst(summon: Summon, combat: CombatState, ctx: Engin
           { log, nativeSummonMultiplier, offensiveStatOverride: burst.offensiveStatOverride, party: ctx.party, rollDamage: () => ctx.rng.next(), noReflect: true }
         );
         if (burst.statusEffectId && ctx.rng.chance(burst.statusEffectChance)) {
-          resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: burst.statusEffectId, durationTurns: burst.durationTurns }, summon, target, { log });
+          resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: burst.statusEffectId, durationTurns: burst.durationTurns }, summon, target, { log, rollDamage: () => ctx.rng.next() });
         }
       }
     },

@@ -14,8 +14,12 @@ import {
 } from "../tools/random-play/checks";
 import { summarizeRuns } from "../tools/random-play/report";
 import { playRun, type RunStats } from "../tools/random-play/bot";
-import { TEAMS } from "../tools/random-play/team";
+import { planTurn, TEAMS } from "../tools/random-play/team";
+import { applyDump } from "../tools/dev-save-dump/applyDump";
 import { CLASSES } from "../src/data/classes";
+import { MAX_LEVEL } from "../src/data/levelGrowth";
+import { spawnMonster } from "../src/data/monsters";
+import { enterRoom } from "../src/engine/dungeon";
 
 const FOOTER = "[1-2] Action   │   [b] Party   [l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit";
 
@@ -93,6 +97,32 @@ describe("random-play bot and summary", () => {
       expect(new Set(team.members.map((m) => m.classId)).size).toBe(4);
     }
     expect(new Set(TEAMS.flatMap((t) => t.members.map((m) => m.classId)))).toEqual(new Set(CLASSES.map((c) => c.id)));
+  });
+
+  test("the last hero standing never plans a skill that only other allies can take", () => {
+    const allyOnly = CLASSES.filter((c) => c.skills.some((s) => s.targetsOtherAlliesOnly));
+    expect(allyOnly.length).toBeGreaterThan(0);
+    for (const { id, skills } of allyOnly) {
+      const team = TEAMS.find((t) => t.members.some((m) => m.classId === id))!;
+      const game = new Game(1, team.members.map((m) => m.classId));
+      applyDump(game, { level: MAX_LEVEL, floorDepth: 10, roomArg: "entry" });
+      const room = game.state.floor.rooms.find((r) => r.type === "boss")!;
+      const boss = spawnMonster("skeleton-guard", 10, { tier: "boss" });
+      boss.hp = boss.maxHp = 1e9;
+      game.ctx.monsters.push(boss);
+      room.monsterIds = [boss.id];
+      game.state.currentRoomId = room.id;
+      enterRoom(game.state, room, game.ctx);
+      const hero = game.state.party.find((c) => c.classId === id)!;
+      for (const skill of skills) if (skill.slot !== 0 && !skill.targetsOtherAlliesOnly) hero.cooldownsRemaining[skill.id] = 1;
+      const planned = () => {
+        const turn = planTurn(game, hero, ["tank"]);
+        return turn.kind === "skill" && !!turn.skill.targetsOtherAlliesOnly;
+      };
+      expect([id, planned()]).toEqual([id, true]);
+      for (const other of game.state.party) if (other !== hero) Object.assign(other, { hp: 0, isAlive: false });
+      expect([id, planned()]).toEqual([id, false]);
+    }
   });
 
   test("runs add up by team, tier and floor", () => {

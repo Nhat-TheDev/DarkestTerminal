@@ -62,6 +62,10 @@ export function validateStatusEffect(def: StatusEffectDefinition): void {
   percent("stepTrigger.splashPercent", def.stepTrigger?.splashPercent);
   percent("volleyFalloffPercent", def.volleyFalloffPercent);
   percent("healingReceivedReductionPercent", def.healingReceivedReductionPercent);
+  if (def.resistsOutsiders) {
+    percent("resistsOutsiders.percent", def.resistsOutsiders.percent);
+    getStatusEffect(def.resistsOutsiders.statusEffectId);
+  }
   for (const field of ["resistReductionPercent", "damageTakenByTypePercent"] as const) {
     for (const [type, value] of Object.entries(def[field] ?? {})) {
       if (!ALL_DAMAGE_TYPES.includes(type as DamageType) || !(Number.isFinite(value) && value >= 0)) {
@@ -220,6 +224,7 @@ export function statusMechanicsParts(def: StatusEffectDefinition, magnitude?: St
   const exposure = magnitude?.artifactDirectExposurePercent ?? def.artifactDirectExposurePercent;
   if (exposure) parts.push(t("item.artifactDirectExposure", { percent: exposure }));
   if (def.damageTakenPercent) parts.push(t("item.effectDamageTaken", { percent: def.damageTakenPercent }));
+  if (def.resistsOutsiders) parts.push(t("item.effectResistsOutsiders", { percent: def.resistsOutsiders.percent, status: getStatusEffect(def.resistsOutsiders.statusEffectId).name }));
   if (def.woundOnHit) {
     const w = def.woundOnHit;
     parts.push(t("item.effectWoundOnHit", { amount: w.amount, min: w.minMaxHpPercent, max: w.maxMaxHpPercent, type: w.damageType, hp: w.fullAtHpPercent }));

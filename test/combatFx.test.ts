@@ -243,9 +243,9 @@ describe("combat effect declarations", () => {
     const assignments: Record<string, string[]> = {
       "heavy-charge": ["impact", "stun"], "smoke-bomb": ["smoke", "haste"], "shadow-strike": ["smoke", "thrust"],
       "rigged-game": ["card", "fear"], "overwatch": ["focus"],
-      "acid-spit": ["acid-spit", "poison"], "stoneshear": ["impact"], "shield-bash": ["impact", "debuff"],
+      "acid-spit": ["acid-spit", "poison"], "stoneshear": ["impact"], "shield-bash": ["impact", "impact", "debuff"],
       "sealing-blow": ["impact", "stun"], "rotting-embrace": ["impact", "burn"],
-      "maul": ["claw", "bleed"], "claw-rake": ["claw"], "crimson-talon": ["claw", "bleed"], "blood-drain": ["blood-drain"],
+      "maul": ["claw", "bleed"], "claw-rake": ["claw", "claw"], "crimson-talon": ["claw", "bleed", "claw", "bleed", "bleed"], "blood-drain": ["blood-drain"],
       "raise-the-dead": ["summon", "summon"],
     };
     const skills = [...CLASSES.flatMap((entry) => entry.skills), ...MONSTER_SKILLS];

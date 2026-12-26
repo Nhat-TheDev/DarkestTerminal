@@ -3516,8 +3516,8 @@ boot();
 
   // Fields of an elite/boss kit the forms do not render as inputs: kept as they were loaded, and
   // editable here as JSON. A bad value is rejected when the game data next loads (the loader checks them).
-  const AI_MONSTER_KEYS = ["phases", "targeting", "shell", "bossTelegraph", "bars"];
-  const AI_SKILL_KEYS = ["aiCondition", "aiRules", "targetRules", "telegraph", "chargeEffects", "targetCount", "executeBonus"];
+  const AI_MONSTER_KEYS = ["weightRules", "phases", "targeting", "shell", "bossHp", "bossTelegraph", "bars"];
+  const AI_SKILL_KEYS = ["aiCondition", "targetRules", "telegraph", "chargeEffects", "targetCount", "extraTargetPerAlly", "alliesStrikeFirst", "cannotBeIntercepted", "executeBonus"];
   function aiJsonBox(entry, keys) {
     const picked = {};
     for (const k of keys) if (entry[k] !== undefined) picked[k] = entry[k];

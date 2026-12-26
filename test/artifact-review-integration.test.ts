@@ -38,7 +38,7 @@ pinData(
   [getClass("mage").passiveSkill, { ranks: { 0: { durationTurns: 2 } } }],
   [getSkill("prayer"), { ranks: { 0: { effects: { 0: { amount: -14 } } } } }],
   [getMonsterSkill("claw-rake"), { effects: { 0: { amount: 14, offenseMultiplierPercent: 65 } } }],
-  [getStatusEffect("riposte"), { reflectDamagePercent: 40 }],
+  [getStatusEffect("riposte"), { reflectDamagePercent: 40, debuffsAttackerOnHit: undefined }],
   [getStatusEffect("sanctified"), { perTurnEffects: { 0: { amount: 7, offenseMultiplierPercent: 40 } } }],
   [getSummonCast("summon-goblin"), { maxActions: 3 }],
 );

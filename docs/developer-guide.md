@@ -244,10 +244,10 @@ run without filters.
 
 `bun run curve --check` runs every guard with the default options and exits non-zero when a rule in
 `findCurveIssues` (`tools/curve/bench.ts`) fails: a guard whose whole win-rate interval sits below
-`MIN_GUARD_WIN_RATE` (a boss on a floor that has a `BOSS_WIN_RATE_BANDS` band is judged by that band
-instead), a final boss won more than `FOUNDER_WIN_RATE_SLACK` more often than the hardest guard, or a
+`MIN_GUARD_WIN_RATE`, a final boss won more than `FOUNDER_WIN_RATE_SLACK` more often than the hardest guard, or a
 boss taking more than `BOSS_HP_LOST_TOLERANCE` less of the party's HP than its elite on the floors
-just before it. A deep boss whose whole interval sits above or below its floor's band is a warning
+just before it. A boss whose whole interval sits further than `BOSS_WIN_RATE.tolerance`
+from the target for its floor (`bossWinRateAt`, a straight line from the first boss floor to the final boss) is a warning
 (`findCurveWarnings`), printed as `WARN curve:` and listed in the pull request comment, never a
 failure. A move from the base branch is reported, not failed: whether it is
 intended is the reviewer's call. The `curve` job of `.github/workflows/random-play.yml` runs the check
@@ -350,6 +350,7 @@ of the code doesn't need to know the data comes from JSON.
 - `onLandedHitSourceStatus`: when the bearer's own action lands a damaging hit, the status's source gains the named status (`applyLandedHitFollowUps`, `src/engine/combatHits.ts`). A miss, a stun, a heal or a buff gives nothing. The engine supports it, but no status in `data/status-effects.json` declares it yet.
 - `rankOf` / `rankLevel`: statuses sharing a `rankOf` are levels of one family (the base is level 1), and a target carries one of them at a time. A higher level replaces a lower one, undoing its stat deltas; a lower level landing on a higher one adds `combat.lowerRankStatusExtendTurns` to it, capped at the higher one's own applied duration (`ActiveStatusEffect.durationTurns`, falling back to `combat.lowerRankStatusExtendDefaultCapTurns`), and logs a refresh once it is at the cap. Levels already sitting side by side, as an older save can hold, collapse to the highest the next time one lands (`applyStatusEffectToActor`, `src/engine/statuses.ts`). `levelsStack: true` on a family's base status turns the rule off for that family, so its levels stack (the barter regeneration tiers). A skill's `applyStatusEffect` may carry `rankWeights` (Spreading Toxic Fog): once it lands, `applySkillEffects` (`src/engine/combatCast.ts`, `rollStatusLevel`) picks the family level per target by those weights, an effect with its own `target` included. `assertRankWeights` (`src/data/statusEffects.ts`) refuses, for class, monster and summon skills alike, a weight on a level the family lacks or weights that are all 0; an item effect may not carry `rankWeights`, since items do not roll it.
 - `damageTakenPercent` (Breach's `breached`): every direct hit on the bearer deals this percent more, whether it comes from a skill, a summon, an item, an artifact/ability's `autoDamage` or a reflect (`damageTakenMultiplier`, `src/engine/damageMath.ts`). Status ticks are not raised.
+- `resistsOutsiders` (Dark Knight's `duel`): direct damage from an attacker who does not carry `statusEffectId` is cut by `percent`, while someone alive in the party carries it (`outsiderMultiplier`, `src/engine/damageMath.ts`). An artifact's own attack is cut like any other hit; status ticks are not.
 - `resistReductionPercent` and `damageTakenByTypePercent` (Poison Vulnerable): the first lowers the bearer's resistance to the named damage types, the second raises damage of those types. Both are read by `raceMultiplierFor` (`src/engine/damageMath.ts`), so direct hits and ticks share them; the limits are `combat.resistance` in `data/balance-config.json`.
 - `healingReceivedReductionPercent` (Systemic Collapse): the share of every heal, heal-over-time tick, lifesteal and heal-on-hit the bearer loses (`healingReceivedMultiplier`, `src/engine/damageMath.ts`). Revival, a boss's new HP bar and the Clockmaker's Emergency Repair ignore it.
 - Debuffs from Experimental Formula and vial reactions count as inflicted by the cast, so artifacts that watch applied debuffs see them.
@@ -1284,7 +1285,7 @@ src/
     combatHooks.ts        # passive/on-hit hook helpers read by combatHits.ts and combatCast.ts (class passives that don't apply a status effect)
     partyResource.ts      # the party resource a passive declares: start, gain per cast, drain per monster hit, fear absorption, power per point
     monsterAI.ts           # monster turn flow: fill the telegraph meter and release it when full, enter a phase, filter/score/pick a skill, pick targets (pickMonsterAction, pickTargets)
-    monsterAiRules.ts      # pure predicate evaluation and weight scoring for aiCondition/aiRules/targetRules
+    monsterAiRules.ts      # pure predicate evaluation and target scoring for aiCondition/weightRules/targetRules
     monsterShell.ts        # the breakable-shell state machine (formShell, shellAdjustedDamage, noteShellHit, advanceShellAfterOwnTurn)
     paths.ts                # save-directory/file path resolution
     interception.ts         # interceptTarget: the `interceptsForSource`, Watchful and clone redirects of a monster's single-target hit

@@ -259,14 +259,14 @@ function isArtifactContinuationValid(state: GameState): boolean {
     && (payment.ownerId === undefined || state.party.some((member) => member.id === payment.ownerId));
 }
 
-function areStatusNumbersValid(statuses: ActiveStatusEffect[], cls?: CharacterClass, shellStatusId?: Id): boolean {
+function areStatusNumbersValid(statuses: ActiveStatusEffect[], cls?: CharacterClass, untimedIds: readonly (Id | undefined)[] = []): boolean {
   return Array.isArray(statuses) && statuses.every((status) => {
     if (!isRecord(status) || typeof status.statusEffectId !== "string") return false;
     const { durationTurns, turnsRemaining, stacks, onHitDurationTurns, countersStruck, potencyPercent, shieldRemaining, shieldMax } = status;
     if (turnsRemaining === undefined) {
       const tokens = cls?.passiveSkill.rankTokens;
       const persistentToken = tokens?.persistsBetweenCombats === true && tokens.statusEffectId === status.statusEffectId;
-      if (durationTurns !== undefined || (!persistentToken && status.statusEffectId !== shellStatusId)) return false;
+      if (durationTurns !== undefined || (!persistentToken && !untimedIds.includes(status.statusEffectId))) return false;
     } else if (!isCount(turnsRemaining)) return false;
     if ([durationTurns, stacks, onHitDurationTurns, countersStruck].some((value) => value !== undefined && !isCount(value))) return false;
     if ([status.sourceOffense, status.sourceMagicPower].some((value) => value !== undefined && !Number.isFinite(value))) return false;
@@ -307,7 +307,7 @@ export function isSaveMonstersValid(monsters: Monster[]): boolean {
   return monsters.every((m) => {
     const shell = m.shell && MONSTER_ARCHETYPES.find((a) => a.id === m.archetypeId)?.shell;
     const shellId = m.shell?.state === "intact" ? shell?.shieldStatusId : shell?.brokenStatusId;
-    if (!areStatusNumbersValid(m.activeStatusEffects, undefined, shellId)) return false;
+    if (!areStatusNumbersValid(m.activeStatusEffects, undefined, [shellId, m.tier === "boss" ? BALANCE.combat.bossRage.statusEffectId : undefined])) return false;
     if (m.pendingKillSourceId !== undefined && typeof m.pendingKillSourceId !== "string") return false;
     if (!areArtifactShieldsValid(m.artifactShields)) return false;
     if (m.activeStatusEffects?.some(({ artifactDirectExposurePercent, artifactFaithRefund }) =>

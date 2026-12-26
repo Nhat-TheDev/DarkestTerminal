@@ -565,7 +565,7 @@ export function runSummonTurn(ref: CombatantRef, combat: CombatState, ctx: Engin
       const onHit = archetype.basicAttackOnHit;
       if (onHit && isActorAlive(target)) {
         const rider = withAccuracyBonus({ kind: "applyStatusEffect", ...onHit }, summon, target, false, ctx);
-        if (ctx.rng.chance(rider.chance!)) resolveSkillEffect(rider, summon, target, { log: combat.log });
+        if (ctx.rng.chance(rider.chance!)) resolveSkillEffect(rider, summon, target, { log: combat.log, rollDamage: () => ctx.rng.next() });
       }
     }
   }

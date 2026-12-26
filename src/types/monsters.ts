@@ -3,7 +3,7 @@ import type { Id } from "./base";
 import type { UnitStyle } from "./characters";
 import type { DamageType, ActiveStatusEffect } from "./skills";
 
-/** Conditions a monster skill's `aiCondition` / `aiRules[].if` / `targetRules[].if` can test; every field present must hold (`monsterAiRules.ts`). */
+/** Conditions a monster skill's `aiCondition` / `targetRules[].if` and a weight table's `weightRules[].if` can test; every field present must hold (`monsterAiRules.ts`). */
 export interface MonsterAiPredicate {
   selfHpBelowPercent?: number;
   selfHasStatusId?: Id;
@@ -14,12 +14,19 @@ export interface MonsterAiPredicate {
   targetsBelowHpPercent?: number;
   atLeast?: number;
   alliesFewerThan?: number;
+  alliesAtLeast?: number;
 }
 
-/** Multiplies a candidate's weight by `weightMultiplier` while `if` holds. */
+/** Multiplies a candidate target's weight by `weightMultiplier` while `if` holds. */
 export interface MonsterAiRule {
   if: MonsterAiPredicate;
   weightMultiplier: number;
+}
+
+/** While `if` holds, `weights` replace the entries of the same name in the table the rule belongs to. The first rule that holds is the only one used. */
+export interface MonsterWeightRule {
+  if: MonsterAiPredicate;
+  weights: Record<string, number>;
 }
 
 /** From `hpBelowPercent` of max HP down, `weights` replace the tier's action table; `onEnterSkillId` is cast on the turn the phase is entered. */
@@ -27,6 +34,8 @@ export interface MonsterPhase {
   tier: MonsterTier;
   hpBelowPercent: number;
   weights: Record<string, number>;
+  /** Rules over this phase's own `weights`; the tier's rules no longer apply. */
+  weightRules?: MonsterWeightRule[];
   onEnterSkillId?: Id;
 }
 
@@ -38,6 +47,8 @@ export interface MonsterBar {
   hpMultiplier: number;
   /** Replaces the boss tier's `actionWeights`; absent means the tier's own. */
   weights?: Record<string, number>;
+  /** Rules over this bar's own `weights`; the tier's rules apply only on a bar without `weights`. */
+  weightRules?: MonsterWeightRule[];
   onEnterSkillId?: Id;
   bossTelegraph?: BossTelegraph;
 }
@@ -132,11 +143,15 @@ export interface MonsterArchetype {
   shell?: MonsterShellDefinition;
   /** Boss only: the telegraph its meter releases once `meterLength` icons have filled. Never in an action-weight tier. */
   bossTelegraph?: BossTelegraph;
+  /** Boss only: its max HP at `percent` of what its tier and depth give, `percentPerTenFloors` points more (or fewer, below 0) for every ten floors past `minFloor`, down to the final boss's floor. */
+  bossHp?: { percent: number; percentPerTenFloors?: number };
   /** Boss only: fights in HP bars instead of `phases`; at least two. */
   bars?: MonsterBar[];
   powerTier?: "weak" | "medium" | "strong";
-  /** Per tier: "basicAttack" or a `skillIds` id mapped to its relative weight; keys are validated on load. */
+  /** Per tier: "basicAttack" or a `skillIds` id mapped to its relative weight, 0 to 100 in steps of 5; validated on load. */
   actionWeights?: Partial<Record<MonsterTier, Record<string, number>>>;
+  /** Per tier: rules over that tier's `actionWeights`. */
+  weightRules?: Partial<Record<MonsterTier, MonsterWeightRule[]>>;
   race: Id;
   subRace?: Id;        // must belong to that race's subRaces if present
   traitIds?: Id[];      // default []

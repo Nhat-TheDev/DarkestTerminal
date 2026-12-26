@@ -70,13 +70,15 @@ export function openWounds(bearer: Actor, attacker: Actor, ctx: ResolveContext, 
 
 interface StatusMagnitudeOverride {
   amount?: number;
+  /** Per stat, over `amount`. */
+  amountByStat?: Partial<Record<CombatStat, number>>;
   minPercent?: number;
 }
 
 function modifyCombatStatEffects(def: StatusEffectDefinition, override: StatusMagnitudeOverride | undefined): SkillEffect[] {
   return def.perTurnEffects
     .filter((e) => e.kind === "modifyCombatStat" && e.combatStat)
-    .map((e) => (override ? { ...e, amount: override.amount ?? e.amount, minPercent: override.minPercent ?? e.minPercent } : e));
+    .map((e) => (override ? { ...e, amount: override.amountByStat?.[e.combatStat!] ?? override.amount ?? e.amount, minPercent: override.minPercent ?? e.minPercent } : e));
 }
 
 /** Only a status that does nothing but damage the race fully resists; one with any role still lands. */
@@ -155,6 +157,12 @@ export function applyStatusEffectToActor(
       kind: "info",
       ...(landedOf !== undefined ? { statusImmuneOf: landedOf } : {}),
     });
+    observe(statusEffectId, "immune");
+    return;
+  }
+  const stunResistPercent = def.stuns && isMonster(actor) ? BALANCE.combat.stunResistPercentByTier[actor.tier] : 0;
+  if (stunResistPercent > 0 && ctx.rollDamage && ctx.rollDamage() * 100 < stunResistPercent) {
+    ctx.log.push({ text: t("combat.debuffResisted", { target: nameOf(actor), status: statusDisplayName(def) }), kind: "info" });
     observe(statusEffectId, "immune");
     return;
   }

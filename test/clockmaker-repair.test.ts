@@ -18,7 +18,7 @@ import { getStatusEffect } from "../src/data/statusEffects";
 pinData(
   [getClass("clockmaker").passiveSkill, { rankTokens: { gainOnBasicAttackHit: 1, overchargePercent: 35, upgradeCostsBySlot: { 1: 3, 5: 5 } }, ranks: { 1: { emergencyRepair: { belowHpPercent: 20, perRoom: 1, restorePercent: 30, tokenCost: 2 }, rankTokensOnKill: 1 }, 2: { emergencyRepair: { belowHpPercent: 20, perRoom: 2, restorePercent: 30, tokenCost: 2 } }, 3: { emergencyRepair: { belowHpPercent: 20, perRoom: 2, restorePercent: 30, tokenCost: 2 } } } }],
   [getForm("on-foot"), { statPercent: { maxHp: 100 } }],
-  [getStatusEffect("riposte"), { reflectDamagePercent: 40 }],
+  [getStatusEffect("riposte"), { reflectDamagePercent: 40, debuffsAttackerOnHit: undefined }],
   [getStatusEffect("gear"), { maxStacks: 10 }],
 );
 

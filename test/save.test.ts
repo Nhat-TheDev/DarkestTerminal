@@ -7,7 +7,7 @@ import {
   OLDEST_LOADABLE_SAVE_VERSION,
   UNVERSIONED,
   isSaveVersionAllowed,
-  isSaveStateValid,
+  isSaveMonstersValid, isSaveStateValid,
   isDevDumpAllowed,
   saveRun,
   writeDevDumpSave,
@@ -1280,6 +1280,20 @@ describe("a save taken mid-fight keeps a guard-room monster's state", () => {
       expect(loaded.maxHp).toBe(Math.round(founder.barBaseHp! * getArchetype("the-founder").bars![1]!.hpMultiplier));
       expect(loaded.hp).toBe(loaded.maxHp - 40);
       expect(loaded.telegraphMeter).toBe(2);
+    });
+  });
+
+  test("a boss saved in a rage reloads with its stacks, and only a boss may carry them", () => {
+    withGame(17, (game) => {
+      game.currentSaveSlot = "slot1";
+      const { statusEffectId } = BALANCE.combat.bossRage;
+      const boss = spawnMonster("dragon", 100, { tier: "boss" });
+      game.ctx.monsters.push(boss);
+      for (let i = 0; i < 2; i++) applyStatusEffectToActor(boss, statusEffectId, null, { log: [] });
+      const loaded = roundTrip(game).ctx.monsters.find((m) => m.id === boss.id)!;
+      expect(loaded).toEqual(boss);
+      expect(loaded.activeStatusEffects[0]).toMatchObject({ statusEffectId, stacks: 2 });
+      expect(isSaveMonstersValid([{ ...boss, tier: "elite" }])).toBe(false);
     });
   });
 

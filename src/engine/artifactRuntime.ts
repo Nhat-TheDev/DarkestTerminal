@@ -554,7 +554,7 @@ export function prepareArtifactOffense(state: GameState, owner: Character, attac
         const target = strikeTargets.get(entry.targetId!);
         if (!target || !hitTargets.has(target.id)) continue;
         delete entries![key];
-        resolveArtifactAttack(owner, target, { artifactId: entry.artifactId, instanceId: entry.instanceId, grade: 0 },
+        resolveArtifactAttack(state.party, owner, target, { artifactId: entry.artifactId, instanceId: entry.instanceId, grade: 0 },
           Math.max(base.attack, base.magicPower), entry.percent, base.attack >= base.magicPower ? "physical" : "magic", log, preparedStrikeAnimation(entry));
       }
       for (const instance of destroyed) {
@@ -593,13 +593,13 @@ function preparedStrikeAnimation(entry: ArtifactPreparedEffect) {
   return getArtifact(entry.artifactId).rules?.find((rule) => rule.operations[0]?.kind === kind)?.operations[0]?.animation;
 }
 
-export function resolveArtifactAttack(owner: Character, target: Monster, instance: ArtifactInstance,
+export function resolveArtifactAttack(party: readonly Character[], owner: Character, target: Monster, instance: ArtifactInstance,
   stat: number, percent: number, damageType: DamageType, log: LogEntry[] = [], animation?: string | null): boolean {
   if (target.hp <= 0 || stat <= 0) return false;
   const hp = target.hp;
   const shield = totalArtifactShield(target);
   resolveSkillEffect({ kind: "damage", offenseMultiplierPercent: percent, damageType, animation: animation === undefined ? getDamageAttackVisual(damageType) : animation }, owner, target, {
-    log, skillName: getArtifact(instance.artifactId).name,
+    log, party, skillName: getArtifact(instance.artifactId).name,
     offensiveStatOverride: stat, effectSource: { kind: "artifact", actorId: owner.id, artifactInstanceId: instance.instanceId },
   });
   return target.hp < hp || totalArtifactShield(target) < shield;
@@ -820,7 +820,7 @@ function prepareHostileEffect(
       if (stat <= 0) return null;
       const attacker = event.attacker;
       return () => {
-        resolveArtifactAttack(owner, attacker, instance, stat, operation.percent, operation.damageType, log, operation.animation);
+        resolveArtifactAttack(state.party, owner, attacker, instance, stat, operation.percent, operation.damageType, log, operation.animation);
         if (attacker.hp > 0 && operation.statusEffectId) applyStatusEffectToActor(attacker, operation.statusEffectId, operation.statusTurns, {
           log: log ?? [], effectSource: { kind: "artifact", actorId: owner.id, artifactInstanceId: instance.instanceId },
         }, undefined, undefined, undefined, undefined, undefined, owner.id);
@@ -1185,7 +1185,7 @@ function prepareDirectActionResult(
       const stat = Math.max(base.attack, base.magicPower);
       if (!event.ultimate || !event.enemies.length || stat <= 0) return null;
       return () => {
-        for (const enemy of event.enemies) resolveArtifactAttack(owner, enemy, instance, stat, operation.percent, operation.damageType ?? (base.attack >= base.magicPower ? "physical" : "magic"), log, operation.animation);
+        for (const enemy of event.enemies) resolveArtifactAttack(state.party, owner, enemy, instance, stat, operation.percent, operation.damageType ?? (base.attack >= base.magicPower ? "physical" : "magic"), log, operation.animation);
         return [];
       };
     }
@@ -1250,7 +1250,7 @@ function prepareDirectActionResult(
       if (!target || (magic ? base.magicPower : base.attack) <= 0) return null;
       return () => {
         if (target.hp <= 0) return [];
-        resolveArtifactAttack(owner, target, instance, magic ? base.magicPower : base.attack, operation.percent, magic ? "lightning" : "physical", log, operation.animation);
+        resolveArtifactAttack(state.party, owner, target, instance, magic ? base.magicPower : base.attack, operation.percent, magic ? "lightning" : "physical", log, operation.animation);
         return [];
       };
     }
@@ -1549,7 +1549,7 @@ export function dispatchArtifactEvent(state: GameState, event: ArtifactEvent, lo
           if (!poison || !event.enemies?.some((enemy) => enemy.hp > 0) || !reserveArtifactActivation(state, activation, event.token)) continue;
           for (const target of event.enemies) {
             if (target.hp <= 0) continue;
-            resolveArtifactAttack(owner, target, instance, characterBaseStats(owner).magicPower, operation.damagePercent, "magic", log, operation.animation);
+            resolveArtifactAttack(state.party, owner, target, instance, characterBaseStats(owner).magicPower, operation.damagePercent, "magic", log, operation.animation);
             if (target.hp > 0) resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: poison.statusEffectId, durationTurns: operation.turns }, owner, target,
               { log: log ?? [], effectSource: { kind: "artifact", actorId: owner.id, artifactInstanceId: instance.instanceId } });
           }
@@ -1667,7 +1667,7 @@ export function dispatchArtifactEvent(state: GameState, event: ArtifactEvent, lo
           if (!target || !reserveArtifactActivation(state, activation, event.token)) continue;
           reservedEffects.push(() => {
             const base = characterBaseStats(owner);
-            resolveArtifactAttack(owner, target, instance, Math.max(base.attack, base.magicPower), operation.percent, "magic", log, operation.animation);
+            resolveArtifactAttack(state.party, owner, target, instance, Math.max(base.attack, base.magicPower), operation.percent, "magic", log, operation.animation);
             const shield = grantArtifactShield(owner, { artifactInstanceId: instance.instanceId, amount: Math.round(base.maxHp * operation.shieldPercent / 100) }, base.maxHp);
             logArtifactShield(log, owner, shield, operation);
             return shield > 0 ? [owner] : [];
@@ -1706,7 +1706,7 @@ export function dispatchArtifactEvent(state: GameState, event: ArtifactEvent, lo
           reservedEffects.push(() => {
             const base = characterBaseStats(owner);
             for (const enemy of enemies) {
-              if (operation.damageType) resolveArtifactAttack(owner, enemy, instance, base.magicPower, operation.percent, operation.damageType, log, operation.animation);
+              if (operation.damageType) resolveArtifactAttack(state.party, owner, enemy, instance, base.magicPower, operation.percent, operation.damageType, log, operation.animation);
               if (enemy.hp > 0 && operation.statusEffectId) resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: operation.statusEffectId, durationTurns: 2 },
                 owner, enemy, { log: log ?? [], effectSource: { kind: "artifact", actorId: owner.id, artifactInstanceId: instance.instanceId } });
             }
@@ -1719,9 +1719,9 @@ export function dispatchArtifactEvent(state: GameState, event: ArtifactEvent, lo
           if (owner.magicPower > 0 && event.enemies?.length && event.chooseEnemy && reserveArtifactActivation(state, activation, event.token)) {
             const target = event.chooseEnemy(event.enemies);
             reservedEffects.push(() => {
-              const hit = resolveArtifactAttack(owner, target, instance, owner.magicPower, operation.percent, "lightning", log, operation.animation);
+              const hit = resolveArtifactAttack(state.party, owner, target, instance, owner.magicPower, operation.percent, "lightning", log, operation.animation);
               if (hit && target.hp > 0 && operation.stunStatusEffectId && rollArtifactChance(operation.stunChance ?? 0, event.draw)) {
-                applyStatusEffectToActor(target, operation.stunStatusEffectId, undefined, { log: log ?? [] });
+                applyStatusEffectToActor(target, operation.stunStatusEffectId, undefined, { log: log ?? [], rollDamage: event.draw });
               }
               return [];
             });
@@ -1741,7 +1741,7 @@ export function dispatchArtifactEvent(state: GameState, event: ArtifactEvent, lo
             const enemies = event.enemies;
             reservedEffects.push(() => {
               for (const enemy of enemies) {
-                const hit = resolveArtifactAttack(owner, enemy, instance, base.attack, operation.percent, "fire", log, operation.animation);
+                const hit = resolveArtifactAttack(state.party, owner, enemy, instance, base.attack, operation.percent, "fire", log, operation.animation);
                 if (hit && enemy.hp > 0 && operation.statusEffectId && rollArtifactChance(operation.statusChance ?? 0, event.draw)) {
                   resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: operation.statusEffectId }, owner, enemy, { log: log ?? [],
                     effectSource: { kind: "artifact", actorId: owner.id, artifactInstanceId: instance.instanceId } });
@@ -2007,7 +2007,7 @@ export function dispatchArtifactEvent(state: GameState, event: ArtifactEvent, lo
         const base = characterBaseStats(owner);
         for (const [key, entry] of pending) {
           delete entries[key];
-          if (target) resolveArtifactAttack(owner, target, { artifactId: entry.artifactId, instanceId: entry.instanceId, grade: 0 },
+          if (target) resolveArtifactAttack(state.party, owner, target, { artifactId: entry.artifactId, instanceId: entry.instanceId, grade: 0 },
             Math.max(base.attack, base.magicPower), entry.percent, base.attack >= base.magicPower ? "physical" : "magic", log, preparedStrikeAnimation(entry));
         }
       }

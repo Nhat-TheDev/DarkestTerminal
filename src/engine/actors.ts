@@ -112,7 +112,7 @@ export interface ResolveContext {
   linkedSummonId?: Id;
   /** Called per over-time effect that actually moved the bearer's HP. */
   onDotEffect?: (kind: "damage" | "heal") => void;
-  /** Uniform [0, 1) draw for a direct hit or heal (crit, then variance and its rounding). Absent for over-time ticks: no crit, no variance. */
+  /** Uniform [0, 1) draw for a direct hit or heal (crit, then variance and its rounding) and for a monster throwing off a stun. Absent for over-time ticks: no crit, no variance; a stun without it always lands. */
   rollDamage?: () => number;
   /** A multi-hit follow-up after the target fell: rolled and logged as overkill, but nothing is dealt. */
   unapplied?: true;

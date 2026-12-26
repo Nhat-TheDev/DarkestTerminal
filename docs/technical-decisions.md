@@ -336,14 +336,14 @@ A flat `modifyCombatStat` amount (Guard's `+6 defense`, Weakened's `-6 defense`,
 
 ### 5.1 The AI layer — fields and where each is resolved
 
-The monster AI is filter → score → pick → target, with every rule declared on a skill or an archetype in JSON. The pure predicate and scoring logic is `src/engine/monsterAiRules.ts` (`predicateHolds`, `scoreWeight`); the turn flow is `src/engine/monsterAI.ts` (`runMonsterTurn` → `takeMonsterTurn`).
+The monster AI is filter → weigh → pick → target, with every rule declared on a skill or an archetype in JSON. The pure predicate and scoring logic is `src/engine/monsterAiRules.ts` (`predicateHolds`, `scoreWeight`); the turn flow is `src/engine/monsterAI.ts` (`runMonsterTurn` → `takeMonsterTurn`).
 
 | Field | On | Resolved in |
 |---|---|---|
 | `cooldownTurns`, `usesPerCombat` | monster skill | `skillReady` / `commitSkill` (`monsterAI.ts`). Cooldowns tick at the end of each of the monster's own turns (`advanceMonsterCooldowns`, in the `finally` of `runMonsterTurn`, so a stunned turn counts). |
 | `initialCooldownTurns` | monster skill | `spawnMonster` seeds `Monster.skillCooldowns` for elite/boss tier; a normal-tier monster never gets one. |
 | `aiCondition` | monster skill | `skillReady`: the skill is a candidate only while the predicate holds. |
-| `aiRules` | monster skill | `scoreWeight`, multiplying the skill's weight in `pickMonsterAction`. |
+| `weightRules` | archetype (per tier), phase, bar | `currentWeights`: the first rule that holds lays its weights over the table in use. A phase or bar with its own `weights` uses only its own rules. |
 | `targetRules`, `targeting: "random"` | monster skill, archetype | `pickTargets`: the targeting weight (`targetingWeight`) times each matching rule, or a uniform pick for `random`. |
 | `targetCount` | monster skill | `pickTargets` rolls the count and picks distinct targets one at a time, each removed before the next; `applySkillEffects` rolls accuracy per target as for an area skill. |
 | `bossTelegraph` (`skillId`, `meterLength`), bar-level override | archetype, bar | `fillTelegraphMeter` (`monsterAI.ts`) adds one icon to `Monster.telegraphMeter` at the start of each of the boss's own turns, called from `combat.ts` before the stun and Overwatch checks so a lost turn still fills; `takeMonsterTurn` releases the telegraph through `releaseTelegraph` once the meter is full and the boss is not silenced. A stun, an interrupt or silence only delay the release; the meter stays full. |
@@ -351,6 +351,9 @@ The monster AI is filter → score → pick → target, with every rule declared
 | `bars` | archetype | `src/engine/monsterBars.ts`: a boss fights in HP bars, each a share (`hpMultiplier`) of its scaled max HP with its own `weights`, `onEnterSkillId` and `bossTelegraph`; `Monster.barIndex` is the bar it is on, and entering the next one empties the meter. |
 | `phases`, `onEnterSkillId` | archetype | `phaseToEnter` / `currentWeights`: each phase is entered once (`Monster.enteredPhaseIndexes`); its weights replace the tier's table, and `onEnterSkillId` is cast on the turn it is entered. |
 | `shell` | archetype | `src/engine/monsterShell.ts`: `formShell` at `startCombat`, `shellAdjustedDamage` and `noteShellHit` in the `damage` case of `resolveSkillEffect`, `advanceShellAfterOwnTurn` in `runMonsterTurn`'s `finally`, and the artifact reflect in `applyArtifactReflectDamage`. Runtime state is `Monster.shell`. |
+| `extraTargetPerAlly`, `alliesStrikeFirst`, `cannotBeIntercepted` | monster skill | `pickTargets` adds a target per living ally; `useMonsterSkill` lands the allies' opening strikes (`landBasicAttack`) and skips `interceptAll`. |
+| `bossHp` | archetype | `bossHpMultiplier`, in `spawnMonster`, for the boss tier only. A saved boss keeps the max HP it spawned with. |
+| `combat.bossRage`, `combat.stunResistPercentByTier` | balance config | `enrageBosses` in `finalizeRound` (`combat.ts`) adds the stack once the round is over; `applyStatusEffectToActor` (`statuses.ts`) rolls the resistance with the hit's own draw, so a stun applied without one always lands. |
 | `summonMonster` | `SkillEffect.kind` | `spawnMonsterSummons` in `combatSummons.ts`, reached through the override pass of `applySkillEffects`; `dismissOrphanedMonsterSummons` (called from `pruneDeadSummons`) drops adds whose summoner is gone. `Monster.summonerId` links them; an add's id is derived from its summoner's, because `spawnMonster`'s counter restarts after a save is loaded. |
 | `reflectDamagePercent` | status | `reflectDamage` in the `damage` case of `resolveSkillEffect`: applied straight to HP after the hit, never through the resolver, so a reflect cannot chain. |
 | `harmful` | status | `isHelpfulStatusEffect`: a harmful status is never helpful, so it shows as a debuff and a no-id cleanse can remove it. |

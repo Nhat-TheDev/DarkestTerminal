@@ -28,6 +28,7 @@ export function predicateHolds(p: MonsterAiPredicate, view: AiView, candidate?: 
   if (p.targetHpBelowPercent !== undefined && !pool.some((a) => hpPercent(a) < p.targetHpBelowPercent!)) return false;
   if (p.targetsBelowHpPercent !== undefined && view.enemies.filter((a) => hpPercent(a) < p.targetsBelowHpPercent!).length < (p.atLeast ?? 1)) return false;
   if (p.alliesFewerThan !== undefined && !(view.allies.length < p.alliesFewerThan)) return false;
+  if (p.alliesAtLeast !== undefined && !(view.allies.length >= p.alliesAtLeast)) return false;
   return true;
 }
 

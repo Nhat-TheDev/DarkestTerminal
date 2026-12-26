@@ -111,7 +111,7 @@ describe("spawnMonster applies the floor-depth buff", () => {
 describe("assertMonsterKitConsistent", () => {
   const base = () => structuredClone(MONSTER_ARCHETYPES.find((a) => a.id === "skeleton-guard")!);
   const skill = (over: object) => ({ id: "x-skill", name: "X", description: "x", mpCost: 0, target: "singleEnemy", effects: [{ kind: "damage", amount: 1 }], slot: 0, unlockLevel: 1, ...over });
-  const kitOf = (over: object = {}) => ({ ...base(), skillIds: ["x-skill"], actionWeights: { normal: { basicAttack: 1 }, elite: { "x-skill": 1 }, boss: { "x-skill": 1 } }, ...over });
+  const kitOf = (over: object = {}) => ({ ...base(), skillIds: ["x-skill"], actionWeights: { normal: { basicAttack: 5 }, elite: { "x-skill": 5 }, boss: { "x-skill": 5 } }, ...over });
 
   test("the shipped catalog passes", () => {
     expect(() => assertMonsterKitConsistent(MONSTER_ARCHETYPES, MONSTER_SKILLS)).not.toThrow();
@@ -131,12 +131,29 @@ describe("assertMonsterKitConsistent", () => {
   // The rest of the catalog stays in the list: shipped skills summon archetypes that must resolve.
   const withReplaced = (replacement: { id: string }) => MONSTER_ARCHETYPES.map((x) => (x.id === replacement.id ? (replacement as any) : x));
 
+  test("rejects a weight off the 0 to 100 scale, in a tier, a phase, a bar or a rule", () => {
+    const at = (weight: number) => [
+      { actionWeights: { ...base().actionWeights, boss: { basicAttack: weight } }, weightRules: undefined },
+      { phases: [{ tier: "boss", hpBelowPercent: 50, weights: { basicAttack: weight } }] },
+      { bars: [{ hpMultiplier: 1 }, { hpMultiplier: 1, weights: { basicAttack: weight } }] },
+      { weightRules: { boss: [{ if: {}, weights: { basicAttack: weight } }] } },
+    ];
+    for (const weight of [-5, 3, 12.5, 105]) {
+      for (const over of at(weight)) expect(() => assertMonsterKitConsistent(withReplaced({ ...base(), ...over }), MONSTER_SKILLS)).toThrow(/multiple of 5/);
+    }
+    for (const over of [...at(0), ...at(100)]) expect(() => assertMonsterKitConsistent(withReplaced({ ...base(), ...over }), MONSTER_SKILLS)).not.toThrow();
+  });
+  test("rejects a weight rule that names an action outside its table or an unknown status", () => {
+    const rules = (rule: object) => withReplaced({ ...base(), weightRules: { boss: [rule] } } as any);
+    expect(() => assertMonsterKitConsistent(rules({ if: {}, weights: { nope: 5 } }), MONSTER_SKILLS)).toThrow(/nope/);
+    expect(() => assertMonsterKitConsistent(rules({ if: { selfHasStatusId: "no-such-status" }, weights: { basicAttack: 5 } }), MONSTER_SKILLS)).toThrow(/no-such-status/);
+  });
   test("rejects a phase weight key or onEnterSkillId outside skillIds, and a phase on a tier the archetype lacks", () => {
-    const a = { ...base(), phases: [{ tier: "boss", hpBelowPercent: 50, weights: { nope: 1 } }] };
+    const a = { ...base(), phases: [{ tier: "boss", hpBelowPercent: 50, weights: { nope: 5 } }] };
     expect(() => assertMonsterKitConsistent(withReplaced(a), MONSTER_SKILLS)).toThrow(/nope/);
-    const b = { ...base(), phases: [{ tier: "boss", hpBelowPercent: 50, weights: { basicAttack: 1 }, onEnterSkillId: "nope" }] };
+    const b = { ...base(), phases: [{ tier: "boss", hpBelowPercent: 50, weights: { basicAttack: 5 }, onEnterSkillId: "nope" }] };
     expect(() => assertMonsterKitConsistent(withReplaced(b), MONSTER_SKILLS)).toThrow(/nope/);
-    const c = { ...structuredClone(MONSTER_ARCHETYPES.find((x) => x.id === "dungeon-rat")!), phases: [{ tier: "boss", hpBelowPercent: 50, weights: { basicAttack: 1 } }] };
+    const c = { ...structuredClone(MONSTER_ARCHETYPES.find((x) => x.id === "dungeon-rat")!), phases: [{ tier: "boss", hpBelowPercent: 50, weights: { basicAttack: 5 } }] };
     expect(() => assertMonsterKitConsistent(withReplaced(c), MONSTER_SKILLS)).toThrow(/phase/);
   });
   test("rejects a shell with an invalid shield or an unknown break status", () => {
@@ -165,16 +182,16 @@ describe("assertMonsterKitConsistent", () => {
   });
   test("rejects phases out of range or out of order", () => {
     for (const hpBelowPercent of [0, 120]) {
-      const a = { ...base(), phases: [{ tier: "boss", hpBelowPercent, weights: { basicAttack: 1 } }] };
+      const a = { ...base(), phases: [{ tier: "boss", hpBelowPercent, weights: { basicAttack: 5 } }] };
       expect(() => assertMonsterKitConsistent(withReplaced(a), MONSTER_SKILLS)).toThrow(/hpBelowPercent/);
     }
-    const unordered = { ...base(), phases: [25, 60].map((hpBelowPercent) => ({ tier: "boss", hpBelowPercent, weights: { basicAttack: 1 } })) };
+    const unordered = { ...base(), phases: [25, 60].map((hpBelowPercent) => ({ tier: "boss", hpBelowPercent, weights: { basicAttack: 5 } })) };
     expect(() => assertMonsterKitConsistent(withReplaced(unordered), MONSTER_SKILLS)).toThrow(/lower hpBelowPercent/);
   });
   test("rejects a telegraph at elite tier or as a phase's entry skill", () => {
     const telegraph = skill({ telegraph: true });
     expect(() => assertMonsterKitConsistent([kitOf() as any], [telegraph as any])).toThrow(/elite weights/);
-    const onEnter = kitOf({ actionWeights: { normal: { basicAttack: 1 }, elite: { basicAttack: 1 }, boss: { "x-skill": 1 } }, phases: [{ tier: "boss", hpBelowPercent: 50, weights: { basicAttack: 1 }, onEnterSkillId: "x-skill" }] });
+    const onEnter = kitOf({ actionWeights: { normal: { basicAttack: 5 }, elite: { basicAttack: 5 }, boss: { "x-skill": 5 } }, phases: [{ tier: "boss", hpBelowPercent: 50, weights: { basicAttack: 5 }, onEnterSkillId: "x-skill" }] });
     expect(() => assertMonsterKitConsistent([onEnter as any], [telegraph as any])).toThrow(/onEnterSkillId/);
   });
 });
