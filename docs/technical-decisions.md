@@ -193,7 +193,7 @@ Each round splits into 2 distinct phases, matching `CombatState.phase` (`"comman
 - Once every living character has a `QueuedAction` → `phase` moves to `"resolution"`.
 
 ### Phase 2 — Execution (`phase: "resolution"`)
-- Build a `turnQueue` = every living combatant (characters + all monsters), taking a `speed` snapshot at exactly this moment (not recalculated mid-round even if `speed` buffs/debuffs occur during execution). Sort descending by `speed`; ties → characters before monsters, then original order within `combatants`.
+- Build a `turnQueue` = every living combatant (characters + all monsters), taking a snapshot of `speed` and Initiative at exactly this moment (not recalculated mid-round even if `speed` buffs/debuffs occur during execution). Sort descending by Initiative: `speed` plus what this round's queued actions add (§4.7); ties → characters before monsters, then original order within `combatants`.
 - Walk `turnQueue` from the start using `activeTurnIndex`, at each step:
   1. If the combatant is already dead (killed by someone who acted earlier in the same round) → skip, even if it's a character with a pending `QueuedAction` (that action is fully cancelled).
   2. If it's a **character**: fetch its `QueuedAction`, apply the dead-before-turn targeting rule (below), then call the resolver (§3).
@@ -204,9 +204,10 @@ Each round splits into 2 distinct phases, matching `CombatState.phase` (`"comman
 - When `turnQueue` is exhausted → `roundNumber += 1`, `queuedActions` resets empty, `phase` goes back to `"command"` for the next round.
 - Combat ends when all `monster`s in `combatants` are dead (victory) or all `character`s are dead (full-party permadeath).
 
-`speed` has no random component (no extra roll) — turn order is determined
+Initiative has no random component (no extra roll) — turn order is determined
 purely deterministically; variation between battles comes from `speed`
-buffs/debuffs via skills (`modifyCombatStat`), not from underlying RNG.
+buffs/debuffs via skills (`modifyCombatStat`) and from the Initiative the
+queued actions give, not from underlying RNG.
 
 ---
 
@@ -294,14 +295,13 @@ No skill in `data/classes.json` uses `usesPerCombat` — every skill (including 
 - Decrementing: at the end of every round, every entry `> 0` in `cooldownsRemaining` for every living actor → subtract 1 (floored at 0).
 - Convention for assigning `cooldownTurns` (`gameplay-decisions/01-class-skill.md` §1.8): for skills with `isBuff: true` (the full list is in `gameplay-decisions/01-class-skill.md` §1.8) → `cooldownTurns = the skill's own applyStatusEffect effect's durationTurns + 1`; damage/utility skills are assigned by hand; ultimates share a fixed value across every class (see `data/classes.json`).
 
-### 4.7 Buffs always act first in the round — `SkillDefinition.isBuff` + a temporary speed bonus for turn-order calculation
-Used by every skill marked `isBuff: true` in `data/classes.json` (self-buffs, party buffs, taunts and summons; the list is in `gameplay-decisions/01-class-skill.md` §1.8).
+### 4.7 Initiative — `speed` plus what the queued actions add
 
-- An optional field on `SkillDefinition`: `isBuff?: boolean`.
-- `buildTurnQueue`: when computing the sort key for a character combatant (`turnOrderSortKey`, `src/engine/combat.ts`), checks `combat.queuedActions` to see if that actor has a `QueuedAction` pointing at a skill with `isBuff: true` → if so, uses `actor.speed` plus `combat.buffTurnOrderSpeedBonus` (`data/balance-config.json`) as its sort key. This does **not** overwrite the actor's real `speed` — it's only a temporary value used for sorting, discarded as soon as `turnQueue` is built.
-- **Exception: a skill with a `summon` effect never gets this boost, even if it's also `isBuff: true`** (Summon Goblin/Spirit/Golem, Totem Recall) — `turnOrderSortKey` checks `isSummonSkill` (any effect with `kind: "summon"`) and skips the bonus when true, so these resolve in plain speed order alongside every other attack/utility skill. `isBuff: true` is kept on them only for the unrelated cooldown convention (§4.6) and to keep them out of Blood Fury's damage bonus (`gameplay-decisions/01-class-skill.md` §1.5 — `applySkillEffects` only calls `syncPassiveThresholdStatus` for a non-`isBuff` skill) — not for turn order.
-- Has no effect on monsters (monsters don't pre-queue).
-- If several characters use an `isBuff: true` skill (with no summon effect) in the same round, all get the same boost — ties are broken by the usual rule (equal `speed` → characters before monsters, then original order within `combatants`).
+- `initiativeBonus` (`src/engine/combat.ts`) adds up, for one combatant, what this round's `combat.queuedActions` give it. `buildTurnQueue` sorts by `speed` plus that sum, and the character sheet shows the same number while actions are being queued. Nothing is stored: the bonus is gone when `queuedActions` empties at the end of the round, and `speed` itself never changes, so accuracy and everything that compares speeds are not affected.
+- The caster's own part is `casterInitiativeBonus`, which the skill card shows too: the skill's `initiativeBonus`, plus `combat.buffInitiativeBonus` (`data/balance-config.json`) when the skill is `isBuff: true`. The rest of the party gets the skill's `allyInitiativeBonus`.
+- **Exception: a skill with a `summon` effect never gets `buffInitiativeBonus`, even if it's also `isBuff: true`** (Summon Goblin/Spirit/Golem, Totem Recall, Key-Wound Automaton), so it resolves in plain speed order alongside every other attack/utility skill. `isBuff: true` is kept on them only for the unrelated cooldown convention (§4.6) and to keep them out of Blood Fury's damage bonus (`gameplay-decisions/01-class-skill.md` §1.5 — `applySkillEffects` only calls `syncPassiveThresholdStatus` for a non-`isBuff` skill).
+- A monster or a minion queues nothing that gives Initiative, so theirs is their `speed`.
+- Ties are broken by the usual rule: characters before monsters, then original order within `combatants`.
 
 #### 4.7.1 A summon acts the instant it's cast — `SummonArchetype.speed`
 

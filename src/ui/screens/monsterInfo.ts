@@ -137,6 +137,9 @@ export function statRows(label: string, shown: string, base: number, status: num
   return lines;
 }
 
+/** A monster or a minion queues nothing that adds Initiative, so theirs is their speed. */
+export const speedInitiativeRows = (speed: number): TextChunk[][] => statRows(t("ui.characterInfoStatInitiative"), String(speed), speed, 0, PALETTE.text);
+
 const accuracyRows = (accuracy: number): TextChunk[][] => statRows(t("ui.characterInfoStatAccuracy"), String(accuracy), accuracy, 0, PALETTE.text);
 
 function liveStatRows(monster: Monster, archetype: MonsterArchetype): TextChunk[][] {
@@ -147,6 +150,7 @@ function liveStatRows(monster: Monster, archetype: MonsterArchetype): TextChunk[
     ...(["attack", "defense", "speed"] as const).flatMap((stat) =>
       statRows(t(STAT_LABEL_KEY[stat]), String(monster[stat]), monster[stat] - status(stat), status(stat), PALETTE.text)
     ),
+    ...speedInitiativeRows(monster.speed),
     ...accuracyRows(archetype.baseAccuracy),
   ];
 }

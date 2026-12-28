@@ -109,7 +109,7 @@
         "target": "singleEnemy",
         "slot": 2,
         "cooldownTurns": 3,
-        "turnOrderSpeedBonus": 15,
+        "initiativeBonus": 15,
         "ranks": [
           {
             "rank": 1,
@@ -5359,14 +5359,14 @@
       {
         "id": "battle-ballad",
         "name": "Battle Ballad",
-        "description": "A quick, ugly song with a marching beat. The rest of the party moves to it before the enemy does.",
-        "shortDescription": "The rest of the party acts first and hits harder.",
+        "description": "A quick, ugly song with a marching beat. Boots pick it up, then hands, a little ahead of time.",
+        "shortDescription": "The others gain Initiative and hit harder.",
         "target": "allAllies",
         "preferredFace": "magicPower",
         "slot": 3,
         "isBuff": true,
         "cooldownTurns": 2,
-        "allyTurnOrderBonus": 10,
+        "allyInitiativeBonus": 10,
         "die": {
           "potencyPercents": [
             75,

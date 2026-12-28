@@ -1094,6 +1094,16 @@ describe("skillEffectLine: per-effect target overrides (replaces the old effects
 });
 
 describe("skillMechanicLines: skill-level mechanics derived from the skill's own data", () => {
+  test("a skill card shows the Initiative it gives, and none for a summon", () => {
+    const own = (amount: number) => t("ui.skillInitiativeLine", { amount });
+    const lines = (id: string) => skillMechanicLines(getSkill(id)).filter((line) => line.includes("Initiative"));
+    const buff = BALANCE.combat.buffInitiativeBonus;
+    expect(lines("breach")).toEqual([own(getSkill("breach").initiativeBonus!)]);
+    expect(lines("rally")).toEqual([own(buff)]);
+    expect(lines("battle-ballad")).toEqual([t("ui.skillAllyInitiativeLine", { amount: getSkill("battle-ballad").allyInitiativeBonus! }), own(buff)]);
+    for (const id of ["summon-goblin", "slash"]) expect(lines(id), id).toEqual([]);
+  });
+
   test("an ultimate shows the always-hit / fear rule", () => {
     expect(skillMechanicLines(getSkill("sword-judgment"))).toEqual(["  • Always hits; effectiveness is reduced by fear"]);
   });

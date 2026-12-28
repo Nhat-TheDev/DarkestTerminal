@@ -3,6 +3,7 @@ import { Rng } from "../src/engine/rng";
 import {
   applySkillEffects,
   getActorByRef,
+  initiativeBonus,
   startCombat,
   queueAction,
   resolveRound,
@@ -89,7 +90,7 @@ describe("combat round structure", () => {
     expect(rogueLine).toBeLessThan(knightLine);
   });
 
-  test("isBuff skills get +20 speed for this round's turn order only", () => {
+  test("a queued buff skill raises Initiative for this round, not speed", () => {
     const { ctx } = makeCtx();
     const tanky = spawnInto(ctx, "skeleton-guard");
     tanky.maxHp = tanky.hp = 100000;
@@ -113,7 +114,7 @@ describe("combat round structure", () => {
     expect(knight.speed).toBe(8);
   });
 
-  test("a summon skill (isBuff: true, but has a summon effect) gets no +20 boost — normal speed order applies", () => {
+  test("a summon skill (isBuff: true, but has a summon effect) gets no Initiative — normal speed order applies", () => {
     const { ctx } = makeCtx();
     const tanky = spawnInto(ctx, "skeleton-guard");
     tanky.hp = tanky.maxHp = 10_000;
@@ -134,6 +135,30 @@ describe("combat round structure", () => {
     expect(rogueLine).toBeGreaterThanOrEqual(0);
     expect(rogueLine).toBeLessThan(summonerLine);
     expect(summoner.speed).toBeLessThan(rogue.speed);
+  });
+
+  test("Initiative adds the caster's own bonus and what an ally's skill gives, until the round is over", () => {
+    const { ctx } = makeCtx();
+    const foe = spawnInto(ctx, "skeleton-guard");
+    foe.hp = foe.maxHp = 10_000;
+    const refs = Object.fromEntries(ctx.party.map((c) => [c.classId, { kind: "character" as const, id: c.id }]));
+    const jester = ctx.party.find((c) => c.classId === "jester")!;
+    jester.level = getSkill("battle-ballad").ranks![0]!.unlockLevel;
+    jester.unlockedSkillIds.push("battle-ballad");
+    jester.mp = jester.maxMp = 100;
+    const combat = startCombat("r1", [foe.id], ctx, false);
+    const enemy: CombatantRef = { kind: "monster", id: foe.id };
+    const bonuses = () => ["knight", "jester", "mage"].map((id) => initiativeBonus(refs[id]!, combat));
+    expect(bonuses()).toEqual([0, 0, 0]);
+
+    expect(queueAction(combat, refs.knight!, "breach", [enemy], ctx)).toBeNull();
+    expect(queueAction(combat, refs.jester!, "battle-ballad", ctx.party.map((c) => refs[c.classId]!), ctx)).toBeNull();
+    const ally = getSkill("battle-ballad").allyInitiativeBonus!;
+    expect(bonuses()).toEqual([getSkill("breach").initiativeBonus! + ally, BALANCE.combat.buffInitiativeBonus, ally]);
+    expect(initiativeBonus(enemy, combat)).toBe(0);
+
+    resolveRound(combat, ctx);
+    expect(bonuses()).toEqual([0, 0, 0]);
   });
 
   test("MP is deducted at resolution, not at queue time", () => {

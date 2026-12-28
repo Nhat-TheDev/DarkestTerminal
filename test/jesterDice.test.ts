@@ -27,7 +27,7 @@ pinData(
   [getSkill("knife-flick"), { effects: { 0: { offenseMultiplierPercent: 85 } } }],
   [getSkill("loaded-dice"), { grantsDice: 1 }],
   [getSkill("jeer"), { die: { preferredFaceBonus: 10 }, grantsDice: 1, ranks: { 0: { effects: { 1: { chance: 0.75 }, 2: { chance: 0.4 } } } } }],
-  [getSkill("battle-ballad"), { allyTurnOrderBonus: 10, die: { potencyPercents: { 0: 75, 1: 85, 2: 95, 3: 105, 4: 115, 5: 125 }, preferredFaceBonus: 10 }, ranks: { 0: { effects: { 0: { durationTurns: 1 } } } } }],
+  [getSkill("battle-ballad"), { allyInitiativeBonus: 10, die: { potencyPercents: { 0: 75, 1: 85, 2: 95, 3: 105, 4: 115, 5: 125 }, preferredFaceBonus: 10 }, ranks: { 0: { effects: { 0: { durationTurns: 1 } } } } }],
   [getSkill("rigged-game"), { ranks: { 0: { effects: { 1: { chance: 0.65 } } } } }],
   [getSkill("double-or-nothing"), { grantsDice: 2 }],
   [getSkill("finale"), { ranks: { 0: { effects: { 0: { amount: 12, offenseMultiplierPercent: 50 } } } } }],
@@ -243,7 +243,7 @@ describe("D6 by skill", () => {
         expect(f.jester.dice).toBe(3);
       }
     }
-    expect(getSkill("battle-ballad").allyTurnOrderBonus).toBe(10);
+    expect(getSkill("battle-ballad").allyInitiativeBonus).toBe(10);
   });
 
   test("Double or Nothing: 1-3 lose with the penalty and cooldown reset, 4-6 win, +2 Dice either way", () => {
