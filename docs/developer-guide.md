@@ -66,8 +66,8 @@ recipient's combat role use that recipient, and effects already present add only
 The forecast assumes one basic action per fighter per round; a monster's strongest currently ready
 damage skill supplies a threat envelope for control and defensive effects. A full boss telegraph is
 included. Sleep loses its action-prevention value when a faster opponent's forecast hit wakes it.
-Finite durations bound the forecast; fight-long effects without a finite duration get a one-action
-horizon. Future cooldown choices, exact targeting, queued ally actions and full combat survival are
+Finite durations bound the forecast, up to `MAX_FORECAST_TURNS` rounds ahead; fight-long effects without
+a finite duration get a one-action horizon. Future cooldown choices, exact targeting, queued ally actions and full combat survival are
 not simulated. Pure tags and effects without a numeric or action model add no fixed status bonus.
 
 Bomb placement counts the snapshotted blast offense, primary/splash damage, rank and compounded
