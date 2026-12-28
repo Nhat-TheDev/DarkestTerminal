@@ -260,9 +260,12 @@ function actionOutput(source: Actor, target: Actor): number {
   return output * Math.max(0, undodged);
 }
 
+/** A status is valued over at most this many rounds, whatever its duration. */
+export const MAX_FORECAST_TURNS = 4;
+
 function forecastTurns(target: Actor, effect: SkillEffect): number {
   const durations = [...target.activeStatusEffects.map((s) => s.turnsRemaining), effect.durationTurns].filter((n): n is number => n !== undefined && n > 0 && n < BALANCE.combat.statusLastsFightFromTurns);
-  return Math.max(1, ...durations);
+  return Math.min(MAX_FORECAST_TURNS, Math.max(1, ...durations));
 }
 
 function statusStream(target: Actor, friendly: boolean, opponents: readonly Actor[], turns: number, receivers: number, actions = true): number {

@@ -14,12 +14,15 @@ import {
 } from "../tools/random-play/checks";
 import { summarizeRuns } from "../tools/random-play/report";
 import { playRun, type RunStats } from "../tools/random-play/bot";
-import { planTurn, TEAMS } from "../tools/random-play/team";
+import { MAX_FORECAST_TURNS, planTurn, skillPower, TEAMS } from "../tools/random-play/team";
 import { applyDump } from "../tools/dev-save-dump/applyDump";
-import { CLASSES } from "../src/data/classes";
+import { CLASSES, getClass } from "../src/data/classes";
 import { MAX_LEVEL } from "../src/data/levelGrowth";
 import { spawnMonster } from "../src/data/monsters";
 import { enterRoom } from "../src/engine/dungeon";
+import { createCharacter } from "../src/engine/party";
+import type { SkillDefinition } from "../src/types";
+import { sk } from "./helpers";
 
 const FOOTER = "[1-2] Action   │   [b] Party   [l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit";
 
@@ -146,4 +149,15 @@ describe("random-play bot and summary", () => {
     expect(result.outcome).toBe("max steps");
     expect(result.failures).toEqual([expect.objectContaining({ type: "stepLimit" })]);
   }, 120000);
+});
+
+describe("the bot's status forecast", () => {
+  test("grows with a status's duration only up to the limit", () => {
+    const actor = createCharacter("p1", "Mage", getClass("mage"));
+    const target = { ...spawnMonster("dungeon-rat", 1), hp: 100_000, maxHp: 100_000 };
+    const poison = (durationTurns: number) => sk("test-poison", { effects: [{ kind: "applyStatusEffect", statusEffectId: "poisoned", durationTurns }] }) as unknown as SkillDefinition;
+    const value = (turns: number) => skillPower(poison(turns), actor, 1, [target]);
+    expect(value(MAX_FORECAST_TURNS)).toBeGreaterThan(value(MAX_FORECAST_TURNS - 1));
+    expect(value(MAX_FORECAST_TURNS + 1)).toBe(value(MAX_FORECAST_TURNS));
+  });
 });
