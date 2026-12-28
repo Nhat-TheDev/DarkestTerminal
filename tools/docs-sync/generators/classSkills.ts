@@ -3,7 +3,7 @@ import { describeEffects, joinRanks } from "../effects";
 import { formatNumber } from "../format";
 import type { GeneratorSpec } from "../types";
 
-function modifiers(skill: SkillDefinition): string[] {
+export function modifiers(skill: SkillDefinition): string[] {
   const out: string[] = [];
   const conditional = skill.conditionalBonus;
   if (conditional) {
