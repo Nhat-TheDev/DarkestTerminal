@@ -133,20 +133,21 @@ describe("monster viewer", () => {
     expect(main).not.toContain(`${monster.defense} (`);
   });
 
-  test("accuracy sits under speed, in a fight and in the bestiary", async () => {
+  test("accuracy sits under speed in the bestiary, and under the Initiative it makes in a fight", async () => {
     const archetype = MONSTER_ARCHETYPES.find((a) => a.roles.includes("normal"))!;
     const line = (key: string, total: number) => t("ui.characterInfoStatLine", { stat: t(key).padEnd(12), total }).trim();
-    const under = (panel: string, speed: number) => {
+    const under = (panel: string, speed: number, between: string[] = []) => {
       const rows = panel.split("\n").map((r) => r.trim());
       const at = rows.indexOf(line("ui.characterInfoStatSpeed", speed));
       expect(at).toBeGreaterThanOrEqual(0);
-      expect(rows[at + 1]).toBe(line("ui.characterInfoStatAccuracy", archetype.baseAccuracy));
+      expect(rows.slice(at + 1, at + 2 + between.length)).toEqual([...between, line("ui.characterInfoStatAccuracy", archetype.baseAccuracy)]);
     };
 
     const fight = gameInFight(6, [archetype.id]);
     const live = await boot(fight);
     await live.press("v");
-    under(panelOf(live.frame(), t("ui.panelMain")), fight.ctx.monsters.at(-1)!.speed);
+    const { speed } = fight.ctx.monsters.at(-1)!;
+    under(panelOf(live.frame(), t("ui.panelMain")), speed, [line("ui.characterInfoStatInitiative", speed)]);
 
     const game = new Game(11);
     game.state.combat = null;

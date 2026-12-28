@@ -11,6 +11,9 @@ import { t } from "../src/data/strings";
 import type { ScreenContext } from "../src/ui/screens/context";
 import { ARTIFACTS, getArtifact } from "../src/data/artifacts";
 import { ABILITIES } from "../src/data/abilities";
+import { BALANCE } from "../src/data/balanceConfig";
+import { spawnMonster } from "../src/data/monsters";
+import { queueAction, startCombat } from "../src/engine/combat";
 import { createCharacter, recomputeCharacterStats, characterStatBreakdown } from "../src/engine/party";
 import { resolveSkillEffect, expireStatusEffect } from "../src/engine/resolver";
 
@@ -102,14 +105,35 @@ describe("renderMain: accuracy", () => {
       const tag = (sign: string, amount: number) => t("ui.characterInfoStatTag", { sign, amount });
       const line = t("ui.characterInfoStatLine", { stat: t("ui.characterInfoStatAccuracy").padEnd(12), total: member.accuracy });
       expect(rows[speed + 1]).toContain(tag("+", 2));
-      expect(rows[speed + 2]).toBe(line);
-      expect(rows[speed + 3]).toContain(tag("+", 5));
-      expect(rows[speed + 3]).toContain(tag("+", 6));
+      expect(rows[speed + 4]).toBe(line);
+      expect(rows[speed + 5]).toContain(tag("+", 5));
+      expect(rows[speed + 5]).toContain(tag("+", 6));
     } finally {
       Object.assign(artifact, original);
       STATUS_EFFECTS.splice(STATUS_EFFECTS.findIndex((s) => s.id === statusId), 1);
     }
   });
+});
+
+test("Initiative sits under speed and grows once a skill that raises it is queued", () => {
+  const game = new Game(7, ["knight", "mage", "rogue", "acolyte"]);
+  const [knight, mage] = game.state.party;
+  const rat = spawnMonster("dungeon-rat", 1);
+  game.ctx.monsters.push(rat);
+  const combat = (game.state.combat = startCombat("r1", [rat.id], game.ctx, false));
+  const initiativeRows = () => {
+    const out = renderMain(game, { kind: "characterInfo", characterIndex: 0, previousUi: { kind: "room" } as UiState });
+    const rows = (typeof out === "string" ? out : out.chunks.map((c) => c.text).join("")).split("\n");
+    const speed = rows.findIndex((r) => r.includes(t("ui.characterInfoStatSpeed")));
+    return rows.slice(speed + 2, speed + 4);
+  };
+  const row = (total: number) => t("ui.characterInfoStatLine", { stat: t("ui.characterInfoStatInitiative").padEnd(12), total });
+  const speedTag = `   ${t("ui.characterInfoSpeedTag", { speed: knight!.speed })}`;
+  expect(initiativeRows()).toEqual([row(knight!.speed), speedTag]);
+
+  expect(queueAction(combat, { kind: "character", id: knight!.id }, "interpose", [{ kind: "character", id: mage!.id }], game.ctx)).toBeNull();
+  const amount = BALANCE.combat.buffInitiativeBonus;
+  expect(initiativeRows()).toEqual([row(knight!.speed + amount), `${speedTag} ${t("ui.characterInfoStatTag", { sign: "+", amount })}`]);
 });
 
 describe("minion pages", () => {

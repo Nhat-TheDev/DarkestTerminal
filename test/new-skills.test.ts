@@ -162,11 +162,11 @@ describe("Breach (Knight)", () => {
     expect(has(rat, "breached")).toBe(true);
   });
 
-  test("Breach moves the Knight up the turn order by its speed bonus", () => {
+  test("Breach moves the Knight up the turn order by its Initiative bonus", () => {
     function knightActsFirst(skillId: string): boolean {
       const { ctx, knight, rogue, rat, combat } = setup();
       knight.speed = 10;
-      rogue.speed = 10 + getSkill("breach").turnOrderSpeedBonus! - 1;
+      rogue.speed = 10 + getSkill("breach").initiativeBonus! - 1;
       queueAction(combat, ref(knight), skillId, [monsterRef(rat)], ctx);
       queueAction(combat, ref(rogue), "stab", [monsterRef(rat)], ctx);
       resolveRound(combat, ctx);

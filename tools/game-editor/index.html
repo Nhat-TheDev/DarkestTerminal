@@ -4011,7 +4011,7 @@ boot();
     // Empty = the monster's own attackRange.
     const attackRange = selectInput(["", ...ATTACK_RANGES], entry.attackRange || "");
     const isUltimate = checkboxField("Ultimate (always hits, no accuracy roll)", entry.isUltimate);
-    const isBuff = checkboxField("Buff (turn-priority)", entry.isBuff);
+    const isBuff = checkboxField("Buff (gains Initiative)", entry.isBuff);
     const isMagic = checkboxField("Magic (scales off magicPower)", entry.isMagic);
     const effectsEditor = effectListEditor("Effects", entry.effects, skillEffectRow);
     const aiBox = aiJsonBox(entry, AI_SKILL_KEYS);

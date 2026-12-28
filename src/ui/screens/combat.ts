@@ -5,7 +5,7 @@ import { StyledText, type TextChunk, type KeyEvent } from "@opentui/core";
 import type { Character, CombatantRef, CombatStat, Id, SkillDefinition, SkillEffect, SkillTarget, ItemDefinition, StatusEffectDefinition, DiceCommand, Monster } from "../../types";
 import type { Game } from "../../engine/game";
 import { wearOverlay } from "../../engine/forms";
-import { getActorByRef, checkSkillUsable, checkItemUsable, itemManaIsBlocked, channelStatus, commandableSummons, commandedSkill, isCommandSkill, rolledSummonCast, skillExcludesSummons, deployedDeviceCounts, previewTempoCrossings, summonCoreUsage, summonCastUnavailable } from "../../engine/combat";
+import { casterInitiativeBonus, getActorByRef, checkSkillUsable, checkItemUsable, itemManaIsBlocked, channelStatus, commandableSummons, commandedSkill, isCommandSkill, rolledSummonCast, skillExcludesSummons, deployedDeviceCounts, previewTempoCrossings, summonCoreUsage, summonCastUnavailable } from "../../engine/combat";
 import { durationRange, formatFormMechanics, getForm } from "../../data/forms";
 import { getSkill, getClass, activeFormId, effectiveSkillRank, upgradedSkill, basicAttackUpgrade, rankTokenCost, ownPassiveRank } from "../../data/classes";
 import { PALETTE, plainChunk, colorChunk, joinLines } from "../theme";
@@ -390,8 +390,9 @@ export function skillMechanicLines(sk: SkillDefinition, actor?: Character): stri
   if (sk.alwaysHits) lines.push(t("ui.skillAlwaysHitsLine"));
   if (sk.hpCost) lines.push(t("ui.skillHpCostLine", { full: sk.hpCost.atFullHpPercent, low: sk.hpCost.atLowHpPercent, threshold: sk.hpCost.lowHpBelowPercent }));
   if (sk.targetsOtherAlliesOnly) lines.push(t("ui.skillOthersOnlyLine"));
-  if (sk.allyTurnOrderBonus) lines.push(t("ui.skillAllyTurnOrderLine", { speed: sk.allyTurnOrderBonus }));
-  if (sk.turnOrderSpeedBonus) lines.push(t("ui.skillSelfTurnOrderLine", { speed: sk.turnOrderSpeedBonus }));
+  if (sk.allyInitiativeBonus) lines.push(t("ui.skillAllyInitiativeLine", { amount: sk.allyInitiativeBonus }));
+  const initiative = casterInitiativeBonus(sk);
+  if (initiative) lines.push(t("ui.skillInitiativeLine", { amount: initiative }));
   if (sk.casterHpBelowBonus) {
     const { hpPercentThreshold, offenseMultiplierPercentBonus, lifestealPercent } = sk.casterHpBelowBonus;
     lines.push(t(lifestealPercent ? "ui.skillCasterLowHpLifestealLine" : "ui.skillCasterLowHpLine", { threshold: hpPercentThreshold, percent: offenseMultiplierPercentBonus, lifesteal: lifestealPercent ?? 0 }));

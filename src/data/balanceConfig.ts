@@ -100,8 +100,8 @@ interface BalanceConfig {
     /** ± spread on every direct hit, rounded at random so small hits still vary; 0 disables. */
     damageVariancePercent: number;
     defensiveLowHpThresholdFraction: number;
-    /** Applies when the queued skill `isBuff` and is not a summon. */
-    buffTurnOrderSpeedBonus: number;
+    /** Initiative of a hero whose queued skill `isBuff` and is not a summon. */
+    buffInitiativeBonus: number;
     /** Turns a lower level of a status family adds to a higher level already on the target, up to that level's own applied duration. */
     lowerRankStatusExtendTurns: number;
     /** That cap when the higher level's applied duration is not known. */

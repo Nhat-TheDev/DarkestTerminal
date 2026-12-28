@@ -149,26 +149,27 @@ function isSummonSkill(def: SkillDefinition): boolean {
   return (def.effects ?? []).some((e) => e.kind === "summon");
 }
 
-function turnOrderSortKey(c: Combatant, combat: CombatState): number {
-  if (c.ref.kind !== "character") return c.speed;
-  // An ally's queued `allyTurnOrderBonus` skill (Battle Ballad) moves the rest of the party up this round.
-  const allyBonus = combat.queuedActions
-    .filter((qa) => qa.actor.kind === "character" && !refEquals(qa.actor, c.ref))
-    .reduce((sum, qa) => sum + (actionDefinition(qa.source).allyTurnOrderBonus ?? 0), 0);
-  const queued = combat.queuedActions.find((qa) => refEquals(qa.actor, c.ref));
-  if (!queued) return c.speed + allyBonus;
-  const def = actionDefinition(queued.source);
-  const ownBonus = def.turnOrderSpeedBonus ?? 0;
-  if (def.isBuff && !isSummonSkill(def)) return c.speed + allyBonus + ownBonus + BALANCE.combat.buffTurnOrderSpeedBonus;
-  return c.speed + allyBonus + ownBonus;
+/** Initiative the caster of `def` gains in the round it is queued. */
+export function casterInitiativeBonus(def: SkillDefinition): number {
+  return (def.initiativeBonus ?? 0) + (def.isBuff && !isSummonSkill(def) ? BALANCE.combat.buffInitiativeBonus : 0);
+}
+
+/** What this round's queued actions add to a combatant's speed to make its Initiative. */
+export function initiativeBonus(ref: CombatantRef, combat: CombatState): number {
+  if (ref.kind !== "character") return 0;
+  return combat.queuedActions.reduce((sum, { actor, source }) => {
+    if (actor.kind !== "character") return sum;
+    const def = actionDefinition(source);
+    return sum + (refEquals(actor, ref) ? casterInitiativeBonus(def) : def.allyInitiativeBonus ?? 0);
+  }, 0);
 }
 
 function buildTurnQueue(combat: CombatState, ctx: EngineContext): CombatantRef[] {
   const living = combat.combatants.filter((c) => isActorAlive(getActorByRef(c.ref, ctx)));
   for (const c of living) c.speed = getActorByRef(c.ref, ctx).speed;
   const sorted = [...living].sort((a, b) => {
-    const bKey = turnOrderSortKey(b, combat);
-    const aKey = turnOrderSortKey(a, combat);
+    const bKey = b.speed + initiativeBonus(b.ref, combat);
+    const aKey = a.speed + initiativeBonus(a.ref, combat);
     if (bKey !== aKey) return bKey - aKey;
     if (a.ref.kind !== b.ref.kind) return a.ref.kind === "character" ? -1 : 1;
     return 0;

@@ -264,10 +264,10 @@ export interface SkillDefinition {
   };
   /** Dice added to the caster's hand once the skill is cast (`CharacterClass.dice`), up to the hand's limit. */
   grantsDice?: number;
-  /** While this skill is queued, every other character of the party gets this much speed for this round's turn order. */
-  allyTurnOrderBonus?: number;
-  /** While this skill is queued, the caster gets this much speed for this round's turn order. */
-  turnOrderSpeedBonus?: number;
+  /** Initiative every other character of the party has while this skill is queued. */
+  allyInitiativeBonus?: number;
+  /** Initiative the caster has while this skill is queued. */
+  initiativeBonus?: number;
   /** HP the cast costs on top of its MP, as a percent of max HP: `atFullHpPercent` at full HP, falling evenly to `atLowHpPercent` at `lowHpBelowPercent` of max HP and below. It never drops the caster below 1 HP. */
   hpCost?: { atFullHpPercent: number; atLowHpPercent: number; lowHpBelowPercent: number };
   /** Lands on enemies with no accuracy roll and cannot be dodged, without being an ultimate. */

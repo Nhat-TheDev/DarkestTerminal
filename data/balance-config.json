@@ -11,7 +11,7 @@
     "baseCritChancePercent": 1,
     "damageVariancePercent": 3,
     "defensiveLowHpThresholdFraction": 0.4,
-    "buffTurnOrderSpeedBonus": 20,
+    "buffInitiativeBonus": 20,
     "lowerRankStatusExtendTurns": 1,
     "lowerRankStatusExtendDefaultCapTurns": 3,
     "statusDamageDefensePercentByTier": {

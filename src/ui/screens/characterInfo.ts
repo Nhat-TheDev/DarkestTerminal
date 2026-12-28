@@ -7,17 +7,18 @@ import type { ScreenContext } from "./context";
 import { digitHint } from "../keyHints";
 import { getReligion } from "../../data/religions";
 import { CLASSES, getClass, getSkill, passiveRankDef, rankTokenCostAtRank, passivePartyResource } from "../../data/classes";
-import type { ActiveStatusEffect, CharacterForm, CombatStat, Id, PassiveRankDefinition, PassiveSkillDefinition, Summon } from "../../types";
+import type { ActiveStatusEffect, Character, CharacterForm, CombatStat, Id, PassiveRankDefinition, PassiveSkillDefinition, Summon } from "../../types";
 import { artifactInstanceName, getArtifactAtGrade, formatEquippedArtifactEffect } from "../../data/artifacts";
 import { getStatusEffect, statusDisplayName, formatStatusEffectMechanics, COMBAT_STAT_LABEL } from "../../data/statusEffects";
 import { getAbility, formatAbilityEffect } from "../../data/abilities";
 import { wrapText } from "../layout";
 import { formatFormMechanics, getForm } from "../../data/forms";
+import { initiativeBonus } from "../../engine/combat";
 import { activeStatusCombatStatSum, characterStatBreakdown, type StatBreakdown } from "../../engine/party";
 import { getSummonArchetype, getSummonSkill } from "../../data/summons";
 import { t } from "../../data/strings";
 import { lastsWholeFight, statusLabel } from "./combat";
-import { skillLines, statRows } from "./monsterInfo";
+import { skillLines, speedInitiativeRows, statRows } from "./monsterInfo";
 
 export type CharacterInfoUiState = Extract<UiState, { kind: "characterInfo" }>;
 
@@ -318,6 +319,16 @@ function pickerLines(game: Game, minions: Summon[], selected: number): TextChunk
   return lines;
 }
 
+/** Speed and what the actions queued this round add to it. */
+function initiativeLines(game: Game, character: Character): TextChunk[][] {
+  const { combat } = game.state;
+  const bonus = combat ? initiativeBonus({ kind: "character", id: character.id }, combat) : 0;
+  return [
+    [boldColorChunk(t("ui.characterInfoStatLine", { stat: t("ui.characterInfoStatInitiative").padEnd(12), total: character.speed + bonus }), PALETTE.text)],
+    [plainChunk("   "), colorChunk(t("ui.characterInfoSpeedTag", { speed: character.speed }), PALETTE.dim), ...(bonus ? [plainChunk(" "), statTag(bonus, PALETTE.hpHigh)] : [])],
+  ];
+}
+
 function minionLines(game: Game, summon: Summon): TextChunk[][] {
   const owner = game.state.party.find((c) => c.id === summon.ownerId);
   const skills = (getSummonArchetype(summon.archetypeId).signatureSkillIds ?? []).map(getSummonSkill);
@@ -330,6 +341,7 @@ function minionLines(game: Game, summon: Summon): TextChunk[][] {
       const status = activeStatusCombatStatSum(summon, stat);
       return statRows(t(key), String(summon[stat]), summon[stat] - status, status, PALETTE.text);
     }),
+    ...speedInitiativeRows(summon.speed),
     [],
     ...skillLines(skills, (skill) => t("ui.monsterSkillReady", { name: skill.name }), DETAIL_INDENT + DETAIL_WIDTH, true),
     [],
@@ -368,6 +380,7 @@ export function renderMain(game: Game, ui: CharacterInfoUiState): StyledText | s
     ...statLines(t("ui.characterInfoStatDefense"), stats.defense, character.defense),
     ...statLines(t("ui.characterInfoStatMagicPower"), stats.magicPower, character.magicPower),
     ...statLines(t("ui.characterInfoStatSpeed"), stats.speed, character.speed),
+    ...initiativeLines(game, character),
     ...statLines(t("ui.characterInfoStatAccuracy"), stats.accuracy, character.accuracy),
     ...statLines(t("ui.characterInfoStatAggro"), stats.aggro, character.aggro),
     [],
