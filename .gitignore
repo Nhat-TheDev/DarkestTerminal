@@ -11,3 +11,13 @@ saves/
 
 /.claude
 /.agents
+
+/wiki/index.md
+/wiki/hero.svg
+/wiki/.vitepress/cache/
+
+/wiki/heroes/
+/wiki/skills.md
+/wiki/sidebar.json
+/wiki/public/logo.svg
+/wiki/public/favicon.svg
