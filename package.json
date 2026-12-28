@@ -46,6 +46,11 @@
     "dump-save": "bun run tools/dev-save-dump/server.ts",
     "random-play": "bun run tools/random-play/run.ts",
     "curve": "bun run tools/curve/run.ts",
+    "wiki:generate": "bun tools/wiki/index.ts",
+    "wiki:check": "bun test test/wiki.test.ts",
+    "wiki:dev": "bun run wiki:generate && cd wiki && bun run vitepress dev",
+    "wiki:build": "bun run wiki:generate && cd wiki && bun run vitepress build",
+    "wiki:preview": "cd wiki && bun run vitepress preview",
     "docs:sync": "bun run tools/docs-sync/index.ts"
   },
   "dependencies": {

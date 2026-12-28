@@ -1,0 +1,75 @@
+:root.dark {
+  --vp-c-bg: #151516;
+  --vp-c-bg-alt: #101012;
+  --vp-c-bg-soft: #211f20;
+  --vp-c-divider: #393337;
+  --vp-c-text-1: #eee6d6;
+  --vp-c-text-2: #bfb7ac;
+  --vp-c-brand-1: #e0b66d;
+  --vp-c-brand-2: #f4ce88;
+  --vp-c-brand-3: #926335;
+}
+.VPNavBarTitle .title .logo { height: 44px; width: auto; margin-right: 12px; }
+.VPNavBarTitle .title, .vp-doc h1, .vp-doc h2, .vp-doc h3 {
+  font-family: Georgia, serif;
+}
+.vp-doc h1 { font-size: 3.5rem; line-height: 1.15; }
+.vp-doc h2 { clear: both; font-size: 1.75rem; }
+.vp-doc h3 { font-size: 1.35rem; }
+.edition, .stats dt, .vp-doc small {
+  font: 600 12px/1.6 var(--vp-font-family-mono);
+  color: var(--vp-c-brand-1);
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+.edition { margin: 10px 0 14px; }
+.portrait {
+  float: right;
+  width: 36%;
+  padding: 24px 6%;
+  margin-left: 5%;
+  background: radial-gradient(ellipse, #442925, transparent 72%);
+}
+.portrait img { width: 100%; filter: drop-shadow(0 10px 4px #090809); }
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  background: var(--vp-c-divider);
+  margin-top: 24px;
+  border-block: 1px solid #715335;
+}
+.stats div { padding: 16px; background: #1c1b1b; }
+.stats dd { margin: 6px 0 0; font: 22px var(--vp-font-family-mono); text-transform: capitalize; }
+.vp-doc small { margin-left: 10px; white-space: nowrap; }
+@media (max-width: 540px) {
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .stats div { padding: 10px 14px; }
+  .portrait { padding: 12px 2%; }
+  .vp-doc h1 { font-size: 2.6rem; }
+}
+
+.roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 42%), 1fr));
+  gap: 14px;
+  margin-top: 28px;
+}
+.vp-doc .roster a {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  text-decoration: none;
+  text-align: center;
+  padding: 22px 6px 16px;
+  border: 1px solid var(--vp-c-divider);
+  background: radial-gradient(ellipse at top, #352924, #1c1b1b 75%);
+}
+.vp-doc .roster a:is(:hover, :focus-visible) { border-color: var(--vp-c-brand-1); }
+.roster img { width: 105px; height: 80px; object-fit: contain; margin-bottom: 12px; }
+.roster strong { font: bold 20px Georgia, serif; }
+.roster span { color: var(--vp-c-text-2); font-size: 13px; }
+.vp-doc td { vertical-align: top; }
+@media (max-width: 540px) {
+  .vp-doc :is(td, th) { padding: 6px; font-size: 13px; }
+}
