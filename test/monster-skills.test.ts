@@ -753,20 +753,22 @@ describe("the damage factor: a monster remembers who hurt it", () => {
 
   test("a defensive monster turns on whoever has been hurting it", () => {
     expect(getArchetype("zombie").aiPattern).toBe("defensive");
-    function hitsOnMage(hurtByMage: boolean): number {
-      let n = 0;
-      for (let seed = 0; seed < 300; seed++) {
-        const { ctx } = makeCtx(seed);
-        const zombie = spawnInto(ctx, "zombie");
-        const mage = ctx.party.find((c) => c.classId === "mage")!;
-        if (hurtByMage) zombie.damageTakenFrom = { [mage.id]: 50 };
-        const combat = startCombat("r1", [zombie.id], ctx, false);
-        resolveRound(combat, ctx);
-        if (combat.log.some((l) => l.text.includes(`attacks ${mage.name}`))) n++;
-      }
-      return n;
+    function hitsMage(hurtByMage: boolean) {
+      const { ctx, monster, party } = setup();
+      const mage = party.find((c) => c.classId === "mage")!;
+      ctx.party = [mage, ...party.filter((c) => c !== mage).slice(0, 3)];
+      const combat = startCombat("r1", [monster.id], ctx, false);
+      // The mage is first, so its weight is the cutoff for the first target.
+      const damageTakenFrom = { [mage.id]: 50 };
+      const before = targetingWeight(monster, ctx.party)(mage);
+      const after = targetingWeight({ ...monster, damageTakenFrom }, ctx.party)(mage);
+      ctx.rng.next = () => (before + after) / 2;
+      if (hurtByMage) monster.damageTakenFrom = damageTakenFrom;
+      resolveRound(combat, ctx);
+      return combat.log.some((l) => l.text.includes(`attacks ${mage.name}`));
     }
-    expect(hitsOnMage(true)).toBeGreaterThan(hitsOnMage(false));
+    expect(hitsMage(false)).toBe(false);
+    expect(hitsMage(true)).toBe(true);
   });
 });
 

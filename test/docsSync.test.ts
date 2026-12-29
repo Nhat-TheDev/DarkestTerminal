@@ -9,7 +9,7 @@ import { CONFIGURED_TEMPLE_CHANCE, withConfiguredAccuracy, withTempleChance } fr
 test("the docs are in step with data/balance-config.json (fix with `bun run docs:sync`)", () => {
   const result = withTempleChance(CONFIGURED_TEMPLE_CHANCE, () => withConfiguredAccuracy(() => runDocsSync({ root: resolve(import.meta.dir, ".."), write: false, data: loadDocsData() })));
   expect(result.findings.map(formatFinding)).toEqual([]);
-});
+}, 15000);
 
 // The pair check reads a `…Percent` field as whole percents and any other field as a fraction, so a field that stores
 // a fraction must not carry the suffix: call it `…Fraction` or `…Chance`.

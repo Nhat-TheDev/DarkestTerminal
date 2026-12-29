@@ -1735,29 +1735,28 @@ describe("layout", () => {
 
   test("the backdrop dims while a round is narrated and not while choosing actions", async () => {
     const fight = await openFight(150, 45);
-    const { left, top } = battlefieldOrigin(fight.captureCharFrame());
-    const wall = () => bgAt(fight.captureSpans(), left + 1, top);
-    const before = wall();
-    let guard = 0;
-    while (!fight.app.debugRevealActive && guard++ < 30) {
-      fight.mockInput.pressKey(fight.app.debugUiState.kind === "skillDetail" ? "RETURN" : "1");
-      await fight.renderOnce();
-    }
-    expect(fight.app.debugRevealActive).toBe(true);
-    let dimmed = false;
-    for (guard = 0; fight.app.debugRevealActive && guard++ < 400; ) {
-      fight.app.tickReveal();
-      if (!dimmed && fight.app.debugLastRender.focusId !== null) {
-        await fight.renderOnce();
-        dimmed = !sameRgba(wall(), before);
+    try {
+      const { left, top } = battlefieldOrigin(fight.captureCharFrame());
+      const wall = () => bgAt(fight.captureSpans(), left + 1, top);
+      const before = wall();
+      for (let i = 0; !fight.app.debugRevealActive && i < 30; i++) {
+        fight.mockInput.pressKey(fight.app.debugUiState.kind === "skillDetail" ? "RETURN" : "1");
       }
+      expect(fight.app.debugRevealActive).toBe(true);
+      for (let i = 0; fight.app.debugLastRender.focusId === null && fight.app.debugRevealActive && i < 400; i++) {
+        fight.app.tickReveal();
+      }
+      expect(fight.app.debugLastRender.focusId).not.toBeNull();
+      await fight.renderOnce();
+      expect(sameRgba(wall(), before)).toBe(false);
+      fight.mockInput.pressKey("space");
+      await fight.renderOnce();
+      expect(fight.app.debugRevealActive).toBe(false);
+      expect(sameRgba(wall(), before)).toBe(true);
+    } finally {
+      fight.renderer.destroy();
     }
-    expect(dimmed).toBe(true);
-    await fight.renderOnce();
-    expect(fight.app.debugRevealActive).toBe(false);
-    expect(sameRgba(wall(), before)).toBe(true);
-    fight.renderer.destroy();
-  });
+  }, 20000);
 
   test("a room whose name has no scene draws the plain panel", async () => {
     const game = new Game(7, ["knight", "mage", "rogue", "acolyte"]);

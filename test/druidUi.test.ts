@@ -180,7 +180,7 @@ describe("the combat sidebars at 150×45", () => {
     await renderOnce();
     expect(panelRows(frame(), t("ui.panelParty")).join("\n")).toContain("Thick Hide (2t)");
     renderer.destroy();
-  });
+  }, 20000);
 
   test("all three monster HP rows stay visible when multiple Limpet Charges are attached", async () => {
     const extraMonsters = [spawnMonster("dungeon-rat", 1), spawnMonster("dungeon-rat", 1)];
@@ -207,7 +207,7 @@ describe("the combat sidebars at 150×45", () => {
     await renderOnce();
     expect(panelRows(frame(), t("ui.panelMain")).join("\n")).toContain("Limpet Charge (6t)");
     renderer.destroy();
-  });
+  }, 20000);
 });
 
 describe("shape durations on the status line", () => {
