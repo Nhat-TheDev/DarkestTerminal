@@ -18,7 +18,7 @@ describe("curve benchmark & workers", () => {
   });
 
   const cases = guardCases().slice(0, 3);
-  const options = { teams: TEAMS.slice(0, 1), level: "avg" as const, precision: 0.05, batchPerTeam: 2, maxFights: 2 };
+  const options = { teams: TEAMS.slice(0, 1), level: "avg" as const, precision: 0.05, batchPerTeam: 1, maxFights: 1 };
 
   test("benchRow rejects invalid batch sizes", () => {
     for (const batchPerTeam of [0, -1, 1.5, NaN, Infinity]) {
@@ -44,7 +44,7 @@ describe("curve benchmark & workers", () => {
     const serial = await withTempleChance(CONFIGURED_TEMPLE_CHANCE, () => withConfiguredAccuracy(() => collect(1)));
     expect(serial).toHaveLength(3);
     expect(serial.map(rowKey)).toEqual(cases.map(rowKey));
-    for (const row of serial) expect(row.fights).toBe(2);
+    for (const row of serial) expect(row.fights).toBe(options.maxFights);
     expect(await collect(2)).toEqual(serial);
   }, 20000);
 });

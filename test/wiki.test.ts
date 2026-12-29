@@ -5,6 +5,11 @@ import { catalog, classPage, spriteSvg } from "../tools/wiki";
 
 const hero = getClass("knight");
 
+test("wiki shows each hero's base Accuracy", () => {
+  for (const cls of CLASSES) expect(classPage(cls)).toContain(`<dt>Accuracy</dt><dd>${cls.baseAccuracy}</dd>`);
+  expect(classPage({ ...hero, baseAccuracy: hero.baseAccuracy + 1 })).toContain(`<dt>Accuracy</dt><dd>${hero.baseAccuracy + 1}</dd>`);
+});
+
 test("wiki follows class stats and skill changes", () => {
   const page = classPage(hero);
   expect(page).toBe(classPage(hero));

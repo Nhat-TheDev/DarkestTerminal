@@ -1,6 +1,6 @@
 import type { SkillEffect } from "../src/types";
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
-import { CLASSES, getClass, getSkill, getEffectiveSkill, getUnlockedPassiveRank, SKILLS_PER_CLASS } from "../src/data/classes";
+import { CLASSES, getClass, getSkill, getEffectiveSkill, getUnlockedPassiveRank, passiveRankDef, SKILLS_PER_CLASS } from "../src/data/classes";
 import { GROWTH_WEIGHTS } from "../src/data/growthWeights";
 import { BALANCE } from "../src/data/balanceConfig";
 import { STATUS_EFFECTS, getStatusEffect, statusDisplayName } from "../src/data/statusEffects";
@@ -329,6 +329,26 @@ describe("new skill mechanics", () => {
 });
 
 describe("queued action refund when it never executes", () => {
+  test("Frenzied cannot kill the last survivor after Burning kills the last enemy", () => {
+    const { ctx } = makeCtx();
+    ctx.party = ["knight", "bard", "rogue", "mage"].map(id => createCharacter(id, id, getClass(id), 25));
+    const knight = ctx.party[0]!;
+    const rat = spawnInto(ctx, "dungeon-rat");
+    const combat = startCombat("r1", [rat.id], ctx, false);
+    for (const ally of ctx.party.slice(1)) Object.assign(ally, { hp: 0, isAlive: false });
+    knight.hp = rat.hp = 1;
+    applyStatusEffectToActor(knight, "frenzied", 1, { log: [] });
+    applyStatusEffectToActor(rat, "burning", 2, { log: [] });
+    const frenzy = getStatusEffect("frenzied").selfHarmOnAct!;
+    let rolled = false;
+    ctx.rng.chance = chance => chance === frenzy.chance && (rolled = true);
+    expect(queueAction(combat, { kind: "character", id: knight.id }, "slash", [{ kind: "monster", id: rat.id }], ctx)).toBeNull();
+    resolveRound(combat, ctx);
+    expect(combat.outcome).toBe("victory");
+    expect(knight.hp).toBe(1);
+    expect(rolled).toBe(false);
+  });
+
   test("skill mp is never spent when the last monster dies to a faster ally before the caster's own turn comes up", () => {
     const { ctx } = makeCtx();
     const knight = ctx.party.find((p) => p.classId === "knight")!;
@@ -1213,29 +1233,26 @@ describe("Acolyte skill ranks incl. appliesToRelation", () => {
       unlockLevel: 1,
     });
 
-    function setup() {
+    function setup(level = 10) {
       const { ctx } = makeCtx();
+      for (const hero of ctx.party) hero.level = level;
       const acolyte = ctx.party.find((c) => c.classId === "acolyte")!;
       const ally = ctx.party.find((c) => c.classId === "knight")!;
       const rat = spawnInto(ctx, "dungeon-rat");
       const combat = startCombat("r1", [rat.id], ctx, false);
       const purify = (level: number, target: Actor) => applySkillEffects(getEffectiveSkill(getSkill("purify"), level), acolyte, [target], combat, ctx, combat.log);
-      /** The share of `statusEffectId` applications from the rat that land on `bearer` while it holds `absolvedId`. */
-      const landRate = (bearer: Character, absolvedId: string, statusEffectId: string, trials: number, effectTarget?: SkillDefinition["target"]) => {
-        let landed = 0;
-        for (let i = 0; i < trials; i++) {
-          bearer.activeStatusEffects = [{ statusEffectId: absolvedId, turnsRemaining: 2 }];
-          applySkillEffects(statusSkill(statusEffectId, effectTarget), rat, [bearer], combat, ctx, []);
-          if (bearer.activeStatusEffects.some((s) => s.statusEffectId === statusEffectId)) landed++;
-        }
-        return landed / trials;
+      const lands = (bearer: Character, absolvedId: string, statusEffectId: string, roll: number, effectTarget?: SkillDefinition["target"]) => {
+        bearer.activeStatusEffects = [{ statusEffectId: absolvedId, turnsRemaining: 2 }];
+        ctx.rng.next = () => roll;
+        applySkillEffects(statusSkill(statusEffectId, effectTarget), rat, [bearer], combat, ctx, []);
+        return bearer.activeStatusEffects.some((s) => s.statusEffectId === statusEffectId);
       };
-      return { ctx, acolyte, ally, rat, combat, purify, landRate };
+      return { ctx, acolyte, ally, rat, combat, purify, lands };
     }
 
     test("each rank leaves its own resist for 2 turns on an ally with no debuff to strip", () => {
       for (const [level, id, percent] of [[10, "absolved", 40], [25, "absolved-ii", 50], [45, "absolved-iii", 65]] as const) {
-        const { ally, purify } = setup();
+        const { ally, purify } = setup(level);
         purify(level, ally);
         expect(ally.activeStatusEffects.find((s) => s.statusEffectId === id)?.turnsRemaining).toBe(2);
         expect(getStatusEffect(id).debuffResistPercent).toBe(percent);
@@ -1249,27 +1266,28 @@ describe("Acolyte skill ranks incl. appliesToRelation", () => {
       expect(ally.activeStatusEffects.filter((s) => s.statusEffectId === "absolved")).toHaveLength(1);
     });
 
-    test("a debuff lands (1 - percent) of the time on the bearer, and a helpful status always does", () => {
-      const { ally, landRate } = setup();
-      const rate = landRate(ally, "absolved", "poisoned", 4000);
-      expect(rate).toBeGreaterThan(0.6 - 0.04);
-      expect(rate).toBeLessThan(0.6 + 0.04);
-      expect(landRate(ally, "absolved", "regeneration", 500)).toBe(1);
+    test("Absolved reduces the chance of a debuff but lets a helpful status through", () => {
+      const { ally, lands } = setup();
+      const chance = 1 - getStatusEffect("absolved").debuffResistPercent! / 100;
+      expect(lands(ally, "absolved", "poisoned", chance - Number.EPSILON)).toBe(true);
+      expect(lands(ally, "absolved", "poisoned", chance)).toBe(false);
+      expect(lands(ally, "absolved", "regeneration", 1 - Number.EPSILON)).toBe(true);
     });
 
     test("a debuff with a target of its own, like Sealing Blow's stun, is resisted the same way", () => {
-      const { ally, landRate } = setup();
-      const rate = landRate(ally, "absolved", "poisoned", 4000, "allEnemies");
-      expect(rate).toBeGreaterThan(0.6 - 0.04);
-      expect(rate).toBeLessThan(0.6 + 0.04);
+      const { ally, lands } = setup();
+      const chance = 1 - getStatusEffect("absolved").debuffResistPercent! / 100;
+      expect(lands(ally, "absolved", "poisoned", chance - Number.EPSILON, "allEnemies")).toBe(true);
+      expect(lands(ally, "absolved", "poisoned", chance, "allEnemies")).toBe(false);
     });
 
     test("it combines with Devotion as independent chances", () => {
-      const { acolyte, landRate } = setup();
-      acolyte.level = 35;
-      const rate = landRate(acolyte, "absolved-iii", "poisoned", 6000);
-      expect(rate).toBeGreaterThan(0.21 - 0.03);
-      expect(rate).toBeLessThan(0.21 + 0.03);
+      const { acolyte, lands } = setup(45);
+      const devotion = passiveRankDef(getClass(acolyte.classId).passiveSkill, acolyte.level)!.debuffResistPercent!;
+      const absolved = getStatusEffect("absolved-iii").debuffResistPercent!;
+      const chance = (1 - devotion / 100) * (1 - absolved / 100);
+      expect(lands(acolyte, "absolved-iii", "poisoned", chance - Number.EPSILON)).toBe(true);
+      expect(lands(acolyte, "absolved-iii", "poisoned", chance + Number.EPSILON)).toBe(false);
     });
 
     test("an enemy or a summon gets none of it, and it ends with the fight", () => {

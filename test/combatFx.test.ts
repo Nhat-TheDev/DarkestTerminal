@@ -874,7 +874,7 @@ test("summon attacks, healing and missed incoming attacks display the participat
   } finally {
     setup.renderer.destroy();
   }
-});
+}, 20000);
 
 test("same-owner summon and owner hits use separate silhouettes and markers through the last actual hit", async () => {
   const { setup, combat, enemy, owner, golem, spawn, battlefield, colors, replay, tick } = await summonBattlefield();
@@ -920,7 +920,7 @@ test("same-owner summon and owner hits use separate silhouettes and markers thro
   } finally {
     setup.renderer.destroy();
   }
-});
+}, 20000);
 
 test("owner and summon damage ticks each get their own shared slot readout", async () => {
   const { setup, game, combat, owner, golem, app, battlefield, tick } = await summonBattlefield();

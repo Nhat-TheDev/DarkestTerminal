@@ -1104,22 +1104,18 @@ describe("Stacked Underfoot Mines", () => {
 
   test("every mine rolls the step chance, so more mines are likelier to go off", () => {
     const chance = getStatusEffect("underfoot-mine-iii").stepTrigger!.chance;
-    const trials = 1500;
-    const rate = (count: number) => {
+    for (const hitOn of [null, 1, 2, 3]) {
       const s = scene(50, 1);
-      let hits = 0;
-      for (let i = 0; i < trials; i++) {
-        s.monsters[0]!.hp = HP;
-        lay(s, count);
-        rollMineStep(s.monsters[0]!, s.combat, s.ctx, s.combat.log);
-        if (mines(s).length === 0) hits += 1;
-        s.combat.field = [];
-      }
-      return hits / trials;
-    };
-    expect(rate(1)).toBeCloseTo(chance, 1);
-    expect(rate(2)).toBeCloseTo(1 - (1 - chance) ** 2, 1);
-    expect(rate(3)).toBeCloseTo(1 - (1 - chance) ** 3, 1);
+      lay(s, 3);
+      const rolls: number[] = [];
+      s.ctx.rng.chance = (p) => {
+        rolls.push(p);
+        return rolls.length === hitOn;
+      };
+      rollMineStep(s.monsters[0]!, s.combat, s.ctx, s.combat.log);
+      expect(rolls).toEqual(Array(hitOn ?? 3).fill(chance));
+      expect(mines(s)).toHaveLength(hitOn === null ? 3 : 0);
+    }
   });
 });
 
