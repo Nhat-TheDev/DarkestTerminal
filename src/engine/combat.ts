@@ -417,16 +417,19 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
           if (isSummon(actor) && observation.outcome === "killed") ctx.summonEndCauses?.set(actor.id, "dot");
           if (!isCharacter(actor) && !isSummon(actor)) return;
           const contributions = observation.periodicContributions ?? [{ actorId: observation.source.actorId, hpLost: observation.hpLost }];
+          let attacker: Monster | undefined;
           let hpLost = 0;
           for (const contribution of contributions) {
-            if (!ctx.monsters.some((monster) => monster.id === contribution.actorId)) continue;
-            recordHostileHpLoss(ctx, actor.id, contribution.actorId!);
+            const source = ctx.monsters.find((monster) => monster.id === contribution.actorId);
+            if (!source) continue;
+            attacker ??= source;
+            if (contribution.hpLost > 0) recordHostileHpLoss(ctx, actor.id, source.id);
             hpLost += contribution.hpLost;
           }
           if (isSummon(actor) && hpLost > 0 && actor.hp <= 0) actor.hostileDeath = true;
           artifactHooks.onHostileDamage([{ target: actor, hpBefore: observation.hpBefore, hpAfter: observation.hpAfter, hpLost: observation.hpLost,
             shieldBefore: observation.shieldBefore, shieldAbsorbed: observation.shieldAbsorbed,
-            brokenArtifactShieldInstanceIds: observation.brokenArtifactShieldInstanceIds }], false, combat.log, undefined, undefined, { sourceKind: "dot" });
+            brokenArtifactShieldInstanceIds: observation.brokenArtifactShieldInstanceIds }], false, combat.log, attacker, undefined, { sourceKind: "dot" });
           if (hpLost > 0) artifactHooks.onHostileDamage([{ target: actor, hpLost, shieldAbsorbed: observation.shieldAbsorbed }], false, combat.log);
         } : undefined,
       });
@@ -434,12 +437,13 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
     { cause: "dot", snapshot }
   );
   runInSession(combat, null, () => afterDeaths(combat, ctx), { snapshot });
-  runArtifactAutoDamage(combat, ctx);
+  if (!isCombatOver(combat, ctx)) runArtifactAutoDamage(combat, ctx);
   // Auto-damage can kill a summoner before anyone acts; its adds fall before they get a turn.
   runInSession(combat, null, () => afterDeaths(combat, ctx), { snapshot });
 
   const actedRefs: CombatantRef[] = [];
   for (const ref of combat.turnQueue) {
+    if (isCombatOver(combat, ctx)) break;
     const actor = getActorByRef(ref, ctx);
     if (!isActorAlive(actor)) continue;
 
@@ -453,6 +457,7 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
         if (ref.kind === "character") {
           artifactHooks?.onCharacterTurn(ref.id, combat.log, livingTargetableMonsterRefs(combat, ctx).map((enemy) => getActorByRef(enemy, ctx) as Monster));
           afterDeaths(combat, ctx);
+          if (isCombatOver(combat, ctx)) return;
           syncConductedAuras(ctx);
           runCharacterTurn(ref, combat, ctx, artifactHooks);
           releaseReservedTokens(ref, combat, ctx);
@@ -485,8 +490,6 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
       },
       { snapshot, bySummon: ref.kind === "summon", summonActorId: ref.kind === "summon" ? ref.id : undefined }
     );
-
-    if (isCombatOver(combat, ctx)) break;
   }
 
   if (isCombatOver(combat, ctx)) {

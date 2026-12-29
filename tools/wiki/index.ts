@@ -62,7 +62,7 @@ ${rows.join("\n")}`;
 export function classPage(hero: CharacterClass): string {
   const stats = {
     HP: hero.baseMaxHp, MP: hero.baseMaxMp, Attack: hero.baseAttack, Defense: hero.baseDefense,
-    Speed: hero.baseSpeed, Magic: hero.baseMagicPower, Aggro: hero.baseAggro, Range: hero.attackRange,
+    Speed: hero.baseSpeed, Accuracy: hero.baseAccuracy, Magic: hero.baseMagicPower, Aggro: hero.baseAggro, Range: hero.attackRange,
   };
   const passive = hero.passiveSkill;
   const levels = [...new Set([1, ...hero.skills.map(s => s.unlockLevel), ...passive.ranks.map(r => r.unlockLevel), MAX_LEVEL])].sort((a, b) => a - b);

@@ -1463,12 +1463,14 @@ export function dispatchArtifactEvent(state: GameState, event: ArtifactEvent, lo
           return condition.kind === "ownerTurnAtLeast" ? turns >= condition.turns : turns <= condition.turns;
         })) continue;
         if (event.kind === "hostileDamage") {
-          const acceptsAnyIncomingDamage = operation.kind === "growShieldOnBreak" || operation.kind === "repairPartialShield" || operation.kind === "shieldOnHpCrossing";
-          const hitRule = acceptsAnyIncomingDamage || operation.kind === "shieldAfterEnemyHit" || operation.kind === "armBasicAfterHostileHit"
-            || operation.kind === "shieldHighestAggro";
-          const individualDamage = event.enemyHit || event.sourceKind === "reaction";
-          const additionalSource = acceptsAnyIncomingDamage && (event.sourceKind === "dot" || event.sourceKind === "reaction");
-          if (individualDamage && !hitRule || hitRule && !event.enemyHit && !additionalSource) continue;
+          const anyDamage = operation.kind === "growShieldOnBreak" || operation.kind === "shieldOnHpCrossing";
+          const repair = operation.kind === "repairPartialShield";
+          const hitRule = anyDamage || repair || operation.kind === "shieldAfterEnemyHit"
+            || operation.kind === "armBasicAfterHostileHit" || operation.kind === "shieldHighestAggro";
+          // Detailed ticks include self-damage. Enemy HP loss is reported separately for hostile-only rules.
+          if (event.sourceKind === "dot" || event.sourceKind === "reaction") {
+            if (!anyDamage && !(repair && event.attacker)) continue;
+          } else if (hitRule !== !!event.enemyHit) continue;
         }
         if (!isCasterOrUnscoped && operation.kind !== "cleanseSelfAndShield") continue;
         const activation = { ownerId: owner.id, artifactId, ruleKey: rule.key, limit: rule.limit };

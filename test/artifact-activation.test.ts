@@ -3,10 +3,10 @@ import { getArtifact, getArtifactAtGrade } from "../src/data/artifacts";
 import { getSkill, getClass } from "../src/data/classes";
 import { grantArtifactShield, totalArtifactShield } from "../src/engine/artifactEffects";
 import { advanceArtifactOwnerTurn, applyArtifactFearGain, expirePreparedArtifacts, initializeArtifactRoom, splitHostileDamage, beginArtifactEvent, dispatchArtifactEvent, prepareArtifactOffense } from "../src/engine/artifactRuntime";
-import { applySkillEffects, spawnAdditionalSummon, startCombat } from "../src/engine/combat";
+import { applySkillEffects, spawnAdditionalSummon, startCombat, queueItemAction } from "../src/engine/combat";
 import { Game } from "../src/engine/game";
 import { characterBaseStats, recomputeCharacterStats } from "../src/engine/party";
-import { resolveSkillEffect } from "../src/engine/resolver";
+import { resolveSkillEffect, tickDotEffects } from "../src/engine/resolver";
 import type { ArtifactAttackProfile, ArtifactEvent, Character, Id, LogEntry, Monster } from "../src/types";
 import { artifactFixtures, spawnInto, pinData } from "./helpers";
 import { BALANCE } from "../src/data/balanceConfig";
@@ -83,7 +83,7 @@ function equipped(artifact: Id, classId = "mage") {
   const offense = (profile = basic, actor = owner) => prepareArtifactOffense(state, actor, new Set(), token(), profile);
   const inflict = (target: Character | Monster, statusEffectId: Id, durationTurns = 3) =>
     resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId, durationTurns }, owner, target, { log: [] });
-  return { state, owner, ally, other, enemy, second, enemies, token, emit, direct, hostile, turn, offense, inflict };
+  return { game, state, owner, ally, other, enemy, second, enemies, token, emit, direct, hostile, turn, offense, inflict };
 }
 
 test.each([
@@ -626,4 +626,88 @@ test.each([0, 1] as const)("grade +%i plays separate artifact effects only for a
   } finally {
     operations.forEach((ops, index) => { ops[0] = originals[index]!; });
   }
+});
+
+test.each([
+  ["thunderous-aura", false],
+  ["thunder-totem", false],
+  ["thunder-totem", true],
+] as const)("%s refunds the first actor's item only if combat ends (survivor: %s)", (source, survivor) => {
+  const { game, state, owner, enemy, second } = equipped("thunder-totem");
+  if (source === "thunderous-aura") {
+    owner.equippedArtifacts = [];
+    owner.equippedAbilityId = source;
+  }
+  owner.speed = 999;
+  owner.hp = enemy.hp = 1;
+  game.ctx.rng.pick = values => values[0]!;
+  const combat = state.combat = startCombat(state.currentRoomId, survivor ? [enemy.id, second.id] : [enemy.id], game.ctx, false);
+  const self = { kind: "character" as const, id: owner.id };
+  const item = "small-health-potion";
+  state.inventory[item] = 1;
+  expect(queueItemAction(combat, self, item, [self], game.ctx)).toBeNull();
+  expect(state.inventory[item]).toBe(0);
+  game.resolve();
+  expect(enemy.hp).toBe(0);
+  expect(combat.phase).toBe(survivor ? "command" : "over");
+  expect(state.inventory[item]).toBe(survivor ? 0 : 1);
+});
+
+test.each(["eternal-vial", "cracked-bloodstone"])("%s ignores Festering Reliquary poison but reacts to enemy poison", (artifact) => {
+  const { game, state, owner, enemy, turn } = equipped(artifact);
+  owner.equippedArtifacts = artifactFixtures(artifact, "festering-reliquary");
+  state.combat = startCombat(state.currentRoomId, [enemy.id], game.ctx, false);
+  owner.hp = Math.floor(owner.maxHp * 0.3);
+  const mp = owner.mp;
+  advanceArtifactOwnerTurn(state, owner.id);
+  turn({ draw: () => 0, enemies: [enemy] });
+  expect(owner.activeStatusEffects.some(s => s.statusEffectId === "poisoned")).toBe(true);
+  resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: "stunned", durationTurns: 3 }, owner, enemy, { log: [] });
+  const control = structuredClone(owner);
+  tickDotEffects(control, { log: [] });
+  game.ctx.rng.next = () => 0.99;
+  game.resolve();
+  expect(owner.hp).toBe(control.hp);
+  expect(owner.mp).toBe(mp);
+  owner.activeStatusEffects = [];
+  resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: "poisoned", durationTurns: 2 }, enemy, owner, { log: [] });
+  const poisoned = structuredClone(owner);
+  tickDotEffects(poisoned, { log: [] });
+  game.resolve();
+  if (artifact === "eternal-vial") expect(owner.hp).toBe(poisoned.hp + Math.round(characterBaseStats(owner).maxHp * 0.15));
+  else expect(owner.mp).toBeLessThan(mp);
+});
+
+test.each(["self", "enemy", "mixed"])("Vigil Cloth checks fully absorbed damage from %s", (source) => {
+  const { game, state, owner, enemy } = equipped("vigil-cloth");
+  state.combat = startCombat(state.currentRoomId, [enemy.id], game.ctx, false);
+  resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: "stunned", durationTurns: 2 }, owner, enemy, { log: [] });
+  if (source === "mixed") {
+    for (const caster of [enemy, owner]) {
+      resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: "bleeding", durationTurns: 2 }, caster, owner, { log: [] });
+    }
+  } else {
+    resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: "poisoned", durationTurns: 2 }, source === "enemy" ? enemy : owner, owner, { log: [] });
+  }
+  const hp = owner.hp;
+  owner.artifactShields = [{ artifactInstanceId: "fixture", amount: hp, originalAmount: hp }];
+  game.resolve();
+  expect(owner.hp).toBe(hp);
+  if (source === "self") expect(totalArtifactShield(owner)).toBeLessThan(hp);
+  else expect(totalArtifactShield(owner)).toBe(hp);
+});
+
+test("mixed Bleeding stacks trigger Eternal Vial once", () => {
+  const { game, state, owner, enemy } = equipped("eternal-vial");
+  state.combat = startCombat(state.currentRoomId, [enemy.id], game.ctx, false);
+  resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: "stunned", durationTurns: 2 }, owner, enemy, { log: [] });
+  owner.hp = Math.floor(owner.maxHp * 0.35);
+  for (const source of [enemy, owner]) {
+    resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: "bleeding", durationTurns: 2 }, source, owner, { log: [] });
+  }
+  expect(owner.activeStatusEffects.find(s => s.statusEffectId === "bleeding")?.stacks).toBe(2);
+  const control = structuredClone(owner);
+  tickDotEffects(control, { log: [] });
+  game.resolve();
+  expect(owner.hp).toBe(control.hp + Math.round(characterBaseStats(owner).maxHp * 0.15));
 });

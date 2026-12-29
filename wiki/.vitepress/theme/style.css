@@ -33,7 +33,7 @@
 .portrait img { width: 100%; filter: drop-shadow(0 10px 4px #090809); }
 .stats {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 1px;
   background: var(--vp-c-divider);
   margin-top: 24px;
@@ -45,6 +45,7 @@
 @media (max-width: 540px) {
   .stats { grid-template-columns: repeat(2, 1fr); }
   .stats div { padding: 10px 14px; }
+  .stats div:last-child { grid-column: 1 / -1; }
   .portrait { padding: 12px 2%; }
   .vp-doc h1 { font-size: 2.6rem; }
 }

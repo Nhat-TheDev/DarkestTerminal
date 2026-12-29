@@ -86,38 +86,8 @@ jobs:
         shell: bash
         run: bun build ./src/main.ts --compile --minify --define __DEV__=false --outfile "${{ matrix.outfile }}"
 
-      - name: Smoke test binary (macOS/Linux)
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          "${{ matrix.outfile }}" < /dev/null > smoke.log 2>&1 &
-          pid=$!
-          sleep 2
-          kill "$pid" 2>/dev/null || true
-          wait "$pid" 2>/dev/null || true
-          test -s smoke.log
-
-      - name: Smoke test binary (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $proc = Start-Process -FilePath "${{ matrix.outfile }}" -RedirectStandardOutput smoke.log -RedirectStandardError smoke-err.log -PassThru
-          $log = (Resolve-Path smoke.log).Path
-          $deadline = (Get-Date).AddSeconds(30)
-          do {
-            Start-Sleep -Milliseconds 500
-            # Get-Item can report a stale size of 0 while the process still has the file open.
-            $stream = [System.IO.File]::Open($log, "Open", "Read", "ReadWrite")
-            $size = $stream.Length
-            $stream.Dispose()
-          } while ($size -eq 0 -and -not $proc.HasExited -and (Get-Date) -lt $deadline)
-          $exitedEarly = $proc.HasExited
-          Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
-          $proc.WaitForExit()
-          if ((Get-Item $log).Length -eq 0) {
-            Get-Content smoke-err.log
-            throw "binary produced no output (exited on its own: $exitedEarly)"
-          }
+      - name: Smoke test binary
+        run: node .github/scripts/smoke-build.mjs "${{ matrix.outfile }}"
 
       - name: Upload binary artifact
         uses: actions/upload-artifact@v4

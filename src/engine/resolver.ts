@@ -586,7 +586,11 @@ function tickStatusOnce(actor: Actor, active: ActiveStatusEffect, ctx: ResolveCo
         for (const entry of contributions) noteDamageTaken(actor, entry.actorId, entry.hpLost);
         if (observation.outcome === "killed" && isMonster(actor)
           && contributions.length > 0 && contributions.every((entry) => entry.artifactInstanceId !== undefined)) actor.artifactTerminalDeath = true;
-        ctx.onArtifactObservation?.({ ...observation, periodicContributions: contributions });
+        // A fully absorbed tick still needs its sources for shield reactions.
+        const periodicContributions = observation.hpLost === 0 && observation.shieldAbsorbed && active.stackSources
+          ? active.stackSources.map(id => ({ actorId: id ?? undefined, hpLost: 0 }))
+          : contributions;
+        ctx.onArtifactObservation?.({ ...observation, periodicContributions });
       } : ctx.onArtifactObservation,
     });
     if (!trackedDamage && actor.hp < hpBefore) noteDamageTaken(actor, active.sourceId, hpBefore - actor.hp);

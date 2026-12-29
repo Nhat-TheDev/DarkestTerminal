@@ -329,6 +329,26 @@ describe("new skill mechanics", () => {
 });
 
 describe("queued action refund when it never executes", () => {
+  test("Frenzied cannot kill the last survivor after Burning kills the last enemy", () => {
+    const { ctx } = makeCtx();
+    ctx.party = ["knight", "bard", "rogue", "mage"].map(id => createCharacter(id, id, getClass(id), 25));
+    const knight = ctx.party[0]!;
+    const rat = spawnInto(ctx, "dungeon-rat");
+    const combat = startCombat("r1", [rat.id], ctx, false);
+    for (const ally of ctx.party.slice(1)) Object.assign(ally, { hp: 0, isAlive: false });
+    knight.hp = rat.hp = 1;
+    applyStatusEffectToActor(knight, "frenzied", 1, { log: [] });
+    applyStatusEffectToActor(rat, "burning", 2, { log: [] });
+    const frenzy = getStatusEffect("frenzied").selfHarmOnAct!;
+    let rolled = false;
+    ctx.rng.chance = chance => chance === frenzy.chance && (rolled = true);
+    expect(queueAction(combat, { kind: "character", id: knight.id }, "slash", [{ kind: "monster", id: rat.id }], ctx)).toBeNull();
+    resolveRound(combat, ctx);
+    expect(combat.outcome).toBe("victory");
+    expect(knight.hp).toBe(1);
+    expect(rolled).toBe(false);
+  });
+
   test("skill mp is never spent when the last monster dies to a faster ally before the caster's own turn comes up", () => {
     const { ctx } = makeCtx();
     const knight = ctx.party.find((p) => p.classId === "knight")!;
