@@ -653,29 +653,28 @@ describe("the range factor: a monster prefers targets that fight the way its att
   });
 
   test("a skill's own attackRange replaces the monster's; a skill without one follows the monster", () => {
-    /** Share of the fixture skill's casts that land on a ranged class, across many seeds. */
-    function rangedShare(skillOver: object): number {
-      let ranged = 0;
-      let total = 0;
-      withFixture([sk("fx-reach", skillOver)], { aiPattern: "tactical", attackRange: "melee", actionWeights: { boss: { "fx-reach": 100 } } }, () => {
-        for (let seed = 0; seed < 300; seed++) {
-          const { ctx } = makeCtx(seed);
-          const boss = spawnMonster("fixture-boss", 1, { tier: "boss" });
-          ctx.monsters.push(boss);
-          const combat = startCombat("r1", [boss.id], ctx, true);
-          runMonsterTurn({ kind: "monster", id: boss.id }, combat, ctx);
-          const line = combat.log.find((l) => l.text.includes("uses fx-reach on "));
-          const target = line && ctx.party.find((c) => line.text.includes(`on ${c.name}`));
-          if (!target) continue;
-          total++;
-          if (getClass(target.classId).attackRange === "ranged") ranged++;
-        }
+    const fixture = { aiPattern: "tactical", attackRange: "melee", actionWeights: { boss: { "fx-reach": 100 } } };
+    for (const attackRange of [undefined, "melee", "ranged"] as const) {
+      withFixture([sk("fx-reach", attackRange ? { attackRange } : {})], fixture, () => {
+        const { ctx, party } = makeCtx();
+        const mage = party.find((c) => c.classId === "mage")!;
+        const knight = party.find((c) => c.classId === "knight")!;
+        ctx.party = [mage, knight, ...party.filter((c) => c !== mage && c !== knight).slice(0, 2)];
+        const boss = spawnMonster("fixture-boss", 1, { tier: "boss" });
+        ctx.monsters.push(boss);
+        const combat = startCombat("r1", [boss.id], ctx, true);
+        // With the mage first, this draw selects it only for a ranged attack.
+        const melee = targetingWeight(boss, ctx.party, "melee");
+        const ranged = targetingWeight(boss, ctx.party, "ranged")(mage);
+        expect(ranged).toBeGreaterThan(melee(mage));
+        const roll = melee(mage) + Math.min(ranged - melee(mage), melee(knight)) / 2;
+        ctx.rng.next = () => roll;
+        runMonsterTurn({ kind: "monster", id: boss.id }, combat, ctx);
+        const cast = combat.log.find((l) => l.text.includes("uses fx-reach on "));
+        const expected = attackRange === "ranged" ? mage : knight;
+        expect(cast?.text).toContain(`on ${expected.name}`);
       });
-      return ranged / total;
     }
-    const followsMonster = rangedShare({});
-    expect(rangedShare({ attackRange: "melee" })).toBeCloseTo(followsMonster, 1);
-    expect(rangedShare({ attackRange: "ranged" })).toBeGreaterThan(followsMonster + 0.15);
   });
 
   test("an attackRange that is not melee or ranged is rejected on load", () => {

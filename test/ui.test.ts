@@ -1,7 +1,7 @@
 import { grantArtifact } from "../src/engine/party";
 import { chatFaith } from "../src/engine/survival";
-import { artifactFixtures, pinData } from "./helpers";
-import { describe, test, expect } from "bun:test";
+import { artifactFixtures, pickAnyAction, pinData } from "./helpers";
+import { describe, test, expect, onTestFinished } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { KeyEvent, RGBA, TextAttributes, type CapturedFrame, type StyledText } from "@opentui/core";
@@ -81,46 +81,51 @@ pinData(
   [getSummonCast("shadow-clone"), { maxActions: 2 }],
 );
 
+function prepareBossFinisher(game: Game) {
+  const room = getRoom(game.state.floor, game.state.currentRoomId);
+  room.type = "boss";
+  const boss = spawnMonster("skeleton-guard", 1, { tier: "boss" });
+  boss.hp = 1;
+  game.ctx.monsters.push(boss);
+  room.monsterIds = [boss.id];
+  room.cleared = false;
+  const combat = game.state.combat = startCombat(room.id, room.monsterIds, game.ctx, true);
+  // Leave the last command to the UI so the fight is still open when the screen mounts.
+  for (const actor of game.livingCharactersNeedingAction().slice(0, -1)) {
+    const action = pickAnyAction(game.ctx, combat, actor);
+    expect(game.queue(actor, action.skillId, action.targets)).toBeNull();
+  }
+}
+
 describe("headless UI smoke test", () => {
   test("a boss kill's pending artifact decision surfaces before the floor advances", async () => {
     const { renderer, mockInput, renderOnce } = await createTestRenderer({ width: 100, height: 40 });
+    onTestFinished(() => renderer.destroy());
     const game = new Game(7);
-    const room = getRoom(game.state.floor, game.state.currentRoomId);
-    room.type = "boss";
-    const boss = spawnMonster("skeleton-guard", 1, { tier: "boss" });
-    boss.hp = 1;
-    game.ctx.monsters.push(boss);
-    room.monsterIds = [boss.id];
-    room.cleared = false;
-    game.state.combat = startCombat(room.id, [boss.id], game.ctx, true);
-    const app = new App(renderer, game);
-    await renderOnce();
+    prepareBossFinisher(game);
+    const app = new App(renderer, game, { autoReveal: false });
 
     let guard = 0;
     while (app.debugUiState.kind !== "artifactDecision" && guard < 80) {
       guard++;
       if (app.debugUiState.kind === "roomReward" || app.debugUiState.kind === "skillDetail") mockInput.pressKey("RETURN");
       else mockInput.pressKey("1");
-      await renderOnce();
     }
+    await renderOnce();
     expect(app.debugUiState.kind).toBe("artifactDecision");
     expect(game.state.floor.depth).toBe(1); // the decision comes first
 
     mockInput.pressKey("1"); // Equip
-    await renderOnce();
     mockInput.pressKey("1"); // pick character 1
-    await renderOnce();
 
     expect(game.state.pendingArtifactDecision).toBeNull();
     expect(app.debugUiState.kind).toBe("memoryIntro");
     mockInput.pressKey("RETURN");
-    await renderOnce();
     expect(app.debugUiState.kind).toBe("campPrompt"); // after the decision, before the floor advances
     expect(game.state.floor.depth).toBe(1);
 
     mockInput.pressKey("RETURN"); // skip Camp
     await renderOnce();
-
     expect(game.state.floor.depth).toBe(2);
   }, 20000);
 
@@ -1794,20 +1799,14 @@ describe("memory screen", () => {
 
   async function bossWinInSlot(memoryUnlocked: boolean) {
     const { renderer, mockInput, renderOnce, captureCharFrame } = await createTestRenderer({ width: 100, height: 40 });
+    onTestFinished(() => renderer.destroy());
     const profile = loadProfile(SLOT);
     profile.unlockedAbilityIds = ["bloodletting"];
     profile.memoryUnlocked = memoryUnlocked;
     saveProfile(SLOT, profile);
     const game = new Game(7, undefined, undefined, undefined, false, SLOT);
-    const room = getRoom(game.state.floor, game.state.currentRoomId);
-    room.type = "boss";
-    const boss = spawnMonster("skeleton-guard", 1, { tier: "boss" });
-    boss.hp = 1;
-    game.ctx.monsters.push(boss);
-    room.monsterIds = [boss.id];
-    room.cleared = false;
-    game.state.combat = startCombat(room.id, [boss.id], game.ctx, true);
-    const app = new App(renderer, game);
+    prepareBossFinisher(game);
+    const app = new App(renderer, game, { autoReveal: false });
     await renderOnce();
     return { game, renderer, app, mockInput, renderOnce, captureCharFrame };
   }
@@ -1820,9 +1819,11 @@ describe("memory screen", () => {
         guard++;
         const kind = app.debugUiState.kind;
         // Unlocked by now, but not offered until the intro has introduced it.
-        if (kind === "roomReward") expect(captureCharFrame()).not.toContain("[m] Memory");
+        if (kind === "roomReward") {
+          await renderOnce();
+          expect(captureCharFrame()).not.toContain("[m] Memory");
+        }
         mockInput.pressKey(kind === "roomReward" || kind === "skillDetail" ? "RETURN" : "1");
-        await renderOnce();
       }
       expect(app.debugUiState.kind).toBe("memoryIntro");
       mockInput.pressKey("m");
