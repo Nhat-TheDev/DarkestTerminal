@@ -27,7 +27,7 @@ function openBarterOffers(game: Game): { itemId: string; index: number }[] {
   return (game.state.restRunner?.barterOffers ?? []).map((offer, index) => ({ itemId: offer.itemId, index, done: offer.done })).filter((offer) => !offer.done);
 }
 
-function describeBarterBuff(itemId: string): string {
+export function describeBarterBuff(itemId: string): string {
   const labels = { attack: t("ui.barterStatAttack"), defense: t("ui.barterStatDefense"), speed: t("ui.barterStatSpeed") };
   return barterBuffFor(itemId)
     .map((effect) => (effect.kind === "healOverTime" ? t("ui.barterRegen", { percent: effect.maxHpPercentPerTurn }) : t("ui.barterStat", { stat: labels[effect.stat], percent: effect.percent })))

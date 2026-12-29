@@ -1,4 +1,4 @@
-import heroes from "../sidebar.json";
+import sections from "../sidebar.json";
 import { defineConfig } from "vitepress";
 import { execFileSync } from "node:child_process";
 
@@ -10,8 +10,16 @@ export default defineConfig({
   themeConfig: {
     logo: { src: "/logo.svg", alt: "Darkest Terminal" },
     siteTitle: "Wiki",
-    search: { provider: "local" },
-    sidebar: [{ text: "Hero roster", link: "/" }, { text: "Skills and passives", link: "/skills" }, { text: "Heroes", items: heroes }],
+    search: {
+      provider: "local",
+      options: {
+        _render(source, env, md) {
+          const html = md.render(source.replace(/^::: details Spoilers[^\n]*\n[\s\S]*?^:::$/gm, ""), env);
+          return env.frontmatter?.search === false ? "" : html;
+        },
+      },
+    },
+    sidebar: [{ text: "Home", link: "/" }, { text: "Skills and passives", link: "/skills" }, ...sections],
     socialLinks: [{ icon: "github", link: "https://github.com/Nhat-TheDev/DarkestTerminal" }],
   },
   vite: {

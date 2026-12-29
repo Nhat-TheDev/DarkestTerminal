@@ -6,7 +6,7 @@ import type { GeneratorSpec } from "../types";
 const tuple = (value: number | readonly number[]): readonly number[] => (typeof value === "number" ? [value] : value);
 
 /** `30% owner maxHp + 25`, or just the flat part when nothing scales off the owner. */
-function formula({ base, percent, sourceStat }: SummonStatFormula): string {
+export function formula({ base, percent, sourceStat }: SummonStatFormula): string {
   const percents = tuple(percent);
   if (percents.every((value) => value === 0)) return formatNumber(base);
   const scaled = `${joinRanks(percents.map(formatNumber))}% owner ${sourceStat}`;
@@ -56,7 +56,7 @@ export const minionSkills: GeneratorSpec = {
   }),
 };
 
-function burst(onDeath: NonNullable<SummonCast["onDeath"]>): string {
+export function burst(onDeath: NonNullable<SummonCast["onDeath"]>): string {
   const damage = `damage ${joinRanks(tuple(onDeath.amount).map(formatNumber))} + ${joinRanks(tuple(onDeath.offenseMultiplierPercent).map(formatNumber))}% owner ${onDeath.sourceStat}`;
   if (!onDeath.statusEffectId) return damage;
   const chance = joinRanks(tuple(onDeath.statusEffectChance).map((rate) => formatNumber(rate * 100)));

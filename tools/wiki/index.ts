@@ -1,7 +1,6 @@
 import { readdirSync, unlinkSync } from "node:fs";
 import { CLASSES, getEffectiveSkill } from "../../src/data/classes";
 import { MAX_LEVEL } from "../../src/data/levelGrowth";
-import { getPersonality } from "../../src/data/personalities";
 import { statsForLevel } from "../../src/engine/party";
 import { formatPassiveEffect } from "../../src/ui/screens/characterInfo";
 import { describeEffects } from "../docs-sync/effects";
@@ -9,32 +8,13 @@ import { modifiers } from "../docs-sync/generators/classSkills";
 import { formatAbilityEffect, getAbility } from "../../src/data/abilities";
 import { renderBigTextStacked } from "../../src/ui/bigText";
 import { PALETTE } from "../../src/ui/theme";
-import { spriteForClass, type Sprite } from "../../src/ui/sprites";
+import { spriteForClass } from "../../src/ui/sprites";
 import type { CharacterClass } from "../../src/types";
 import { version } from "../../package.json";
-
-export function spriteSvg({ rows, palette }: Sprite): string {
-  const width = rows[0]?.length;
-  if (!width || rows.some(row => row.length !== width)) throw new Error("Invalid sprite dimensions");
-  // Each sprite pixel occupies one terminal cell, twice as tall as it is wide.
-  const cellHeight = 2;
-  const pixels = rows.flatMap((row, y) => [...row].map((key, x) => {
-    if (key === ".") return "";
-    const color = palette[key];
-    if (!color || !/^#[0-9a-f]{6}$/i.test(color)) throw new Error("Invalid sprite color: " + key);
-    return `<rect x="${x}" y="${y * cellHeight}" width="1" height="${cellHeight}" fill="${color}"/>`;
-  }));
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${rows.length * cellHeight}" shape-rendering="crispEdges">${pixels.join("")}</svg>`;
-}
-
-// Keep game text literal in both Markdown and Vue templates.
-function literal(value: string): string {
-  return value.replace(/[^a-zA-Z0-9 ,.!?'-]/gu, char => `&#${char.codePointAt(0)};`);
-}
-
-function label(value: string): string {
-  return literal(value.replace(/([a-z])([A-Z])/g, "$1 $2").replaceAll("-", " ").toLowerCase().replace(/^./, c => c.toUpperCase()));
-}
+import { growth, label, literal, spriteSvg } from "./format";
+import { effectLinks } from "./links";
+import { database, sections } from "./database";
+export { spriteSvg };
 
 function skillSection(skill: CharacterClass["skills"][number]): string {
   const tags = [label(skill.target), skill.slot === 0 && "Basic attack", skill.isUltimate && "Ultimate",
@@ -56,7 +36,9 @@ ${modifiers(skill).map(text => "- " + literal(text)).join("\n")}
 
 | Rank | Level | MP | Effects |
 | --- | --- | --- | --- |
-${rows.join("\n")}`;
+${rows.join("\n")}
+
+${effectLinks(skill.ranks?.flatMap(r => r.effects ?? []) ?? skill.effects ?? [], skill).replaceAll("](./", "](../database/")}`;
 }
 
 export function classPage(hero: CharacterClass): string {
@@ -108,7 +90,12 @@ ${passive.ranks.map(r => `| ${r.rank} | ${r.unlockLevel} | ${literal(formatPassi
 
 ## Stat growth
 
-Base values at skill unlocks and passive upgrades, before equipment and passive bonuses.
+Choose a level to see base values before equipment and passive bonuses. The table marks skill unlocks and passive upgrades.
+
+${growth("Level", ["HP", "MP", "Attack", "Defense", "Magic"], Array.from({ length: MAX_LEVEL }, (_, i) => {
+    const s = statsForLevel(hero, i + 1);
+    return [i + 1, s.maxHp, s.maxMp, s.attack, s.defense, s.magicPower];
+  }))}
 
 | Level | HP | MP | Attack | Defense | Magic |
 | --- | --- | --- | --- | --- | --- |
@@ -124,7 +111,7 @@ ${hero.recommendedAbilityIds.map(getAbility).map(ability => `### ${literal(abili
 ${literal(formatAbilityEffect(ability))}`).join("\n\n")}
 
 ::: details Personality
-**${label(hero.personalityId)}** · ${literal(getPersonality(hero.personalityId).lens)}
+[${label(hero.personalityId)}](../database/personalities.md#entry-${hero.personalityId})
 :::
 `;
   if (/\b(undefined|null|NaN|Infinity)\b|\[object Object\]/.test(page)) throw new Error("Invalid class data: " + hero.id);
@@ -154,7 +141,11 @@ aside: false
 
 <div class="edition">Darkest Terminal · v${version}</div>
 
-# Heroes
+# Darkest Terminal Wiki
+
+[Start your first run](./database/guide.md) · [Combat](./database/combat.md) · [Bestiary](./database/monsters.md) · [Items](./database/items.md) · [Artifacts](./database/artifacts.md)
+
+## Heroes {#heroes}
 
 Browse [skills and passives](./skills.md) or choose a hero to see their stats and abilities.
 
@@ -168,15 +159,23 @@ ${cards.join("\n")}
 | --- | --- | --- |
 ${h.skills.map(s => `| [${literal(s.name)}](./heroes/${h.id}.md#skill-${s.id}) | ${s.unlockLevel} | ${label(s.target)} |`).join("\n")}
 | [${literal(h.passiveSkill.name)}](./heroes/${h.id}.md#passive-skill) | ${h.passiveSkill.ranks[0]!.unlockLevel} | Passive |`).join("\n\n"));
+  database(files, heroes);
   return files;
 }
 
 if (import.meta.main) {
   const files = catalog(CLASSES);
-  const dir = "wiki/heroes";
-  for (const [name, content] of files) await Bun.write("wiki/" + name, content);
-  for (const name of readdirSync(dir)) {
-    if (/^[a-z0-9-]+\.(md|svg)$/.test(name) && !files.has("heroes/" + name)) unlinkSync(dir + "/" + name);
+  console.log(`Wiki · ${CLASSES.length} heroes · ${[...files.keys()].filter(p => p.endsWith(".md")).length} pages · links verified`);
+  for (const [path, body] of files) {
+    const count = body.match(/\{#entry-/g)?.length;
+    if (count) console.log(`${path} · ${count} entries`);
   }
-  await Bun.write("wiki/sidebar.json", JSON.stringify(CLASSES.map(h => ({ text: h.name, link: "/heroes/" + h.id }))));
+
+  for (const [name, content] of files) await Bun.write("wiki/" + name, content);
+  for (const dir of ["heroes", "database"]) {
+    for (const name of readdirSync("wiki/" + dir)) {
+      if (/^[a-z0-9-]+\.(md|svg)$/.test(name) && !files.has(dir + "/" + name)) unlinkSync("wiki/" + dir + "/" + name);
+    }
+  }
+  await Bun.write("wiki/sidebar.json", JSON.stringify([...sections, { text: "Heroes", collapsed: true, items: CLASSES.map(h => ({ text: h.name, link: "/heroes/" + h.id })) }]));
 }

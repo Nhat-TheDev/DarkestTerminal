@@ -41,7 +41,7 @@ hunger and fear alongside HP and MP, gear up on items and permanent
 Artifacts, spend the coin you loot on gambles and favors from strange
 wanderers, and see how far down you can get.
 
-Browse the [Darkest Terminal Wiki](https://nhat-thedev.github.io/DarkestTerminal/) to compare heroes, check skill ranks, and see when passives unlock.
+Browse the [Darkest Terminal Wiki](https://nhat-thedev.github.io/DarkestTerminal/) for a first-run guide, hero and monster stats, gear, and dungeon encounters.
 
 ![Title screen — the menu with Start and Continue](./docs/images/title-screen.svg)
 ![Battlefield in a guard fight — the party facing an Elite, with the header, party panel, monster list, and the log beside the battlefield](./docs/images/battlefield-combat.svg)
