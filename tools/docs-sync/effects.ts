@@ -110,8 +110,12 @@ export function describeEffect(ranks: readonly SkillEffect[], offenseStat: Offen
     case "throwDice":
       head = `every die in hand: ${amount()} + ${multiplier()}% ${offenseStat} each`;
       break;
-    default:
+    case "restoreMp":
+    case "summonMonster":
       head = `${first.kind}${first.amount === undefined ? "" : ` ${amount()}`}`;
+      break;
+    default:
+      throw new Error(`Unsupported effect: ${first.kind satisfies never}`);
   }
 
   const duration = first.kind === "applyStatusEffect" || first.kind === "placeFieldStatus" || first.kind === "overlayForm" ? (field("durationTurns", formatNumber) ?? "1") : undefined;
