@@ -640,6 +640,19 @@ describe("Zombie Knight contact", () => {
     return { ctx, knight, hero, combat, hit, tick, active };
   }
 
+  test("a ward cancels Grave Rot on a basic attack", () => {
+    const contactStatus = getArchetype("zombie-knight").contactStatus;
+    withFixture([], { contactStatus, actionWeights: { boss: { basicAttack: 100 } } }, () => {
+      const { ctx, turn } = bossFight();
+      ctx.rng.next = () => 0.1;
+      let wards = 0;
+      ctx.cancelHostileStatus = () => { wards++; return true; };
+      turn();
+      expect(wards).toBe(1);
+      expect(ctx.party.some(c => c.activeStatusEffects.some(s => s.statusEffectId === "grave-rot"))).toBe(false);
+    });
+  });
+
   test("attacking starts the timer, repeated contact never refreshes it, and Zombie costs one action", () => {
     const { ctx, hero, knight, hit, tick, active, combat } = encounter();
     const before = specialStatusSnapshot(hero);
@@ -669,8 +682,28 @@ describe("Zombie Knight contact", () => {
     tick();
     expect(hero.defense).toBe(100);
     expect(active("zombie")).toBeUndefined();
+    const immunity = getStatusEffect("zombie").onEnd!;
+    for (let remaining = immunity.durationTurns; remaining > 0; remaining--) {
+      expect(active(immunity.statusEffectId)?.turnsRemaining).toBe(remaining);
+      hit(true);
+      hit(false);
+      expect(active("grave-rot")).toBeUndefined();
+      tick();
+    }
+    expect(active(immunity.statusEffectId)).toBeUndefined();
     hit(true);
     expect(active("grave-rot")?.turnsRemaining).toBe(3);
+  });
+
+  test("cleansing Zombie grants protection against Grave Rot alone", () => {
+    const { hero, hit, active } = encounter();
+    applyStatusEffectToActor(hero, "zombie", 1, { log: [] });
+    resolveSkillEffect({ kind: "removeStatusEffect" }, hero, hero, { log: [] });
+    hit(true);
+    applyStatusEffectToActor(hero, "grave-rot", 1, { log: [] });
+    expect(active("grave-rot")).toBeUndefined();
+    applyStatusEffectToActor(hero, "blinded", 1, { log: [] });
+    expect(active("blinded")).toBeDefined();
   });
 
   test("cleansing before expiry restores attack without triggering Zombie", () => {
@@ -684,6 +717,8 @@ describe("Zombie Knight contact", () => {
     expect(active("zombie")).toBeUndefined();
     expect(active("grave-rot")).toBeUndefined();
     expect(hero.attack).toBe(100);
+    hit(false);
+    expect(active("grave-rot")).toBeDefined();
   });
 
   test("device blasts and other enemies cannot spread the infection", () => {
@@ -813,6 +848,12 @@ test("Measured Cut reads the challenged hero's role and leaves outsiders alone",
       cast();
       expect(affected()).toBe(false);
       hero.activeStatusEffects.push({ statusEffectId: "challenged", turnsRemaining: 3 });
+      const resistance = { statusEffectId: "absolved-iii", turnsRemaining: 2 };
+      hero.activeStatusEffects.push(resistance);
+      ctx.rng.next = () => 0.99;
+      cast();
+      expect(affected()).toBe(false);
+      hero.activeStatusEffects = hero.activeStatusEffects.filter(s => s !== resistance);
       cast();
       expect(affected()).toBe(true);
     }

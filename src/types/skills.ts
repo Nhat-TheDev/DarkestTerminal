@@ -375,9 +375,12 @@ export interface StatusEffectDefinition {
    * `"attacker"` answers only the monster whose hit triggered it; absent or `"allEnemies"` answers every targetable enemy.
    */
   counterAttack?: { animation?: string | null; maxCounters: number; amount: number; offenseMultiplierPercent: number; target?: "allEnemies" | "attacker" };
-  /** For a stackable status: the moment it reaches `maxStacks`, every stack goes and the bearer gets this status instead. */
   /** Applies only when the timer runs out, never on cleanse. */
   onTimeout?: { statusEffectId: Id; durationTurns: number };
+  /** Applies on both expiry and cleanse. */
+  onEnd?: { statusEffectId: Id; durationTurns: number };
+  blocksStatusId?: Id;
+  /** For a stackable status: the moment it reaches `maxStacks`, every stack goes and the bearer gets this status instead. */
   onMaxStacks?: { statusEffectId: Id; durationTurns: number };
   /** While the bearer carries this status, its basic attack (slot 0) becomes this strike instead. */
   basicAttackOverride?: {

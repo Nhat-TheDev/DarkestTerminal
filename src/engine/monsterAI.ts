@@ -325,7 +325,12 @@ function landBasicAttack(actor: Monster, target: Actor, offenseMultiplierPercent
   }
   combat.log.push({ text: t("combat.basicAttack", { actor: actor.name, target: target.name }), kind: "attack" });
   const absorbed = { total: 0 };
-  const damageDealt = resolveSkillEffect({ kind: "damage", amount: 0, offenseMultiplierPercent }, actor, target, { log: combat.log, floorDepth: ctx.floorDepth, party: ctx.party, ...ctx.monsterArtifactObservation, shareIncomingHit: planDamageShare(actor, [target], ctx.party, combat, ctx.rng).share, rollDamage: () => ctx.rng.next(), shieldAbsorbed: absorbed });
+  const damageDealt = resolveSkillEffect({ kind: "damage", amount: 0, offenseMultiplierPercent }, actor, target, {
+    log: combat.log, floorDepth: ctx.floorDepth, party: ctx.party, ...ctx.monsterArtifactObservation,
+    cancelHostileStatus: ctx.cancelHostileStatus && (hero => ctx.cancelHostileStatus!(hero, combat.log)),
+    shareIncomingHit: planDamageShare(actor, [target], ctx.party, combat, ctx.rng).share,
+    rollDamage: () => ctx.rng.next(), shieldAbsorbed: absorbed,
+  });
   if (damageDealt > 0 && isCharacter(target)) applyArtifactReflectDamage(target, actor, damageDealt - absorbed.total, combat.log);
   if (damageDealt > 0) applyMonsterHitFear(actor, target, combat, ctx);
   if (damageDealt > 0) onStruckByMonster(target, actor, combat, ctx);

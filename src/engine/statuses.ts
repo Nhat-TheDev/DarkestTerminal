@@ -7,7 +7,7 @@ import { t } from "../data/strings";
 import { BALANCE } from "../data/balanceConfig";
 import { getClass } from "../data/classes";
 import { shellAdjustedDamage } from "./monsterShell";
-import { type Actor, isCharacter, isSummon, isMonster, type ResolveContext, nameOf, noteDamageTaken } from "./actors";
+import { type Actor, isCharacter, isSummon, isMonster, isActorAlive, type ResolveContext, nameOf, noteDamageTaken } from "./actors";
 import { computeCombatStatDelta, statusDamageAfterDefense, raceMultiplierFor, outcome, damageReaction, scaledDelta } from "./damageMath";
 import { isHelpfulStatusEffect, statusRole } from "./statusRoles";
 
@@ -81,9 +81,10 @@ function modifyCombatStatEffects(def: StatusEffectDefinition, override: StatusMa
     .map((e) => (override ? { ...e, amount: override.amountByStat?.[e.combatStat!] ?? override.amount ?? e.amount, minPercent: override.minPercent ?? e.minPercent } : e));
 }
 
-/** Only a status that does nothing but damage the race fully resists; one with any role still lands. */
+/** A ward can block a named status. Racial immunity only blocks fully resisted damage with no other effect. */
 export function isImmuneToStatus(actor: Actor, def: StatusEffectDefinition, ignoreResistance = false): boolean {
   if (ignoreResistance || def.ignoreStatusResistance) return false;
+  if (actor.activeStatusEffects.some(s => getStatusEffect(s.statusEffectId).blocksStatusId === def.id)) return true;
   const resists = (type: DamageType) => raceMultiplierFor(actor, type) === 0;
   return (
     statusRole(def) === null &&
@@ -416,6 +417,9 @@ export function expireStatusEffect(actor: Actor, active: ActiveStatusEffect, ctx
     ...(ctx.removalVisuals ? outcome(actor, isHelpfulStatusEffect(def) ? "dispel" : "cleanse", undefined, ctx.animation) : {}),
     ...(statusRole(def) === "buff" ? { buffLostOf: isSummon(actor) ? actor.ownerId : actor.id, ...(isSummon(actor) ? { buffLostOfSummon: true as const } : {}) } : {}),
   });
+  if (def.onEnd && isActorAlive(actor)) {
+    applyStatusEffectToActor(actor, def.onEnd.statusEffectId, def.onEnd.durationTurns, { log: ctx.log });
+  }
 }
 
 /** Keeps a max-HP heal floor and scales only the flat amount and the caster's snapshotted MAG. */

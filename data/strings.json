@@ -774,6 +774,8 @@
   "item.effectBasicAttackOverride": "basic attack becomes {{name}} ({{amount}} + {{percent}}% {{stat}})",
   "item.effectBasicAttackUpgrade": "upgrade: {{amount}} + {{percent}}% {{stat}}; {{turns}}-turn cooldown; normal attack stays available",
   "item.effectBasicAttackNoRankTokens": "no guaranteed Gear on hit",
+  "item.effectBlocksStatus": "blocks {{status}}",
+  "item.effectOnEnd": "when it ends, gain {{status}} for {{turns}} {{turns|turn|turns}}",
   "item.effectOnTimeout": "if not cleansed, turns into {{status}} for {{turns}} {{turns|turn|turns}}",
   "item.effectOnMaxStacks": "at {{max}} {{max|stack|stacks}} turns into {{status}} for {{turns}} {{turns|turn|turns}}",
   "item.effectFearResist": "resists {{percent}}% of fear gained",

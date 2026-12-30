@@ -500,7 +500,13 @@ function castOnTarget(cast: Cast, target: Actor, randomOther = false): void {
     const onReaction = reactive ? authored.onReaction : undefined;
     const shifted = dieShiftedChance(authored, cast);
     const reacted = onReaction ? { ...shifted, chance: onReaction.chance ?? shifted.chance, rankWeights: onReaction.rankWeights ?? shifted.rankWeights } : shifted;
-    const effect = withAccuracyBonus(reacted, source, target, skill.fromItem === true, ctx);
+    let resolvedEffect = reacted;
+    if (reacted.kind === "applyStatusEffect" && reacted.statusByTargetRole) {
+      if (!isCharacter(target)) continue;
+      if (reacted.requiresTargetStatusId && !target.activeStatusEffects.some(s => s.statusEffectId === reacted.requiresTargetStatusId)) continue;
+      resolvedEffect = { ...reacted, statusEffectId: reacted.statusByTargetRole[effectiveCombatRole(target)] };
+    }
+    const effect = withAccuracyBonus(resolvedEffect, source, target, skill.fromItem === true, ctx);
     if (linkedStatus && !hitLanded) continue;
     if (extraChance !== undefined && (!hitLanded || casterFell(cast) || !ctx.rng.chance(extraChance))) { hitLanded = false; continue; }
     if (effect.kind === "damage") hitLanded = false;
@@ -552,14 +558,7 @@ function castOnTarget(cast: Cast, target: Actor, randomOther = false): void {
       const lifestealPercent = casterLowHp && skill.casterHpBelowBonus!.lifestealPercent ? (effect.lifestealPercent ?? 0) + skill.casterHpBelowBonus!.lifestealPercent : effect.lifestealPercent;
       rolledEffect = scaleDamageAndHeal({ ...effect, offenseMultiplierPercent: offense, lifestealPercent, damageRollFaces: undefined }, damageScale * dieDamageScale(effect.damageRollFaces, cast));
     }
-    if (effect.kind === "applyStatusEffect") {
-      let statusEffect = effect;
-      if (effect.statusByTargetRole) {
-        if (!isCharacter(target)) continue;
-        statusEffect = { ...effect, statusEffectId: effect.statusByTargetRole[effectiveCombatRole(target)] };
-      }
-      rolledEffect = rollCastStatus(statusEffect, source, ctx);
-    }
+    if (effect.kind === "applyStatusEffect") rolledEffect = rollCastStatus(effect, source, ctx);
     let totalSwings = 0;
     let evadedSwings = 0;
     const finalEffect = scaleDamageAndHeal(applyConditionalBonus(skill, skill.isUltimate ? scaleEffectForUltimate(rolledEffect, source) : rolledEffect, hasBonus), 1 + cast.powerPercent / 100);

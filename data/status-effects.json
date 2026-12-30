@@ -3564,6 +3564,18 @@
         "minPercent": -30
       }
     ],
-    "stuns": true
+    "stuns": true,
+    "onEnd": {
+      "statusEffectId": "grave-rot-immunity",
+      "durationTurns": 2
+    }
+  },
+  {
+    "id": "grave-rot-immunity",
+    "name": "Grave Rot Immunity",
+    "description": "The rot cannot take hold again yet.",
+    "perTurnEffects": [],
+    "blocksStatusId": "grave-rot",
+    "endsWithCombat": true
   }
 ]

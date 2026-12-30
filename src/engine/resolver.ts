@@ -14,7 +14,7 @@ import { breakShell, shellAdjustedDamage } from "./monsterShell";
 import { advanceBar, entryProtected } from "./monsterBars";
 import { type Actor, isCharacter, isSummon, isMonster, isPlayerSide, isActorAlive, type ResolveContext, clamp, nameOf, noteDamageTaken } from "./actors";
 import { artifactDirectDamageExposure, effectiveNormalHeal, damageMultiplierFor, damageTakenMultiplier, outsiderMultiplier, withPercentOfCurrent, getCombatStatValue, computeCombatStatDelta, offensiveStatFor, critRolled, critMultiplierOf, mitigatedOffense, statusDamageAfterDefense, raceMultiplierFor, outcome, damageReaction, placedOffense, harmfulStatusCount, lowHpHealBonusPercent, highFearHealBonusPercent, vulnerabilityMultiplier, healingReceivedMultiplier } from "./damageMath";
-import { SURVIVAL_STAT_LABEL, applyCombatStatDelta, openWounds, preserveRankTokens, applyStatusEffectToActor, removeStatusEffectFromActor, removeStatusStacks, expireStatusEffect, statusHealTick } from "./statuses";
+import { SURVIVAL_STAT_LABEL, applyCombatStatDelta, openWounds, preserveRankTokens, applyStatusEffectToActor, removeStatusEffectFromActor, removeStatusStacks, expireStatusEffect, isImmuneToStatus, statusHealTick } from "./statuses";
 import { isHelpfulStatusEffect, statusCategory } from "./statusRoles";
 
 export { type Actor, isCharacter, isSummon, isMonster, isPlayerSide, isActorAlive, type FearTier, getFearTier, getFearAccuracyPenalty, getFearDamagePenalty, rollLosesControl, type ResolveContext, noteDamageTaken } from "./actors";
@@ -40,6 +40,7 @@ function applyContactStatus(monster: Monster, hero: Character, ctx: ResolveConte
   const def = getStatusEffect(contact.statusEffectId);
   // Repeated hits must not replace the current turn snapshot or restart incubation.
   if (hero.activeStatusEffects.some(s => s.statusEffectId === def.id || s.statusEffectId === def.onTimeout?.statusEffectId)) return;
+  if (isImmuneToStatus(hero, def)) return;
   const resist = totalDebuffResistPercent(hero);
   if (resist > 0 && (resist >= 100 || (ctx.rollDamage && ctx.rollDamage() * 100 >= 100 - resist))) {
     ctx.log.push({ text: t("combat.debuffResisted", { target: hero.name, status: statusDisplayName(def) }), kind: "info" });
