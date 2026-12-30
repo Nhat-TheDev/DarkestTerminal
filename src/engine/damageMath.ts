@@ -1,3 +1,4 @@
+import { growthBonusForDepth } from "../data/levelGrowth";
 import { artifactWearerDirectDamageBonus } from "./artifactEffects";
 import type { SkillEffect, CombatStat, LogEntry, DamageType, Id, Character } from "../types";
 import { getArchetype } from "../data/monsters";
@@ -111,15 +112,19 @@ export function critMultiplierOf(effect: SkillEffect): number {
   return (effect.critMultiplierPercent ?? BALANCE.combat.defaultCritMultiplierPercent) / 100;
 }
 
-export function mitigatedOffense(off: number, def: number): number {
-  return off - off * (def / (BALANCE.combat.defenseMitigationX + def)) - def / BALANCE.combat.defenseMitigationY;
+export function mitigatedOffense(off: number, def: number, floorDepth = 1): number {
+  const { defenseGroundBase, maxDefenseReductionPercent, defenseMitigationY } = BALANCE.combat;
+  const ground = defenseGroundBase + growthBonusForDepth("defense", floorDepth);
+  const defense = Math.max(0, def);
+  const reduction = (maxDefenseReductionPercent / 100) * defense ** 2 / (defense ** 2 + ground ** 2);
+  return off * (1 - reduction) - defense / defenseMitigationY;
 }
 
 /** A monster's defense, at its tier's share, blunts damage a status deals it; anyone else takes it whole. */
-export function statusDamageAfterDefense(actor: Actor, amount: number, ignoreDefensePercent = 0): number {
+export function statusDamageAfterDefense(actor: Actor, amount: number, ignoreDefensePercent = 0, floorDepth = 1): number {
   if (!isMonster(actor)) return amount;
   const defense = actor.defense * (1 - ignoreDefensePercent / 100);
-  return mitigatedOffense(amount, (defense * BALANCE.combat.statusDamageDefensePercentByTier[actor.tier]) / 100);
+  return mitigatedOffense(amount, (defense * BALANCE.combat.statusDamageDefensePercentByTier[actor.tier]) / 100, floorDepth);
 }
 
 function statusPercentOfType(actor: Actor, field: "weakPercent" | "resistReductionPercent" | "damageTakenByTypePercent", damageType: DamageType): number {

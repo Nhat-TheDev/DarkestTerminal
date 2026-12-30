@@ -325,7 +325,12 @@ function landBasicAttack(actor: Monster, target: Actor, offenseMultiplierPercent
   }
   combat.log.push({ text: t("combat.basicAttack", { actor: actor.name, target: target.name }), kind: "attack" });
   const absorbed = { total: 0 };
-  const damageDealt = resolveSkillEffect({ kind: "damage", amount: 0, offenseMultiplierPercent }, actor, target, { log: combat.log, party: ctx.party, ...ctx.monsterArtifactObservation, shareIncomingHit: planDamageShare(actor, [target], ctx.party, combat, ctx.rng).share, rollDamage: () => ctx.rng.next(), shieldAbsorbed: absorbed });
+  const damageDealt = resolveSkillEffect({ kind: "damage", amount: 0, offenseMultiplierPercent }, actor, target, {
+    log: combat.log, floorDepth: ctx.floorDepth, party: ctx.party, ...ctx.monsterArtifactObservation,
+    cancelHostileStatus: ctx.cancelHostileStatus && (hero => ctx.cancelHostileStatus!(hero, combat.log)),
+    shareIncomingHit: planDamageShare(actor, [target], ctx.party, combat, ctx.rng).share,
+    rollDamage: () => ctx.rng.next(), shieldAbsorbed: absorbed,
+  });
   if (damageDealt > 0 && isCharacter(target)) applyArtifactReflectDamage(target, actor, damageDealt - absorbed.total, combat.log);
   if (damageDealt > 0) applyMonsterHitFear(actor, target, combat, ctx);
   if (damageDealt > 0) onStruckByMonster(target, actor, combat, ctx);
@@ -347,11 +352,30 @@ export function fillTelegraphMeter(actor: Monster, combat: CombatState, ctx: Eng
   applySkillEffects({ ...skill, target: "self", effects: skill.chargeEffects }, actor, [actor], combat, ctx, combat.log);
 }
 
+/** Use the same attack contribution for the actual release and the bot's preview. */
+export function sacrificeSkill(skill: SkillDefinition, count: number): SkillDefinition {
+  const tribute = skill.sacrificeSummonsAttackPercent;
+  if (!tribute || !count) return skill;
+  return { ...skill, effects: skill.effects?.map(e => e.kind === "damage"
+    ? { ...e, offenseMultiplierPercent: (e.offenseMultiplierPercent ?? 100) + count * tribute }
+    : e) };
+}
+
 /** Empties the meter and lands the telegraph: an area one on everyone alive, a single-target one on whoever normal targeting picks now. */
 function releaseTelegraph(skill: SkillDefinition, archetype: MonsterArchetype, actor: Monster, living: Targetable[], view: AiView, combat: CombatState, ctx: EngineContext): boolean {
   let targets = resolveMonsterSkillTargets(skill, archetype, actor, living, view, ctx.rng);
   if (skill.target === "singleEnemy" && !skill.cannotBeIntercepted && dealsDamage(skill)) targets = interceptAll(actor, targets, combat, ctx);
   if (dealsDamage(skill)) ctx.monsterActionStarted?.(targets, skill.target === "singleEnemy" && targets.length === 1);
+  const tribute = skill.sacrificeSummonsAttackPercent;
+  if (tribute) {
+    const soldiers = livingMonsterRefs(combat, ctx).map(ref => getActorByRef(ref, ctx) as Monster)
+      .filter(add => add.summonerId === actor.id);
+    for (const soldier of soldiers) {
+      soldier.hp = 0;
+      combat.log.push({ text: t("combat.monsterSacrifice", { actor: actor.name, summon: soldier.name }), kind: "death" });
+    }
+    skill = sacrificeSkill(skill, soldiers.length);
+  }
   actor.telegraphMeter = 0;
   combat.log.push({ text: t("combat.telegraphRelease", { actor: actor.name, skill: skill.name }), kind: "attack" });
   applySkillEffects(skill, actor, targets, combat, ctx, combat.log);
@@ -487,9 +511,12 @@ function takeMonsterTurn(actor: Monster, combat: CombatState, ctx: EngineContext
 
   if (actor.barEntryPending) {
     actor.barEntryPending = false;
-    actor.telegraphMeter = 0;
+    actor.telegraphMeter = archetype.bars![actor.barIndex ?? 0]!.startingMeter ?? 0;
     combat.log.push({ text: t("combat.monsterPhase", { actor: actor.name }), kind: "info" });
-    const onEnter = archetype.bars![actor.barIndex ?? 0]!.onEnterSkillId;
+    const bar = archetype.bars![actor.barIndex ?? 0]!;
+    // Older saves can have an entry pending without the immediate buff.
+    if (bar.protectedEntry === "buff" && actor.activeStatusEffects.some(s => s.statusEffectId === bar.expireOnExitStatusId)) return false;
+    const onEnter = bar.onEnterSkillId;
     if (onEnter !== undefined) return useMonsterSkill(getMonsterSkill(onEnter), archetype, actor, living, view, combat, ctx);
   }
 
@@ -502,7 +529,9 @@ function takeMonsterTurn(actor: Monster, combat: CombatState, ctx: EngineContext
   if (phase !== undefined) {
     actor.enteredPhaseIndexes = [...(actor.enteredPhaseIndexes ?? []), phase];
     combat.log.push({ text: t("combat.monsterPhase", { actor: actor.name }), kind: "info" });
-    const onEnter = archetype.phases![phase]!.onEnterSkillId;
+    const { onEnterSkillId: onEnter, fillMeterOnEntry } = archetype.phases![phase]!;
+    // The release check has passed, leaving the party a turn to respond.
+    if (fillMeterOnEntry && telegraph) actor.telegraphMeter = telegraph.meterLength;
     if (onEnter !== undefined) return useMonsterSkill(getMonsterSkill(onEnter), archetype, actor, living, view, combat, ctx);
   }
 
@@ -527,7 +556,7 @@ function takeMonsterTurn(actor: Monster, combat: CombatState, ctx: EngineContext
     combat.log.push({ text: t("combat.confusedAttack", { actor: actor.name }), kind: "info" });
     noteBasicAttack(combat, actor, victim);
     combat.log.push({ text: t("combat.basicAttack", { actor: actor.name, target: victim.name }), kind: "attack" });
-    resolveSkillEffect({ kind: "damage", amount: 0 }, actor, victim, { log: combat.log, party: ctx.party, rollDamage: () => ctx.rng.next() });
+    resolveSkillEffect({ kind: "damage", amount: 0 }, actor, victim, { log: combat.log, floorDepth: ctx.floorDepth, party: ctx.party, rollDamage: () => ctx.rng.next() });
     return true;
   }
   const target = interceptTarget(actor, pickTargets(null, archetype, actor, living, view, ctx.rng)[0]!, [], combat, ctx);

@@ -88,7 +88,8 @@ interface BalanceConfig {
     basicAttackMpPercent: number;
     magicBasicAttackMpPercent: number;
     statusLastsFightFromTurns: number;
-    defenseMitigationX: number;
+    defenseGroundBase: number;
+    maxDefenseReductionPercent: number;
     defenseMitigationY: number;
     defensiveLowHpSkillChance: number;
     /** The most living monsters one summoner can have summoned at once. */
@@ -321,6 +322,7 @@ interface BalanceConfig {
     priceByTier: Partial<Record<ItemTier, { single: number; lot: number }>>;
   };
   barter: {
+    defenseBonusBase: number;
     offerCount: number;
     inventoryMaxWeight: number;
     inventoryHalfSaturation: number;
@@ -411,6 +413,20 @@ export function resistanceConfigError(config: ResistanceConfig): string | null {
   if (config.minPercent > 0 || config.maxPercent < 0) return "combat.resistance needs minPercent <= 0 <= maxPercent";
   if (config.maxPercent > 100) return "combat.resistance.maxPercent must not exceed 100";
   return null;
+}
+
+export function defenseConfigError(config: Pick<typeof BALANCE.combat, "defenseGroundBase" | "maxDefenseReductionPercent" | "defenseMitigationY">): string | null {
+  for (const key of ["defenseGroundBase", "defenseMitigationY"] as const) {
+    if (!Number.isFinite(config[key]) || config[key] <= 0) return `combat.${key} must be positive`;
+  }
+  const cap = config.maxDefenseReductionPercent;
+  return Number.isFinite(cap) && cap >= 0 && cap <= 100 ? null : "combat.maxDefenseReductionPercent must be between 0 and 100";
+}
+
+const defenseError = defenseConfigError(BALANCE.combat);
+if (defenseError) throw new Error(`balance-config ${defenseError}`);
+if (!Number.isFinite(BALANCE.barter.defenseBonusBase) || BALANCE.barter.defenseBonusBase < 0) {
+  throw new Error("balance-config barter.defenseBonusBase must be nonnegative");
 }
 
 const resistanceError = resistanceConfigError(BALANCE.combat.resistance);

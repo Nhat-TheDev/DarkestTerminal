@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test";
+import { getStatusEffect } from "../src/data/statusEffects";
 import { BALANCE } from "../src/data/balanceConfig";
 import { MONSTER_ARCHETYPES, getArchetype, getBossTelegraph, getMonsterSkill } from "../src/data/monsters";
 import type { SkillDefinition, SkillEffect } from "../src/types";
@@ -20,7 +21,14 @@ function mechanicsOf(skillIds: string[]): Set<string> {
   for (const id of skillIds) {
     const s = getMonsterSkill(id);
     const add = (e: SkillEffect) => {
-      if (e.kind === "applyStatusEffect") [e.statusEffectId!, ...(e.alsoApplyStatusEffectIds ?? [])].forEach((sid) => out.add(statusMechanism(s, e, sid)));
+      if (e.kind === "applyStatusEffect") {
+        if (e.statusByTargetRole) out.add("roleCounter");
+        for (const sid of [e.statusEffectId, ...Object.values(e.statusByTargetRole ?? {}), ...(e.alsoApplyStatusEffectIds ?? [])]) {
+          if (!sid) continue;
+          out.add(statusMechanism(s, e, sid));
+          if (getStatusEffect(sid).detonation) out.add("delayedBlast");
+        }
+      }
       if (e.kind === "summonMonster") out.add("summonMonster");
       if (e.kind === "modifyStat" && e.stat === "fear") out.add("fear");
       if (e.kind === "removeStatusEffect") out.add("removeStatus");
@@ -31,6 +39,7 @@ function mechanicsOf(skillIds: string[]): Set<string> {
       if (e.scalesWithStatusStacks) out.add("stackScaling");
     };
     [...(s.effects ?? []), ...(s.chargeEffects ?? [])].forEach(add);
+    if (s.sacrificeSummonsAttackPercent) out.add("sacrifice");
     if (s.executeBonus) out.add("executeBonus");
   }
   return out;
@@ -52,6 +61,19 @@ describe("elite/boss kits", () => {
     const cocooned = cocoon.effects!.find((e) => e.statusEffectId === "cocooned")!;
     expect(statusMechanism(cocoon, cocooned, "cocooned")).toContain("requires:webbed");
   });
+  test("signature mechanics and phase refills stay with their intended bosses", () => {
+    const owners = (key: string) => GUARDS.filter(a => mechanicsOf(a.skillIds).has(key)).map(a => a.id);
+    expect(owners("roleCounter")).toEqual(["dark-knight"]);
+    expect(owners("delayedBlast")).toEqual(["dragon"]);
+    expect(owners("sacrifice")).toEqual(["lich"]);
+    expect(GUARDS.filter(a => a.phases?.some(p => p.fillMeterOnEntry)).map(a => a.id).sort())
+      .toEqual(["dark-knight", "vampire-lord", "zombie-knight"]);
+    for (const a of GUARDS) {
+      for (const id of a.skillIds) {
+        expect(getMonsterSkill(id).effects?.some(e => e.kind === "damage" && (e.requiresTargetStatusId || e.requiresTargetControl)), id).toBeFalsy();
+      }
+    }
+  });
   test("no mechanism appears in more than 2 archetypes (summonMonster allow-listed)", () => {
     const users = new Map<string, string[]>();
     for (const a of GUARDS) for (const m of mechanicsOf(a.skillIds)) users.set(m, [...(users.get(m) ?? []), a.id]);
@@ -68,7 +90,7 @@ describe("elite/boss kits", () => {
     }
   });
   test("a telegraph aimed by a status tag is aimed only at the tagged", () => {
-    const byArchetype = { lich: "marked", "dark-knight": "challenged" } as const;
+    const byArchetype = { "dark-knight": "challenged" } as const;
     for (const [archetypeId, tag] of Object.entries(byArchetype)) {
       const skill = getMonsterSkill(getBossTelegraph(getArchetype(archetypeId))!.skillId);
       expect(skill.aiCondition?.targetHasStatusId).toBe(tag);
@@ -134,10 +156,10 @@ describe("elite/boss kits", () => {
       "zombie-knight": 5,
       "vampire-lord": 4,
       "dark-knight": 3,
-      lich: 5,
+      lich: 4,
       "ancient-golem": 5,
       dragon: 4,
-      "the-founder": 4,
+      "the-founder": 3,
     });
   });
   test("Orc Chieftain's phase summon always has room under the cap", () => {

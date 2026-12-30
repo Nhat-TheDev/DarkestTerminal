@@ -113,9 +113,9 @@ describe("stun resistance", () => {
 });
 
 describe("bossHp", () => {
-  const hpAt = (bossHp: object | undefined, depth: number, tier: MonsterTier) => {
+  const hpAt = (bossHp: object | undefined, depth: number, tier: MonsterTier, bossGrowthExponent = 1) => {
     let hp = 0;
-    withFixture([idle], { actionWeights: { elite: { "fx-idle": 1 }, boss: { "fx-idle": 1 } }, minFloor: 20, bossTelegraph: undefined, bossHp }, () => {
+    withFixture([idle], { actionWeights: { elite: { "fx-idle": 1 }, boss: { "fx-idle": 1 } }, minFloor: 20, bossTelegraph: undefined, bossHp, bossGrowthExponent }, () => {
       hp = spawnMonster("fixture-boss", depth, { tier }).maxHp;
     });
     return hp;
@@ -126,6 +126,13 @@ describe("bossHp", () => {
     expect(hpAt(bossHp, 20, "boss") / hpAt(undefined, 20, "boss")).toBeCloseTo(1.5, 1);
     expect(hpAt(bossHp, 70, "boss") / hpAt(undefined, 70, "boss")).toBeCloseTo(2, 1);
     expect(hpAt(bossHp, 70, "elite")).toBe(hpAt(undefined, 70, "elite"));
+  });
+
+  test("quadratic growth reaches a quarter of the gain halfway and stops at the checkpoint", () => {
+    const curve = { percent: 100, percentPerTenFloors: 10 };
+    for (const [depth, ratio] of [[20, 1], [60, 1.2], [100, 1.8], [115, 1.8]] as const) {
+      expect(hpAt(curve, depth, "boss", 2) / hpAt(undefined, depth, "boss")).toBeCloseTo(ratio, 1);
+    }
   });
 
   test("a percent of 0 fails at load", () => {

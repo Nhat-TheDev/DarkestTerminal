@@ -1165,7 +1165,7 @@
       "boss": {
         "basicAttack": 25,
         "hold-the-line": 40,
-        "shield-bash": 50,
+        "shield-bash": 65,
         "riposte-stance": 35
       }
     },
@@ -1192,15 +1192,6 @@
             "basicAttack": 5,
             "hold-the-line": 80
           }
-        },
-        {
-          "if": {
-            "targetHasStatusId": "singled-out"
-          },
-          "weights": {
-            "basicAttack": 5,
-            "shield-bash": 75
-          }
         }
       ]
     },
@@ -1220,9 +1211,14 @@
       "meterLength": 5
     },
     "bossHp": {
-      "percent": 112,
-      "percentPerTenFloors": -3.3
-    }
+      "percent": 148,
+      "percentPerTenFloors": 45
+    },
+    "bossAttack": {
+      "percent": 165,
+      "percentPerTenFloors": 28
+    },
+    "bossGrowthExponent": 2.35
   },
   {
     "id": "giant-spider",
@@ -1326,9 +1322,14 @@
       "meterLength": 4
     },
     "bossHp": {
-      "percent": 215,
-      "percentPerTenFloors": 26
-    }
+      "percent": 232,
+      "percentPerTenFloors": 78
+    },
+    "bossAttack": {
+      "percent": 100,
+      "percentPerTenFloors": 12
+    },
+    "bossGrowthExponent": 1.35
   },
   {
     "id": "dragon",
@@ -1433,7 +1434,7 @@
       "meterLength": 4
     },
     "bossHp": {
-      "percent": 97
+      "percent": 175
     }
   },
   {
@@ -1443,7 +1444,7 @@
       "abbr": "ZKN",
       "color": "#5a7a3a"
     },
-    "description": "Green flesh shows through the gaps in its helmet; something inside scrapes at each step. The armour fits badly now. It works through the guard positions in order, correctly, one into the next, and has never found the end of the sequence.",
+    "description": "The knight's blade carries the rot. So does the blood that spatters your hands when you strike it. Cleanse the infection before your joints lock.",
     "baseHp": 115,
     "baseAttack": 25,
     "baseDefense": 14,
@@ -1471,14 +1472,14 @@
         "diseased-blade": 40,
         "guard-position": 40,
         "undying": 100,
-        "grave-cleaver": 10
+        "grave-cleaver": 30
       }
     },
     "weightRules": {
       "boss": [
         {
           "if": {
-            "targetHasStatusId": "enfeebled"
+            "targetHasStatusId": "grave-rot"
           },
           "weights": {
             "basicAttack": 5,
@@ -1503,7 +1504,7 @@
         "weightRules": [
           {
             "if": {
-              "targetHasStatusId": "enfeebled"
+              "targetHasStatusId": "grave-rot"
             },
             "weights": {
               "basicAttack": 5,
@@ -1512,7 +1513,8 @@
               "diseased-blade": 10
             }
           }
-        ]
+        ],
+        "fillMeterOnEntry": true
       }
     ],
     "roles": [
@@ -1530,8 +1532,17 @@
       "meterLength": 5
     },
     "bossHp": {
-      "percent": 140,
-      "percentPerTenFloors": -3
+      "percent": 225,
+      "percentPerTenFloors": 57
+    },
+    "bossAttack": {
+      "percent": 122,
+      "percentPerTenFloors": 24
+    },
+    "bossGrowthExponent": 1.7,
+    "contactStatus": {
+      "statusEffectId": "grave-rot",
+      "durationTurns": 3
     }
   },
   {
@@ -1566,9 +1577,9 @@
         "measured-cut": 65
       },
       "boss": {
-        "basicAttack": 20,
+        "basicAttack": 35,
         "salute": 100,
-        "measured-cut": 60,
+        "measured-cut": 70,
         "parry-stance": 10,
         "dread-presence": 10
       }
@@ -1618,7 +1629,8 @@
             }
           }
         ],
-        "onEnterSkillId": "second-salute"
+        "onEnterSkillId": "second-salute",
+        "fillMeterOnEntry": true
       }
     ],
     "bossTelegraph": {
@@ -1626,8 +1638,12 @@
       "meterLength": 3
     },
     "bossHp": {
-      "percent": 260,
-      "percentPerTenFloors": 25
+      "percent": 475,
+      "percentPerTenFloors": 320
+    },
+    "bossAttack": {
+      "percent": 160,
+      "percentPerTenFloors": 78
     }
   },
   {
@@ -1663,7 +1679,7 @@
       "boss": {
         "basicAttack": 20,
         "skullsplitter": 45,
-        "call-the-warband": 60,
+        "call-the-warband": 85,
         "war-cry": 15,
         "rout": 45
       }
@@ -1717,8 +1733,12 @@
       }
     ],
     "bossHp": {
-      "percent": 81,
-      "percentPerTenFloors": 4
+      "percent": 119,
+      "percentPerTenFloors": 25
+    },
+    "bossAttack": {
+      "percent": 100,
+      "percentPerTenFloors": 10
     }
   },
   {
@@ -1753,7 +1773,7 @@
       "boss": {
         "basicAttack": 15,
         "crimson-talon": 40,
-        "drink": 25,
+        "drink": 35,
         "bat-swarm": 15
       }
     },
@@ -1811,7 +1831,8 @@
               "bat-swarm": 5
             }
           }
-        ]
+        ],
+        "fillMeterOnEntry": true
       }
     ],
     "bossTelegraph": {
@@ -1819,8 +1840,12 @@
       "meterLength": 4
     },
     "bossHp": {
-      "percent": 235,
-      "percentPerTenFloors": 17
+      "percent": 283,
+      "percentPerTenFloors": 162
+    },
+    "bossAttack": {
+      "percent": 105,
+      "percentPerTenFloors": 24
     }
   },
   {
@@ -1884,8 +1909,12 @@
     "minFloor": 70,
     "targeting": "random",
     "bossHp": {
-      "percent": 200,
-      "percentPerTenFloors": 1.5
+      "percent": 215,
+      "percentPerTenFloors": 112
+    },
+    "bossAttack": {
+      "percent": 125,
+      "percentPerTenFloors": 26
     }
   },
   {
@@ -1919,7 +1948,7 @@
       },
       "boss": {
         "basicAttack": 15,
-        "stoneshear": 45,
+        "stoneshear": 55,
         "tremor": 30
       }
     },
@@ -1957,8 +1986,12 @@
       "meterLength": 5
     },
     "bossHp": {
-      "percent": 108,
-      "percentPerTenFloors": -2
+      "percent": 268,
+      "percentPerTenFloors": 72
+    },
+    "bossAttack": {
+      "percent": 170,
+      "percentPerTenFloors": 25
     }
   },
   {
@@ -1968,7 +2001,7 @@
       "abbr": "LCH",
       "color": "#7aa88a"
     },
-    "description": "The air is cold enough to ache in the teeth. The room is arranged before you reach it: where the cold sits, where the light does not go, where there is nothing to put your back against. It had the time, and it expected you.",
+    "description": "A necromancer king on a throne of packed earth. His crown has two empty sockets. Each time a soldier rises, a light comes on in one of them.",
     "baseHp": 85,
     "baseAttack": 42,
     "baseDefense": 6,
@@ -1993,11 +2026,11 @@
         "raise-the-dead": 30
       },
       "boss": {
-        "basicAttack": 20,
-        "withering-touch": 35,
-        "raise-the-dead": 25,
-        "ledger-mark": 15,
-        "grave-communion": 100
+        "basicAttack": 25,
+        "withering-touch": 20,
+        "raise-the-dead": 55,
+        "ledger-mark": 40,
+        "grave-communion": 65
       }
     },
     "weightRules": {
@@ -2013,11 +2046,13 @@
         },
         {
           "if": {
-            "targetHasStatusId": "marked"
+            "alliesFewerThan": 1
           },
           "weights": {
-            "basicAttack": 10,
-            "ledger-mark": 5
+            "basicAttack": 0,
+            "withering-touch": 0,
+            "raise-the-dead": 95,
+            "ledger-mark": 65
           }
         }
       ]
@@ -2034,11 +2069,11 @@
         "tier": "boss",
         "hpBelowPercent": 50,
         "weights": {
-          "basicAttack": 20,
-          "withering-touch": 35,
-          "raise-the-dead": 40,
-          "ledger-mark": 15,
-          "grave-communion": 100
+          "basicAttack": 25,
+          "withering-touch": 20,
+          "raise-the-dead": 65,
+          "ledger-mark": 45,
+          "grave-communion": 65
         },
         "weightRules": [
           {
@@ -2052,11 +2087,13 @@
           },
           {
             "if": {
-              "targetHasStatusId": "marked"
+              "alliesFewerThan": 1
             },
             "weights": {
-              "basicAttack": 10,
-              "ledger-mark": 5
+              "basicAttack": 0,
+              "withering-touch": 0,
+              "raise-the-dead": 95,
+              "ledger-mark": 65
             }
           }
         ],
@@ -2065,11 +2102,15 @@
     ],
     "bossTelegraph": {
       "skillId": "name-struck-out",
-      "meterLength": 5
+      "meterLength": 4
     },
     "bossHp": {
-      "percent": 208,
-      "percentPerTenFloors": -4
+      "percent": 525,
+      "percentPerTenFloors": 165
+    },
+    "bossAttack": {
+      "percent": 150,
+      "percentPerTenFloors": 22
     }
   },
   {
@@ -2114,14 +2155,15 @@
     "subRace": "rotting",
     "bossTelegraph": {
       "skillId": "everything-you-asked-for",
-      "meterLength": 4
+      "meterLength": 3
     },
     "bars": [
       {
-        "hpMultiplier": 0.4
+        "hpMultiplier": 0.3,
+        "startingMeter": 1
       },
       {
-        "hpMultiplier": 0.35,
+        "hpMultiplier": 0.3,
         "weights": {
           "basicAttack": 15,
           "paid-in-full": 25,
@@ -2129,13 +2171,15 @@
           "whats-left-listening": 25
         },
         "onEnterSkillId": "hung-lower",
+        "protectedEntry": "buff",
         "bossTelegraph": {
           "skillId": "ask-properly",
-          "meterLength": 4
-        }
+          "meterLength": 3
+        },
+        "expireOnExitStatusId": "knitting-iv"
       },
       {
-        "hpMultiplier": 0.25,
+        "hpMultiplier": 0.4,
         "weights": {
           "basicAttack": 15,
           "paid-in-full": 20,
@@ -2143,14 +2187,17 @@
           "whats-left-listening": 40
         },
         "onEnterSkillId": "the-last-of-it",
+        "protectedEntry": "action",
         "bossTelegraph": {
           "skillId": "the-answer",
-          "meterLength": 5
-        }
+          "meterLength": 3
+        },
+        "attackBonusPercent": 80,
+        "startingMeter": 3
       }
     ],
     "bossHp": {
-      "percent": 100
+      "percent": 350
     }
   }
 ]

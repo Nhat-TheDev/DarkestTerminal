@@ -23,11 +23,13 @@ export const monsterSkills: GeneratorSpec = {
     columns: ["Skill id", "Name", "Target", "Effects", "Used by"],
     rows: monsters.skills.map((skill) => {
       const users = monsters.archetypes.filter((archetype) => archetype.skillIds.includes(skill.id)).map((archetype) => `${archetype.name} (${archetype.aiPattern})`);
+      const effects = describeEffects([skill.effects ?? []], skill.isMagic ? "MAG" : "ATK");
+      if (skill.sacrificeSummonsAttackPercent) effects.push(`+${skill.sacrificeSummonsAttackPercent}% ATK per sacrificed summon`);
       return [
         `\`${skill.id}\``,
         skill.name,
         skill.target,
-        describeEffects([skill.effects ?? []], skill.isMagic ? "MAG" : "ATK").join("; ") || "—",
+        effects.join("; ") || "—",
         users.length === 0 ? "—" : users.join(", "),
       ];
     }),

@@ -14,7 +14,7 @@ import { propBoundsError } from "../../src/ui/backdrop";
 import { DIVIDER_WIDTH } from "../../src/ui/layout";
 import type { EventDefinition } from "../../src/types";
 import { previewScene, type PreviewOptions } from "./backdropPreview";
-import { targetingConfigError, type TargetingConfig } from "../../src/data/balanceConfig";
+import { defenseConfigError, targetingConfigError, type TargetingConfig } from "../../src/data/balanceConfig";
 import { NESTED_BALANCE_SECTIONS, nestedBalanceError } from "./balanceCheck";
 import { ARTIFACT_ANIMATION_KINDS, validateAnimationReferences, validateReactionReferences, validateReactionAnimation, type CombatFxConfig } from "../../src/data/combatFx";
 import { editSkillEffectAnimation, editCombatFxPreset, isCombatFxEffect, mergeCombatFxDraft, mergeCombatFxEffect, previewCombatFx, type CombatFxPlayback } from "./combatFxPreview";
@@ -120,7 +120,7 @@ function applyNestedNumericPatch(target: Record<string, unknown>, patch: Record<
 const CLASS_BASE_FIELDS = ["baseAttack", "baseDefense", "baseMaxHp", "baseMaxMp", "baseMagicPower", "baseAggro", "baseSpeed", "baseAccuracy"] as const;
 const CLASS_GROWTH_FIELDS = ["attack", "defense", "maxHp", "maxMp", "magicPower", "speed", "accuracy"] as const;
 const MONSTER_BASE_FIELDS = ["baseHp", "baseAttack", "baseDefense", "baseSpeed", "baseAccuracy", "expReward"] as const;
-const BALANCE_COMBAT_FIELDS = ["defenseMitigationX", "defenseMitigationY", "defensiveLowHpSkillChance"] as const;
+const BALANCE_COMBAT_FIELDS = ["defenseGroundBase", "maxDefenseReductionPercent", "defenseMitigationY", "defensiveLowHpSkillChance"] as const;
 const BALANCE_SURVIVAL_FIELDS = [
   "initialFear", "initialSatiety", "satietyDrainCombat", "satietyDrainEvent", "exhaustedThreshold",
   "exhaustedStatMultiplier", "dyingThreshold", "dyingDamagePerRound", "dyingDamageMaxHpFraction", "campSatietyRestore",
@@ -723,6 +723,7 @@ Bun.serve({
         sourceMaxHp: sourceMaxHpRaw !== null && sourceMaxHpRaw !== "" ? Number(sourceMaxHpRaw) : undefined,
         sourceAccuracy: sourceAccuracyRaw !== null && sourceAccuracyRaw !== "" ? Number(sourceAccuracyRaw) : undefined,
         targetDefense,
+        floorDepth: Number(url.searchParams.get("floorDepth") ?? 1),
         targetSpeed: targetSpeedRaw !== null && targetSpeedRaw !== "" ? Number(targetSpeedRaw) : undefined,
         targetMaxHp: targetMaxHpRaw !== null && targetMaxHpRaw !== "" ? Number(targetMaxHpRaw) : undefined,
         fearTier,
@@ -741,6 +742,7 @@ Bun.serve({
         return badRequest("Body is not valid JSON.");
       }
       const result = computeDamage({
+        floorDepth: Number(body.floorDepth ?? 1),
         offense: Number(body.offense),
         defense: Number(body.defense),
         amount: Number(body.amount),
@@ -892,6 +894,10 @@ Bun.serve({
           if (typeof patch !== "object" || patch === null) return badRequest(`${key} must be an object.`);
           const err = applyNumericPatch(balance[key] as Record<string, unknown>, patch as Record<string, unknown>, allowed);
           if (err) return badRequest(err);
+        }
+        if (body.combat !== undefined) {
+          const error = defenseConfigError(balance.combat as Parameters<typeof defenseConfigError>[0]);
+          if (error) return badRequest(error);
         }
         if (body.survival !== undefined) {
           const survival = balance.survival as Record<string, number>;

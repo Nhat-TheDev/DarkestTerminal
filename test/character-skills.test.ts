@@ -15,7 +15,7 @@ import { spawnMonster } from "../src/data/monsters";
 import { getRace } from "../src/data/monsterRaces";
 
 pinData(
-  [BALANCE.combat, { defenseMitigationX: 60, fearAccuracyPenaltyByTier: { 1: 0.1 }, resistance: { maxPercent: 100 } }],
+  [BALANCE.combat, { fearAccuracyPenaltyByTier: { 1: 0.1 }, resistance: { maxPercent: 100 } }],
   [BALANCE.floorGeneration, { eventRoomWeight: 0.25 }],
   [getSkill("interpose"), { ranks: { 0: { effects: { 0: { durationTurns: 2 } } } } }],
   [getSkill("prayer"), { cooldownTurns: 2, ranks: { 0: { effects: { 1: { durationTurns: 2 } } } } }],

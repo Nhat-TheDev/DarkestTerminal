@@ -26,10 +26,10 @@ async function boot(game: Game, height = 45) {
   return { app, frame: setup.captureCharFrame, press, escape };
 }
 
-function gameInFight(seed: number, archetypeIds: string[]): Game {
+function gameInFight(seed: number, archetypeIds: string[], tier: "normal" | "boss" = "normal"): Game {
   const game = new Game(seed);
   const room = getRoom(game.state.floor, game.state.currentRoomId);
-  const monsters = archetypeIds.map((id) => spawnMonster(id, 1));
+  const monsters = archetypeIds.map((id) => spawnMonster(id, 1, { tier }));
   game.ctx.monsters.push(...monsters);
   room.type = "combat";
   room.monsterIds = monsters.map((m) => m.id);
@@ -87,6 +87,15 @@ describe("floor map viewer", () => {
 });
 
 describe("monster viewer", () => {
+  test("the Zombie Knight warns about contagion, incubation and the lost turn", async () => {
+    const { frame, press } = await boot(gameInFight(3, ["zombie-knight"], "boss"));
+    await press("v");
+    const main = panelOf(frame(), t("ui.panelMain"));
+    expect(main).toContain("Grave Rot");
+    expect(main).toContain("Zombie for 1 turn");
+    expect(main).toContain("30%");
+  });
+
   test("live status details show the saved Hourkeeper exposure magnitude", async () => {
     const game = gameInFight(3, ["dungeon-rat"]);
     game.ctx.monsters.at(-1)!.activeStatusEffects.push({ statusEffectId: "hourkeepers-opening", turnsRemaining: 2,

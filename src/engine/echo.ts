@@ -38,7 +38,7 @@ export function resolveEchoes(source: Character, skill: SkillDefinition, draw: E
         { kind: "damage", amount: 0, ignoreDefensePercent: echo.ignoreDefensePercent },
         clone,
         target,
-        { log, party: ctx.party, isCrit: false, ignoreFearDamagePenalty: true, offensiveStatOverride: (draw.damage * percent) / 100, nativeSummonMultiplier: ctx.artifactSummonMultiplier?.(source.id) }
+        { log, floorDepth: ctx.floorDepth, party: ctx.party, isCrit: false, ignoreFearDamagePenalty: true, offensiveStatOverride: (draw.damage * percent) / 100, nativeSummonMultiplier: ctx.artifactSummonMultiplier?.(source.id) }
       );
     }
     applyEchoStatuses(clone, skill, statuses, echo.statusChanceScalePercent, target, ctx, log);

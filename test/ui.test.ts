@@ -14,7 +14,7 @@ import { ABILITIES } from "../src/data/abilities";
 import { loadProfile, saveProfile } from "../src/engine/profile";
 import type { Character, SkillDefinition, SkillEffect } from "../src/types";
 import { getActorByRef, startCombat } from "../src/engine/combat";
-import { spawnMonster, getArchetype, MONSTER_ARCHETYPES } from "../src/data/monsters";
+import { getMonsterSkill, spawnMonster, getArchetype, MONSTER_ARCHETYPES } from "../src/data/monsters";
 import { applyStatusEffectToActor, resolveSkillEffect } from "../src/engine/resolver";
 import { wearOverlay, wearShape } from "../src/engine/forms";
 import { getRoom, enterRoom } from "../src/engine/dungeon";
@@ -28,7 +28,7 @@ import { renderFloorMap } from "../src/ui/floorMap";
 import { CLASSES } from "../src/data/classes";
 import { TORCH_SPRITES, TEMPLE_SPRITES } from "../src/ui/sprites";
 import { EVENTS } from "../src/data/events";
-import { renderMain as renderCombat, skillEffectLine, skillMechanicLines } from "../src/ui/screens/combat";
+import { renderMain as renderCombat, MONSTER_TARGET_SUFFIX, skillEffectLine, skillMechanicLines } from "../src/ui/screens/combat";
 import { BALANCE } from "../src/data/balanceConfig";
 import * as runnerScreen from "../src/ui/screens/runner";
 import * as gatekeeperScreen from "../src/ui/screens/gatekeeper";
@@ -1047,6 +1047,14 @@ describe("item lists", () => {
   });
 });
 
+test("monster details show the Duel counters and the price of leaving summons alive", () => {
+  const cut = getMonsterSkill("measured-cut");
+  const line = skillEffectLine(cut.effects![1]!, cut, MONSTER_TARGET_SUFFIX);
+  for (const name of ["Blinded", "Silenced", "Breached", "Challenged"]) expect(line).toContain(name);
+  const release = getMonsterSkill("name-struck-out");
+  expect(skillMechanicLines(release).join(" ")).toContain(`+${release.sacrificeSummonsAttackPercent}% ATK`);
+});
+
 describe("skillEffectLine: damage/heal scaling description shows the effect's real offenseMultiplierPercent", () => {
   test("a damage effect below 100% shows its own percent, not a hardcoded 100%", () => {
     const skill = getSkill("volley-shot");
@@ -1615,7 +1623,7 @@ describe("layout", () => {
     const { captureCharFrame, renderer } = await openBossFight("the-founder", "boss", 2);
     const frame = captureCharFrame();
     expect(frame).toContain("Phase 1/3");
-    expect(frame).toContain("◆◆◇◇");
+    expect(frame).toContain("◆◆◇");
     renderer.destroy();
   });
 
@@ -1641,7 +1649,7 @@ describe("layout", () => {
     const frame = setup.captureCharFrame();
     expect(frame).toContain("Phase 2/3");
     expect(frame).toContain(`${founder.hp}/${founder.maxHp}`);
-    expect(frame).toContain("◆◇◇◇");
+    expect(frame).toContain("◆◇◇");
     setup.renderer.destroy();
   });
 

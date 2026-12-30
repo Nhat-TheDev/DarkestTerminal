@@ -83,11 +83,13 @@ function monsterPage(m: MonsterArchetype, files: Map<string, string>): string {
     const series = rows.length > 1 ? growth("Floor", labels, rows) : "";
     const samples = rows.length <= 3 ? rows : [rows[0]!, rows[Math.floor(rows.length / 2)]!, rows.at(-1)!];
     const phases = m.phases?.filter(p => p.tier === tier).map(p =>
-      `Below ${p.hpBelowPercent}% HP the attack pattern changes.` + (p.onEnterSkillId ? " Opens with " + skill(p.onEnterSkillId) + "." : ""));
+      `Below ${p.hpBelowPercent}% HP the attack pattern changes.` + (p.fillMeterOnEntry ? " The telegraph meter fills." : "") + (p.onEnterSkillId ? " Opens with " + skill(p.onEnterSkillId) + "." : ""));
     const bars = tier === "boss" ? (m.bars ?? [{ hpMultiplier: 1 }]).map((bar, i) => {
       const tell = getBossTelegraph(m, i);
-      return join([`**Bar ${i + 1}** · HP × ${bar.hpMultiplier}`, bar.onEnterSkillId && "On entry · " + skill(bar.onEnterSkillId),
-        tell && `Telegraph · ${skill(tell.skillId)} · Meter length ${tell.meterLength}`]);
+      return join([`**Bar ${i + 1}** · HP × ${bar.hpMultiplier}`, bar.onEnterSkillId && (bar.protectedEntry === "buff" ? "Immediately · " : "On entry · ") + skill(bar.onEnterSkillId),
+        bar.protectedEntry && "Cannot fall below 1 HP until the opening action.",
+        bar.attackBonusPercent !== undefined && `Attack +${bar.attackBonusPercent}%`,
+        tell && `Telegraph · ${skill(tell.skillId)} · Starting meter ${bar.startingMeter ?? 0}/${tell.meterLength}`]);
     }) : [];
     const actions = ["Basic attack", ...Array.from(tierSkills(m, tier), skill)];
     const body = join([actions.join(" · "), `![${label(tier)}](./${asset})`, series, table(["Floor", ...labels], samples), ...phases ?? [], ...bars]);

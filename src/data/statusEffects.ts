@@ -44,6 +44,15 @@ export function validateStatusEffect(def: StatusEffectDefinition): void {
     const blast = def.shield.onAbsorb;
     if (blast && ![blast.amount, blast.offenseMultiplierPercent].every((n) => Number.isFinite(n) && n >= 0)) throw new Error(`${where} shield blast needs non-negative damage and scaling`);
   }
+  if (def.blocksStatusId) getStatusEffect(def.blocksStatusId);
+  for (const key of ["onTimeout", "onEnd"] as const) {
+    const next = def[key];
+    if (!next) continue;
+    getStatusEffect(next.statusEffectId);
+    if (next.statusEffectId === def.id || !Number.isInteger(next.durationTurns) || next.durationTurns < 1) {
+      throw new Error(`${where} needs a different ${key} status and positive duration`);
+    }
+  }
   if (def.critChancePercent !== undefined && !Number.isFinite(def.critChancePercent)) throw new Error(`${where} critChancePercent must be a finite number (has ${def.critChancePercent})`);
   if (def.stepTrigger && !(def.stepTrigger.chance >= 0 && def.stepTrigger.chance <= 1)) {
     throw new Error(`${where} needs a stepTrigger "chance" between 0 and 1 (has ${def.stepTrigger.chance})`);
@@ -198,6 +207,9 @@ export function statusMechanicsParts(def: StatusEffectDefinition, magnitude?: St
   if (def.counterAttack) {
     parts.push(t(def.counterAttack.target === "attacker" ? "item.effectCounterAttackAttacker" : "item.effectCounterAttack", { amount: def.counterAttack.amount, percent: def.counterAttack.offenseMultiplierPercent, max: def.counterAttack.maxCounters }));
   }
+  if (def.blocksStatusId) parts.push(t("item.effectBlocksStatus", { status: statusDisplayName(getStatusEffect(def.blocksStatusId)) }));
+  if (def.onEnd) parts.push(t("item.effectOnEnd", { status: statusDisplayName(getStatusEffect(def.onEnd.statusEffectId)), turns: def.onEnd.durationTurns }));
+  if (def.onTimeout) parts.push(t("item.effectOnTimeout", { status: statusDisplayName(getStatusEffect(def.onTimeout.statusEffectId)), turns: def.onTimeout.durationTurns }));
   if (def.onMaxStacks) parts.push(t("item.effectOnMaxStacks", { max: def.maxStacks ?? 1, status: getStatusEffect(def.onMaxStacks.statusEffectId).name, turns: def.onMaxStacks.durationTurns }));
   if (def.basicAttackOverride) {
     const o = def.basicAttackOverride;

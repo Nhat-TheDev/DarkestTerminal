@@ -282,6 +282,8 @@ export interface SkillDefinition {
   attackRange?: AttackRange;
   /** Monster skills only: a charge turn that locks its target(s), then releases on the monster's next unstunned turn. */
   telegraph?: boolean;
+  /** Attack percentage points added to a telegraph for each living summon it consumes. */
+  sacrificeSummonsAttackPercent?: number;
   /** Monster skills only: before the skill lands, each living, unstunned ally of the caster strikes one of its targets for this share of its own attack. */
   alliesStrikeFirst?: { offenseMultiplierPercent: number };
   /** Monster skills only, on a `singleEnemy` skill: each living ally of the caster adds one more distinct target. */
@@ -373,6 +375,11 @@ export interface StatusEffectDefinition {
    * `"attacker"` answers only the monster whose hit triggered it; absent or `"allEnemies"` answers every targetable enemy.
    */
   counterAttack?: { animation?: string | null; maxCounters: number; amount: number; offenseMultiplierPercent: number; target?: "allEnemies" | "attacker" };
+  /** Applies only when the timer runs out, never on cleanse. */
+  onTimeout?: { statusEffectId: Id; durationTurns: number };
+  /** Applies on both expiry and cleanse. */
+  onEnd?: { statusEffectId: Id; durationTurns: number };
+  blocksStatusId?: Id;
   /** For a stackable status: the moment it reaches `maxStacks`, every stack goes and the bearer gets this status instead. */
   onMaxStacks?: { statusEffectId: Id; durationTurns: number };
   /** While the bearer carries this status, its basic attack (slot 0) becomes this strike instead. */

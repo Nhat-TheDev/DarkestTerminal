@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { getArtifact } from "../src/data/artifacts";
 import { BALANCE } from "../src/data/balanceConfig";
 import { createArtifactInstance } from "../src/engine/artifactInstances";
@@ -37,11 +37,18 @@ pinData(
   [getSkill("sword-judgment"), { ranks: { 0: { effects: { 0: { amount: 40, offenseMultiplierPercent: 115 } } } } }],
   [getClass("mage").passiveSkill, { ranks: { 0: { durationTurns: 2 } } }],
   [getSkill("prayer"), { ranks: { 0: { effects: { 0: { amount: -14 } } } } }],
-  [getMonsterSkill("claw-rake"), { effects: { 0: { amount: 14, offenseMultiplierPercent: 65 } } }],
-  [getStatusEffect("riposte"), { reflectDamagePercent: 40, debuffsAttackerOnHit: undefined }],
+  [getStatusEffect("riposte"), { reflectDamagePercent: 40 }],
   [getStatusEffect("sanctified"), { perTurnEffects: { 0: { amount: 7, offenseMultiplierPercent: 40 } } }],
   [getSummonCast("summon-goblin"), { maxActions: 3 }],
 );
+
+// Exercise per-swing artifact triggers with a two-swing fixture.
+const rake = getMonsterSkill("claw-rake");
+const originalEffects = rake.effects;
+beforeAll(() => {
+  rake.effects = [{ kind: "damage", amount: 14, offenseMultiplierPercent: 65, hitCountRange: { min: 1, max: 2 }, animation: "claw" }];
+});
+afterAll(() => { rake.effects = originalEffects; });
 
 const PARTY = ["knight", "mage", "rogue", "acolyte"];
 

@@ -243,14 +243,13 @@ The reference files contain ordered results and an action digest, plus global fi
 run without filters.
 
 `bun run curve --check` runs every guard with the default options and exits non-zero when a rule in
-`findCurveIssues` (`tools/curve/bench.ts`) fails: a guard whose whole win-rate interval sits below
-`MIN_GUARD_WIN_RATE`, a final boss won more than `FOUNDER_WIN_RATE_SLACK` more often than the hardest guard, or a
-boss taking more than `BOSS_HP_LOST_TOLERANCE` less of the party's HP than its elite on the floors
-just before it. A boss whose whole interval sits further than `BOSS_WIN_RATE.tolerance`
-from the target for its floor (`bossWinRateAt`, a straight line from the first boss floor to the final boss) is a warning
-(`findCurveWarnings`), printed as `WARN curve:` and listed in the pull request comment, never a
-failure. A move from the base branch is reported, not failed: whether it is
-intended is the reviewer's call. The `curve` job of `.github/workflows/random-play.yml` runs the check
+`findCurveIssues` (`tools/curve/bench.ts`) fails. Elites require a 95% interval reaching 25%. Regular bosses use their floor target minus
+15 percentage points, bounded between 2% and 25%. The target falls from 85% on floor 5 to 10%
+on floor 100 and stays there until the Founder. The full checkpoint pool must average 7–13%
+party wins and the Founder must stay below 5%. A boss must also cost at least as much HP as
+its preceding elite within `BOSS_HP_LOST_TOLERANCE`. Intervals entirely outside the target
+by more than ten percentage points trigger warnings.
+A move from the base branch is reported, not failed: whether it is intended is the reviewer's call. The `curve` job of `.github/workflows/random-play.yml` runs the check
 on eligible pull requests and on every push to `main` or a `release/**` branch, and keeps `curve.json`
 and `report.html` as the `guard-curve` artifact for 90 days. For same-repository PRs,
 `curve-base` looks up the exact base SHA's push artifact while `curve` measures the head.
@@ -1290,7 +1289,7 @@ src/
     paths.ts                # save-directory/file path resolution
     interception.ts         # interceptTarget: the `interceptsForSource`, Watchful and clone redirects of a monster's single-target hit
     protection.ts           # weakestAlly, damage sharing and wound grace (protection passives)
-    monsterBars.ts          # a boss that fights in HP bars: barsOf, advanceBar (next bar at full HP, empty meter)
+    monsterBars.ts          # a boss that fights in HP bars: barsOf, advanceBar (next bar at full HP, meter set on entry)
     devMode.ts              # DEV_MODE, false only in the release binary (`__DEV__` defined by bun run build)
     profile.ts               # run/profile-level stats tracked across saves
   ui/theme.ts          # color palette + StyledText helpers (chips, HP/fear-based coloring)

@@ -1256,7 +1256,7 @@ describe("a save taken mid-fight keeps a guard-room monster's state", () => {
       const saved = save.monsters.find((m) => m.id === boss.id) as typeof boss & { charging?: unknown };
       saved.charging = { skillId: "name-struck-out", targetIds: [] };
       const loaded = gameFromSave(save, "slot1").ctx.monsters.find((m) => m.id === boss.id)! as typeof boss & { charging?: unknown };
-      expect(loaded.telegraphMeter).toBe(5);
+      expect(loaded.telegraphMeter).toBe(getArchetype(boss.archetypeId).bossTelegraph!.meterLength);
       expect(loaded.charging).toBeUndefined();
     });
   });

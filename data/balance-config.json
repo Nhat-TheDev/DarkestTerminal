@@ -3,8 +3,9 @@
     "basicAttackMpPercent": 1,
     "magicBasicAttackMpPercent": 2,
     "statusLastsFightFromTurns": 99,
-    "defenseMitigationX": 60,
-    "defenseMitigationY": 10,
+    "defenseGroundBase": 10,
+    "maxDefenseReductionPercent": 60,
+    "defenseMitigationY": 20,
     "defensiveLowHpSkillChance": 0.7,
     "maxSummonedMonsters": 2,
     "defaultCritMultiplierPercent": 150,
@@ -426,6 +427,7 @@
     }
   },
   "barter": {
+    "defenseBonusBase": 60,
     "offerCount": 2,
     "inventoryMaxWeight": 5,
     "inventoryHalfSaturation": 5,

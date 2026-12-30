@@ -24,7 +24,7 @@ pinData(
   [getMonsterSkill("water-regeneration"), { aiCondition: { selfHpBelowPercent: 60 }, cooldownTurns: 2, effects: { 0: { maxHpPercent: 20 } } }],
   [getMonsterSkill("web-spit"), { effects: { 0: { amount: 13 }, 1: { chance: 0.5, durationTurns: 2 } } }],
   [getMonsterSkill("guard-stance"), { effects: { 0: { durationTurns: 2 } } }],
-  [getMonsterSkill("diseased-blade"), { effects: { 0: { offenseMultiplierPercent: 170 }, 1: { durationTurns: 2 } } }],
+  [getMonsterSkill("diseased-blade"), { effects: { 0: { offenseMultiplierPercent: 170 } } }],
   [getArchetype("zombie-knight"), { baseAttack: 25 }],
 );
 
@@ -103,8 +103,8 @@ describe("elite/boss skill kit", () => {
     const [named, other] = ctx.party;
     named!.maxHp = named!.hp = 100000;
     applySkillEffects({ ...getMonsterSkill("diseased-blade"), alwaysHits: true }, boss, [named!], combat, ctx, combat.log);
-    expect(named!.activeStatusEffects.map((s) => s.statusEffectId)).toContain("enfeebled");
-    expect(other!.activeStatusEffects.map((s) => s.statusEffectId)).not.toContain("enfeebled");
+    expect(named!.activeStatusEffects.map((s) => s.statusEffectId)).toContain("grave-rot");
+    expect(other!.activeStatusEffects.map((s) => s.statusEffectId)).not.toContain("grave-rot");
   });
 
   test("every monster skill log line derives from the skill's own target, not from which weight key rolled it", () => {
@@ -156,11 +156,10 @@ describe("elite/boss skill kit", () => {
       const { ctx } = makeCtx(seed);
       const monster = spawnMonster("the-founder", 1, { tier: "boss" });
       ctx.monsters.push(monster);
-      monster.defense = 25; // the 15-strong test party would otherwise end the fight before the second bar
+      monster.hp = 1; // Reach the second bar while both weighted skills can still be observed.
+      for (const hero of ctx.party) hero.hp = hero.maxHp = 10000;
       const combat = startCombat("r1", [monster.id], ctx, false);
       for (let round = 0; round < 6 && seen.size < 2; round++) {
-        // Execute runs on its own cycle outside the weighted pool; hold it off.
-        monster.skillCooldowns = { "everything-you-asked-for": 99 };
         queueTrivialActions(ctx, combat);
         resolveRound(combat, ctx);
         if (combat.log.some((l) => l.text.includes("Paid In Full"))) seen.add("strike");

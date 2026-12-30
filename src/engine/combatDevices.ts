@@ -46,7 +46,7 @@ function blastTarget(source: Actor, target: Actor, hit: { amount: number; offens
     attackVisual: blast.animation !== undefined ? blast.animation : getDamageAttackVisual(blast.damageType ?? (blast.isMagic ? "magic" : "physical")),
     offensiveStatOverride: blast.offense,
     bonusDamagePercent: blast.potencyPercent === undefined ? undefined : blast.potencyPercent - 100,
-    party: ctx.party, rollDamage: () => ctx.rng.next(),
+    floorDepth: ctx.floorDepth, party: ctx.party, rollDamage: () => ctx.rng.next(),
     noReflect: true,
   });
 }

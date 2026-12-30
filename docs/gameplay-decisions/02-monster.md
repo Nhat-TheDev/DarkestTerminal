@@ -284,35 +284,35 @@ Every monster skill in `data/monster-skills.json`, with the archetypes that carr
 | `bone-breaker` | Bone Breaker | singleEnemy | damage 14 + 100% ATK; status weakened (2 turns, 50% chance) | Orc Brute (aggressive) |
 | `maul` | Maul | singleEnemy | damage 13 + 100% ATK; status bleeding (3 turns, 50% chance) | Cave Bear (aggressive) |
 | `hold-the-line` | Hold the Line | self | status held-ground (3 turns) | Skeleton Guard (defensive) |
-| `shield-bash` | Shield Bash | singleEnemy | damage 17 + 141% ATK; damage 19 + 114% ATK (requiresTargetStatusId singled-out); status enfeebled (2 turns, 50% chance) | Skeleton Guard (defensive) |
+| `shield-bash` | Shield Bash | singleEnemy | damage 17 + 170% ATK; status blinded (2 turns, 50% chance) | Skeleton Guard (defensive) |
 | `riposte-stance` | Riposte Stance | self | status riposte (2 turns) | Skeleton Guard (defensive) |
 | `overhead-cut` | Overhead Cut | singleEnemy | damage 69 + 280% ATK (ignores 40% defense); status weakened (2 turns) | Skeleton Guard (defensive) |
 | `web-barrage` | Web Barrage | singleEnemy | damage 10 + 40% ATK; status webbed (3 turns, 90% chance) | Giant Spider (aggressive) |
-| `venom-bite` | Venom Bite | singleEnemy | damage 28 + 118% ATK; damage 63 + 118% ATK (requiresTargetControl true); status poisoned-iii (4 turns) | Giant Spider (aggressive) |
+| `venom-bite` | Venom Bite | singleEnemy | damage 28 + 170% ATK; status poisoned-iii (4 turns); status silenced (2 turns, requiresTargetControl true) | Giant Spider (aggressive) |
 | `cocoon` | Cocoon | singleEnemy | damage 71 + 280% ATK; status cocooned (2 turns, requiresTargetStatusId webbed); status poisoned-iii (3 turns) | Giant Spider (aggressive) |
-| `feed` | Feed | singleEnemy | damage 30 + 118% ATK; damage 63 + 118% ATK (requiresTargetControl true) | Giant Spider (aggressive) |
+| `feed` | Feed | singleEnemy | damage 30 + 170% ATK; status hollow-bite (3 turns, requiresTargetStatusId webbed) | Giant Spider (aggressive) |
 | `into-the-rafters` | Into the Rafters | self | status airborne (1 turn) | Giant Spider (aggressive) |
-| `claw-rake` | Claw Rake | singleEnemy | damage 13 + 62% ATK (1–2 hits); damage 13 + 62% ATK (requiresTargetStatusId burning) | Dragon (aggressive) |
+| `claw-rake` | Claw Rake | singleEnemy | damage 13 + 102% ATK; status live-coal (2 turns, requiresTargetStatusId burning) | Dragon (aggressive) |
 | `dragon-fire-breath` | Fire Breath | allEnemies | damage 10 + 55% ATK; status burning (2 turns, 50% chance) | Dragon (aggressive) |
 | `brand` | Brand | singleEnemy | damage 12 + 110% ATK; status burning-vulnerable (3 turns) | Dragon (aggressive) |
 | `inferno` | Inferno | allEnemies | status flammable (2 turns, requiresTargetStatusId burning); damage 10 + 195% ATK (fire); status burning (2 turns) | Dragon (aggressive) |
 | `old-fire-wakes` | Old Fire Wakes | self | status empower (99 turns) | Dragon (aggressive) |
-| `diseased-blade` | Diseased Blade | singleEnemy | damage 81 + 170% ATK; status enfeebled (2 turns) | Zombie Knight (defensive) |
+| `diseased-blade` | Diseased Blade | singleEnemy | damage 81 + 170% ATK | Zombie Knight (defensive) |
 | `guard-position` | Guard Position | self | status guard-ii (2 turns) | Zombie Knight (defensive) |
 | `undying` | Undying | self | status knitting-iii (3 turns) | Zombie Knight (defensive) |
 | `rotting-embrace` | Rotting Embrace | singleEnemy | damage 98 + 280% ATK; status agony (3 turns) | Zombie Knight (defensive) |
 | `salute` | Salute | singleEnemy | status challenged (4 turns); fear 8; status duel (4 turns, target self) | Dark Knight (defensive) |
-| `measured-cut` | Measured Cut | singleEnemy | damage 49 + 110% ATK; damage 49 + 110% ATK (requiresTargetStatusId challenged) | Dark Knight (defensive) |
+| `measured-cut` | Measured Cut | singleEnemy | damage 49 + 170% ATK; status by role: attack blinded / magic silenced / guard breached (2 turns, requiresTargetStatusId challenged) | Dark Knight (defensive) |
 | `parry-stance` | Parry Stance | self | status closed-guard (2 turns, target self) | Dark Knight (defensive) |
 | `dread-presence` | Dread Presence | allEnemies | fear 6 | Dark Knight (defensive) |
 | `abyssal-judgment` | Abyssal Judgment | singleEnemy | damage 138 + 280% ATK; status stunned (1 turn) | Dark Knight (defensive) |
-| `second-salute` | Second Salute | singleEnemy | status challenged (4 turns); fear 8; status duel (4 turns, target self) | Dark Knight (defensive) |
+| `second-salute` | Second Salute | singleEnemy | damage 0 + 100% ATK; status challenged (4 turns); fear 8; status duel (4 turns, target self) | Dark Knight (defensive) |
 | `skullsplitter` | Skullsplitter | singleEnemy | damage 28 + 120% ATK (+25% per living ally) | Orc Chieftain (aggressive) |
 | `call-the-warband` | Call the Warband | self | summonMonster (monsterArchetypeId goblin, count 2) | Orc Chieftain (aggressive) |
 | `war-cry` | War Cry | allAllies | status rallied-ii (2 turns) | Orc Chieftain (aggressive) |
 | `rout` | Rout | singleEnemy | damage 16 + 90% ATK; status weakened (2 turns) | Orc Chieftain (aggressive) |
 | `gets-up` | Gets Up | self | status bloodrage (99 turns); summonMonster (monsterArchetypeId orc-brute, count 1) | Orc Chieftain (aggressive) |
-| `crimson-talon` | Crimson Talon | singleEnemy | damage 21 + 94% ATK; status bleeding (4 turns); damage 21 + 94% ATK; status bleeding (4 turns) ×2 | Vampire Lord (bloodthirsty) |
+| `crimson-talon` | Crimson Talon | singleEnemy | damage 21 + 145% ATK; status terrified (3 turns, requiresTargetStatusId bleeding); status bleeding (4 turns) | Vampire Lord (bloodthirsty) |
 | `drink` | Drink | singleEnemy | damage 13 + 85% ATK (+24% per bleeding stack, 80% lifesteal) | Vampire Lord (bloodthirsty) |
 | `bat-swarm` | Bat Swarm | self | summonMonster (monsterArchetypeId vampire-bat, count 2) | Vampire Lord (bloodthirsty) |
 | `final-draught` | Final Draught | singleEnemy | damage 14 + 280% ATK (+50% per bleeding stack, 100% lifesteal) | Vampire Lord (bloodthirsty) |
@@ -324,22 +324,22 @@ Every monster skill in `data/monster-skills.json`, with the archetypes that carr
 | `tremor` | Tremor | allEnemies | damage 20 + 110% ATK; status slowed (1 turn) | Ancient Golem (defensive) |
 | `sealing-blow` | Sealing Blow | singleEnemy | damage 90 + 210% ATK; status stunned (1 turn, target allEnemies, 30% chance) | Ancient Golem (defensive) |
 | `crumbling-shell` | Crumbling Shell | self | status empower (99 turns) | Ancient Golem (defensive) |
-| `withering-touch` | Withering Touch | singleEnemy | damage 40 + 112% ATK; damage 33 + 99% ATK (requiresTargetStatusId marked); status withered (3 turns) | Lich (dread) |
+| `withering-touch` | Withering Touch | singleEnemy | damage 40 + 142% ATK; status withered (3 turns) | Lich (dread) |
 | `raise-the-dead` | Raise the Dead | self | summonMonster (monsterArchetypeId skeleton-mage, count 1); summonMonster (monsterArchetypeId skeleton, count 1) | Lich (dread) |
-| `ledger-mark` | Ledger Mark | singleEnemy | status marked (4 turns) | Lich (dread) |
-| `name-struck-out` | Name Struck Out | singleEnemy | damage 65 + 280% ATK; remove marked | Lich (dread) |
-| `unhurried` | Unhurried | allEnemies | status marked (4 turns); summonMonster (monsterArchetypeId skeleton, count 2) | Lich (dread) |
+| `ledger-mark` | Ledger Mark | self | summonMonster (monsterArchetypeId skeleton-archer, count 1) | Lich (dread) |
+| `name-struck-out` | Name Struck Out | allEnemies | damage 35 + 42% ATK; +74% ATK per sacrificed summon | Lich (dread) |
+| `unhurried` | Unhurried | allAllies | summonMonster (monsterArchetypeId skeleton-warrior, count 1); summonMonster (monsterArchetypeId skeleton-archer, count 1); status fortify (3 turns) | Lich (dread) |
 | `paid-in-full` | Paid In Full | singleEnemy | damage 20 + 115% ATK; status owed (6 turns) | What's Left of Him (dread) |
 | `the-same-price` | The Same Price | allEnemies | damage 16 + 100% ATK (ignores 100% defense); status owed (6 turns) | What's Left of Him (dread) |
 | `whats-left-listening` | What's Left Listening | singleEnemy | damage 22 + 155% ATK; status blinded (2 turns); fear 8; status owed (6 turns) ×2 | What's Left of Him (dread) |
 | `everything-you-asked-for` | Everything You Asked For | singleEnemy | damage 70 + 200% ATK (+25% per owed stack, ignores 40% defense); remove owed | What's Left of Him (dread) |
 | `ask-properly` | Ask Properly | singleEnemy | damage 60 + 190% ATK (+25% per owed stack, ignores 50% defense); remove owed | What's Left of Him (dread) |
 | `the-answer` | The Answer | allEnemies | damage 70 + 190% ATK (+25% per owed stack, ignores 60% defense); remove owed | What's Left of Him (dread) |
-| `hung-lower` | Hung Lower | self | status knitting-ii (6 turns) | What's Left of Him (dread) |
-| `the-last-of-it` | The Last of It | allEnemies | fear 12 | What's Left of Him (dread) |
+| `hung-lower` | Hung Lower | self | status knitting-iv (999 turns) | What's Left of Him (dread) |
+| `the-last-of-it` | The Last of It | allEnemies | fear 12; damage 0 + 100% ATK (3 hits) | What's Left of Him (dread) |
 | `self-destruct` | Self-Destruct | allEnemies | damage 30 + 200% ATK (ignores 30% defense); damage 99999 + 100% ATK (target self) | Lava Slime (defensive) |
 | `grave-communion` | Grave Communion | allAllies | heal 0 (20% max HP) | Lich (dread) |
-| `grave-cleaver` | Grave Cleaver | singleEnemy | damage 64 + 108% ATK; damage 64 + 108% ATK (requiresTargetStatusId enfeebled) | Zombie Knight (defensive) |
+| `grave-cleaver` | Grave Cleaver | singleEnemy | damage 64 + 105% ATK | Zombie Knight (defensive) |
 <!-- docs:end -->
 
 Notes on some of them:
@@ -448,6 +448,6 @@ Same caveat as "Balance verification" below: don't hand-maintain a per-archetype
 
 ### Balance verification
 
-Damage is computed via the percentage-based mitigation formula (`mitigatedOffense`, `docs/technical-decisions.md`): `off − off × (def / (X + def)) − def / Y`, where `off` is the `attack` (or `magicPower` for `isMagic` skills) of the damage source, and `X`/`Y` are `data/balance-config.json` fields `combat.defenseMitigationX`/`combat.defenseMitigationY`.
+Both sides use the current floor’s defense growth. Each hit loses a percentage of its offensive stat and a flat amount based on defense after penetration. See `mitigatedOffense` in `docs/technical-decisions.md`.
 
 Per-archetype damage-against-a-reference-class numbers, and elite/boss strike/cleave/execute comparisons, are **not** hand-maintained in this document — they drift the moment any base stat or multiplier is retuned. Verify them by running the actual formula against the current `data/monsters.json`/`data/classes.json`/`data/level-growth.json` values (a short script, or the balance-oriented tests alongside `test/`) rather than reading stale numbers here.

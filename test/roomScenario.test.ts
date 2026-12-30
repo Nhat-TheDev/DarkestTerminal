@@ -14,7 +14,7 @@ const LEVEL = 5;
 
 const BURN = skillEffect("fireball", LEVEL, "burning").chance!;
 const STUN = skillEffect("lightning-bolt", LEVEL, "stunned").chance!;
-const ENFEEBLE = getMonsterSkill("shield-bash").effects!.find((e) => e.statusEffectId === "enfeebled")!.chance!;
+const BLIND = getMonsterSkill("shield-bash").effects!.find((e) => e.statusEffectId === "blinded")!.chance!;
 const WATCHFUL = passiveRank("knight", LEVEL).interceptWeakestChancePercent! / 100;
 
 const HP = 5000;
@@ -51,7 +51,7 @@ const guardRoom: RoomScript = {
       { who: "Rat", uses: "bite", on: "rogue", landsOn: "knight", log: ["Knight takes"] },
       { who: "mage", uses: "fireball", on: "Rat", rolls: [[BURN, true]], log: ["Rat takes", "Rat gains the Burning effect."] },
       { who: "acolyte", uses: "heal", on: "knight", log: ["Knight recovers", "Knight gains the Grace effect."] },
-      { who: "Guard", uses: "shield-bash", on: "mage", rolls: [[ENFEEBLE, false]], log: ["Mage takes"] },
+      { who: "Guard", uses: "shield-bash", on: "mage", rolls: [[BLIND, false]], log: ["Mage takes"] },
     ],
     [
       { log: ["from Burning.", "Rat is defeated."] },

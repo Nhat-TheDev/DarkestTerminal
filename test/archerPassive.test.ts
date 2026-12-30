@@ -8,7 +8,7 @@ import type { Character } from "../src/types";
 import { BALANCE } from "../src/data/balanceConfig";
 
 pinData(
-  [BALANCE.combat, { defenseMitigationX: 60, defenseMitigationY: 10, ultimateMultiplierByFearTier: { 0: 1 } }],
+  [BALANCE.combat, { defenseMitigationY: 10, ultimateMultiplierByFearTier: { 0: 1 } }],
   [getClass("knight"), { baseAttack: 12 }],
   [getSkill("slash"), { effects: { 0: { offenseMultiplierPercent: 95 } } }],
   [getSkill("aimed-shot"), { ranks: { 2: { effects: { 0: { critChance: 0.4 } } } } }],

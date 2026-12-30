@@ -153,6 +153,15 @@ function durationSuffix(caster: Character | undefined, group: Id | undefined, tu
 
 /** Damage reads as its formula (offenseMultiplierPercent of Attack, absent meaning 100, plus flat `amount`), not a trigger chance; other kinds lead with their trigger chance. */
 export function skillEffectLine(e: SkillEffect, sk: SkillDefinition, suffixes: Partial<Record<SkillTarget | "randomOtherEnemy", string>> = TARGET_SUFFIX, options: SkillEffectLineOptions = {}): string | null {
+  if (e.kind === "applyStatusEffect" && (e.requiresTargetControl || e.requiresTargetStatusId)) {
+    const line = skillEffectLine({ ...e, requiresTargetControl: undefined, requiresTargetStatusId: undefined }, sk, suffixes, options);
+    if (!line) return null;
+    const [first, ...rest] = line.split("\n");
+    const label = e.requiresTargetStatusId
+      ? t("ui.skillTaggedHit", { damage: first!, status: statusDisplayName(getStatusEffect(e.requiresTargetStatusId)) })
+      : t("ui.skillControlledHit", { damage: first! });
+    return [label, ...rest].join("\n");
+  }
   const targetSuffix = targetSuffixFor(e, sk, suffixes);
   if (e.kind === "damage") {
     const statLabel = e.scalesWithAttackAndMagic ? "(Attack + Magic Power)" : sk.isMagic ? "Magic Power" : "Attack";
@@ -213,6 +222,13 @@ export function skillEffectLine(e: SkillEffect, sk: SkillDefinition, suffixes: P
     case "applyStatusEffect": {
       if (!e.statusEffectId) {
         if (!e.statusByTargetRole) return null;
+        if (suffixes === MONSTER_TARGET_SUFFIX) {
+          const { attack, magic, guard } = e.statusByTargetRole;
+          return t("ui.skillEffectCountersByRole", {
+            attack: statusDisplayName(getStatusEffect(attack)), magic: statusDisplayName(getStatusEffect(magic)),
+            guard: statusDisplayName(getStatusEffect(guard)), turns: statusTurnsSuffix(e.durationTurns ?? 1),
+          });
+        }
         const stats = [
           ...new Set(
             Object.values(e.statusByTargetRole).flatMap((id) =>
@@ -338,6 +354,7 @@ function castPreviewLines(game: Game, actor: Character, sk: SkillDefinition): st
 /** `actor`, when given, hides what its rank has not opened. */
 export function skillMechanicLines(sk: SkillDefinition, actor?: Character): string[] {
   const lines: string[] = [];
+  if (sk.sacrificeSummonsAttackPercent) lines.push(t("ui.skillSacrificeLine", { percent: sk.sacrificeSummonsAttackPercent }));
   if (sk.isUltimate) lines.push(t("ui.skillUltimateLine"));
   if (sk.executeBonus) {
     const { hpPercentThreshold, bonusDamageFlat, bonusDamagePercent } = sk.executeBonus;
