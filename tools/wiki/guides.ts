@@ -58,7 +58,7 @@ Queue an action for each living hero. The round resolves from highest to lowest 
 
 ## Damage and defense
 
-Attack and magic power feed the corresponding skill multipliers. For an offense value O against defense D, the defense step gives **O − O × D / (${combat.defenseMitigationX} + D) − D / ${combat.defenseMitigationY}**. Other modifiers and rounding can change the final hit. Check [races](./races.md) for resistances and [statuses](./statuses.md) for temporary effects.
+Attack and magic power feed the corresponding skill multipliers. For an offense value O against defense D, the defense step gives **O × (1 − ${combat.maxDefenseReductionPercent}% × D² / (D² + G²)) − D / ${combat.defenseMitigationY}**. G is ${combat.defenseGroundBase} plus defense growth through the current floor. Other modifiers and rounding can change the final hit. Check [races](./races.md) for resistances and [statuses](./statuses.md) for temporary effects.
 
 ## Targeting {#targeting}
 

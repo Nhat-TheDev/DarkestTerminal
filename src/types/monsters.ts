@@ -31,6 +31,7 @@ export interface MonsterWeightRule {
 
 /** From `hpBelowPercent` of max HP down, `weights` replace the tier's action table; `onEnterSkillId` is cast on the turn the phase is entered. */
 export interface MonsterPhase {
+  fillMeterOnEntry?: boolean;
   tier: MonsterTier;
   hpBelowPercent: number;
   weights: Record<string, number>;
@@ -44,6 +45,13 @@ export interface MonsterPhase {
  * with that bar's own `weights`, entry cast and telegraph. Emptying the last bar kills. A bar without `bossTelegraph` uses the archetype's.
  */
 export interface MonsterBar {
+  /** Charge at spawn or immediately after this bar's entry action. */
+  startingMeter?: number;
+  /** Permanent increase on entering the last bar, relative to unmodified attack. */
+  attackBonusPercent?: number;
+  /** Hold at 1 HP until the entry turn. A buff takes effect at the break, an action on that turn. */
+  protectedEntry?: "buff" | "action";
+  expireOnExitStatusId?: Id;
   hpMultiplier: number;
   /** Replaces the boss tier's `actionWeights`; absent means the tier's own. */
   weights?: Record<string, number>;
@@ -115,6 +123,8 @@ export interface TraitDefinition {
 }
 
 export interface MonsterArchetype {
+  /** Inflicted on the opposing hero after direct HP loss in either direction. */
+  contactStatus?: { statusEffectId: Id; durationTurns: number };
   id: Id;
   name: string;
   style: UnitStyle;
@@ -143,8 +153,12 @@ export interface MonsterArchetype {
   shell?: MonsterShellDefinition;
   /** Boss only: the telegraph its meter releases once `meterLength` icons have filled. Never in an action-weight tier. */
   bossTelegraph?: BossTelegraph;
-  /** Boss only: its max HP at `percent` of what its tier and depth give, `percentPerTenFloors` points more (or fewer, below 0) for every ten floors past `minFloor`, down to the final boss's floor. */
+  /** Boss only: its max HP at `percent` of what its tier and depth give, `percentPerTenFloors` points more (or fewer, below 0) for every ten floors past `minFloor`, up to the checkpoint. */
   bossHp?: { percent: number; percentPerTenFloors?: number };
+  /** Shapes HP and attack growth between minFloor and the checkpoint. Defaults to linear. */
+  bossGrowthExponent?: number;
+  /** Percent of scaled attack at minFloor, then percentage points per ten floors to the checkpoint. */
+  bossAttack?: { percent: number; percentPerTenFloors?: number };
   /** Boss only: fights in HP bars instead of `phases`; at least two. */
   bars?: MonsterBar[];
   powerTier?: "weak" | "medium" | "strong";

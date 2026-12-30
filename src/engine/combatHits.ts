@@ -2,9 +2,9 @@ import { isPlayerSide, isSummon } from "./actors";
 import type { ResolveContext } from "./actors";
 import type { Character, CombatState, Id, LogEntry, Monster, SkillDefinition, SkillEffect, DiceCommand, FaceStat } from "../types";
 import { diceCap, diceHandOf, gambleCannotLose, rollDie } from "./dice";
-import { getClass, ownPassiveRank, passiveFormBonus, passiveRankDef } from "../data/classes";
+import { getClass, passiveFormBonus, passiveRankDef } from "../data/classes";
 import { getStatusEffect, isInert, statusAtRankLevel, statusDisplayName, statusSatisfiesRequirement } from "../data/statusEffects";
-import { alwaysHitChance, combinePercents, debuffResistPercent } from "./artifacts";
+import { alwaysHitChance } from "./artifacts";
 import { t } from "../data/strings";
 import { attackAccuracy, raisedDebuffChance } from "./damageMath";
 import { BALANCE } from "../data/balanceConfig";
@@ -16,6 +16,7 @@ import { noteAffected, noteBasicAttack, noteFearChange, noteSkillTarget, runInSe
 import { COMBAT_FX, getBasicAttackVisual, getDamageAttackVisual, getReactionVisual } from "../data/combatFx";
 import {
   applyStatusEffectToActor,
+  totalDebuffResistPercent,
   getFearTier,
   expireStatusEffect,
   isActorAlive,
@@ -88,7 +89,7 @@ function triggerCounterAttack(bearer: Actor, attacker: Monster, combat: CombatSt
         resolveSkillEffect({ kind: "damage", animation: getReactionVisual("counterAttack", counter.animation), amount: counter.amount, offenseMultiplierPercent: counter.offenseMultiplierPercent }, bearer, enemy, {
           log: combat.log,
           skillName: statusDisplayName(def),
-          party: ctx.party, rollDamage: () => ctx.rng.next(),
+          floorDepth: ctx.floorDepth, party: ctx.party, rollDamage: () => ctx.rng.next(),
         });
       }
     },
@@ -134,7 +135,7 @@ export function applyOnHitAoeDamage(source: Character, combat: CombatState, ctx:
         },
         source,
         enemy,
-        { log, isMagic: def.onHitAoeDamage.isMagic, skillName: statusDisplayName(def).replace(/-/g, " "), party: ctx.party, rollDamage: () => ctx.rng.next() }
+        { log, isMagic: def.onHitAoeDamage.isMagic, skillName: statusDisplayName(def).replace(/-/g, " "), floorDepth: ctx.floorDepth, party: ctx.party, rollDamage: () => ctx.rng.next() }
       );
     }
   }
@@ -179,13 +180,7 @@ export function withAccuracyBonus(effect: SkillEffect, source: Actor, target: Ac
   return { ...effect, chance: raisedDebuffChance(effect.chance, attackAccuracy(source, ctx.party)) };
 }
 
-export function passiveDebuffResistPercent(target: Character): number {
-  return ownPassiveRank(target)?.debuffResistPercent ?? 0;
-}
-
-function statusDebuffResistPercent(target: Character): number {
-  return target.activeStatusEffects.reduce((total, s) => combinePercents(total, getStatusEffect(s.statusEffectId).debuffResistPercent ?? 0), 0);
-}
+export { passiveDebuffResistPercent } from "./resolver";
 
 /**
  * `debuffResist` scales the effect's land chance down (an absent `chance` counts as 1). One draw serves both the roll
@@ -196,7 +191,7 @@ export function rollDebuffResist(effect: SkillEffect, target: Actor, isEnemyFaci
   // `debuffResist` reduces only a harmful status.
   const harmfulStatus = harmfulStatusOf(effect);
   if (!harmfulStatus) return null;
-  const resistPercent = combinePercents(combinePercents(debuffResistPercent(target), passiveDebuffResistPercent(target)), statusDebuffResistPercent(target));
+  const resistPercent = totalDebuffResistPercent(target);
   if (resistPercent <= 0) return null;
   const baseChance = effect.chance ?? 1;
   const roll = ctx.rng.next();
@@ -372,7 +367,7 @@ export function resolveOneDamageEffect(
       potencyPercent: options.potencyPercent,
       shieldAbsorbed: options.absorbed,
       absorbFearGain: options.combat && ((character, gain) => absorbFearGain(character, gain, options.combat!, ctx)),
-      party: ctx.party, rollDamage: () => ctx.rng.next(),
+      floorDepth: ctx.floorDepth, party: ctx.party, rollDamage: () => ctx.rng.next(),
       ...(options.unapplied ? { unapplied: true as const, executeHpFraction: options.executeHpFraction } : {}),
     }
   );

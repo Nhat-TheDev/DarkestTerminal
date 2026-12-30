@@ -57,7 +57,7 @@ export function openWounds(bearer: Actor, attacker: Actor, ctx: ResolveContext, 
     const progress = Math.min(1, Math.max(0, (1 - bearer.hp / bearer.maxHp) / (1 - wound.fullAtHpPercent / 100)));
     const percent = wound.minMaxHpPercent + (wound.maxMaxHpPercent - wound.minMaxHpPercent) * progress;
     const raceMultiplier = raceMultiplierFor(bearer, wound.damageType);
-    const raw = raceMultiplier === 0 ? 0 : Math.max(1, Math.round(statusDamageAfterDefense(bearer, wound.amount + (bearer.maxHp * percent) / 100, ignoreDefensePercent) * raceMultiplier));
+    const raw = raceMultiplier === 0 ? 0 : Math.max(1, Math.round(statusDamageAfterDefense(bearer, wound.amount + (bearer.maxHp * percent) / 100, ignoreDefensePercent, ctx.floorDepth) * raceMultiplier));
     const mitigated = shellAdjustedDamage(bearer, raw, true);
     const amount = mitigated - absorbArtifactShield(bearer, mitigated);
     if (amount <= 0) continue;

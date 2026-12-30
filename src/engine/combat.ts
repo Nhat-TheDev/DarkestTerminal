@@ -250,7 +250,7 @@ function runArtifactAutoDamage(combat: CombatState, ctx: EngineContext): void {
                 skillName: sourceName,
                 offensiveStatOverride: effect.isMagic ? base.magicPower : base.attack,
                 isCrit: false,
-                party: ctx.party, rollDamage: () => ctx.rng.next(),
+                floorDepth: ctx.floorDepth, party: ctx.party, rollDamage: () => ctx.rng.next(),
               }
             );
             continue;
@@ -260,7 +260,7 @@ function runArtifactAutoDamage(combat: CombatState, ctx: EngineContext): void {
           target.hp = Math.max(0, target.hp - amount);
           const hpLost = hpBefore - target.hp;
           noteDamageTaken(target, character.id, hpBefore - target.hp);
-          if (target.hp <= 0) advanceBar(target);
+          if (target.hp <= 0) advanceBar(target, combat.log);
           combat.log.push({ text: t("combat.artifactAutoDamage", { character: character.name, amount, target: target.name }), kind: "attack", ...damageReaction(target, hpLost, getReactionVisual("autoDamage", effect.animation), character.id) });
         }
       }
@@ -300,7 +300,7 @@ function tryTriggerOverwatch(monsterRef: CombatantRef, combat: CombatState, ctx:
       combat.log.push({ text: t(hitText, { actor: watcher.name, target: target.name }), kind: "attack" });
       resolveSkillEffect({ kind: "damage", animation: getBasicAttackVisual("classes", watcher.classId), amount: def.overwatchShot?.amount ?? 0, offenseMultiplierPercent: def.overwatchShot?.offenseMultiplierPercent }, watcher, target, {
         log: combat.log,
-        party: ctx.party, rollDamage: () => ctx.rng.next(),
+        floorDepth: ctx.floorDepth, party: ctx.party, rollDamage: () => ctx.rng.next(),
       });
       expireStatusEffect(watcher, active, { log: combat.log });
       // A killed monster has no turn left to lose.
@@ -404,7 +404,7 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
     (actor) => {
       if (!isActorAlive(actor)) return;
       tickDotEffects(actor, {
-        party: ctx.party, detonate, log: combat.log,
+        floorDepth: ctx.floorDepth, party: ctx.party, detonate, log: combat.log,
         onDotEffect: (kind) => noteDotEffect(combat, actor, kind),
         onArtifactObservation: artifactHooks ? (observation) => {
           if (observation.kind !== "damage" || (!observation.hpLost && !observation.shieldAbsorbed)) return;

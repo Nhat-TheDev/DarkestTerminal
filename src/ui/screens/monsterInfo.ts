@@ -142,6 +142,19 @@ export const speedInitiativeRows = (speed: number): TextChunk[][] => statRows(t(
 
 const accuracyRows = (accuracy: number): TextChunk[][] => statRows(t("ui.characterInfoStatAccuracy"), String(accuracy), accuracy, 0, PALETTE.text);
 
+function contactRows(archetype: MonsterArchetype, width: number): TextChunk[][] {
+  const contact = archetype.contactStatus;
+  if (!contact) return [];
+  const def = getStatusEffect(contact.statusEffectId);
+  const lines = detail(t("ui.contactDisease", { status: def.name, turns: contact.durationTurns }), width);
+  lines.push(...detail(formatStatusEffectMechanics(def), width));
+  if (def.onTimeout) {
+    const next = getStatusEffect(def.onTimeout.statusEffectId);
+    lines.push(...detail(next.name + " · " + formatStatusEffectMechanics(next), width));
+  }
+  return lines;
+}
+
 function liveStatRows(monster: Monster, archetype: MonsterArchetype): TextChunk[][] {
   const status = (stat: CombatStat) => activeStatusCombatStatSum(monster, stat);
   const hpStatus = status("maxHp");
@@ -234,6 +247,7 @@ export function renderMain(game: Game, ui: MonsterInfoUiState, width: number): S
     }
   }
   lines.push([]);
+  lines.push(...contactRows(archetype, width));
   lines.push(...skillLines(skillsFor(archetype, monster.tier), (skill) => liveSkillHead(monster, skill), width));
 
   if (monster.hp > 0) {
@@ -270,6 +284,7 @@ function renderEntry(archetype: MonsterArchetype, width: number): TextChunk[][] 
   lines.push(...accuracyRows(archetype.baseAccuracy));
   lines.push([colorChunk(t("ui.monsterBaseStatsNote"), PALETTE.dim)]);
   lines.push([]);
+  lines.push(...contactRows(archetype, width));
   lines.push(...skillLines(skillsFor(archetype, null), catalogSkillHead, width));
   lines.push([]);
   for (const line of wrapText(archetype.description, width)) lines.push([colorChunk(line, PALETTE.dim)]);

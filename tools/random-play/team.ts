@@ -6,7 +6,8 @@ import { tickOverlay, wearOverlay, wearShape } from "../../src/engine/forms";
 import { activeFormId, getClass, getEffectiveSkill, getSkill, skillInForm, ownPassiveRank, passiveFormBonus, effectiveCombatRole } from "../../src/data/classes";
 import { bloodGift, templeActionsAvailable } from "../../src/engine/temple";
 import { forecastDamage, resolveSkillEffect, getFearTier, getFearAccuracyPenalty, isCharacter, openWounds, placedOffense, tickDotEffects, tickStatModEffects, tickSpecialEffects, specialStatusSnapshot, expireStatusEffect, type Actor } from "../../src/engine/resolver";
-import { getArchetype, getMonsterSkill } from "../../src/data/monsters";
+import { sacrificeSkill } from "../../src/engine/monsterAI";
+import { getArchetype, getBossTelegraph, getMonsterSkill } from "../../src/data/monsters";
 import { barsOf } from "../../src/engine/monsterBars";
 import type { Rng } from "../../src/engine/rng";
 import { pendingReflectionOptions } from "../../src/ui/screens/events";
@@ -148,7 +149,7 @@ function effectShare(effect: SkillEffect, skill: SkillDefinition, index: number,
 }
 
 /** Scores direct hits without changing either actor. */
-function damagePower(skill: SkillDefinition, actor: Character, target: Actor, enemies: number, index: number, minimum = false): number {
+function damagePower(skill: SkillDefinition, actor: Character, target: Actor, enemies: number, index: number, minimum = false, floorDepth = 1): number {
   const ownEffects = (skill.effects ?? []).filter((e) => e.kind === "overlayForm" || (e.kind === "applyStatusEffect" && e.target === "self" && (e.chance ?? 1) === 1));
   if (ownEffects.length > 0) {
     actor = structuredClone(actor);
@@ -191,7 +192,7 @@ function damagePower(skill: SkillDefinition, actor: Character, target: Actor, en
         if (conditional) hit.ignoreDefensePercent = (hit.ignoreDefensePercent ?? 0) + skill.conditionalBonus!.ignoreDefensePercentBonus;
       }
       const probe = (critical: boolean, magic = skill.isMagic) => {
-        return forecastDamage(dice && effect.alternatesWithMagic && magic ? { ...hit, damageType: "magic" } : hit, actor, target, { isCrit: critical, isMagic: magic, executeBonus: skill.executeBonus, bonusDamagePercent: !dice && skill.slot !== 0 ? (breakBonus?.skillDamageBonusPercent ?? 0) + (focus?.damagePercent ?? 0) || undefined : undefined, ...(minimum ? { rollDamage: () => 0 } : {}) });
+        return forecastDamage(dice && effect.alternatesWithMagic && magic ? { ...hit, damageType: "magic" } : hit, actor, target, { floorDepth, isCrit: critical, isMagic: magic, executeBonus: skill.executeBonus, bonusDamagePercent: !dice && skill.slot !== 0 ? (breakBonus?.skillDamageBonusPercent ?? 0) + (focus?.damagePercent ?? 0) || undefined : undefined, ...(minimum ? { rollDamage: () => 0 } : {}) });
       };
       const value = (magic = skill.isMagic) => minimum ? probe(critChance >= 1, magic) : probe(false, magic) * (1 - critChance) + probe(true, magic) * critChance;
       outcomes.push(dice && effect.alternatesWithMagic && diceCount > 0 ? (value(false) * Math.ceil(diceCount / 2) + value(true) * Math.floor(diceCount / 2)) / diceCount : value());
@@ -216,6 +217,7 @@ interface ForecastPass {
 }
 
 interface SkillContext {
+  floorDepth?: number;
   pass?: ForecastPass;
   party?: readonly Character[];
   allyTarget?: Character;
@@ -223,34 +225,47 @@ interface SkillContext {
   summons?: readonly Summon[];
 }
 
-function hitOutput(source: Actor, target: Actor, effect: SkillEffect, offense?: number, potency = 100): number {
+function hitOutput(floorDepth: number, source: Actor, target: Actor, effect: SkillEffect, offense?: number, potency = 100): number {
   const probe = (isCrit: boolean) => {
-    return forecastDamage(effect, source, target, { isCrit, offensiveStatOverride: offense, bonusDamagePercent: potency - 100 });
+    return forecastDamage(effect, source, target, { floorDepth, isCrit, offensiveStatOverride: offense, bonusDamagePercent: potency - 100 });
   };
   const chance = BALANCE.combat.baseCritChancePercent / 100;
   return probe(false) * (1 - chance) + probe(true) * chance;
 }
 
+/** Forecast the next release once. Future reinforcements and later meter cycles are unknown. */
+function upcomingRelease(source: Actor, turn: number): SkillDefinition | undefined {
+  if (!("tier" in source) || source.tier !== "boss" || source.barEntryPending) return;
+  const tell = getBossTelegraph(getArchetype(source.archetypeId), source.barIndex);
+  if (!tell || turn !== Math.max(0, tell.meterLength - (source.telegraphMeter ?? 0) - 1)) return;
+  if (source.activeStatusEffects.some(s => getStatusEffect(s.statusEffectId).silences)) return;
+  return getMonsterSkill(tell.skillId);
+}
+
 /** One basic action per fighter per forecast round; silence also removes a ready monster skill's extra threat. */
-function actionOutput(source: Actor, target: Actor): number {
+export function actionOutput(floorDepth: number, source: Actor, target: Actor, foes: readonly Actor[], turn = 0): number {
   if (target.activeStatusEffects.some((s) => getStatusEffect(s.statusEffectId).untargetable)) return 0;
   const statuses = source.activeStatusEffects.map((s) => getStatusEffect(s.statusEffectId));
   if (statuses.some((s) => s.stuns || s.inert)) return 0;
   let output: number;
   if (isCharacter(source)) {
     const basic = withBasicAttackOverride(getEffectiveSkill(getClass(source.classId).skills.find((s) => s.slot === 0)!, source.level), source);
-    output = damagePower(basic, source, target, 1, 0);
+    output = damagePower(basic, source, target, 1, 0, false, floorDepth);
   } else {
-    output = hitOutput(source, target, { kind: "damage", amount: 0, offenseMultiplierPercent: 100 });
+    output = hitOutput(floorDepth, source, target, { kind: "damage", amount: 0, offenseMultiplierPercent: 100 });
     if ("tier" in source && !statuses.some((s) => s.silences)) {
       const kit = getArchetype(source.archetypeId);
-      const choices = Object.keys(kit.actionWeights?.[source.tier] ?? {}).filter((id) => id !== "basicAttack");
-      if (source.tier === "boss" && kit.bossTelegraph && (source.telegraphMeter ?? 0) >= kit.bossTelegraph.meterLength) choices.push(kit.bossTelegraph.skillId);
+      const release = upcomingRelease(source, turn);
+      const choices = release ? [release.id] : Object.keys(kit.actionWeights?.[source.tier] ?? {}).filter(id => id !== "basicAttack");
+      if (release) output = 0;
       for (const id of choices) {
         if ((source.skillCooldowns?.[id] ?? 0) > 0) continue;
-        const skill = getMonsterSkill(id);
+        const base = getMonsterSkill(id);
+        const skill = base.sacrificeSummonsAttackPercent
+          ? sacrificeSkill(base, foes.filter(m => "tier" in m && m.summonerId === source.id && m.hp > 0).length)
+          : base;
         if (skill.usesPerCombat !== undefined && (source.skillUses?.[id] ?? 0) >= skill.usesPerCombat) continue;
-        const damage = (skill.effects ?? []).filter((e) => e.kind === "damage").reduce((sum, e) => sum + hitOutput(source, target, e) * (e.hitCount ?? 1) * (e.chance ?? 1), 0);
+        const damage = (skill.effects ?? []).filter((e) => e.kind === "damage").reduce((sum, e) => sum + hitOutput(floorDepth, source, target, e) * (e.hitCount ?? 1) * (e.chance ?? 1), 0);
         output = Math.max(output, damage);
       }
     }
@@ -268,7 +283,7 @@ function forecastTurns(target: Actor, effect: SkillEffect): number {
   return Math.min(MAX_FORECAST_TURNS, Math.max(1, ...durations));
 }
 
-function statusStream(target: Actor, friendly: boolean, opponents: readonly Actor[], turns: number, receivers: number, actions = true): number {
+function statusStream(floorDepth: number, target: Actor, friendly: boolean, opponents: readonly Actor[], foes: readonly Actor[], turns: number, receivers: number, actions = true): number {
   const projected = structuredClone(target);
   let value = 0;
   for (let turn = 0; turn < turns; turn++) {
@@ -278,9 +293,9 @@ function statusStream(target: Actor, friendly: boolean, opponents: readonly Acto
       if (!def.onHitStatusEffectId) continue;
       const basic = withBasicAttackOverride(getEffectiveSkill(getClass(projected.classId).skills.find((s) => s.slot === 0)!, projected.level), projected);
       const probability = 1 - (1 - accuracy(basic, projected)) ** Math.min(turns, active.turnsRemaining ?? turns);
-      value += (friendly ? 1 : -1) * probability * opponents.reduce((sum, other) => sum + statusOutput({ kind: "applyStatusEffect", statusEffectId: def.onHitStatusEffectId, durationTurns: (active.onHitDurationTurns ?? 1) + Math.min(turns, active.turnsRemaining ?? turns) - 1 }, projected, other, basic, false, opponents, [projected]), 0) / Math.max(1, opponents.length);
+      value += (friendly ? 1 : -1) * probability * opponents.reduce((sum, other) => sum + statusOutput(floorDepth, { kind: "applyStatusEffect", statusEffectId: def.onHitStatusEffectId, durationTurns: (active.onHitDurationTurns ?? 1) + Math.min(turns, active.turnsRemaining ?? turns) - 1 }, projected, other, basic, false, opponents, [projected]), 0) / Math.max(1, opponents.length);
     }
-    tickDotEffects(projected, { log: [] });
+    tickDotEffects(projected, { floorDepth, log: [] });
     value += (friendly ? 1 : -1) * (projected.hp - before);
     if (projected.hp <= 0) break;
     if (!actions) {
@@ -293,13 +308,15 @@ function statusStream(target: Actor, friendly: boolean, opponents: readonly Acto
     const sleeping = defs.some((s) => s.stuns && s.removeOnDirectHit);
     const awake = sleeping ? { ...projected, activeStatusEffects: projected.activeStatusEffects.filter((s) => !getStatusEffect(s.statusEffectId).removeOnDirectHit) } : projected;
     const actsBeforeHit = !sleeping || opponents.every((other) => other.speed < projected.speed);
-    const outgoing = opponents.length ? opponents.reduce((sum, other) => sum + actionOutput(actsBeforeHit ? projected : awake, other), 0) / opponents.length : 0;
+    const acting = actsBeforeHit ? projected : awake;
+    const spread = upcomingRelease(acting, turn)?.target === "allEnemies" ? 1 : Math.max(1, opponents.length);
+    const outgoing = opponents.reduce((sum, other) => sum + actionOutput(floorDepth, acting, other, foes, turn), 0) / spread;
     let positiveHits = 0;
     const incoming = opponents.reduce((sum, other) => {
-      const damage = actionOutput(other, projected);
+      const damage = actionOutput(floorDepth, other, projected, foes, turn);
       if (damage > 0) positiveHits++;
-      return sum + damage;
-    }, 0) / Math.max(1, receivers);
+      return sum + (upcomingRelease(other, turn)?.target === "allEnemies" ? damage : damage / Math.max(1, receivers));
+    }, 0);
     value += (friendly ? 1 : -1) * (outgoing - incoming);
     const shield = projected.activeStatusEffects.find((s) => s.shieldRemaining !== undefined);
     const absorbed = Math.min(incoming, shield?.shieldRemaining ?? 0);
@@ -309,7 +326,7 @@ function statusStream(target: Actor, friendly: boolean, opponents: readonly Acto
     if (opponents.length > 0 && defs.some((def) => def.woundOnHit)) {
       const hits = positiveHits / Math.max(1, receivers);
       const probe = structuredClone(projected);
-      openWounds(probe, opponents[0]!, { log: [] }, 0);
+      openWounds(probe, opponents[0]!, { floorDepth, log: [] }, 0);
       const torn = (projected.hp - probe.hp) * hits;
       value += (friendly ? -1 : 1) * torn;
       projected.hp = Math.max(1, projected.hp - torn);
@@ -367,7 +384,7 @@ interface StatusApplication {
   weight: number;
 }
 
-function statusSequence(applications: StatusApplication[], actor: Actor, target: Actor, skill: Pick<SkillDefinition, "isMagic" | "fromItem">, friendly: boolean, foes: readonly Actor[], party: readonly Character[], field?: readonly ActiveStatusEffect[], pass?: ForecastPass): number {
+function statusSequence(floorDepth: number, applications: StatusApplication[], actor: Actor, target: Actor, skill: Pick<SkillDefinition, "isMagic" | "fromItem">, friendly: boolean, foes: readonly Actor[], party: readonly Character[], field?: readonly ActiveStatusEffect[], pass?: ForecastPass): number {
   const opponents: readonly Actor[] = friendly ? foes : party;
   const turns = Math.max(...applications.map((a) => forecastTurns(target, a.effect)));
   const receivers = friendly ? party.length : foes.length;
@@ -380,13 +397,13 @@ function statusSequence(applications: StatusApplication[], actor: Actor, target:
   });
   const cached = pass?.baselines.find(b => b.target === target && b.opponents === opponents && b.friendly === friendly &&
     b.turns === turns && b.receivers === receivers && b.actions === actions);
-  const before = cached?.value ?? statusStream(target, friendly, opponents, turns, receivers, actions);
+  const before = cached?.value ?? statusStream(floorDepth, target, friendly, opponents, foes, turns, receivers, actions);
   if (pass && !cached) pass.baselines.push({ target, opponents, friendly, turns, receivers, actions, value: before });
   if (pass?.counts) {
     pass.counts.forecasts++;
     if (cached) pass.counts.repeats++;
   }
-  const devices = field && isCharacter(actor) ? deviceOutput(actor, foes, field, party) : 0;
+  const devices = field && isCharacter(actor) ? deviceOutput(floorDepth, actor, foes, field, party) : 0;
   let states = [{ target, probability: 1, populations: {} as Record<string, boolean> }];
   for (const application of applications) {
     const next = new Map<string, typeof states[number]>();
@@ -411,23 +428,23 @@ function statusSequence(applications: StatusApplication[], actor: Actor, target:
     states = [...next.values()];
   }
   return states.reduce((value, state) => {
-    const deviceDelta = field && isCharacter(actor) ? deviceOutput(actor, foes.map((v) => v === target ? state.target : v), field, party) - devices : 0;
-    return value + state.probability * ((friendly ? 1 : -1) * (state.target.hp - target.hp) + statusStream(state.target, friendly, opponents, turns, receivers, actions) - before + deviceDelta);
+    const deviceDelta = field && isCharacter(actor) ? deviceOutput(floorDepth, actor, foes.map((v) => v === target ? state.target : v), field, party) - devices : 0;
+    return value + state.probability * ((friendly ? 1 : -1) * (state.target.hp - target.hp) + statusStream(floorDepth, state.target, friendly, opponents, foes, turns, receivers, actions) - before + deviceDelta);
   }, 0);
 }
 
-function statusOutput(effect: SkillEffect, actor: Actor, target: Actor, skill: Pick<SkillDefinition, "isMagic" | "fromItem">, friendly: boolean, foes: readonly Actor[], party: readonly Character[]): number {
-  return statusSequence([{ effect, counts: new Map([[1, 1]]), population: "status", weight: 1 }], actor, target, skill, friendly, foes, party);
+function statusOutput(floorDepth: number, effect: SkillEffect, actor: Actor, target: Actor, skill: Pick<SkillDefinition, "isMagic" | "fromItem">, friendly: boolean, foes: readonly Actor[], party: readonly Character[]): number {
+  return statusSequence(floorDepth, [{ effect, counts: new Map([[1, 1]]), population: "status", weight: 1 }], actor, target, skill, friendly, foes, party);
 }
 
-function blastOutput(actor: Actor, primary: Actor, victims: readonly Actor[], active: ActiveStatusEffect, mine: boolean, share: number, party: readonly Character[]): number {
+function blastOutput(floorDepth: number, actor: Actor, primary: Actor, victims: readonly Actor[], active: ActiveStatusEffect, mine: boolean, share: number, party: readonly Character[]): number {
   const def = getStatusEffect(active.statusEffectId);
   const trigger = mine ? def.stepTrigger! : def.detonation!;
   const hit = "primary" in trigger ? trigger.primary : trigger;
   let output = 0;
   for (const target of victims) {
     const reach = target.id === primary.id ? 1 : trigger.splashPercent / 100;
-    output += hitOutput(actor, target, { kind: "damage", amount: hit.amount * share * reach, offenseMultiplierPercent: hit.offenseMultiplierPercent * share * reach, damageType: trigger.damageType }, active.sourceOffense ?? 0, active.potencyPercent);
+    output += hitOutput(floorDepth, actor, target, { kind: "damage", amount: hit.amount * share * reach, offenseMultiplierPercent: hit.offenseMultiplierPercent * share * reach, damageType: trigger.damageType }, active.sourceOffense ?? 0, active.potencyPercent);
   }
   return output;
 }
@@ -452,7 +469,7 @@ function damagingActionChance(target: Actor): number {
   return total > 0 ? damage / total : 1;
 }
 
-function deviceOutput(actor: Character, victims: readonly Actor[], field: readonly ActiveStatusEffect[], party: readonly Character[], immediate = false): number {
+function deviceOutput(floorDepth: number, actor: Character, victims: readonly Actor[], field: readonly ActiveStatusEffect[], party: readonly Character[], immediate = false): number {
   let output = 0;
   const burns: StatusApplication[] = [];
   for (const bearer of victims) {
@@ -461,18 +478,18 @@ function deviceOutput(actor: Character, victims: readonly Actor[], field: readon
     for (const [index, bomb] of bombs.entries()) {
       const def = getStatusEffect(bomb.statusEffectId);
       if (index > 0) share *= 1 - (def.volleyFalloffPercent ?? 0) / 100;
-      output += blastOutput(actor, bearer, victims, bomb, false, share, party);
+      output += blastOutput(floorDepth, actor, bearer, victims, bomb, false, share, party);
       const blast = def.detonation!;
       if (blast.statusEffectId) burns.push({ effect: { kind: "applyStatusEffect", statusEffectId: blast.statusEffectId, durationTurns: blast.statusDurationTurns }, counts: new Map([[0, 1 - (blast.statusChance ?? 1)], [1, blast.statusChance ?? 1]]), population: `${bearer.id}:${index}`, weight: 1 });
     }
   }
-  if (burns.length) for (const target of victims) output += statusSequence(burns, actor, target, {}, false, victims, party);
+  if (burns.length) for (const target of victims) output += statusSequence(floorDepth, burns, actor, target, {}, false, victims, party);
   const mines = field.filter((s) => s.sourceId === actor.id && getStatusEffect(s.statusEffectId).stepTrigger);
   const volley = (primary: Actor, entries: readonly ActiveStatusEffect[]) => {
     let share = 1;
     return entries.reduce((sum, mine, index) => {
       if (index > 0) share *= 1 - (getStatusEffect(mine.statusEffectId).volleyFalloffPercent ?? 0) / 100;
-      return sum + blastOutput(actor, primary, victims, mine, true, share, party);
+      return sum + blastOutput(floorDepth, actor, primary, victims, mine, true, share, party);
     }, 0);
   };
   if (immediate) return output + (victims.length ? victims.reduce((sum, target) => sum + volley(target, mines), 0) / victims.length : 0);
@@ -495,25 +512,26 @@ export function skillPower(skill: SkillDefinition, actor: Character, enemyCount:
   const fallback: Character = { ...actor, hp: actor.maxHp, defense: 0, activeStatusEffects: [] };
   const victims: readonly Actor[] = targets?.length ? targets : Array.from({ length: Math.max(0, enemyCount) }, (_, i) => ({ ...fallback, id: `${actor.id}-forecast-${i}` }));
   const party = context.party ?? [actor];
+  const { floorDepth = 1 } = context;
   let power = 0;
-  for (const [index, target] of victims.entries()) power += damagePower(skill, actor, target, victims.length, index);
+  for (const [index, target] of victims.entries()) power += damagePower(skill, actor, target, victims.length, index, false, floorDepth);
   const statusGroups = new Map<Actor, { friendly: boolean; applications: StatusApplication[] }>();
   const field = context.field ?? [];
   const laidField = [...field];
   const usesDevices = (skill.effects ?? []).some((e) => e.kind === "detonateDevices" || (e.statusEffectId && (getStatusEffect(e.statusEffectId).detonation || getStatusEffect(e.statusEffectId).stepTrigger)));
-  const existingDevices = usesDevices ? deviceOutput(actor, victims, field, party) : 0;
+  const existingDevices = usesDevices ? deviceOutput(floorDepth, actor, victims, field, party) : 0;
   for (const effect of skill.effects ?? []) {
     if (effect.kind === "detonateDevices") {
       const delay = Math.max(1, ...field.filter((s) => s.sourceId === actor.id).map((s) => s.turnsRemaining ?? 1), ...victims.flatMap((v) => v.activeStatusEffects.filter((s) => s.sourceId === actor.id && getStatusEffect(s.statusEffectId).detonation).map((s) => s.turnsRemaining ?? 1)));
-      power += deviceOutput(actor, victims, field, party, true) - existingDevices / (1 + delay);
+      power += deviceOutput(floorDepth, actor, victims, field, party, true) - existingDevices / (1 + delay);
       const bursts: StatusApplication[] = [];
       let previousRiders = 0;
       for (const summon of context.summons ?? []) if (summon.ownerId === actor.id && summon.hp > 0 && summon.deathBurst) {
         const burst = summon.deathBurst;
         const reach = burst.target === "random" ? 1 / Math.max(1, victims.length) : 1;
-        const value = reach * victims.reduce((sum, target) => sum + hitOutput(summon, target, { kind: "damage", amount: burst.amount, offenseMultiplierPercent: burst.offenseMultiplierPercent }, burst.offensiveStatOverride), 0);
+        const value = reach * victims.reduce((sum, target) => sum + hitOutput(floorDepth, summon, target, { kind: "damage", amount: burst.amount, offenseMultiplierPercent: burst.offenseMultiplierPercent }, burst.offensiveStatOverride), 0);
         if (burst.statusEffectId) bursts.push({ source: summon, effect: { kind: "applyStatusEffect", statusEffectId: burst.statusEffectId, durationTurns: burst.durationTurns }, counts: new Map([[0, 1 - burst.statusEffectChance], [1, burst.statusEffectChance]]), population: summon.id, weight: reach });
-        const riders = bursts.length ? victims.reduce((sum, target) => sum + statusSequence(bursts, actor, target, skill, false, victims, party), 0) : 0;
+        const riders = bursts.length ? victims.reduce((sum, target) => sum + statusSequence(floorDepth, bursts, actor, target, skill, false, victims, party), 0) : 0;
         power += (value + riders - previousRiders) * (1 - 1 / (1 + Math.max(1, Math.min(summon.maxActions - summon.actionsTaken, summon.lifeTurnsLeft ?? Infinity))));
         previousRiders = riders;
       }
@@ -557,8 +575,8 @@ export function skillPower(skill: SkillDefinition, actor: Character, enemyCount:
       if (effect.kind === "placeFieldStatus") break;
     }
   }
-  if (laidField.length !== field.length) power += deviceOutput(actor, victims, laidField, party) - existingDevices;
-  for (const [target, group] of statusGroups) power += statusSequence(group.applications, actor, target, skill, group.friendly, victims, party, field, context.pass);
+  if (laidField.length !== field.length) power += deviceOutput(floorDepth, actor, victims, laidField, party) - existingDevices;
+  for (const [target, group] of statusGroups) power += statusSequence(floorDepth, group.applications, actor, target, skill, group.friendly, victims, party, field, context.pass);
   return skill.coinFlip ? power * coinFlipWinChance(skill, actor) : power;
 }
 
@@ -710,7 +728,7 @@ export function planTurn(game: Game, actor: Character, roles: Role[], memory: Fi
     const target = orderedEnemies[0]!;
     const revives = (target.barBaseHp && (target.barIndex ?? 0) + 1 < (barsOf(target)?.length ?? 0)) || target.activeStatusEffects.some((s) => getStatusEffect(s.statusEffectId).reviveHpPercent);
     const hp = target.hp + (target.activeStatusEffects.find((s) => s.shieldRemaining !== undefined)?.shieldRemaining ?? 0);
-    const finishers = revives ? [] : affordable.filter((s) => (hitsEnemies(s) || s.slot === 0) && (!s.coinFlip || coinFlipWinChance(s, actor) >= 1) && damagePower(s, actor, target, 1, 0, true) >= hp);
+    const finishers = revives ? [] : affordable.filter((s) => (hitsEnemies(s) || s.slot === 0) && (!s.coinFlip || coinFlipWinChance(s, actor) >= 1) && damagePower(s, actor, target, 1, 0, true, game.state.floor.depth) >= hp);
     const cheapest = finishers.reduce<SkillDefinition | undefined>((best, s) => !best || s.mpCost < best.mpCost ? s : best, undefined);
     if (cheapest) return skillOn(cheapest, cheapest.target === "singleEnemy" ? focus : null);
   }
@@ -737,7 +755,7 @@ export function planTurn(game: Game, actor: Character, roles: Role[], memory: Fi
   const attackValue = (s: SkillDefinition) => {
     let value = attackValues.get(s);
     if (value === undefined) {
-      value = skillValue(s, actor, enemyRefs.length, orderedEnemies, { pass, party, field: game.state.combat?.field, summons: game.ctx.summons });
+      value = skillValue(s, actor, enemyRefs.length, orderedEnemies, { pass, floorDepth: game.state.floor.depth, party, field: game.state.combat?.field, summons: game.ctx.summons });
       attackValues.set(s, value);
     }
     return value;

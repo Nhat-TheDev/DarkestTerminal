@@ -133,7 +133,7 @@ describe("applying pending barter buffs", () => {
     game.state.party.forEach((c, i) => {
       const defensePercent = percentOf(["chitin-shard"], "defense");
       const speedPercent = percentOf(["chitin-shard"], "speed");
-      expect(c.defense).toBe(before[i]!.defense + statBonus(defensePercent, BALANCE.combat.defenseMitigationX + before[i]!.defense));
+      expect(c.defense).toBe(before[i]!.defense + statBonus(defensePercent, BALANCE.barter.defenseBonusBase + before[i]!.defense));
       expect(c.speed).toBe(before[i]!.speed + statBonus(speedPercent, before[i]!.speed));
       expect(c.attack).toBe(before[i]!.attack + statBonus(percentOf(["chitin-shard"], "attack"), before[i]!.attack));
     });

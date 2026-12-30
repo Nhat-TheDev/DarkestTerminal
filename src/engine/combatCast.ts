@@ -653,7 +653,7 @@ function diePotency(effect: SkillEffect, cast: Cast): number {
 function burstOwnStatuses(cast: Cast, source: Character, target: Monster): void {
   const { ctx, log } = cast;
   if (!isActorAlive(target)) return;
-  burstStatuses(target, source.id, { log, party: ctx.party });
+  burstStatuses(target, source.id, { log, floorDepth: ctx.floorDepth, party: ctx.party });
   if (isActorAlive(target)) return;
   cast.killedEnemy = true;
   ctx.recordArtifactDeathSource?.(target.id, "dot");

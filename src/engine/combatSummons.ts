@@ -1,3 +1,5 @@
+import { detonateStatus } from "./combatDevices";
+import { getStatusEffect } from "../data/statusEffects";
 import { rescaleLinkedSummonAura } from "./statuses";
 import { getArtifactAtGrade } from "../data/artifacts";
 import type { Character, CombatState, Id, LogEntry, Monster, SkillEffect, Summon, SummonSourceStat, SummonStatFormula } from "../types";
@@ -243,7 +245,7 @@ function triggerSummonDeathBurst(summon: Summon, combat: CombatState, ctx: Engin
           { kind: "damage", amount: burst.amount, offenseMultiplierPercent: burst.offenseMultiplierPercent },
           summon,
           target,
-          { log, nativeSummonMultiplier, offensiveStatOverride: burst.offensiveStatOverride, party: ctx.party, rollDamage: () => ctx.rng.next(), noReflect: true }
+          { log, nativeSummonMultiplier, offensiveStatOverride: burst.offensiveStatOverride, floorDepth: ctx.floorDepth, party: ctx.party, rollDamage: () => ctx.rng.next(), noReflect: true }
         );
         if (burst.statusEffectId && ctx.rng.chance(burst.statusEffectChance)) {
           resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: burst.statusEffectId, durationTurns: burst.durationTurns }, summon, target, { log, rollDamage: () => ctx.rng.next() });
@@ -262,6 +264,11 @@ export function expireSummonIfDone(summon: Summon, combat: CombatState, ctx: Eng
 
 /** Ends a summon with its burst: out of actions, out of life, dead, set off or evicted from a full cap. */
 export function endSummon(summon: Summon, combat: CombatState, ctx: EngineContext, log: LogEntry[]): void {
+  if (summon.hostileDeath && summon.hp <= 0) {
+    for (const active of [...summon.activeStatusEffects]) {
+      if (getStatusEffect(active.statusEffectId).detonation) detonateStatus(summon, active, combat, ctx, log);
+    }
+  }
   const qualifies = summon.hostileDeath || summon.actionsTaken >= summon.maxActions;
   const cause = ctx.summonEndCauses?.get(summon.id) ?? (summon.hostileDeath ? "enemyAttack" : "expired");
   noteAffected(combat, summon);

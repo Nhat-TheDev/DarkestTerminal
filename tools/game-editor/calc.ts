@@ -5,6 +5,7 @@ import { resolveRaceProfile } from "../../src/data/monsterRaces";
 import {
   growthBonus,
   growthBonusForDepth,
+  GROWTH_TIERS,
   classGrowthBonus,
   expCostForLevel,
   levelForTotalExp,
@@ -82,6 +83,7 @@ export function getCatalog() {
     monsterSkills: MONSTER_SKILLS,
     statusEffects: STATUS_EFFECTS,
     levelGrowth: {
+      tiers: GROWTH_TIERS,
       maxLevel: MAX_LEVEL,
       balancePointRates: Object.fromEntries(GROWTH_STATS.map((stat) => [stat, balancePointsRate(stat)])),
       balancePointSpeedRate: GROWTH_WEIGHTS.fixedStatRates.speed,
@@ -274,6 +276,7 @@ export interface DamageBreakdown {
 }
 
 export function computeDamage(opts: {
+  floorDepth?: number;
   offense: number;
   defense: number;
   amount: number;
@@ -286,11 +289,12 @@ export function computeDamage(opts: {
   targetSpeed?: number;
   alwaysHits?: boolean;
 }): DamageBreakdown | { error: string } {
+  if (opts.floorDepth !== undefined && (!Number.isSafeInteger(opts.floorDepth) || opts.floorDepth < 1)) return badInput("Floor must be a positive integer.");
   const { offense, defense, amount } = opts;
   if (![offense, defense, amount].every(Number.isFinite)) return badInput("offense, defense, and amount must be numbers.");
   const ignoreDefensePercent = opts.ignoreDefensePercent ?? 0;
   const effectiveDefense = defense * (1 - ignoreDefensePercent / 100);
-  const mo = mitigatedOffense(offense, effectiveDefense);
+  const mo = mitigatedOffense(offense, effectiveDefense, opts.floorDepth);
   const fearTier = opts.fearTier ?? 1;
   const sourceIsCharacter = opts.sourceIsCharacter ?? true;
   const fearDamageMultiplier = sourceIsCharacter ? 1 - getFearDamagePenalty(fearTier) : 1;
@@ -347,7 +351,8 @@ export function previewSkillDamage(
   source: { attack: number; magicPower?: number; maxHp?: number; accuracy?: number },
   target: { defense: number; maxHp?: number; speed?: number },
   fearTier: FearTier,
-  sourceIsCharacter: boolean
+  sourceIsCharacter: boolean,
+  floorDepth = 1
 ): SkillDamagePreview {
   const offenseOf = (e: SkillEffect) => (e.scalesWithAttackAndMagic ? source.attack + (source.magicPower ?? 0) : skill.isMagic ? (source.magicPower ?? 0) : source.attack);
   const allDamageEffects = effectsOf(skill).filter((e) => e.kind === "damage");
@@ -357,6 +362,7 @@ export function previewSkillDamage(
   const perEffect = damageEffects.map((e) => {
     const offense = offenseOf(e) * ((e.offenseMultiplierPercent ?? 100) / 100);
     const breakdown = computeDamage({
+      floorDepth,
       offense,
       defense: target.defense,
       amount: e.amount ?? 0,
@@ -422,7 +428,9 @@ export function computeSkillPreview(opts: {
   fearTier?: FearTier;
   sourceIsCharacter?: boolean;
   characterLevel?: number;
+  floorDepth?: number;
 }): SkillDamagePreview | { error: string } {
+  if (opts.floorDepth !== undefined && (!Number.isSafeInteger(opts.floorDepth) || opts.floorDepth < 1)) return badInput("Floor must be a positive integer.");
   let skill = findSkillById(opts.skillId);
   if (!skill) return badInput(`Unknown skill id "${opts.skillId}".`);
   if (!Number.isFinite(opts.sourceAttack) || !Number.isFinite(opts.targetDefense)) return badInput("sourceAttack and targetDefense must be numbers.");
@@ -434,7 +442,8 @@ export function computeSkillPreview(opts: {
     { attack: opts.sourceAttack, magicPower: opts.sourceMagicPower, maxHp: opts.sourceMaxHp, accuracy: opts.sourceAccuracy },
     { defense: opts.targetDefense, maxHp: opts.targetMaxHp, speed: opts.targetSpeed },
     opts.fearTier ?? 1,
-    opts.sourceIsCharacter ?? true
+    opts.sourceIsCharacter ?? true,
+    opts.floorDepth
   );
 }
 
@@ -449,7 +458,7 @@ export function computeMatchup(opts: { classId: string; level: number; archetype
   const monsterTarget = { defense: monster.final.defense, maxHp: monster.final.maxHp, speed: monster.final.speed };
   const outgoing = character.skills
     .filter((s) => s.unlocked && effectsOf(s).some((e) => e.kind === "damage") && (s.target === "singleEnemy" || s.target === "allEnemies" || s.target === "singleAllyOrEnemy" || s.target === "allAlliesAndEnemies"))
-    .map((s) => previewSkillDamage(s, characterOffense, monsterTarget, fearTier, true));
+    .map((s) => previewSkillDamage(s, characterOffense, monsterTarget, fearTier, true, opts.depth));
 
   const monsterOffense = { attack: monster.final.attack, maxHp: monster.final.maxHp, accuracy: monster.final.accuracy };
   const characterTarget = { defense: character.final.defense, maxHp: character.final.maxHp, speed: character.final.speed };
@@ -459,10 +468,10 @@ export function computeMatchup(opts: { classId: string; level: number; archetype
   const weightTotal = weights ? Object.values(weights).reduce((a: number, b) => a + (b ?? 0), 0) : 0;
   const weightPercent = (key: string) => (weights && weightTotal > 0 ? ((weights[key] ?? 0) / weightTotal) * 100 : null);
 
-  incoming.push({ ...previewSkillDamage(BASIC_ATTACK_SKILL, monsterOffense, characterTarget, fearTier, false), actionWeightPercent: weightPercent("basicAttack") });
+  incoming.push({ ...previewSkillDamage(BASIC_ATTACK_SKILL, monsterOffense, characterTarget, fearTier, false, opts.depth), actionWeightPercent: weightPercent("basicAttack") });
   for (const skill of monster.skillKit.skills) {
     if (!weights || weights[skill.id] === undefined) continue;
-    incoming.push({ ...previewSkillDamage(skill, monsterOffense, characterTarget, fearTier, false), actionWeightPercent: weightPercent(skill.id) });
+    incoming.push({ ...previewSkillDamage(skill, monsterOffense, characterTarget, fearTier, false, opts.depth), actionWeightPercent: weightPercent(skill.id) });
   }
 
   const rollingActions = incoming.filter((a) => a.actionWeightPercent !== null && a.actionWeightPercent > 0);

@@ -373,7 +373,8 @@ describe("Part F.5: Continue → the founder encounter", () => {
 
     const room = getRoom(game.state.floor, game.state.currentRoomId);
     const founder = game.ctx.monsters.find((m) => m.id === room.monsterIds[0])!;
-    while (advanceBar(founder));
+    // Set up the final bar after its opening action.
+    while (advanceBar(founder)) founder.barEntryPending = false;
     founder.hp = 1;
     const knight = game.state.party[0]!;
     knight.speed = founder.speed + 1; // the killing blow must land first

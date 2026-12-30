@@ -13,7 +13,7 @@ import { makeCtx, pinData, sk, withFixture, withoutDamageRolls } from "./helpers
 withoutDamageRolls();
 pinData(
   [getStatusEffect("duel"), { resistsOutsiders: { statusEffectId: "challenged", percent: 60 } }],
-  [getStatusEffect("held-ground"), { debuffsAttackerOnHit: { statusEffectIds: ["singled-out"], durationTurns: 2 } }],
+  [getStatusEffect("defiance"), { debuffsAttackerOnHit: { statusEffectIds: ["singled-out"], durationTurns: 2 } }],
   [getStatusEffect("singled-out"), { damageTakenPercent: 50 }],
 );
 
@@ -37,6 +37,20 @@ function build(allies: number) {
 
 const blow = (extra: Partial<SkillDefinition> = {}, effect: Partial<SkillEffect> = {}): SkillDefinition =>
   sk("fx-blow", { target: "singleEnemy", alwaysHits: true, effects: [{ kind: "damage", amount: 0, offenseMultiplierPercent: 100, ...effect }], ...extra }) as SkillDefinition;
+
+test("a threshold phase fills the meter and releases on the following turn", () => {
+  const { ctx } = makeCtx(1);
+  const boss = spawnMonster("zombie-knight", 30, { tier: "boss" });
+  ctx.monsters.push(boss);
+  for (const hero of ctx.party) hero.hp = hero.maxHp = 10000;
+  const combat = startCombat("r1", [boss.id], ctx, true);
+  boss.hp = Math.floor(boss.maxHp / 4);
+  const turn = () => runMonsterTurn({ kind: "monster", id: boss.id }, combat, ctx);
+  turn();
+  expect(boss.telegraphMeter).toBe(getArchetype(boss.archetypeId).bossTelegraph!.meterLength);
+  turn();
+  expect(boss.telegraphMeter).toBe(0);
+});
 
 describe("a pack leader's skills", () => {
   test("alliesAtLeast counts the living monsters beside the actor", () => {
@@ -145,10 +159,10 @@ describe("resistsOutsiders", () => {
   });
 });
 
-test("a hero who strikes a monster on held ground is singled out, and takes more from every hit after", () => {
+test("a hero who strikes a monster with a retaliatory debuff is singled out, and takes more from every hit after", () => {
   scene(blow(), 0, ({ ctx, boss, combat }) => {
     const [striker, bystander] = ctx.party as [Character, Character];
-    applyStatusEffectToActor(boss, "held-ground", 3, { log: [] });
+    applyStatusEffectToActor(boss, "defiance", 3, { log: [] });
     applySkillEffects(blow({}, { amount: 10 }), striker, [boss], combat, ctx, combat.log);
     const marked = (c: Character) => c.activeStatusEffects.some((s) => s.statusEffectId === "singled-out");
     expect([marked(striker), marked(bystander)]).toEqual([true, false]);

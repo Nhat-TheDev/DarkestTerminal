@@ -11,16 +11,19 @@ import {
   applySkillEffects,
 } from "../src/engine/combat";
 import { STATUS_EFFECTS, getStatusEffect } from "../src/data/statusEffects";
-import { applyStatusEffectToActor, resolveSkillEffect, tickDotEffects } from "../src/engine/resolver";
+import { runCharacterTurn } from "../src/engine/combatTurns";
+import { specialStatusSnapshot, tickSpecialEffects, tickStatModEffects, applyStatusEffectToActor, resolveSkillEffect, tickDotEffects } from "../src/engine/resolver";
 import { applyArtifactReflectDamage } from "../src/engine/combatHooks";
 import type { CombatantRef } from "../src/types";
 import { MONSTER_SKILLS, spawnMonster, getArchetype, getMonsterSkill } from "../src/data/monsters";
 import { BALANCE } from "../src/data/balanceConfig";
 import { advanceShellAfterOwnTurn } from "../src/engine/monsterShell";
+import { afterDeaths } from "../src/engine/combatCast";
+import { spawnSummon } from "../src/engine/combatSummons";
 import { detonateMine, detonateStatus } from "../src/engine/combatDevices";
 import { runMonsterTurn } from "../src/engine/monsterAI";
 import { artifactFixtures, makeCtx, pickAnyAction, spawnInto, sk, withFixture, pinData } from "./helpers";
-import { CLASSES, getSkill, getEffectiveSkill } from "../src/data/classes";
+import { CLASSES, effectiveCombatRole, getSkill, getEffectiveSkill } from "../src/data/classes";
 import { createCharacter } from "../src/engine/party";
 import { GROWTH_WEIGHTS } from "../src/data/growthWeights";
 import { getRace } from "../src/data/monsterRaces";
@@ -621,16 +624,93 @@ describe("a summoner killed by artifact auto-damage", () => {
   });
 });
 
-test("Predator's Instinct checks control before the attack and adds at most one hit", () => {
-  withFixture([], { actionWeights: { boss: { basicAttack: 100 } } }, () => {
-    const { ctx, combat, boss } = bossFight();
-    const target = ctx.party[0]!;
-    const feed = MONSTER_SKILLS.find(s => s.id === "feed")!;
-    for (const [statuses, hits] of [[[], 1], [["poisoned-iii"], 1], [["weakened"], 1], [["webbed"], 2], [["stunned", "slowed"], 2]] as const) {
-      target.activeStatusEffects = statuses.map(statusEffectId => ({ statusEffectId, turnsRemaining: 2 }));
-      combat.log = [];
-      applySkillEffects({ ...feed, alwaysHits: true }, boss, [target], combat, ctx, combat.log);
-      expect(combat.log.filter(e => e.hit?.targetId === target.id)).toHaveLength(hits);
+describe("Zombie Knight contact", () => {
+  function encounter() {
+    const { ctx } = makeCtx();
+    const knight = spawnMonster("zombie-knight", 30, { tier: "boss" });
+    ctx.monsters.push(knight);
+    const hero = ctx.party[0]!;
+    hero.attack = hero.defense = 100;
+    hero.hp = hero.maxHp = knight.hp = knight.maxHp = 100000;
+    const combat = startCombat("r1", [knight.id], ctx, true);
+    const hit = (incoming: boolean) => resolveSkillEffect({ kind: "damage", amount: 20, offenseMultiplierPercent: 0 },
+      incoming ? knight : hero, incoming ? hero : knight, { log: combat.log, rollDamage: () => 0 });
+    const tick = () => tickSpecialEffects(hero, specialStatusSnapshot(hero), { log: combat.log });
+    const active = (id: string) => hero.activeStatusEffects.find(s => s.statusEffectId === id);
+    return { ctx, knight, hero, combat, hit, tick, active };
+  }
+
+  test("attacking starts the timer, repeated contact never refreshes it, and Zombie costs one action", () => {
+    const { ctx, hero, knight, hit, tick, active, combat } = encounter();
+    const before = specialStatusSnapshot(hero);
+    hit(false);
+    tickSpecialEffects(hero, before, { log: [] });
+    expect(active("grave-rot")?.turnsRemaining).toBe(3);
+    expect(hero.attack).toBe(80);
+    for (const remaining of [2, 1, 0]) {
+      const snapshot = specialStatusSnapshot(hero);
+      hit(true);
+      hit(false);
+      tickStatModEffects(hero, { log: [] });
+      tickSpecialEffects(hero, snapshot, { log: [] });
+      expect(active("grave-rot")?.turnsRemaining ?? 0).toBe(remaining);
+    }
+    expect(hero.attack).toBe(100);
+    expect(hero.defense).toBe(70);
+    expect(active("zombie")?.turnsRemaining).toBe(1);
+    hit(true);
+    expect(active("grave-rot")).toBeUndefined();
+    const ref = { kind: "character", id: hero.id } as const;
+    expect(queueAction(combat, ref, hero.unlockedSkillIds[0]!, [{ kind: "monster", id: knight.id }], ctx)).toBeNull();
+    const hp = knight.hp;
+    runCharacterTurn(ref, combat, ctx);
+    expect(knight.hp).toBe(hp);
+    expect(combat.log.some(l => l.text.includes("too dazed to act"))).toBe(true);
+    tick();
+    expect(hero.defense).toBe(100);
+    expect(active("zombie")).toBeUndefined();
+    hit(true);
+    expect(active("grave-rot")?.turnsRemaining).toBe(3);
+  });
+
+  test("cleansing before expiry restores attack without triggering Zombie", () => {
+    const { hero, hit, tick, active } = encounter();
+    hit(true);
+    tick();
+    tick();
+    expect(active("grave-rot")?.turnsRemaining).toBe(1);
+    resolveSkillEffect({ kind: "removeStatusEffect" }, hero, hero, { log: [] });
+    tick();
+    expect(active("zombie")).toBeUndefined();
+    expect(active("grave-rot")).toBeUndefined();
+    expect(hero.attack).toBe(100);
+  });
+
+  test("device blasts and other enemies cannot spread the infection", () => {
+    const { hero, knight, active } = encounter();
+    resolveSkillEffect({ kind: "damage", amount: 10 }, hero, knight, { log: [], noReflect: true });
+    resolveSkillEffect({ kind: "damage", amount: 10 }, spawnMonster("skeleton", 30), hero, { log: [] });
+    expect(active("grave-rot")).toBeUndefined();
+  });
+});
+
+test("boss combos change the condition of the target without adding another hit", () => {
+  withFixture([], {}, () => {
+    for (const [id, trigger, result] of [
+      ["venom-bite", "webbed", "silenced"],
+      ["feed", "webbed", "hollow-bite"],
+      ["claw-rake", "burning", "live-coal"],
+      ["crimson-talon", "bleeding", "terrified"],
+    ] as const) {
+      for (const active of [false, true]) {
+        const { ctx, combat, boss } = bossFight();
+        const target = ctx.party[0]!;
+        if (active) target.activeStatusEffects.push({ statusEffectId: trigger, turnsRemaining: 2 });
+        const skill = MONSTER_SKILLS.find(s => s.id === id)!;
+        applySkillEffects({ ...skill, alwaysHits: true }, boss, [target], combat, ctx, combat.log);
+        expect(combat.log.filter(e => e.hit?.targetId === target.id), id).toHaveLength(1);
+        expect(target.activeStatusEffects.some(s => s.statusEffectId === result), id).toBe(active);
+      }
     }
   });
 });
@@ -669,16 +749,104 @@ test("Undying heals over three rounds and cannot be recast until the cooldown en
   });
 });
 
-test("Grave Cleaver adds a second hit only against Enfeebled", () => {
+test("a live coal blasts the host's party unless cleansed first", () => {
   withFixture([], {}, () => {
-    const { ctx, combat, boss } = bossFight();
-    const target = ctx.party[0]!;
-    const skill = MONSTER_SKILLS.find(s => s.id === "grave-cleaver")!;
-    for (const statusEffectId of ["weakened", "enfeebled"]) {
-      target.activeStatusEffects = [{ statusEffectId, turnsRemaining: 2 }];
-      combat.log = [];
-      applySkillEffects({ ...skill, alwaysHits: true }, boss, [target], combat, ctx, combat.log);
-      expect(combat.log.filter(e => e.hit?.targetId === target.id)).toHaveLength(statusEffectId === "enfeebled" ? 2 : 1);
+    for (const cleanse of [true, false]) {
+      const { ctx, combat, boss } = bossFight();
+      const [host, neighbor] = ctx.party;
+      const apply = { kind: "applyStatusEffect", statusEffectId: "live-coal", durationTurns: 2 } as const;
+      resolveSkillEffect(apply, boss, host!, { log: [] });
+      const coal = host!.activeStatusEffects.find(s => s.statusEffectId === "live-coal")!;
+      if (cleanse) resolveSkillEffect({ kind: "removeStatusEffect" }, host!, host!, { log: [] });
+      detonateStatus(host!, coal, combat, ctx, combat.log);
+      expect(neighbor!.hp === neighbor!.maxHp).toBe(cleanse);
+      expect(boss.hp).toBe(boss.maxHp);
     }
   });
+});
+
+test("a coal on a slain summon explodes once, but a summon that times out leaves quietly", () => {
+  withFixture([], {}, () => {
+    for (const killed of [true, false]) {
+      const { ctx, combat, boss } = bossFight();
+      const owner = ctx.party[0]!;
+      const host = spawnSummon({ kind: "summon", summonCastId: "summon-golem" }, owner, combat, ctx, [])!;
+      resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: "live-coal", durationTurns: 2 }, boss, host, { log: [] });
+      if (killed) resolveSkillEffect({ kind: "damage", amount: host.maxHp * 10 }, boss, host, { log: [] });
+      else host.actionsTaken = host.maxActions;
+      afterDeaths(combat, ctx);
+      expect(owner.hp < owner.maxHp).toBe(killed);
+      expect(combat.combatants.some(c => c.ref.id === host.id)).toBe(false);
+      const remaining = owner.hp;
+      afterDeaths(combat, ctx);
+      expect(owner.hp).toBe(remaining);
+    }
+  });
+});
+
+test("Unhurried fortifies only the king and soldiers present before reinforcements", () => {
+  for (const count of [0, 1, 2]) {
+    const { ctx } = makeCtx();
+    const king = spawnMonster("lich", 80, { tier: "boss" });
+    const old = Array.from({ length: count }, () => ({ ...spawnMonster("skeleton", 80), summonerId: king.id }));
+    ctx.monsters.push(king, ...old);
+    const combat = startCombat("r1", [king, ...old].map(m => m.id), ctx, true);
+    king.hp = Math.floor(king.maxHp * 0.4);
+    runMonsterTurn({ kind: "monster", id: king.id }, combat, ctx);
+    const troops = ctx.monsters.filter(m => m.summonerId === king.id);
+    expect(troops).toHaveLength(2);
+    for (const m of [king, ...troops]) {
+      expect(m.activeStatusEffects.some(s => s.statusEffectId === "fortify")).toBe(m === king || old.some(s => s.id === m.id));
+    }
+  }
+});
+
+test("Measured Cut reads the challenged hero's role and leaves outsiders alone", () => {
+  withFixture([], {}, () => {
+    const { ctx, combat, boss } = bossFight();
+    const cut = MONSTER_SKILLS.find(s => s.id === "measured-cut")!;
+    for (const role of ["attack", "magic", "guard"] as const) {
+      const hero = ctx.party.find(c => effectiveCombatRole(c) === role)!;
+      const cast = () => applySkillEffects({ ...cut, alwaysHits: true }, boss, [hero], combat, ctx, combat.log);
+      const status = { attack: "blinded", magic: "silenced", guard: "breached" }[role];
+      const affected = () => hero.activeStatusEffects.some(s => s.statusEffectId === status);
+      cast();
+      expect(affected()).toBe(false);
+      hero.activeStatusEffects.push({ statusEffectId: "challenged", turnsRemaining: 3 });
+      cast();
+      expect(affected()).toBe(true);
+    }
+  });
+});
+
+test("the Lich musters first, then sacrifices only its surviving soldiers", () => {
+  const release = (count: number) => {
+    const { ctx } = makeCtx(12);
+    const king = spawnMonster("lich", 80, { tier: "boss" });
+    for (const c of ctx.party) Object.assign(c, { hp: 1e6, maxHp: 1e6, defense: 0 });
+    ctx.monsters.push(king);
+    const combat = startCombat("r1", [king.id], ctx, true);
+    const turn = () => runMonsterTurn({ kind: "monster", id: king.id }, combat, ctx);
+    turn();
+    const army = ctx.monsters.filter(m => m.summonerId === king.id);
+    expect(army.length).toBeGreaterThan(0);
+    while (army.length < 2) {
+      const add = spawnMonster("skeleton", 80);
+      add.summonerId = king.id;
+      army.push(add);
+      ctx.monsters.push(add);
+      combat.combatants.push({ ref: { kind: "monster", id: add.id }, speed: add.speed });
+    }
+    for (const add of army.slice(count)) add.summonerId = "another-caster";
+    king.telegraphMeter = 4;
+    turn();
+    expect(army.filter(m => m.hp === 0)).toHaveLength(count);
+    expect(king.telegraphMeter).toBe(0);
+    expect(ctx.party.every(c => c.hp < c.maxHp)).toBe(true);
+    return ctx.party[0]!.maxHp - ctx.party[0]!.hp;
+  };
+  const base = release(0);
+  const one = release(1);
+  expect(one).toBeGreaterThan(base);
+  expect(release(2)).toBeGreaterThan(one);
 });

@@ -45,6 +45,7 @@ interface LevelGrowthFile {
 
 const DATA = levelGrowthJson as unknown as LevelGrowthFile;
 
+export const GROWTH_TIERS = DATA.tiers;
 export const MAX_LEVEL = DATA.maxLevel;
 export const ELITE_MULTIPLIER: TierMultiplier = DATA.eliteMultiplier;
 export const BOSS_MULTIPLIER: TierMultiplier = DATA.bossMultiplier;
@@ -86,11 +87,15 @@ export function growthBonus(stat: GrowthStat, level: number): number {
 }
 
 export function growthBonusForDepth(stat: GrowthStat, floorDepth: number): number {
-  const clamped = Math.max(1, floorDepth);
-  if (clamped <= 1) return 0;
+  // Damage forecasts call this per hit. Count the levels in each tier once, including uncapped floors.
+  const depth = Math.max(1, Math.floor(floorDepth));
   let total = 0;
-  for (let l = 2; l <= clamped; l++) {
-    total += tierFor(l)[stat];
+  let previous = 1;
+  for (const tier of GROWTH_TIERS) {
+    const end = tier === GROWTH_TIERS.at(-1) ? depth : Math.min(depth, tier.maxLevel);
+    total += (end - previous) * tier[stat];
+    if (end >= depth) break;
+    previous = end;
   }
   return Math.floor(total);
 }

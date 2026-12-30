@@ -48,6 +48,7 @@ export function rollLosesControl(fear: number, roll: () => number): boolean {
 }
 
 export interface ResolveContext {
+  floorDepth?: number;
   log: LogEntry[];
   party?: readonly Character[];
   /** Moves part of a mitigated monster hit onto another character, and returns how much left the target. */

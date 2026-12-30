@@ -41,7 +41,7 @@
   {
     "id": "held-ground",
     "name": "Held Ground",
-    "description": "Raises defense far past what a guard should hold, and singles out whoever strikes it.",
+    "description": "Raises defense behind a locked shield.",
     "perTurnEffects": [
       {
         "kind": "modifyCombatStat",
@@ -49,13 +49,7 @@
         "amount": 10,
         "minPercent": 220
       }
-    ],
-    "debuffsAttackerOnHit": {
-      "statusEffectIds": [
-        "singled-out"
-      ],
-      "durationTurns": 3
-    }
+    ]
   },
   {
     "id": "interposed",
@@ -1539,15 +1533,9 @@
   {
     "id": "riposte",
     "name": "Riposte",
-    "description": "Turns part of every direct hit back on whoever landed it, and singles them out.",
+    "description": "Turns part of each direct hit back on the attacker.",
     "perTurnEffects": [],
-    "reflectDamagePercent": 80,
-    "debuffsAttackerOnHit": {
-      "statusEffectIds": [
-        "singled-out"
-      ],
-      "durationTurns": 3
-    }
+    "reflectDamagePercent": 80
   },
   {
     "id": "airborne",
@@ -3470,7 +3458,7 @@
   {
     "id": "singled-out",
     "name": "Singled Out",
-    "description": "Skeleton Guard aims for the bearer more often, and the bearer takes more damage.",
+    "description": "The bearer takes more damage.",
     "perTurnEffects": [],
     "harmful": true,
     "damageTakenPercent": 20
@@ -3518,5 +3506,64 @@
     ],
     "stackable": true,
     "maxStacks": 10
+  },
+  {
+    "id": "live-coal",
+    "name": "Live Coal",
+    "description": "Cleanse it before the fuse burns out. On expiry or death it bursts across the party and can spread Burning.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "detonation": {
+      "amount": 13,
+      "offenseMultiplierPercent": 105,
+      "damageType": "fire",
+      "statusEffectId": "burning",
+      "statusChance": 0.6,
+      "statusDurationTurns": 2,
+      "splashPercent": 60
+    }
+  },
+  {
+    "id": "hollow-bite",
+    "name": "Hollow Bite",
+    "description": "The wound drinks most of the healing meant for its bearer.",
+    "harmful": true,
+    "perTurnEffects": [],
+    "healingReceivedReductionPercent": 80
+  },
+  {
+    "id": "grave-rot",
+    "name": "Grave Rot",
+    "description": "Lowers attack. Cleanse before the countdown ends to prevent zombification. Further contact does not reset the timer.",
+    "harmful": true,
+    "tickCategory": "special",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 0,
+        "minPercent": -20
+      }
+    ],
+    "onTimeout": {
+      "statusEffectId": "zombie",
+      "durationTurns": 1
+    }
+  },
+  {
+    "id": "zombie",
+    "name": "Zombie",
+    "description": "Cannot act. Defense drops until the lost turn ends.",
+    "harmful": true,
+    "tickCategory": "special",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 0,
+        "minPercent": -30
+      }
+    ],
+    "stuns": true
   }
 ]

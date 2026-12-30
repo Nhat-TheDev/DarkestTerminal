@@ -389,7 +389,7 @@ export function rollSelfHarmOnAct(actor: Actor, combat: CombatState, ctx: Engine
   combat.log.push({ text: t("combat.frenziedSelfHarm", { actor: actor.name }), kind: "info" });
   noteLostTurn(combat, actor);
   noteDotEffect(combat, actor, "damage");
-  resolveSkillEffect({ kind: "damage", amount: harm.amount + Math.round((actor.maxHp * harm.maxHpPercent) / 100) }, actor, actor, { log: combat.log, party: ctx.party });
+  resolveSkillEffect({ kind: "damage", amount: harm.amount + Math.round((actor.maxHp * harm.maxHpPercent) / 100) }, actor, actor, { log: combat.log, floorDepth: ctx.floorDepth, party: ctx.party });
   return true;
 }
 
@@ -561,7 +561,7 @@ export function runSummonTurn(ref: CombatantRef, combat: CombatState, ctx: Engin
       combat.log.push({ text: missText(summon, target), kind: "info" });
     } else {
       combat.log.push({ text: t("combat.basicAttack", { actor: summon.name, target: target.name }), kind: "attack" });
-      resolveSkillEffect({ kind: "damage", amount: 0 }, summon, target, { log: combat.log, party: ctx.party, nativeSummonMultiplier: ctx.artifactSummonMultiplier?.(summon.ownerId), rollDamage: () => ctx.rng.next() });
+      resolveSkillEffect({ kind: "damage", amount: 0 }, summon, target, { log: combat.log, floorDepth: ctx.floorDepth, party: ctx.party, nativeSummonMultiplier: ctx.artifactSummonMultiplier?.(summon.ownerId), rollDamage: () => ctx.rng.next() });
       const onHit = archetype.basicAttackOnHit;
       if (onHit && isActorAlive(target)) {
         const rider = withAccuracyBonus({ kind: "applyStatusEffect", ...onHit }, summon, target, false, ctx);

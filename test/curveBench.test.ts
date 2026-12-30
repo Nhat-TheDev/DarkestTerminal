@@ -4,11 +4,30 @@ import { benchRow, rowKey, FOUNDER_WIN_RATE_SLACK, BOSS_HP_LOST_TOLERANCE, findC
 import { sampleIndices } from "../tools/curve/benchmark";
 import { curveComment } from "../tools/curve/comment";
 import { runRows, workerCount } from "../tools/curve/pool";
-import { TEAMS } from "../tools/random-play/team";
-import { FINAL_BOSS_ARCHETYPE } from "../src/data/monsters";
-import { FOUNDER_FLOOR_DEPTH } from "../src/data/endings";
+import { actionOutput, TEAMS } from "../tools/random-play/team";
+import { spawnMonster, FINAL_BOSS_ARCHETYPE, GUARD_ROOM_ARCHETYPES } from "../src/data/monsters";
+import { ENDING_CHECKPOINT_FLOOR_DEPTH, FOUNDER_FLOOR_DEPTH } from "../src/data/endings";
+import { makeCtx } from "./helpers";
 
 describe("curve benchmark & workers", () => {
+  test("the next release values only the king's own live soldiers without spending them", () => {
+    const king = spawnMonster("lich", 100, { tier: "boss" });
+    king.telegraphMeter = 3;
+    const hero = makeCtx().ctx.party[0]!;
+    const soldier = () => ({ ...spawnMonster("skeleton", 100), summonerId: king.id });
+    const troops = [{ ...soldier(), hp: 0 }, { ...soldier(), summonerId: "other" }];
+    const power = () => actionOutput(100, king, hero, [king, ...troops]);
+    const zero = power();
+    expect(zero).toBe(actionOutput(100, king, hero, [king]));
+    troops.push(soldier());
+    const one = power();
+    troops.push(soldier());
+    expect(one).toBeGreaterThan(zero);
+    expect(power()).toBeGreaterThan(one);
+    expect(actionOutput(100, king, hero, troops, 1)).toEqual(actionOutput(100, king, hero, [], 1));
+    expect(troops.at(-1)!.hp).toBeGreaterThan(0);
+  });
+
   test("sampleIndices always includes the final boss", async () => {
     const boss = { id: FINAL_BOSS_ARCHETYPE.id, tier: "boss" as const, depth: FOUNDER_FLOOR_DEPTH };
     const other = { ...boss, depth: boss.depth - 1 };
@@ -54,7 +73,7 @@ describe("curve check rules", () => {
     id, tier, depth, level: 1, fights: 100, winRate: 0.9, winLow: 0.85, winHigh: 0.95, timedOut: 0,
     roundsP10: 1, roundsMedian: 2, roundsP90: 3, hpLost: 0.3, deaths: 0, mpUsed: 0, itemsUsed: 0, teams: [], ...fields,
   });
-  const founder = row(FINAL_BOSS_ARCHETYPE.id, "boss", FOUNDER_FLOOR_DEPTH, { winRate: BOSS_WIN_RATE.final, winLow: BOSS_WIN_RATE.final - 0.05, winHigh: BOSS_WIN_RATE.final + 0.05, hpLost: 0.8 });
+  const founder = row(FINAL_BOSS_ARCHETYPE.id, "boss", FOUNDER_FLOOR_DEPTH, { winRate: BOSS_WIN_RATE.final, winLow: 0, winHigh: BOSS_WIN_RATE.final + 0.05, hpLost: 0.8 });
 
   test("flags guards below minimum win rate and warns when a boss sits too far from the target line", () => {
     const passing = [row("a", "elite", 11), row("a", "boss", 15, { hpLost: 0.4 }), founder];
@@ -66,27 +85,38 @@ describe("curve check rules", () => {
     const at = (rate: number) => ({ winRate: rate, winLow: rate - 0.01, winHigh: rate + 0.01 });
     const edge = bossWinRateAt(95) + BOSS_WIN_RATE.tolerance;
     expect(findCurveWarnings([row("a", "boss", 95, at(edge)), founder])).toEqual([]);
-    const offLine = [row("a", "boss", 95, at(edge + 0.05)), row("b", "boss", 95, at(edge - 2 * BOSS_WIN_RATE.tolerance - 0.05)), founder];
+    const offLine = [row("a", "boss", 95, at(edge + 0.05)), row("b", "boss", 95, at(edge - 2 * BOSS_WIN_RATE.tolerance - 0.012)), founder];
     expect(findCurveIssues(offLine)).toEqual([]);
     expect(findCurveWarnings(offLine)).toEqual([expect.stringMatching(/^a boss 95 wins.*above/), expect.stringMatching(/^b boss 95 wins.*below/)]);
   });
 
-  test("the target falls in a straight line from the first boss floor to the final boss", () => {
+  test("the target falls to 10% at the checkpoint and stays there until the Founder", () => {
+    expect(bossWinRateAt(ENDING_CHECKPOINT_FLOOR_DEPTH)).toBeCloseTo(0.1);
+    expect(bossWinRateAt(FOUNDER_FLOOR_DEPTH - 5)).toBeCloseTo(0.1);
+    expect(bossWinRateAt(FOUNDER_FLOOR_DEPTH)).toBeLessThan(0.05);
+    expect(guardCases().filter(c => c.depth === ENDING_CHECKPOINT_FLOOR_DEPTH)).toHaveLength(GUARD_ROOM_ARCHETYPES.length);
     expect(bossWinRateAt(5)).toBe(BOSS_WIN_RATE.first);
     expect(bossWinRateAt(FOUNDER_FLOOR_DEPTH)).toBeCloseTo(BOSS_WIN_RATE.final);
-    expect(bossWinRateAt((5 + FOUNDER_FLOOR_DEPTH) / 2)).toBeCloseTo((BOSS_WIN_RATE.first + BOSS_WIN_RATE.final) / 2);
+    expect(bossWinRateAt((5 + ENDING_CHECKPOINT_FLOOR_DEPTH) / 2)).toBeCloseTo((BOSS_WIN_RATE.first + BOSS_WIN_RATE.checkpoint) / 2);
   });
 
-  test("final boss win rate above the allowance warns in the PR comment without failing", () => {
+  test("the checkpoint samples each boss equally and the Founder has a strict ceiling", () => {
+    const rows = GUARD_ROOM_ARCHETYPES.map(a => row(a.id, "boss", ENDING_CHECKPOINT_FLOOR_DEPTH, { winRate: 0.1, winLow: 0.06, winHigh: 0.16 }));
+    expect(findCurveIssues(rows)).toEqual([]);
+    expect(findCurveIssues(rows.map(r => ({ ...r, winRate: 0.25, winLow: 0.2, winHigh: 0.3 })))).toHaveLength(1);
+    expect(findCurveIssues([{ ...founder, winRate: 0.05 }])).toHaveLength(1);
+  });
+
+  test("a final boss above the ceiling fails and reports the hardest guard in the PR comment", () => {
     const guards = [row("easy", "elite", 11), row("hard", "elite", 12, { winRate: 0.4 })];
     const limit = 0.4 + FOUNDER_WIN_RATE_SLACK;
     expect(findCurveWarnings([...guards, { ...founder, winRate: limit }])).not.toContainEqual(expect.stringContaining("hardest guard"));
     const rows = [...guards, { ...founder, winRate: limit + 0.01 }];
     const issues = findCurveIssues(rows);
-    expect(issues).toEqual([]);
+    expect(issues).toHaveLength(1);
     expect(findCurveWarnings(rows)).toContainEqual(expect.stringContaining("hardest guard (hard elite 12"));
     const comment = curveComment({ label: "head", rows }, null, issues);
-    expect(comment).toContain("Check: passed");
+    expect(comment).toContain("Check: 1 failure");
     expect(comment).toMatch(/Outside the expected win rate[\s\S]*hardest guard/);
   });
 

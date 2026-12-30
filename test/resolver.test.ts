@@ -1,6 +1,7 @@
 import { describe, test, expect } from "bun:test";
+import { growthBonusForDepth } from "../src/data/levelGrowth";
 import { getSkill, getClass } from "../src/data/classes";
-import { resolveSkillEffect, getFearTier, rollLosesControl, tickDotEffects, tickStatModEffects, mitigatedOffense, statusCategory, isHelpfulStatusEffect } from "../src/engine/resolver";
+import { forecastDamage, resolveSkillEffect, getFearTier, rollLosesControl, tickDotEffects, tickStatModEffects, mitigatedOffense, statusCategory, isHelpfulStatusEffect } from "../src/engine/resolver";
 import type { LogEntry, CombatantRef, StatusEffectDefinition, SkillDefinition, SkillEffect } from "../src/types";
 import { artifactFixtures, makeCtx, NEUTRAL_FAITH, pinCombatBalance, spawnInto, pinData } from "./helpers";
 import { Game } from "../src/engine/game";
@@ -30,6 +31,31 @@ pinData(
 );
 
 describe("resolver", () => {
+  test("defense at the floor ground applies half the percentage cap plus the flat deduction", () => {
+    const { defenseGroundBase, maxDefenseReductionPercent, defenseMitigationY } = BALANCE.combat;
+    const ground = defenseGroundBase + growthBonusForDepth("defense", 30);
+    expect(mitigatedOffense(100, ground, 30)).toBeCloseTo(100 - maxDefenseReductionPercent / 2 - ground / defenseMitigationY);
+    expect(mitigatedOffense(100, ground, 30)).toBeGreaterThan(mitigatedOffense(100, ground, 1));
+    expect(mitigatedOffense(100, -5, 30)).toBe(100);
+  });
+
+  test("forecast and applied damage use floor growth after armor penetration on both sides", () => {
+    const { ctx } = makeCtx();
+    const hero = ctx.party[0]!;
+    const monster = spawnInto(ctx, "dungeon-rat", 120);
+    const effect: SkillEffect = { kind: "damage", ignoreDefensePercent: 25 };
+    for (const [source, target] of [[hero, monster], [monster, hero]] as const) {
+      target.hp = target.maxHp = 1000;
+      source.attack = 100;
+      target.defense = 80;
+      const expected = Math.round(mitigatedOffense(source.attack, target.defense * 0.75, 120));
+      const context = { floorDepth: 120, isCrit: false };
+      expect(forecastDamage(effect, source, target, context)).toBe(expected);
+      resolveSkillEffect(effect, source, target, { ...context, log: [] });
+      expect(target.maxHp - target.hp).toBe(expected);
+    }
+  });
+
   test("damage formula: max(1, round(amount + mitigatedOffense(attack, defense)))", () => {
     const { ctx } = makeCtx();
     const attacker = ctx.party[0]!;

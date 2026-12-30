@@ -192,7 +192,7 @@ export function assertMonsterKitConsistent(archetypes: MonsterArchetype[], skill
     }
     for (const effect of [...(skill.effects ?? []), ...(skill.chargeEffects ?? [])]) {
       assertRankWeights(where, effect);
-      for (const id of [effect.statusEffectId, effect.requiresTargetStatusId, ...(effect.alsoApplyStatusEffectIds ?? [])]) {
+      for (const id of [effect.statusEffectId, effect.requiresTargetStatusId, ...Object.values(effect.statusByTargetRole ?? {}), ...(effect.alsoApplyStatusEffectIds ?? [])]) {
         if (id !== undefined && !STATUS_EFFECTS.some((st) => st.id === id)) throw new Error(`${where}: status "${id}" is not in data/status-effects.json`);
       }
     }
@@ -203,6 +203,11 @@ export function assertMonsterKitConsistent(archetypes: MonsterArchetype[], skill
       }
     }
     if (skill.extraTargetPerAlly && skill.target !== "singleEnemy") throw new Error(`${where}: extraTargetPerAlly needs target "singleEnemy"`);
+    const sacrifice = skill.sacrificeSummonsAttackPercent;
+    if (sacrifice !== undefined && (!Number.isFinite(sacrifice) || sacrifice <= 0 || !skill.telegraph ||
+        skill.target !== "allEnemies" || !skill.effects?.some(e => e.kind === "damage"))) {
+      throw new Error(`${where}: sacrificeSummonsAttackPercent needs a positive value and an area damage telegraph`);
+    }
     if (skill.alliesStrikeFirst && !(skill.alliesStrikeFirst.offenseMultiplierPercent > 0 && !skill.telegraph && (skill.target === "singleEnemy" || skill.target === "allEnemies"))) {
       throw new Error(`${where}: alliesStrikeFirst needs an enemy target, no telegraph and an offenseMultiplierPercent above 0`);
     }
@@ -220,6 +225,11 @@ export function assertMonsterKitConsistent(archetypes: MonsterArchetype[], skill
   }
   for (const archetype of archetypes) {
     const where = `data/monsters.json: "${archetype.id}"`;
+    const contact = archetype.contactStatus;
+    if (contact && (!STATUS_EFFECTS.some(s => s.id === contact.statusEffectId) ||
+        !Number.isInteger(contact.durationTurns) || contact.durationTurns < 1)) {
+      throw new Error(`${where}: contactStatus needs a known status and positive duration`);
+    }
     const declared = new Set(archetype.skillIds);
     const isTelegraph = (id: string) => byId.get(id)?.telegraph === true;
     for (const key of Object.keys(archetype.actionWeights?.elite ?? {})) {
@@ -232,6 +242,10 @@ export function assertMonsterKitConsistent(archetypes: MonsterArchetype[], skill
       }
       if (!(phase.hpBelowPercent > 0 && phase.hpBelowPercent <= 100)) throw new Error(`${where}: phase ${i} hpBelowPercent must be in (0, 100]`);
       // The latest entered phase of a tier sets the weights, so a tier's phases must be listed in the order they are entered.
+      if (phase.fillMeterOnEntry !== undefined && (typeof phase.fillMeterOnEntry !== "boolean" || phase.tier !== "boss" ||
+          !archetype.bossTelegraph || getMonsterSkill(archetype.bossTelegraph.skillId).chargeEffects?.length)) {
+        throw new Error(`${where}: phase ${i} fillMeterOnEntry needs a boss telegraph without a charge effect`);
+      }
       const previous = lastThreshold[phase.tier];
       if (previous !== undefined && !(phase.hpBelowPercent < previous)) {
         throw new Error(`${where}: phase ${i} must have a lower hpBelowPercent than the ${phase.tier} phase before it`);
@@ -260,10 +274,15 @@ export function assertMonsterKitConsistent(archetypes: MonsterArchetype[], skill
       if (!archetype.roles.includes("boss")) throw new Error(`${where}: bossTelegraph needs the role "boss"`);
       checkTelegraph(archetype.bossTelegraph, "bossTelegraph");
     }
-    if (archetype.bossHp) {
-      if (!archetype.roles.includes("boss")) throw new Error(`${where}: bossHp needs the role "boss"`);
-      if (!(archetype.bossHp.percent > 0) || !(bossHpMultiplier(archetype, BALANCE.endings.founderFloorDepth) > 0)) {
-        throw new Error(`${where}: bossHp needs a percent above 0 that stays above 0 down to the final boss's floor`);
+    const exponent = archetype.bossGrowthExponent ?? 1;
+    if (!Number.isFinite(exponent) || exponent < 1) throw new Error(`${where}: bossGrowthExponent must be at least 1`);
+    for (const key of ["bossHp", "bossAttack"] as const) {
+      const curve = archetype[key];
+      if (!curve) continue;
+      if (!archetype.roles.includes("boss")) throw new Error(`${where}: ${key} needs the role "boss"`);
+      if (!Number.isFinite(curve.percent) || !Number.isFinite(curve.percentPerTenFloors ?? 0) || curve.percent <= 0 ||
+          bossMultiplier(archetype, key, BALANCE.endings.founderFloorDepth) <= 0) {
+        throw new Error(`${where}: ${key} needs a positive percentage across all floors`);
       }
     }
     if (archetype.bars) {
@@ -272,7 +291,30 @@ export function assertMonsterKitConsistent(archetypes: MonsterArchetype[], skill
       if (archetype.bars.length < 2) throw new Error(`${where}: bars needs at least two bars`);
       for (const [i, bar] of archetype.bars.entries()) {
         if (!(bar.hpMultiplier > 0)) throw new Error(`${where}: bar ${i} hpMultiplier must be above 0`);
+        if (bar.startingMeter !== undefined && (!Number.isInteger(bar.startingMeter) || bar.startingMeter < 0 ||
+            bar.startingMeter > (getBossTelegraph(archetype, i)?.meterLength ?? 0))) {
+          throw new Error(`${where}: bar ${i} startingMeter must fit its telegraph`);
+        }
+        if (bar.attackBonusPercent !== undefined && (i !== archetype.bars.length - 1 || !Number.isFinite(bar.attackBonusPercent) || bar.attackBonusPercent <= 0)) {
+          throw new Error(`${where}: attackBonusPercent must be positive and only on the last bar`);
+        }
+        if (bar.expireOnExitStatusId !== undefined && !STATUS_EFFECTS.some(s => s.id === bar.expireOnExitStatusId)) {
+          throw new Error(`${where}: unknown bar ${i} exit status`);
+        }
         if (i === 0 && bar.onEnterSkillId !== undefined) throw new Error(`${where}: bar 0 is the opening bar and has no onEnterSkillId`);
+        if (bar.protectedEntry !== undefined) {
+          if (!bar.onEnterSkillId || !["buff", "action"].includes(bar.protectedEntry)) {
+            throw new Error(`${where}: bar ${i} protectedEntry needs a buff or action and an entry skill`);
+          }
+          if (bar.protectedEntry === "buff") {
+            const skill = byId.get(bar.onEnterSkillId);
+            const effect = skill?.effects?.[0];
+            if (skill?.target !== "self" || skill.effects?.length !== 1 || effect?.kind !== "applyStatusEffect" ||
+                !effect.statusEffectId || effect.chance !== undefined || effect.statusEffectId !== bar.expireOnExitStatusId) {
+              throw new Error(`${where}: bar ${i} needs one guaranteed self buff that expires on exit`);
+            }
+          }
+        }
         if (bar.onEnterSkillId !== undefined) {
           if (!declared.has(bar.onEnterSkillId)) throw new Error(`${where}: bar ${i} onEnterSkillId "${bar.onEnterSkillId}" is not in its skillIds`);
           if (isTelegraph(bar.onEnterSkillId)) throw new Error(`${where}: bar ${i} onEnterSkillId "${bar.onEnterSkillId}" is a telegraph`);
@@ -339,11 +381,13 @@ export const GUARD_ROOM_ARCHETYPES = MONSTER_ARCHETYPES.filter(
 
 export const FINAL_BOSS_ARCHETYPE = MONSTER_ARCHETYPES.find((a) => a.finalBoss)!;
 
-/** What `bossHp` multiplies a boss's max HP by at this depth. */
-function bossHpMultiplier(archetype: MonsterArchetype, floorDepth: number): number {
-  const { percent, percentPerTenFloors = 0 } = archetype.bossHp ?? { percent: 100 };
-  const floorsPastFirst = Math.max(0, Math.min(floorDepth, BALANCE.endings.founderFloorDepth) - (archetype.minFloor ?? floorDepth));
-  return (percent + (percentPerTenFloors * floorsPastFirst) / 10) / 100;
+function bossMultiplier(archetype: MonsterArchetype, key: "bossHp" | "bossAttack", depth: number): number {
+  const curve = archetype[key];
+  if (!curve) return 1;
+  const pastFirst = Math.max(0, Math.min(depth, BALANCE.endings.checkpointFloorDepth) - (archetype.minFloor ?? depth));
+  const span = BALANCE.endings.checkpointFloorDepth - (archetype.minFloor ?? depth);
+  const growth = span > 0 ? span * (pastFirst / span) ** (archetype.bossGrowthExponent ?? 1) : 0;
+  return (curve.percent + (curve.percentPerTenFloors ?? 0) * growth / 10) / 100;
 }
 
 let monsterCounter = 0;
@@ -370,7 +414,7 @@ export function spawnMonster(archetypeId: string, floorDepth: number, opts?: { t
   const maxHp = Math.round(
     (archetype.baseHp + weightedGrowthMaxHp) *
       (tierMultiplier?.maxHp ?? 1) *
-      (tier === "boss" ? bossHpMultiplier(archetype, floorDepth) : 1) *
+      (tier === "boss" ? bossMultiplier(archetype, "bossHp", floorDepth) : 1) *
       (1 + (depthBonus * MONSTER_DEPTH_BUFF_STAT_COEFFICIENTS.maxHp) / 100) *
       (1 + race.statBuff.maxHpPercent / 100)
   );
@@ -409,7 +453,8 @@ export function spawnMonster(archetypeId: string, floorDepth: number, opts?: { t
     hp: firstBarHp,
     maxHp: firstBarHp,
     ...(bars ? { barBaseHp: maxHp } : {}),
-    attack,
+    ...(bars?.[0]?.startingMeter ? { telegraphMeter: bars[0].startingMeter } : {}),
+    attack: tier === "boss" ? Math.round(attack * bossMultiplier(archetype, "bossAttack", floorDepth)) : attack,
     defense,
     speed,
     tier,

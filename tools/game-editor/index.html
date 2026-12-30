@@ -1208,7 +1208,7 @@ function makePreviewButton(skillId, source, target, sourceIsCharacter, character
         (source.magicPower !== undefined ? `&sourceMagicPower=${source.magicPower}` : "") +
         (source.maxHp !== undefined && source.maxHp !== null ? `&sourceMaxHp=${source.maxHp}` : "") +
         `&sourceAccuracy=${source.accuracy}&targetSpeed=${target.speed}` +
-        `&targetDefense=${target.defense}` +
+        `&floorDepth=${Number($("#mon-depth").value)}&targetDefense=${target.defense}` +
         (target.maxHp !== undefined && target.maxHp !== null ? `&targetMaxHp=${target.maxHp}` : "") +
         `&fearTier=${fearTier()}&sourceIsCharacter=${sourceIsCharacter}` +
         (characterLevel !== undefined ? `&characterLevel=${characterLevel}` : "");
@@ -2341,7 +2341,7 @@ function renderRebalanceTargeting() {
 }
 
 // --------------------------------------------------------------------------
-// Defense Coefficient tab — defenseMitigationX/Y only (data/balance-config.json
+// Defense Coefficient tab — defense settings (data/balance-config.json
 // combat.*), plus a client-side preview table of the % reduction curve so the
 // effect of a change is visible before hitting Save.
 // --------------------------------------------------------------------------
@@ -2351,13 +2351,15 @@ function renderDefense() {
   out.innerHTML = "";
 
   const formulaCard = el("div", { class: "card" }, [el("h3", { text: "Formula" })]);
-  formulaCard.appendChild(el("p", { class: "hint", html: "<code>mitigatedOffense(offense, defense) = offense − offense × (defense / (X + defense)) − defense / Y</code> — X controls percentage reduction; Y controls flat reduction." }));
+  formulaCard.appendChild(el("p", { class: "hint", html: "<code>mitigatedOffense(offense, defense) = offense × (1 − cap × D² / (D² + G²)) − D / Y</code>. D is defense after penetration. G is ground base plus floor growth. Y is the flat divisor." }));
   out.appendChild(formulaCard);
 
   const editCard = el("div", { class: "card" }, [el("h3", { text: "Edit" })]);
   const form = el("div", { class: "edit-form" }, [
-    editField("edit-def-defenseMitigationX", "defenseMitigationX", META.balance.combat.defenseMitigationX),
-    editField("edit-def-defenseMitigationY", "defenseMitigationY", META.balance.combat.defenseMitigationY),
+    editField("def-floor", "Preview floor", 1),
+    editField("edit-def-maxDefenseReductionPercent", "Reduction cap (%)", META.balance.combat.maxDefenseReductionPercent),
+    editField("edit-def-defenseGroundBase", "Ground base", META.balance.combat.defenseGroundBase),
+    editField("edit-def-defenseMitigationY", "Flat divisor (Y)", META.balance.combat.defenseMitigationY),
   ]);
   const saveBtn = el("button", { class: "action", text: "Save" });
   const status = el("span", { class: "save-status" });
@@ -2367,7 +2369,8 @@ function renderDefense() {
     "/api/edit/balance",
     () => ({
       combat: {
-        defenseMitigationX: Number($("#edit-def-defenseMitigationX").value),
+        maxDefenseReductionPercent: Number($("#edit-def-maxDefenseReductionPercent").value),
+        defenseGroundBase: Number($("#edit-def-defenseGroundBase").value),
         defenseMitigationY: Number($("#edit-def-defenseMitigationY").value),
       },
     }),
@@ -2378,16 +2381,29 @@ function renderDefense() {
   editCard.appendChild(form);
   out.appendChild(editCard);
 
-  const previewCard = el("div", { class: "card" }, [el("h3", { text: "% reduction preview at current X/Y (recomputes live as you type above)" })]);
+  const previewCard = el("div", { class: "card" }, [el("h3", { text: "% reduction preview at current coefficients (recomputes live as you type above)" })]);
   const previewTableEl = el("table", {}, [el("tr", {}, [el("th", { text: "Defense" }), el("th", { class: "num", text: "% reduction (defense term)" }), el("th", { class: "num", text: "Flat subtraction (defense/Y)" })])]);
   const defenseSamples = [0, 5, 10, 20, 30, 50, 75, 100, 150];
+  function reduction(def) {
+    const depth = Math.max(1, Math.floor(Number($("#def-floor").value)));
+    const tiers = META.levelGrowth.tiers;
+    let growth = 0, previous = 1;
+    for (const tier of tiers) {
+      const end = tier === tiers.at(-1) ? depth : Math.min(depth, tier.maxLevel);
+      growth += (end - previous) * tier.defense;
+      if (end >= depth) break;
+      previous = end;
+    }
+    const ground = Number($("#edit-def-defenseGroundBase").value) + Math.floor(growth);
+    const cap = Number($("#edit-def-maxDefenseReductionPercent").value) / 100;
+    return ground > 0 ? cap * def ** 2 / (def ** 2 + ground ** 2) : 0;
+  }
   function rebuildPreviewRows() {
-    const x = Number($("#edit-def-defenseMitigationX").value) || 0;
     const y = Number($("#edit-def-defenseMitigationY").value) || 0;
     const rows = $$("tr[data-preview-row]", previewTableEl);
     for (const row of rows) row.remove();
     for (const def of defenseSamples) {
-      const reductionPercent = x + def > 0 ? (def / (x + def)) * 100 : 0;
+      const reductionPercent = reduction(def) * 100;
       const flat = y > 0 ? def / y : 0;
       previewTableEl.appendChild(
         el("tr", { "data-preview-row": "1" }, [
@@ -2399,15 +2415,17 @@ function renderDefense() {
     }
   }
   rebuildPreviewRows();
-  $("#edit-def-defenseMitigationX").addEventListener("input", rebuildPreviewRows);
+  $("#def-floor").addEventListener("input", rebuildPreviewRows);
+  $("#edit-def-maxDefenseReductionPercent").addEventListener("input", rebuildPreviewRows);
+  $("#edit-def-defenseGroundBase").addEventListener("input", rebuildPreviewRows);
   $("#edit-def-defenseMitigationY").addEventListener("input", rebuildPreviewRows);
   previewCard.appendChild(previewTableEl);
   out.appendChild(previewCard);
 
   // Damage Preview — same math/fields as the Testing tab's freeform damage calculator, but computed
-  // entirely client-side against the X/Y values currently typed above (not the saved data/balance-config.json
+  // entirely client-side against the coefficients values currently typed above (not the saved data/balance-config.json
   // values an /api/damage call would use), so the effect of an unsaved edit is visible immediately.
-  const dmgPreviewCard = el("div", { class: "card" }, [el("h3", { text: "Damage preview (recomputes live — uses the X/Y typed above, even before Save)" })]);
+  const dmgPreviewCard = el("div", { class: "card" }, [el("h3", { text: "Damage preview (recomputes live — uses the coefficients typed above, even before Save)" })]);
   const dmgPreviewForm = el("div", { class: "edit-form" }, [
     editField("def-dmg-offense", "Offense (attack/magicPower)", 20),
     editField("def-dmg-defense", "Target defense", 10),
@@ -2421,7 +2439,6 @@ function renderDefense() {
   dmgPreviewCard.appendChild(dmgPreviewOutput);
 
   function recomputeDamagePreview() {
-    const x = Number($("#edit-def-defenseMitigationX").value) || 0;
     const y = Number($("#edit-def-defenseMitigationY").value) || 0;
     const offense = Number($("#def-dmg-offense").value) || 0;
     const defense = Number($("#def-dmg-defense").value) || 0;
@@ -2433,10 +2450,10 @@ function renderDefense() {
     const fearInfo = META.fearTiers.find((f) => f.tier === fearTier()) || { accuracyPenaltyPercent: 0, damagePenaltyPercent: 0 };
 
     // Mirrors mitigatedOffense() in src/engine/damageMath.ts and computeDamage() in calc.ts for the unvaried hit,
-    // parameterized on the live (possibly-unsaved) X/Y instead of the imported balance-config.json. The range
+    // parameterized on the live (possibly-unsaved) coefficients instead of the imported balance-config.json. The range
     // row adds the ±combat.damageVariancePercent a real swing rolls; crit (base chance and multiplier) is not modelled.
-    const effectiveDefense = defense * (1 - ignorePercent / 100);
-    const defenseTerm = x + effectiveDefense > 0 ? offense * (effectiveDefense / (x + effectiveDefense)) : 0;
+    const effectiveDefense = Math.max(0, defense * (1 - ignorePercent / 100));
+    const defenseTerm = offense * reduction(effectiveDefense);
     const flatTerm = y > 0 ? effectiveDefense / y : 0;
     const mitigated = offense - defenseTerm - flatTerm;
     const fearDamageMultiplier = sourceIsCharacter ? 1 - fearInfo.damagePenaltyPercent / 100 : 1;
@@ -2464,7 +2481,7 @@ function renderDefense() {
   }
   out.appendChild(dmgPreviewCard);
   recomputeDamagePreview();
-  for (const id of ["edit-def-defenseMitigationX", "edit-def-defenseMitigationY", "def-dmg-offense", "def-dmg-defense", "def-dmg-amount", "def-dmg-ignore", "def-dmg-maxhp"]) {
+  for (const id of ["def-floor", "edit-def-maxDefenseReductionPercent", "edit-def-defenseGroundBase", "edit-def-defenseMitigationY", "def-dmg-offense", "def-dmg-defense", "def-dmg-amount", "def-dmg-ignore", "def-dmg-maxhp"]) {
     $("#" + id).addEventListener("input", recomputeDamagePreview);
   }
   $("#def-dmg-source").addEventListener("change", recomputeDamagePreview);
@@ -3516,8 +3533,8 @@ boot();
 
   // Fields of an elite/boss kit the forms do not render as inputs: kept as they were loaded, and
   // editable here as JSON. A bad value is rejected when the game data next loads (the loader checks them).
-  const AI_MONSTER_KEYS = ["weightRules", "phases", "targeting", "shell", "bossHp", "bossTelegraph", "bars"];
-  const AI_SKILL_KEYS = ["aiCondition", "targetRules", "telegraph", "chargeEffects", "targetCount", "extraTargetPerAlly", "alliesStrikeFirst", "cannotBeIntercepted", "executeBonus"];
+  const AI_MONSTER_KEYS = ["contactStatus", "weightRules", "phases", "targeting", "shell", "bossHp", "bossAttack", "bossGrowthExponent", "bossTelegraph", "bars"];
+  const AI_SKILL_KEYS = ["aiCondition", "targetRules", "telegraph", "chargeEffects", "targetCount", "extraTargetPerAlly", "sacrificeSummonsAttackPercent", "alliesStrikeFirst", "cannotBeIntercepted", "executeBonus"];
   function aiJsonBox(entry, keys) {
     const picked = {};
     for (const k of keys) if (entry[k] !== undefined) picked[k] = entry[k];

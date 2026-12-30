@@ -10,7 +10,7 @@ import { channelStatus } from "../../src/engine/combat";
 import { FINAL_BOSS_ARCHETYPE, GUARD_ROOM_ARCHETYPES, spawnMonster } from "../../src/data/monsters";
 import { BALANCE } from "../../src/data/balanceConfig";
 import { BOSS_FLOOR_INTERVAL } from "../../src/data/levelGrowth";
-import { FOUNDER_FLOOR_DEPTH } from "../../src/data/endings";
+import { ENDING_CHECKPOINT_FLOOR_DEPTH, FOUNDER_FLOOR_DEPTH } from "../../src/data/endings";
 import type { Character, CombatantRef, Id, MonsterTier } from "../../src/types";
 import { applyDump } from "../dev-save-dump/applyDump";
 import { newFightMemory, planTurn, shouldHoldChannel, type Team } from "../random-play/team";
@@ -44,7 +44,7 @@ export function guardCases(): GuardCase[] {
   const add = (id: Id, tier: GuardTier, depth: number) => cases.set(`${id}/${tier}/${depth}`, { id, tier, depth });
   for (const archetype of GUARD_ROOM_ARCHETYPES) {
     for (const tier of ["elite", "boss"] as const) add(archetype.id, tier, firstDepth(archetype.id, tier));
-    for (const depth of GUARD_FLOORS) if ((archetype.minFloor ?? 0) <= depth) add(archetype.id, tierAt(depth), depth);
+    for (const depth of [...GUARD_FLOORS, ENDING_CHECKPOINT_FLOOR_DEPTH]) if ((archetype.minFloor ?? 0) <= depth) add(archetype.id, tierAt(depth), depth);
   }
   add(FINAL_BOSS_ARCHETYPE.id, "boss", FOUNDER_FLOOR_DEPTH);
   return [...cases.values()].sort((a, b) => a.depth - b.depth || a.id.localeCompare(b.id) || a.tier.localeCompare(b.tier));
@@ -333,11 +333,12 @@ export function compareToBaseline(now: BenchRow[], before: BenchRow[]): RowChang
 
 /** A guard fails once its whole 95% interval sits below this win rate. */
 export const MIN_GUARD_WIN_RATE = 0.25;
-/** The win rate bosses are tuned to: a straight line from the first boss floor to the final boss. A boss further than the tolerance from it only warns. */
-export const BOSS_WIN_RATE = { first: 0.85, final: 0.5, tolerance: 0.1 };
+/** The win rate bosses are tuned to across regular floors and at the Founder. */
+export const BOSS_WIN_RATE = { first: 0.85, checkpoint: 0.1, checkpointTolerance: 0.03, final: 0.04, ceiling: 0.05, tolerance: 0.1 };
 export function bossWinRateAt(depth: number): number {
-  const progress = Math.min(1, Math.max(0, depth - BOSS_FLOOR_INTERVAL) / (FOUNDER_FLOOR_DEPTH - BOSS_FLOOR_INTERVAL));
-  return BOSS_WIN_RATE.first + (BOSS_WIN_RATE.final - BOSS_WIN_RATE.first) * progress;
+  if (depth >= FOUNDER_FLOOR_DEPTH) return BOSS_WIN_RATE.final;
+  const progress = Math.min(1, Math.max(0, depth - BOSS_FLOOR_INTERVAL) / (ENDING_CHECKPOINT_FLOOR_DEPTH - BOSS_FLOOR_INTERVAL));
+  return BOSS_WIN_RATE.first + (BOSS_WIN_RATE.checkpoint - BOSS_WIN_RATE.first) * progress;
 }
 /** Warn when the final boss win rate exceeds the hardest guard’s by more than this margin. */
 export const FOUNDER_WIN_RATE_SLACK = 0.2;
@@ -348,7 +349,20 @@ export const BOSS_HP_LOST_TOLERANCE = 0.02;
 export function findCurveIssues(rows: BenchRow[]): string[] {
   const found: string[] = [];
   for (const row of rows) {
-    if (row.winHigh < MIN_GUARD_WIN_RATE) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval below ${pct(MIN_GUARD_WIN_RATE)}`);
+    if (row.id === FINAL_BOSS_ARCHETYPE.id) {
+      if (row.winRate >= BOSS_WIN_RATE.ceiling) found.push(`Party wins ${pct(row.winRate)} against the Founder, expected under ${pct(BOSS_WIN_RATE.ceiling)}`);
+      continue;
+    }
+    const minimum = row.tier === "elite" ? MIN_GUARD_WIN_RATE
+      : Math.min(MIN_GUARD_WIN_RATE, Math.max(0.02, bossWinRateAt(row.depth) - 1.5 * BOSS_WIN_RATE.tolerance));
+    if (row.winHigh < minimum) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval below ${pct(minimum)}`);
+  }
+  const checkpoint = rows.filter(r => r.tier === "boss" && r.depth === ENDING_CHECKPOINT_FLOOR_DEPTH);
+  if (GUARD_ROOM_ARCHETYPES.every(a => checkpoint.some(r => r.id === a.id))) {
+    const rate = mean(checkpoint.map(r => r.winRate));
+    if (Math.abs(rate - BOSS_WIN_RATE.checkpoint) > BOSS_WIN_RATE.checkpointTolerance + Number.EPSILON) {
+      found.push(`Party wins ${pct(rate)} at the checkpoint, expected 7–13%`);
+    }
   }
 
   for (const boss of rows.filter((r) => r.tier === "boss")) {
