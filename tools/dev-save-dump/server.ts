@@ -1,9 +1,10 @@
+import { createArtifactInstance } from "../../src/engine/artifactInstances";
 import { readFile } from "fs/promises";
 import path from "path";
 import { DEV_MODE } from "../../src/engine/devMode";
 import { Game } from "../../src/engine/game";
 import { getClass } from "../../src/data/classes";
-import { ABILITIES, getAbility, formatAbilityEffect } from "../../src/data/abilities";
+import { ABILITIES, getAbility, formatAbilityEffect, MAX_ABILITY_LEVEL } from "../../src/data/abilities";
 import { ARTIFACTS, getArtifact, formatArtifactEffect } from "../../src/data/artifacts";
 import { getItem } from "../../src/data/items";
 import { getEvent } from "../../src/data/events";
@@ -13,7 +14,7 @@ import { SAVE_DIR } from "../../src/engine/paths";
 import { BALANCE } from "../../src/data/balanceConfig";
 import type { GameState, Id } from "../../src/types";
 import { ROOM_TYPES } from "./args";
-import { applyDump } from "./applyDump";
+import { applyDump, setAbilityLevels } from "./applyDump";
 
 const HTML_PATH = path.resolve(import.meta.dir, "index.html");
 const DATA_DIR = path.resolve(import.meta.dir, "../../data");
@@ -49,6 +50,7 @@ const SAFE_SAVE_ID = /^[A-Za-z0-9_-]+$/;
 interface PartyMemberInput {
   classId?: unknown;
   abilityId?: unknown;
+  abilityLevel?: unknown;
   artifactIds?: unknown;
 }
 
@@ -56,6 +58,7 @@ interface GenerateRequestBody {
   level?: unknown;
   floor?: unknown;
   room?: unknown;
+  faith?: unknown;
   seed?: unknown;
   id?: unknown;
   party?: unknown;
@@ -90,6 +93,7 @@ interface ValidatedEvent {
 interface ValidatedMember {
   classId: Id;
   abilityId: Id | null;
+  abilityLevel: number | null;
   artifactIds: Id[];
 }
 
@@ -108,6 +112,10 @@ function validateParty(party: unknown): ValidatedMember[] | { error: string } {
       return { error: `party[${i}].classId "${member.classId}" is unknown.` };
     }
 
+    if (members.some((picked) => picked.classId === member.classId)) {
+      return { error: `party has class "${member.classId}" more than once.` };
+    }
+
     let abilityId: Id | null = null;
     if (member.abilityId !== undefined && member.abilityId !== null) {
       if (typeof member.abilityId !== "string") return { error: `party[${i}].abilityId must be a string or null.` };
@@ -117,6 +125,16 @@ function validateParty(party: unknown): ValidatedMember[] | { error: string } {
         return { error: `party[${i}].abilityId "${member.abilityId}" is unknown.` };
       }
       abilityId = member.abilityId;
+    }
+
+    let abilityLevel: number | null = null;
+    if (member.abilityLevel !== undefined && member.abilityLevel !== null) {
+      if (abilityId === null) return { error: `party[${i}].abilityLevel needs an abilityId.` };
+      const level = member.abilityLevel;
+      if (typeof level !== "number" || !Number.isInteger(level) || level < 0 || level > MAX_ABILITY_LEVEL) {
+        return { error: `party[${i}].abilityLevel must be a whole number from 0 to ${MAX_ABILITY_LEVEL}, got ${String(level)}.` };
+      }
+      abilityLevel = level;
     }
 
     const artifactIdsRaw = member.artifactIds ?? [];
@@ -138,7 +156,7 @@ function validateParty(party: unknown): ValidatedMember[] | { error: string } {
       artifactIds.push(artifactId);
     }
 
-    members.push({ classId: member.classId, abilityId, artifactIds });
+    members.push({ classId: member.classId, abilityId, abilityLevel, artifactIds });
   }
   return members;
 }
@@ -247,6 +265,8 @@ async function handleGenerate(req: Request): Promise<Response> {
   if (!Number.isFinite(level)) return badRequest(`level must be a number, got "${body.level}".`);
   if (!Number.isFinite(floorDepth)) return badRequest(`floor must be a number, got "${body.floor}".`);
   if (!Number.isFinite(seed)) return badRequest(`seed must be a number, got "${body.seed}".`);
+  const faith = body.faith !== undefined && body.faith !== null && body.faith !== "" ? Number(body.faith) : undefined;
+  if (faith !== undefined && !Number.isFinite(faith)) return badRequest(`faith must be a number, got "${body.faith}".`);
   const roomArg = typeof body.room === "string" && body.room.length > 0 ? body.room : "entry";
   const saveId = typeof body.id === "string" && body.id.length > 0 ? body.id : firstFreeSlotId();
   if (saveId === null) return badRequest("All save slots are full — pass an explicit id (e.g. slot1) to overwrite one.");
@@ -277,12 +297,13 @@ async function handleGenerate(req: Request): Promise<Response> {
   if (eventResult?.eventOutcomes) Object.assign(game.state.eventOutcomes, eventResult.eventOutcomes);
 
   try {
-    const room = applyDump(game, { level, floorDepth, roomArg, forceEventId: eventResult?.forceEventId });
+    const room = applyDump(game, { level, floorDepth, roomArg, forceEventId: eventResult?.forceEventId, faith });
 
     members.forEach((member, i) => {
-      game.state.party[i]!.equippedArtifactIds = [...member.artifactIds];
+      game.state.party[i]!.equippedArtifacts = member.artifactIds.map((id) => createArtifactInstance(game.state, id));
     });
     if (itemsResult) game.state.inventory = itemsResult.inventory;
+    setAbilityLevels(game, saveId, members.map((m) => m.abilityLevel));
     recomputeAllPartyStats(game.state);
     for (const c of game.state.party) {
       c.hp = c.maxHp;

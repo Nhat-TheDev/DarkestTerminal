@@ -32,7 +32,7 @@
 terminal — no graphics card, no window manager, just you, a keyboard, and a
 dungeon that goes as deep as you dare.
 
-Pick 4 characters from a roster of 12 classes and lead them down an endless,
+Pick 4 characters from a roster of 15 classes and lead them down an endless,
 procedurally generated dungeon. Every floor is freshly built, every branch
 eventually leads back to a guarded boss room, and every fight is turn-based —
 command your whole party, then watch the round play out in speed order. Death
@@ -41,7 +41,7 @@ hunger and fear alongside HP and MP, gear up on items and permanent
 Artifacts, spend the coin you loot on gambles and favors from strange
 wanderers, and see how far down you can get.
 
-Browse the [Darkest Terminal Wiki](https://nhat-thedev.github.io/DarkestTerminal/) to compare heroes, check skill ranks, and see when passives unlock.
+Browse the [Darkest Terminal Wiki](https://nhat-thedev.github.io/DarkestTerminal/) for a first-run guide, hero and monster stats, gear, and dungeon encounters.
 
 ![Title screen — the menu with Start and Continue](./docs/images/title-screen.svg)
 ![Battlefield in a guard fight — the party facing an Elite, with the header, party panel, monster list, and the log beside the battlefield](./docs/images/battlefield-combat.svg)
@@ -71,17 +71,18 @@ to reach the menu, then choose **Start** or **Continue** (Continue only
 shows up once you have a save). Start asks for a save slot, then takes you to
 the party select screen.
 
-**Building your party.** Pick 4 different classes from the 12-class roster.
+**Building your party.** Pick 4 different classes from the 15-class roster.
 Browse them with **←/→** — each page shows a class's stats, passive and
 opening skills — and press **Enter** to recruit one; **Esc** takes back the
 last pick. Each class plays differently, so a mix of roles (a tank, some
 damage, some support) will serve you better than four of the same idea.
 
-![Party select — browsing the 12-class roster one class at a time](./docs/images/party-select.svg)
+![Party select — browsing the 15-class roster one class at a time](./docs/images/party-select.svg)
 
 **Picking abilities.** Each recruit gets one ability pick right after you
-choose them, from the persistent pool you've unlocked so far (or skip) —
-these carry over between runs, unlike anything else tied to a save.
+choose them. A save slot's first run offers the common abilities; later runs
+offer what the slot has held on to, or you can skip. These carry over between
+runs, unlike anything else tied to a save.
 
 ![Ability select — choosing a permanent ability for a recruit right after picking the class](./docs/images/ability-select.svg)
 
@@ -98,7 +99,7 @@ happened one line at a time (press any key to skip straight to the end),
 then press any key again to move on. Use **↑/↓** to scroll back through the
 combat log and **l** to open the full run log. **b** shows your party,
 **p** the floor map, **v** the monsters you've met, **m** your Memory (the
-abilities you've unlocked) and **j** your Journal; the footer always lists
+abilities your slot holds) and **j** your Journal; the footer always lists
 the keys that work on the current screen. **q** opens the pause menu
 (save, or save and exit), **s** quicksaves, and **Ctrl+C** quits. The run
 also saves itself after every action, so quitting never loses progress.
@@ -122,8 +123,8 @@ to you.
 
 - **A dungeon that keeps going** — floors are generated as you descend, so no
   two runs look the same.
-- **12 classes, a party of 4** — Knight, Mage, Rogue, Acolyte, Viking, Plague
-  Doctor, Archer, Ninja, Summoner, Jester, Paladin, and Warlock. Each plays differently.
+- **15 classes, a party of 4** — Knight, Mage, Rogue, Acolyte, Viking, Plague
+  Doctor, Archer, Ninja, Summoner, Jester, Paladin, Warlock, Bard, Clockmaker, and Druid. Each plays differently.
 - **Turn-based tactical combat** — command your party, then watch the round
   play out.
 - **A real bestiary** — dozens of monsters, plus dedicated Elite/Boss guards
@@ -132,6 +133,8 @@ to you.
   your save has fought: its weaknesses, its skills, what it is doing now.
 - **Fear & Satiety** — two survival stats running alongside HP/MP, and they
   will turn on you if you're not careful.
+- **Faith and four religions** — a torch that burns down as you descend, and
+  temples that ask for blood to keep it lit.
 - **True permadeath.** The dead stay dead, and when the party falls the run
   is over.
 - **Leveling 1-100** — grow your party as you descend.

@@ -1,12 +1,12 @@
 import { describe, test, expect } from "bun:test";
-import { CLASSES } from "../src/data/classes";
 import { FINAL_BOSS_ARCHETYPE, GUARD_ROOM_ARCHETYPES, MONSTER_ARCHETYPES, getMonsterSkill, spawnMonster } from "../src/data/monsters";
-import { getStatusEffect } from "../src/data/statusEffects";
+import { forecastDamage, resolveSkillEffect } from "../src/engine/resolver";
+import { growthBonusForDepth } from "../src/data/levelGrowth";
 import { BALANCE } from "../src/data/balanceConfig";
-import { statsForLevel } from "../src/engine/party";
-import { previewSkillDamage, monsterBalancePoints } from "../tools/game-editor/calc";
-import type { MonsterArchetype, MonsterTier, SkillDefinition, SkillEffect } from "../src/types";
-import { firstDepth, levelAt } from "../tools/random-play/curve";
+import { monsterBalancePoints } from "../tools/game-editor/calc";
+import type { MonsterArchetype } from "../src/types";
+import { firstDepth } from "../tools/random-play/curve";
+import { makeCtx, pinCombatBalance } from "./helpers";
 
 const GUARD_IDS = [...GUARD_ROOM_ARCHETYPES, FINAL_BOSS_ARCHETYPE].map((a) => a.id);
 
@@ -14,62 +14,30 @@ const GUARD_IDS = [...GUARD_ROOM_ARCHETYPES, FINAL_BOSS_ARCHETYPE].map((a) => a.
 const isTelegraphOf = (archetype: MonsterArchetype, skillId: string): boolean =>
   archetype.bossTelegraph?.skillId === skillId || (archetype.bars ?? []).some((b) => b.bossTelegraph?.skillId === skillId);
 
-/** Every status an archetype's kit applies, with the skill effect that applies it, on the given side. */
-function kitStatuses(archetype: MonsterArchetype, side: "self" | "enemy"): { effect: SkillEffect; statusId: string }[] {
-  const out: { effect: SkillEffect; statusId: string }[] = [];
-  for (const skill of archetype.skillIds.map(getMonsterSkill)) {
-    const onSelf = skill.target === "self" || skill.target === "allAllies";
-    for (const effect of [...(skill.effects ?? []), ...(skill.chargeEffects ?? [])]) {
-      if (effect.kind !== "applyStatusEffect" || !effect.statusEffectId) continue;
-      const lands = skill.chargeEffects?.includes(effect) ? "self" : onSelf ? "self" : "enemy";
-      if (lands === side) for (const id of [effect.statusEffectId, ...(effect.alsoApplyStatusEffectIds ?? [])]) out.push({ effect, statusId: id });
-    }
-  }
-  return out;
-}
-
-/** The larger of a stat change's flat amount and its share of the stat (the engine's `minPercent` floor), signed. */
-function statChange(effect: SkillEffect, statusId: string, stat: "attack" | "maxHp", base: number): number {
-  const def = getStatusEffect(statusId);
-  let total = 0;
-  for (const e of def.perTurnEffects) {
-    if (e.kind !== "modifyCombatStat" || e.combatStat !== stat) continue;
-    const amount = effect.amount ?? e.amount ?? 0;
-    const minPercent = effect.minPercent ?? e.minPercent ?? 0;
-    const floor = (base * minPercent) / 100;
-    total += Math.abs(floor) > Math.abs(amount) ? floor : amount;
-  }
-  return total;
-}
-
 describe("elite/boss skill rules", () => {
-  test("no skill other than a boss telegraph reaches the lowest-HP class's max HP", () => {
-    for (const id of GUARD_IDS) {
-      const archetype = MONSTER_ARCHETYPES.find((a) => a.id === id)!;
-      const depth = firstDepth(id, "boss");
-      const level = levelAt(depth);
-      const stats = CLASSES.map((c) => statsForLevel(c, level));
-      const minDefense = Math.min(...stats.map((s) => s.defense));
-      const boss = spawnMonster(id, depth, { tier: "boss" });
-      // The worst case: every attack buff the kit can put on the monster at once (phase buffs, war cries),
-      // against the lowest-HP class with every max-HP loss the kit can put on it.
-      const lowestHp = Math.min(...stats.map((s) => s.maxHp));
-      const minHp = lowestHp + kitStatuses(archetype, "enemy").reduce((sum, { effect, statusId }) => sum + Math.min(0, statChange(effect, statusId, "maxHp", lowestHp)), 0);
-      const attack = boss.attack + kitStatuses(archetype, "self").reduce((sum, { effect, statusId }) => sum + Math.max(0, statChange(effect, statusId, "attack", boss.attack)), 0);
-      for (const skillId of archetype.skillIds) {
-        const skill: SkillDefinition = getMonsterSkill(skillId);
-        if (!(skill.effects ?? []).some((e) => e.kind === "damage")) continue;
-        const preview = previewSkillDamage(skill, { attack }, { defense: minDefense, maxHp: minHp }, 1, false);
-        // The worst case one cast can do to one character: every hit of a multi-hit, and a crit on each.
-        const worst = (skill.effects ?? [])
-          .filter((e) => e.kind === "damage")
-          .reduce((sum, e, i) => {
-            const crit = e.critChance ? (e.critMultiplierPercent ?? BALANCE.combat.defaultCritMultiplierPercent) / 100 : 1;
-            const perHit = preview.perEffect[i]!.finalDamage * crit;
-            return sum + perHit * (e.hitCountRange?.max ?? 1);
-          }, 0);
-        if (!isTelegraphOf(archetype, skillId)) expect(worst, `${id} ${skillId} vs ${minHp} max HP`).toBeLessThan(minHp);
-      }
+  pinCombatBalance({ defenseGroundBase: 10, maxDefenseReductionPercent: 60, defenseMitigationY: 20 });
+
+  test("an ordinary boss hit can kill a full-health hero while a higher-defense hero survives", () => {
+    const guard = GUARD_ROOM_ARCHETYPES.find((a) => a.id === "ancient-golem")!;
+    const floorDepth = firstDepth(guard.id, "boss");
+    const boss = spawnMonster(guard.id, floorDepth, { tier: "boss" });
+    const skill = getMonsterSkill("stoneshear");
+    expect(guard.skillIds).toContain(skill.id);
+    expect(isTelegraphOf(guard, skill.id)).toBe(false);
+    const hit = skill.effects!.find((e) => e.kind === "damage")!;
+    const { party } = makeCtx();
+    const ground = BALANCE.combat.defenseGroundBase + growthBonusForDepth("defense", floorDepth);
+    const offense = boss.attack * (hit.offenseMultiplierPercent ?? 100) / 100;
+    const fullHp = Math.round((hit.amount ?? 0) + offense * 0.7);
+    for (const [hero, defense, survives] of [[party[0]!, ground / 2, false], [party[1]!, ground * 2, true]] as const) {
+      hero.hp = hero.maxHp = fullHp;
+      hero.defense = defense;
+      const context = { floorDepth, isCrit: false };
+      const forecast = forecastDamage(hit, boss, hero, context);
+      if (!survives) expect(forecast).toBeGreaterThan(hero.maxHp);
+      resolveSkillEffect(hit, boss, hero, { ...context, log: [] });
+      expect(hero.hp).toBe(Math.max(0, hero.maxHp - forecast));
+      expect(hero.isAlive).toBe(survives);
     }
   });
 
@@ -81,8 +49,9 @@ describe("elite/boss skill rules", () => {
           if (effect.kind !== "damage") continue;
           const percent = effect.offenseMultiplierPercent ?? 100;
           if (isTelegraphOf(archetype, skillId)) {
-            expect(percent, `${id} ${skillId} telegraph`).toBeGreaterThanOrEqual(190);
-            expect(percent, `${id} ${skillId} telegraph`).toBeLessThanOrEqual(280);
+            const peak = percent + (getMonsterSkill(skillId).sacrificeSummonsAttackPercent ?? 0) * BALANCE.combat.maxSummonedMonsters;
+            expect(peak, `${id} ${skillId} telegraph`).toBeGreaterThanOrEqual(190);
+            expect(peak, `${id} ${skillId} telegraph`).toBeLessThanOrEqual(280);
           } else {
             expect(percent, `${id} ${skillId}`).toBeLessThanOrEqual(170);
           }
@@ -93,9 +62,9 @@ describe("elite/boss skill rules", () => {
 
   test("guard-only archetypes keep their Monster Balance Points in the elite/boss band", () => {
     for (const a of MONSTER_ARCHETYPES.filter((m) => m.roles.includes("elite") && !m.roles.includes("normal") && !m.finalBoss)) {
-      const points = monsterBalancePoints({ attack: a.baseAttack, defense: a.baseDefense, hp: a.baseHp, speed: a.baseSpeed });
-      expect(points, a.id).toBeGreaterThanOrEqual(23);
-      expect(points, a.id).toBeLessThanOrEqual(25);
+      const points = monsterBalancePoints({ attack: a.baseAttack, defense: a.baseDefense, hp: a.baseHp, speed: a.baseSpeed, accuracy: a.baseAccuracy });
+      expect(points, a.id).toBeGreaterThanOrEqual(23.9);
+      expect(points, a.id).toBeLessThanOrEqual(25.9);
     }
   });
 });

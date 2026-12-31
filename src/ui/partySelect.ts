@@ -1,13 +1,16 @@
 import { BoxRenderable, TextRenderable, type CliRenderer, type KeyEvent, type TextChunk } from "@opentui/core";
-import type { AbilityDefinition, CharacterClass, Id, SkillDefinition } from "../types";
-import { ABILITIES, formatAbilityEffect, getAbility } from "../data/abilities";
+import type { AbilityDefinition, AbilityMemory, CharacterClass, Id, SkillDefinition } from "../types";
+import { ABILITIES, abilityName, formatAbilityEffect, getAbilityAtLevel } from "../data/abilities";
 import { loadProfile } from "../engine/profile";
+import { heldAbilityIds } from "../engine/memory";
 import { PALETTE, chip, colorChunk, boldColorChunk, plainChunk, joinLines, highlightKeyHints } from "./theme";
 import { joinHints, withPageHint, digitHint } from "./keyHints";
 import { spriteForClass, renderSpriteInSlot, spriteHeight } from "./sprites";
 import { wrapText } from "./layout";
 import { paginateByRows } from "./pagination";
 import { t } from "../data/strings";
+import { getReligion } from "../data/religions";
+import { skillInForm } from "../data/classes";
 import { BALANCE } from "../data/balanceConfig";
 
 const PARTY_SIZE = BALANCE.party.size;
@@ -30,14 +33,25 @@ export interface PartyPick {
 
 type Step = { kind: "browse"; index: number } | { kind: "ability"; classId: Id; page: number };
 
-/** Every `common` ability, plus every non-`common` id in the slot's profile — `11-abilities.md` §11.1. One taken this screen stays listed but can't be chosen. */
-function offeredAbilities(slotId: Id | null): AbilityDefinition[] {
-  const profile = loadProfile(slotId);
-  return ABILITIES.filter((a) => a.rarity === "common" || profile.unlockedAbilityIds.includes(a.id));
+/** An ability as party select offers it: at the level Memory holds it, or +0. */
+interface Offer {
+  ability: AbilityDefinition;
+  level: number;
+}
+
+const heldLevel = (memory: AbilityMemory, id: Id) => memory.held[id]?.level ?? 0;
+
+/** What Memory holds, in catalog order; until the starters are chosen, every `common` ability too. */
+function offeredAbilities(memory: AbilityMemory): Offer[] {
+  const held = heldAbilityIds(memory);
+  return ABILITIES.filter((a) => held.includes(a.id) || (!memory.startersChosen && a.rarity === "common")).map((a) => {
+    const level = heldLevel(memory, a.id);
+    return { ability: getAbilityAtLevel(a.id, level), level };
+  });
 }
 
 /** The party so far, one bracket per seat: class and ability for a filled one, empty for the rest. */
-function partyLine(picks: PartyPick[], classes: CharacterClass[]): TextChunk[] {
+function partyLine(picks: PartyPick[], classes: CharacterClass[], memory: AbilityMemory): TextChunk[] {
   const chunks: TextChunk[] = [colorChunk(t("partySelect.partyLabel"), PALETTE.dim)];
   for (let i = 0; i < PARTY_SIZE; i++) {
     chunks.push(plainChunk("  "));
@@ -48,7 +62,7 @@ function partyLine(picks: PartyPick[], classes: CharacterClass[]): TextChunk[] {
     }
     const cls = classes.find((c) => c.id === pick.classId)!;
     chunks.push(chip(cls.style.abbr, cls.style.color), plainChunk(" "));
-    const ability = pick.abilityId ? getAbility(pick.abilityId).name : t("partySelect.noAbility");
+    const ability = pick.abilityId ? abilityName(pick.abilityId, heldLevel(memory, pick.abilityId)) : t("partySelect.noAbility");
     chunks.push(colorChunk(t("partySelect.seat", { name: cls.name, ability }), PALETTE.text));
   }
   return chunks;
@@ -75,8 +89,8 @@ function panelText(text: string, color: string, width: number, indent = ""): Tex
   return wrapText(text, width - 2 - indent.length).map((line) => [colorChunk(` ${indent}${line}`, color)]);
 }
 
-function previewSkills(cls: CharacterClass): SkillDefinition[] {
-  return PREVIEW_SLOTS.map((slot) => cls.skills.find((s) => s.slot === slot)).filter((s): s is SkillDefinition => s !== undefined);
+export function previewSkills(cls: CharacterClass): SkillDefinition[] {
+  return PREVIEW_SLOTS.map((slot) => cls.skills.find((s) => s.slot === slot && skillInForm(s, cls.defaultFormId))).filter((s): s is SkillDefinition => s !== undefined);
 }
 
 function skillsPanel(cls: CharacterClass): TextChunk[][] {
@@ -96,12 +110,14 @@ function passivePanel(cls: CharacterClass): TextChunk[][] {
 
 function statsPanel(cls: CharacterClass): TextChunk[][] {
   const pad = (value: number) => String(value).padStart(3);
+  const religion = getReligion(cls.religionId);
   return [
     [boldColorChunk(` ${cls.name.toUpperCase()}`, PALETTE.title)],
     ...panelText(cls.roleTags.join(" · "), PALETTE.dim, STATS_WIDTH),
+    [colorChunk(` ${t("partySelect.religion", { name: religion.name })}`, religion.style.color)],
     [],
     [colorChunk(` ${t("partySelect.statsRow1", { hp: pad(cls.baseMaxHp), attack: pad(cls.baseAttack), magic: pad(cls.baseMagicPower), aggro: pad(cls.baseAggro) })}`, PALETTE.text)],
-    [colorChunk(` ${t("partySelect.statsRow2", { mp: pad(cls.baseMaxMp), defense: pad(cls.baseDefense), speed: pad(cls.baseSpeed) })}`, PALETTE.text)],
+    [colorChunk(` ${t("partySelect.statsRow2", { mp: pad(cls.baseMaxMp), defense: pad(cls.baseDefense), speed: pad(cls.baseSpeed), accuracy: pad(cls.baseAccuracy) })}`, PALETTE.text)],
   ];
 }
 
@@ -148,10 +164,10 @@ function classDetail(cls: CharacterClass, heights: ReturnType<typeof panelHeight
   ];
 }
 
-function abilityEntry(ability: AbilityDefinition, i: number, cls: CharacterClass, taken: Id[]): TextChunk[][] {
+function abilityEntry({ ability, level }: Offer, i: number, cls: CharacterClass, taken: Id[]): TextChunk[][] {
   const isTaken = taken.includes(ability.id);
   const line =
-    t("partySelect.abilityLine", { i: i + 1, name: ability.name, rarity: ability.rarity }) +
+    t("partySelect.abilityLine", { i: i + 1, name: abilityName(ability.id, level), rarity: ability.rarity }) +
     (cls.recommendedAbilityIds.includes(ability.id) ? t("partySelect.recommendedTag") : "") +
     (isTaken ? t("partySelect.takenTag") : "");
   return [
@@ -160,16 +176,16 @@ function abilityEntry(ability: AbilityDefinition, i: number, cls: CharacterClass
   ];
 }
 
-function abilityPages(options: AbilityDefinition[], cls: CharacterClass): AbilityDefinition[][] {
-  return paginateByRows(options, (ability) => abilityEntry(ability, 0, cls, []).length, ABILITY_PAGE_SIZE, ABILITY_LIST_ROWS);
+function abilityPages(options: Offer[], cls: CharacterClass): Offer[][] {
+  return paginateByRows(options, (offer) => abilityEntry(offer, 0, cls, []).length, ABILITY_PAGE_SIZE, ABILITY_LIST_ROWS);
 }
 
 /** The class header, then one page of Abilities and the skip/page line, at a fixed size. */
-function abilityDetail(cls: CharacterClass, pageOptions: AbilityDefinition[], taken: Id[], page: number, totalPages: number): TextChunk[][] {
-  const list = pageOptions.flatMap((ability, i) => abilityEntry(ability, i, cls, taken));
+function abilityDetail(cls: CharacterClass, options: Offer[], pageOptions: Offer[], taken: Id[], page: number, totalPages: number, canSkip: boolean): TextChunk[][] {
+  const list = pageOptions.flatMap((offer, i) => abilityEntry(offer, i, cls, taken));
   if (pageOptions.length === 0) list.push([colorChunk(t("partySelect.noAbilities"), PALETTE.dim)]);
-  const skip = t("partySelect.skipAbility");
-  const legend = cls.recommendedAbilityIds.length > 0 ? `${t("partySelect.recommendedLegend")}   ` : "";
+  const skip = canSkip ? t("partySelect.skipAbility") : "";
+  const legend = options.some(({ ability }) => cls.recommendedAbilityIds.includes(ability.id)) ? `${t("partySelect.recommendedLegend")}   ` : "";
   const pageTag = totalPages > 1 ? `${t("partySelect.pageTag", { page: page + 1, total: totalPages })} ` : "";
   const gap = " ".repeat(Math.max(1, BLOCK_INNER_WIDTH - skip.length - legend.length - pageTag.length));
   return [
@@ -184,8 +200,8 @@ function abilityDetail(cls: CharacterClass, pageOptions: AbilityDefinition[], ta
 /**
  * Party creation in one screen: browse the classes one at a time, pick one, choose its Ability, and
  * repeat until the party is full. A picked class leaves the browse list, so the party is always 4
- * different classes; an Ability is never offered twice either (an invariant the death flow relies on,
- * `11-abilities.md` §11.1). `Esc` steps back: out of the Ability list to the class it was for, or
+ * different classes, and no two carry the same Ability. A slot that has not chosen its starters has
+ * no Skip. `Esc` steps back: out of the Ability list to the class it was for, or
  * from browsing to undo the last finished pick. With nobody picked it leaves the screen and resolves
  * null; `exitHint` is the string key of the footer hint naming where that leads.
  */
@@ -207,11 +223,13 @@ export function showPartySelect(renderer: CliRenderer, classes: CharacterClass[]
     root.add(footer);
 
     const heights = panelHeights(classes);
+    const { memory } = loadProfile(slotId);
+    const canSkip = memory.startersChosen;
+    const options = offeredAbilities(memory);
     const picks: PartyPick[] = [];
     let step: Step = { kind: "browse", index: 0 };
 
     const available = () => classes.filter((c) => !picks.some((p) => p.classId === c.id));
-    const abilityOptions = () => offeredAbilities(slotId);
     const takenAbilityIds = () => picks.map((p) => p.abilityId).filter((id): id is Id => id !== null);
 
     const renderBrowse = (index: number) => {
@@ -219,7 +237,7 @@ export function showPartySelect(renderer: CliRenderer, classes: CharacterClass[]
       const cls = pool[index]!;
       const lines: TextChunk[][] = [
         [colorChunk(t("partySelect.browseTitle", { count: picks.length, total: PARTY_SIZE }), PALETTE.title)],
-        partyLine(picks, classes),
+        partyLine(picks, classes, memory),
         [],
         [colorChunk(t("partySelect.browsePosition", { index: index + 1, total: pool.length }), PALETTE.dim)],
         ...classDetail(cls, heights),
@@ -230,17 +248,20 @@ export function showPartySelect(renderer: CliRenderer, classes: CharacterClass[]
 
     const renderAbility = (classId: Id, page: number) => {
       const cls = classes.find((c) => c.id === classId)!;
-      const pages = abilityPages(abilityOptions(), cls);
+      const pages = abilityPages(options, cls);
       const totalPages = pages.length;
       const pageOptions = pages[page] ?? [];
       const lines: TextChunk[][] = [
         [colorChunk(t("partySelect.abilityTitle", { name: cls.name, count: picks.length + 1, total: PARTY_SIZE }), PALETTE.title)],
-        partyLine(picks, classes),
+        partyLine(picks, classes, memory),
         [],
-        ...abilityDetail(cls, pageOptions, takenAbilityIds(), page, totalPages),
+        ...abilityDetail(cls, options, pageOptions, takenAbilityIds(), page, totalPages, canSkip),
       ];
       body.content = joinLines(lines);
-      const contextual = joinHints(digitHint("partySelect.abilityHint", pageOptions.length, "partySelect.abilityHintSkipOnly"), t("partySelect.abilityBackHint"));
+      const chooseHint = canSkip
+        ? digitHint("partySelect.abilityHint", pageOptions.length, "partySelect.abilityHintSkipOnly")
+        : digitHint("partySelect.starterHint", pageOptions.length);
+      const contextual = joinHints(chooseHint, t("partySelect.abilityBackHint"));
       footer.content = joinLines([highlightKeyHints(withPageHint(contextual, totalPages > 1))]);
     };
 
@@ -272,7 +293,7 @@ export function showPartySelect(renderer: CliRenderer, classes: CharacterClass[]
       }
 
       const abilityClassId = step.classId;
-      const pages = abilityPages(abilityOptions(), classes.find((c) => c.id === abilityClassId)!);
+      const pages = abilityPages(options, classes.find((c) => c.id === abilityClassId)!);
       const totalPages = pages.length;
       if ((key.name === "left" || key.name === "right") && totalPages > 1) {
         step = { ...step, page: (step.page + (key.name === "right" ? 1 : -1) + totalPages) % totalPages };
@@ -286,12 +307,12 @@ export function showPartySelect(renderer: CliRenderer, classes: CharacterClass[]
         return;
       }
       let abilityId: Id | null;
-      if (key.name === "0") abilityId = null;
+      if (key.name === "0" && canSkip) abilityId = null;
       else {
         const digit = /^[1-9]$/.test(key.name) ? Number(key.name) : null;
         const chosen = digit !== null ? pages[step.page]?.[digit - 1] : undefined;
-        if (!chosen || takenAbilityIds().includes(chosen.id)) return;
-        abilityId = chosen.id;
+        if (!chosen || takenAbilityIds().includes(chosen.ability.id)) return;
+        abilityId = chosen.ability.id;
       }
       const pickedClassId = step.classId;
       const pickedIndex = classes.findIndex((c) => c.id === pickedClassId);

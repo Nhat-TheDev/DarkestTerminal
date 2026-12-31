@@ -3,12 +3,13 @@ import { resolve } from "node:path";
 import { BALANCE } from "../src/data/balanceConfig";
 import { loadDocsData } from "../tools/docs-sync/data";
 import { formatFinding, runDocsSync } from "../tools/docs-sync/index";
+import { CONFIGURED_TEMPLE_CHANCE, withConfiguredAccuracy, withTempleChance } from "./setup";
 
 // Goes red after a rebalance until `bun run docs:sync` rewrites the numbers the docs mirror; that is its job.
 test("the docs are in step with data/balance-config.json (fix with `bun run docs:sync`)", () => {
-  const result = runDocsSync({ root: resolve(import.meta.dir, ".."), write: false, data: loadDocsData() });
+  const result = withTempleChance(CONFIGURED_TEMPLE_CHANCE, () => withConfiguredAccuracy(() => runDocsSync({ root: resolve(import.meta.dir, ".."), write: false, data: loadDocsData() })));
   expect(result.findings.map(formatFinding)).toEqual([]);
-});
+}, 15000);
 
 // The pair check reads a `…Percent` field as whole percents and any other field as a fraction, so a field that stores
 // a fraction must not carry the suffix: call it `…Fraction` or `…Chance`.

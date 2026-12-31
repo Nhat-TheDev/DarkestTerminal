@@ -35,7 +35,7 @@ export function stripComments(code: string): string {
   return out;
 }
 
-/** The literals a type union in `src/types.ts` declares: mechanic names (an effect kind, a damage type), not references to one record. */
+/** The literals a type union in `src/types/` declares: mechanic names (an effect kind, a damage type), not references to one record. */
 export function mechanicNames(typesSource: string): Set<string> {
   return new Set([...stripComments(typesSource).matchAll(/"([a-z0-9-]+)"/g)].map((m) => m[1]!));
 }
@@ -113,7 +113,7 @@ describe("engine and UI code never name a content id", () => {
       if (!file.endsWith(".json") || file === "strings.json" || file === "sprites.json") continue;
       collectIds(JSON.parse(readFileSync(join(DATA_DIR, file), "utf8")), ids);
     }
-    const mechanics = mechanicNames(readFileSync(join(SRC_DIR, "types.ts"), "utf8"));
+    const mechanics = mechanicNames(sourceFiles(join(SRC_DIR, "types")).map((path) => readFileSync(path, "utf8")).join("\n"));
 
     const offenders: string[] = [];
     for (const path of sourceFiles(SRC_DIR)) {
@@ -153,7 +153,7 @@ describe("engine and UI code never name a content id", () => {
       expect(scan(`if ("merchant" === event.id) {}`)).toEqual(["merchant"]);
     });
 
-    test("comments never count, in source or in types.ts", () => {
+    test("comments never count, in source or in src/types/", () => {
       expect(scan(`// classId === "knight"\n/* "mage" */ const x = 1; // "waystone-shard"`)).toEqual([]);
       expect(mechanics.has("knight")).toBe(false);
     });

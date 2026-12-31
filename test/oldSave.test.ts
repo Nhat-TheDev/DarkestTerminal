@@ -4,11 +4,15 @@ import { App } from "../src/ui/app";
 import { Game } from "../src/engine/game";
 import { startCombat } from "../src/engine/combat";
 import { getRoom } from "../src/engine/dungeon";
-import { deleteSlot, gameFromSave, loadSave, saveRun, SLOT_IDS, type SaveFile } from "../src/engine/save";
+import { deleteSlot, gameFromSave, listSlots, loadSave, saveRun, SLOT_IDS, type SaveFile } from "../src/engine/save";
 import { spawnMonster } from "../src/data/monsters";
 import { getClass } from "../src/data/classes";
+import { characterStatBreakdown } from "../src/engine/party";
 import type { CombatantRef, LogSession, Summon } from "../src/types";
 import { pickAnyAction } from "./helpers";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { SAVE_DIR } from "../src/engine/paths";
 
 const PARTY = ["knight", "mage", "ninja", "summoner"];
 /** Ids an older build used that are no longer in data/*.json. */
@@ -140,5 +144,46 @@ describe("a mid-fight save written before ids were renamed", () => {
     } finally {
       SLOT_IDS.forEach(deleteSlot);
     }
+  });
+});
+
+describe("a mid-fight save written before accuracy existed", () => {
+  test("loads with accuracy worked out, stays on offer and resolves the next round", () => {
+    try {
+      const { save, goblinRef } = oldMidFightSave();
+      for (const character of save.state.party) delete (character as Partial<typeof character>).accuracy;
+      save.state.satiety = 0;
+      writeFileSync(join(SAVE_DIR, "slot1.json"), JSON.stringify(save));
+
+      expect(listSlots().find((slot) => slot.id === "slot1")!.meta).not.toBeNull();
+      const game = gameFromSave(loadSave("slot1"), "slot1");
+      for (const c of game.state.party) {
+        expect(c.accuracy).toBe(characterStatBreakdown(c, game.state.satiety, game.state.boon).accuracy.total);
+        expect(c.accuracy).not.toBe(getClass(c.classId).baseAccuracy);
+      }
+      for (const ref of game.livingCharactersNeedingAction()) {
+        if (game.state.combat!.queuedActions.some((a) => a.actor.id === ref.id)) continue;
+        const { skillId, targets } = pickAnyAction(game.ctx, game.state.combat!, ref);
+        expect(game.queue(ref, skillId, targets.length > 0 ? targets : [goblinRef])).toBeNull();
+      }
+      expect(() => game.resolve()).not.toThrow();
+    } finally {
+      SLOT_IDS.forEach(deleteSlot);
+    }
+  });
+});
+
+describe("a save written before Faith existed", () => {
+  test("migration gives a 1.2.1 save full faith", () => {
+    const game = new Game(7, PARTY);
+    game.currentSaveSlot = "slot1";
+    saveRun(game);
+    const save = loadSave("slot1");
+    save.meta.saveVersion = "1.2.1";
+    delete (save.state as Partial<typeof save.state>).faith;
+    writeFileSync(join(SAVE_DIR, "slot1.json"), JSON.stringify(save));
+
+    expect(gameFromSave(loadSave("slot1"), "slot1").state.faith).toBe(100);
+    deleteSlot("slot1");
   });
 });

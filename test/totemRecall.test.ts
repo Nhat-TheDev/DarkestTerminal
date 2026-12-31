@@ -1,12 +1,21 @@
 import { describe, test, expect } from "bun:test";
 import { startCombat, queueAction, resolveRound } from "../src/engine/combat";
 import type { CombatantRef, Summon } from "../src/types";
-import { makeCtx, spawnInto } from "./helpers";
+import { makeCtx, spawnInto, pinData } from "./helpers";
+import { recomputeCharacterStats } from "../src/engine/party";
+import { getSkill } from "../src/data/classes";
+
+pinData(
+  [getSkill("totem-recall"), { ranks: { 2: { effects: { 1: { amount: 20 } } } } }],
+);
 
 function castTotemRecall(level: number) {
   const { ctx } = makeCtx();
   const summoner = ctx.party.find((p) => p.classId === "summoner")!;
   summoner.level = level;
+  recomputeCharacterStats(summoner, 100, null);
+  summoner.hp = summoner.maxHp;
+  summoner.mp = summoner.maxMp;
   summoner.unlockedSkillIds.push("totem-recall");
   const rat = spawnInto(ctx, "dungeon-rat");
   rat.attack = 0;

@@ -26,7 +26,7 @@ export function endingCheckpointMode(state: GameState): EndingCheckpointMode {
 }
 
 export function hasLeaveEscapeArtifactEquipped(state: GameState): boolean {
-  return state.party.some((c) => c.equippedArtifactIds.some((id) => getArtifact(id).escapesLeaveAmbush));
+  return state.party.some((c) => c.equippedArtifacts.some(({ artifactId }) => getArtifact(artifactId).escapesLeaveAmbush));
 }
 
 export const FOUNDER_FLOOR_DEPTH = BALANCE.endings.founderFloorDepth;

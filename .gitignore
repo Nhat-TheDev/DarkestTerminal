@@ -21,3 +21,5 @@ saves/
 /wiki/sidebar.json
 /wiki/public/logo.svg
 /wiki/public/favicon.svg
+/wiki/database/
+/wiki/public/lookup.json

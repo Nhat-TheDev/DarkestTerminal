@@ -12,6 +12,7 @@ const STAT_ABBR_KEY: Record<CombatStat, string> = {
   attack: "ui.statAbbrAttack",
   defense: "ui.statAbbrDefense",
   speed: "ui.statAbbrSpeed",
+  accuracy: "ui.statAbbrAccuracy",
   magicPower: "ui.statAbbrMagicPower",
   aggro: "ui.statAbbrAggro",
   maxHp: "ui.statAbbrMaxHp",
@@ -43,8 +44,10 @@ function sideTargetInfo(effects: SkillEffect[], side: "ally" | "enemy"): AllyTar
     else if (effect.kind === "modifyStat" && effect.stat === "fear") info.fear = true;
     else if (effect.kind === "modifyCombatStat") {
       if (effect.combatStat && statDirection(effect) > 0) stats.add(effect.combatStat);
-    } else if (effect.kind === "applyStatusEffect" && effect.statusEffectId) {
-      for (const id of [effect.statusEffectId, ...(effect.alsoApplyStatusEffectIds ?? [])]) {
+    } else if (effect.kind === "applyStatusEffect" && (effect.statusEffectId || effect.statusByTargetRole)) {
+      const ids = [effect.statusEffectId, ...Object.values(effect.statusByTargetRole ?? {}), ...(effect.alsoApplyStatusEffectIds ?? [])];
+      for (const id of ids) {
+        if (!id) continue;
         const def = getStatusEffect(id);
         if (statusRole(def) === "debuff") continue;
         if (def.fearResistPercent) info.fear = true;

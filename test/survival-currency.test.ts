@@ -8,7 +8,16 @@ import { startCombat } from "../src/engine/combat";
 import { BALANCE } from "../src/data/balanceConfig";
 import { getItem } from "../src/data/items";
 import { addItem, applyDyingDamage } from "../src/engine/survival";
-import { makeCtx } from "./helpers";
+import { makeCtx, pinData } from "./helpers";
+import { CLASSES } from "../src/data/classes";
+import { RELIGIONS } from "../src/data/religions";
+import { getRoom } from "../src/engine/dungeon";
+import { chatFaith } from "../src/engine/survival";
+import type { Id } from "../src/types";
+
+pinData(
+  [BALANCE.rest, { pray: { faith: 20, fearRelief: 5 } }],
+);
 
 describe("Camp", () => {
   test("camp() consumes 1 Exploration Kit and restores satiety only, never HP/MP", () => {
@@ -18,7 +27,7 @@ describe("Camp", () => {
     const c = game.state.party[0]!;
     c.hp = 1;
     expect(game.camp()).toBeNull();
-    expect(game.state.satiety).toBe(70);
+    expect(game.state.satiety).toBe(40 + BALANCE.survival.campSatietyRestore);
     expect(game.state.inventory["exploration-kit"]).toBe(1);
     expect(c.hp).toBe(1);
   });
@@ -99,7 +108,7 @@ describe("save-file migration", () => {
     expect(migrated.coins).toBe(0);
     expect(migrated.satiety).toBe(BALANCE.survival.initialSatiety);
     expect(migrated.pendingArtifactDecision).toBeNull();
-    expect(migrated.secondJackpotArtifactId).toBeNull();
+    expect(migrated.secondJackpotArtifact).toBeNull();
   });
 
   test("migrateGameState defaults metNarrativeNpcIds to [] on a pre-§8.3 save, leaves lastGamblingDenOutcome undefined", () => {
@@ -117,7 +126,7 @@ describe("save-file migration", () => {
     };
     const migrated = migrateGameState(legacyRaw);
     expect((migrated as unknown as { unequippedArtifactIds?: unknown }).unequippedArtifactIds).toBeUndefined();
-    const totalEquipped = migrated.party.reduce((sum, c) => sum + c.equippedArtifactIds.length, 0);
+    const totalEquipped = migrated.party.reduce((sum, c) => sum + c.equippedArtifacts.length, 0);
     expect(totalEquipped).toBeGreaterThan(0);
     expect(totalEquipped).toBeLessThanOrEqual(migrated.party.length * 3);
   });
@@ -167,7 +176,7 @@ describe("combat reward reveal sync", () => {
     game.queue({ kind: "character", id: attacker.id }, attacker.unlockedSkillIds[0]!, [{ kind: "monster", id: monster.id }]);
     game.resolve();
 
-    expect(game.state.combat?.roundStartPartySnapshot).toEqual({ coins: coinsBefore, partyExp: partyExpBefore, satiety: satietyBefore });
+    expect(game.state.combat?.roundStartPartySnapshot).toMatchObject({ coins: coinsBefore, partyExp: partyExpBefore, satiety: satietyBefore });
   });
 
   test("post-victory reward log lines carry a partySnapshot matching the final coins/EXP/satiety, not the pre-battle values", () => {
@@ -178,7 +187,7 @@ describe("combat reward reveal sync", () => {
 
     const log = game.state.combat!.log;
     const expLine = log.find((l) => l.text.includes("EXP"))!;
-    expect(expLine.partySnapshot).toEqual({ coins: game.state.coins, partyExp: game.state.partyExp, satiety: game.state.satiety });
+    expect(expLine.partySnapshot).toMatchObject({ coins: game.state.coins, partyExp: game.state.partyExp, satiety: game.state.satiety });
     expect(expLine.snapshot).toBeDefined();
   });
 
@@ -194,5 +203,67 @@ describe("combat reward reveal sync", () => {
     for (let i = 0; i < firstRewardIndex; i++) {
       expect(log[i]!.partySnapshot).toBeUndefined();
     }
+  });
+});
+
+const classesOf = (religionIndex: number) => CLASSES.filter((c) => c.religionId === RELIGIONS[religionIndex]!.id).map((c) => c.id);
+
+function restPartyGame(spread: number[]): Game {
+  const game = new Game(1, ["knight", "mage", "viking", "plague-doctor"]);
+  spread.forEach((religion, i) => {
+    game.state.party[i]!.classId = classesOf(religion)[spread.slice(0, i).filter((r) => r === religion).length]!;
+  });
+  game.state.combat = null;
+  const room = getRoom(game.state.floor, game.state.currentRoomId);
+  room.type = "rest";
+  room.cleared = false;
+  return game;
+}
+
+describe("Pray", () => {
+  test("pray raises faith and eases fear", () => {
+    const game = restPartyGame([0, 1, 2, 3]);
+    game.state.faith = 40;
+    for (const c of game.state.party) {
+      c.survival.fear = 30;
+      c.hp = 5;
+      c.mp = 5;
+    }
+    game.state.satiety = 50;
+    game.restAction("pray");
+    expect(game.state.faith).toBe(60);
+    for (const c of game.state.party) {
+      expect(c.survival.fear).toBe(25);
+      expect(c.hp).toBe(5);
+      expect(c.mp).toBe(5);
+    }
+    expect(game.state.satiety).toBe(50);
+  });
+});
+
+describe("Chat Faith by shared religion", () => {
+  const faithFor = (spread: number[]) => chatFaith(restPartyGame(spread).state.party);
+
+  test("chat faith by group", () => {
+    expect(faithFor([0, 1, 2, 3])).toBe(0);
+    expect(faithFor([0, 1, 2, 2])).toBe(BALANCE.rest.chat.faithByGroupSize["2"]);
+    expect(faithFor([0, 0, 1, 1])).toBe(2 * BALANCE.rest.chat.faithByGroupSize["2"]);
+    expect(faithFor([0, 1, 1, 1])).toBe(BALANCE.rest.chat.faithByGroupSize["3"]);
+    expect(faithFor([0, 0, 0, 0])).toBe(BALANCE.rest.chat.faithByGroupSize["4"]);
+  });
+
+  test("chat faith ignores dead members", () => {
+    const game = restPartyGame([0, 0, 1, 1]);
+    game.state.party[0]!.isAlive = false;
+    expect(chatFaith(game.state.party)).toBe(BALANCE.rest.chat.faithByGroupSize["2"]);
+  });
+
+  test("chat applies its faith with the existing recovery", () => {
+    const game = restPartyGame([0, 0, 1, 2]);
+    game.state.faith = 40;
+    game.state.party[2]!.survival.fear = 30;
+    game.restAction("chat");
+    expect(game.state.faith).toBe(43);
+    expect(game.state.party[2]!.survival.fear).toBe(30 - BALANCE.survival.chatFearRelief);
   });
 });

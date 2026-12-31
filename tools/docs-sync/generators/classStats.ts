@@ -6,9 +6,9 @@ export const classStats: GeneratorSpec = {
   source: "`data/classes.json`",
   args: [],
   generate: ({ classes }) => ({
-    columns: ["Class", "Max HP", "Max MP", "Attack", "Defense", "Magic power", "Aggro", "Speed"],
+    columns: ["Class", "Max HP", "Max MP", "Attack", "Defense", "Magic power", "Aggro", "Speed", "Accuracy"],
     rows: classes.map((found) =>
-      [found.name, ...[found.baseMaxHp, found.baseMaxMp, found.baseAttack, found.baseDefense, found.baseMagicPower, found.baseAggro, found.baseSpeed].map(formatNumber)],
+      [found.name, ...[found.baseMaxHp, found.baseMaxMp, found.baseAttack, found.baseDefense, found.baseMagicPower, found.baseAggro, found.baseSpeed, found.baseAccuracy].map(formatNumber)],
     ),
   }),
 };
@@ -18,7 +18,7 @@ export const balancePoints: GeneratorSpec = {
   args: [],
   generate: ({ classes }) => {
     const scores = classes.map((found) =>
-      characterBalancePoints({ attack: found.baseAttack, defense: found.baseDefense, maxHp: found.baseMaxHp, maxMp: found.baseMaxMp, magicPower: found.baseMagicPower, speed: found.baseSpeed }),
+      characterBalancePoints({ attack: found.baseAttack, defense: found.baseDefense, maxHp: found.baseMaxHp, maxMp: found.baseMaxMp, magicPower: found.baseMagicPower, speed: found.baseSpeed, accuracy: found.baseAccuracy }),
     );
     const average = scores.reduce((sum, score) => sum + score, 0) / scores.length;
     const against = (score: number) => `${score >= average ? "+" : "−"}${formatRounded(Math.abs(((score - average) / average) * 100))}%`;

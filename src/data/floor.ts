@@ -1,4 +1,4 @@
-import type { Floor, Monster, Room, RoomType, MonsterArchetype } from "../types";
+import type { Floor, Id, Monster, Room, RoomType, MonsterArchetype } from "../types";
 import { spawnMonster } from "./monsters";
 import { COMBAT_ROOM_ARCHETYPES, GUARD_ROOM_ARCHETYPES } from "./monsters";
 import { generateFloorLayout, type LayoutRoom } from "./floorPatterns";
@@ -6,6 +6,7 @@ import { BOSS_FLOOR_INTERVAL } from "./levelGrowth";
 import type { Rng } from "../engine/rng";
 import { BALANCE } from "./balanceConfig";
 import { roomNamePool } from "./roomNames";
+import { RELIGIONS } from "./religions";
 
 function pickRoomName(type: RoomType, used: Set<string>, rng: Rng): string {
   const pool = roomNamePool(type);
@@ -47,6 +48,12 @@ function poolsAtDepth(depth: number): DepthPools {
     byTier,
     guards: eligibleAtDepth(GUARD_ROOM_ARCHETYPES, depth),
   };
+}
+
+/** Every pair of different guards is equally likely, whatever their `minFloor`. */
+export function rollGuardPair(rng: Rng): [Id, Id] {
+  const first = rng.pick(GUARD_ROOM_ARCHETYPES);
+  return [first.id, rng.pick(GUARD_ROOM_ARCHETYPES.filter((a) => a !== first)).id];
 }
 
 type RoomSpawnFn = (rng: Rng, depth: number, pools: DepthPools) => Monster[];
@@ -106,6 +113,26 @@ export function buildFloorFromLayout(layout: LayoutRoom[], rng: Rng, depth = 1):
   return { floor: { depth, rooms, entryRoomId: rooms[0]!.id }, monsters };
 }
 
+const TEMPLE_ROOM_ID = "temple";
+
+export function prependTemple(floor: Floor, rng: Rng): void {
+  if (floor.depth === BALANCE.endings.founderFloorDepth || BALANCE.temple.chance <= 0 || !rng.chance(BALANCE.temple.chance)) return;
+  const religion = rng.pick(RELIGIONS);
+  const name = rng.pick(roomNamePool("temple"));
+  floor.rooms.unshift({
+    id: TEMPLE_ROOM_ID,
+    name,
+    type: "temple",
+    connectedRoomIds: [floor.entryRoomId],
+    monsterIds: [],
+    cleared: false,
+    templeReligionId: religion.id,
+  });
+  floor.entryRoomId = TEMPLE_ROOM_ID;
+}
+
 export function createFloor(rng: Rng, depth = 1): { floor: Floor; monsters: Monster[] } {
-  return buildFloorFromLayout(generateFloorLayout(rng, depth), rng, depth);
+  const built = buildFloorFromLayout(generateFloorLayout(rng, depth), rng, depth);
+  prependTemple(built.floor, rng);
+  return built;
 }

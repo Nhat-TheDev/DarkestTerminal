@@ -1,5 +1,6 @@
+import type { SkillEffect } from "../src/types";
 import { describe, test, expect } from "bun:test";
-import { startCombat, queueAction, resolveRound, livingCharacterRefs, type EngineContext } from "../src/engine/combat";
+import { startCombat, queueAction, resolveRound, livingCharacterRefs, applySkillEffects, type EngineContext } from "../src/engine/combat";
 import { spawnMonster, getMonsterSkill, getArchetype, assertMonsterDataConsistent, assertMonsterKitConsistent, MONSTER_ARCHETYPES, MONSTER_SKILLS } from "../src/data/monsters";
 import { assertSummonDataConsistent, SUMMON_ARCHETYPES, SUMMON_CASTS } from "../src/data/summons";
 import { runMonsterTurn, targetingWeight } from "../src/engine/monsterAI";
@@ -9,8 +10,26 @@ import type { AttackRange, Character, MonsterArchetype, Summon } from "../src/ty
 import { BALANCE, targetingConfigError, type TargetingConfig } from "../src/data/balanceConfig";
 import { createFloor } from "../src/data/floor";
 import { Rng } from "../src/engine/rng";
-import { makeCtx, spawnInto, pickAnyAction, sk, withFixture } from "./helpers";
+import { makeCtx, spawnInto, pickAnyAction, sk, withFixture, withoutNumbers, pinData } from "./helpers";
 import { getClass } from "../src/data/classes";
+import { getForm } from "../src/data/forms";
+
+pinData(
+  [BALANCE.combat, { defensiveLowHpThresholdFraction: 0.4 }],
+  [getClass("knight"), { baseMaxHp: 130 }],
+  [getClass("mage"), { baseMaxHp: 75 }],
+  [getForm("own-shape"), { statPercent: { maxHp: 100 } }],
+  [getForm("on-foot"), { statPercent: { maxHp: 100 } }],
+  [getMonsterSkill("acid-spit"), { effects: { 0: { amount: 10 }, 1: { chance: 0.5, durationTurns: 2 } } }],
+  [getMonsterSkill("water-regeneration"), { aiCondition: { selfHpBelowPercent: 60 }, cooldownTurns: 2, effects: { 0: { maxHpPercent: 20 } } }],
+  [getMonsterSkill("web-spit"), { effects: { 0: { amount: 13 }, 1: { chance: 0.5, durationTurns: 2 } } }],
+  [getMonsterSkill("guard-stance"), { effects: { 0: { durationTurns: 2 } } }],
+  [getMonsterSkill("diseased-blade"), { effects: { 0: { offenseMultiplierPercent: 170 } } }],
+  [getArchetype("zombie-knight"), { baseAttack: 25 }],
+);
+
+/** What effects do, without the tuned numbers. */
+const effectShapes = (effects: SkillEffect[] | undefined): unknown => effects?.map(({ animation, ...effect }) => withoutNumbers(effect));
 
 describe("elite/boss skill kit", () => {
   function queueTrivialActions(ctx: EngineContext, combat: ReturnType<typeof startCombat>) {
@@ -28,6 +47,7 @@ describe("elite/boss skill kit", () => {
       for (const tier of ["elite", "boss"] as const) {
         const { ctx } = makeCtx(seed);
         const monster = spawnMonster("skeleton-guard", 1, { tier });
+        monster.maxHp = monster.hp = 100000;
         ctx.monsters.push(monster);
         const combat = startCombat("r1", [monster.id], ctx, false);
         queueTrivialActions(ctx, combat);
@@ -76,20 +96,15 @@ describe("elite/boss skill kit", () => {
   });
 
   test("a boss skill's status lands on the target it names", () => {
-    let found = false;
-    for (let seed = 0; seed < 50 && !found; seed++) {
-      const { ctx } = makeCtx(seed);
-      const boss = spawnMonster("zombie-knight", 1, { tier: "boss" });
-      boss.maxHp = boss.hp = 5000;
-      ctx.monsters.push(boss);
-      const combat = startCombat("r1", [boss.id], ctx, false);
-      queueTrivialActions(ctx, combat);
-      resolveRound(combat, ctx);
-      if (!combat.log.some((l) => l.text.includes("gains the Enfeebled effect"))) continue;
-      found = true;
-      expect(ctx.party.some((c) => c.activeStatusEffects.some((s) => s.statusEffectId === "enfeebled"))).toBe(true);
-    }
-    expect(found).toBe(true);
+    const { ctx } = makeCtx();
+    const boss = spawnMonster("zombie-knight", 1, { tier: "boss" });
+    ctx.monsters.push(boss);
+    const combat = startCombat("r1", [boss.id], ctx, false);
+    const [named, other] = ctx.party;
+    named!.maxHp = named!.hp = 100000;
+    applySkillEffects({ ...getMonsterSkill("diseased-blade"), alwaysHits: true }, boss, [named!], combat, ctx, combat.log);
+    expect(named!.activeStatusEffects.map((s) => s.statusEffectId)).toContain("grave-rot");
+    expect(other!.activeStatusEffects.map((s) => s.statusEffectId)).not.toContain("grave-rot");
   });
 
   test("every monster skill log line derives from the skill's own target, not from which weight key rolled it", () => {
@@ -141,10 +156,10 @@ describe("elite/boss skill kit", () => {
       const { ctx } = makeCtx(seed);
       const monster = spawnMonster("the-founder", 1, { tier: "boss" });
       ctx.monsters.push(monster);
+      monster.hp = 1; // Reach the second bar while both weighted skills can still be observed.
+      for (const hero of ctx.party) hero.hp = hero.maxHp = 10000;
       const combat = startCombat("r1", [monster.id], ctx, false);
       for (let round = 0; round < 6 && seen.size < 2; round++) {
-        // Execute runs on its own cycle outside the weighted pool; hold it off.
-        monster.skillCooldowns = { "everything-you-asked-for": 99 };
         queueTrivialActions(ctx, combat);
         resolveRound(combat, ctx);
         if (combat.log.some((l) => l.text.includes("Paid In Full"))) seen.add("strike");
@@ -169,50 +184,53 @@ describe("elite/boss skill kit", () => {
 
 
 describe("regular monster skills", () => {
-  test("Black Bat's Blood Drain has lifestealPercent 50", () => {
-    expect(getMonsterSkill("blood-drain").effects).toEqual([{ kind: "damage", amount: 12, lifestealPercent: 50 }]);
+  test("Black Bat's Blood Drain steals life", () => {
+    expect(getMonsterSkill("blood-drain").effects![0]!.lifestealPercent).toBeGreaterThan(0);
   });
 
-  test("Zombie's Regeneration is a self-heal that floors at 20% of its own maxHp", () => {
+  test("Zombie's Regeneration is a self-heal", () => {
     const skill = getMonsterSkill("regeneration");
     expect(skill.target).toBe("self");
-    expect(skill.effects).toEqual([{ kind: "heal", amount: 15, maxHpPercent: 20 }]);
+    expect(effectShapes(skill.effects)).toEqual([{ kind: "heal" }]);
   });
 
   test("Slime's Acid Spit procs acid-burn and corroded together, Spider's Web Spit procs webbed", () => {
-    expect(getMonsterSkill("acid-spit").effects).toEqual([
-      { kind: "damage", amount: 10 },
-      { kind: "applyStatusEffect", statusEffectId: "acid-burn", alsoApplyStatusEffectIds: ["corroded"], chance: 0.5, durationTurns: 2 },
+    expect(effectShapes(getMonsterSkill("acid-spit").effects)).toEqual([
+      { kind: "damage" },
+      { kind: "applyStatusEffect", statusEffectId: "acid-burn", alsoApplyStatusEffectIds: ["corroded"] },
     ]);
-    expect(getMonsterSkill("web-spit").effects).toEqual([
-      { kind: "damage", amount: 13 },
-      { kind: "applyStatusEffect", statusEffectId: "webbed", chance: 0.5, durationTurns: 2 },
+    expect(effectShapes(getMonsterSkill("web-spit").effects)).toEqual([
+      { kind: "damage" },
+      { kind: "applyStatusEffect", statusEffectId: "webbed" },
     ]);
   });
 
   test("Skeleton Warrior's Guard Stance applies the shared guard status", () => {
     const skill = getMonsterSkill("guard-stance");
     expect(skill.target).toBe("self");
-    expect(skill.effects).toEqual([{ kind: "applyStatusEffect", statusEffectId: "guard", durationTurns: 2 }]);
+    expect(effectShapes(skill.effects)).toEqual([{ kind: "applyStatusEffect", statusEffectId: "guard" }]);
   });
 
-  test("actionWeights.normal is 70/30 for random archetypes, 100/0 for Zombie/Skeleton Warrior", () => {
+  test("random archetypes weigh their skill against the basic attack, Zombie and Skeleton Warrior never roll it", () => {
     for (const id of ["dungeon-rat", "black-bat", "slime", "skeleton", "snake", "lizard", "spider", "skeleton-archer"]) {
       const a = getArchetype(id);
       expect(a.skillIds.length).toBe(1);
-      expect(a.actionWeights?.normal).toEqual({ basicAttack: 70, [a.skillIds[0]!]: 30 });
+      const weights = a.actionWeights!.normal!;
+      expect(Object.keys(weights).sort()).toEqual(["basicAttack", a.skillIds[0]!].sort());
+      expect(Math.min(...Object.values(weights))).toBeGreaterThan(0);
     }
     // Weight 0: the skill fires only from the low-HP branch. The key stays because the rebalance editor's PATCH only accepts existing keys.
     for (const id of ["zombie", "skeleton-warrior"]) {
       const a = getArchetype(id);
       expect(a.skillIds.length).toBe(1);
-      expect(a.actionWeights?.normal).toEqual({ basicAttack: 100, [a.skillIds[0]!]: 0 });
+      expect(a.actionWeights!.normal![a.skillIds[0]!]).toBe(0);
+      expect(a.actionWeights!.normal!.basicAttack).toBeGreaterThan(0);
     }
   });
 
   test("Skeleton Guard does nothing but a basic attack at normal tier, and has its full kit above it", () => {
     const guard = getArchetype("skeleton-guard");
-    expect(guard.actionWeights?.normal).toEqual({ basicAttack: 100 });
+    expect(Object.keys(guard.actionWeights!.normal!)).toEqual(["basicAttack"]);
     expect(guard.skillIds).toEqual(["hold-the-line", "shield-bash", "riposte-stance", "overhead-cut"]);
     expect(getMonsterSkill("overhead-cut").telegraph).toBe(true);
   });
@@ -220,10 +238,10 @@ describe("regular monster skills", () => {
   test("every action-weight key names a skill the archetype declares, and a stray key throws on load", () => {
     assertMonsterDataConsistent(MONSTER_ARCHETYPES); // the shipped catalog
 
-    const typo = { id: "typo-test", style: { abbr: "TYP", color: "#000000" }, aiPattern: "aggressive", attackRange: "melee", roles: ["normal"], powerTier: "weak", minFloor: 0, skillIds: ["bite"], actionWeights: { normal: { basicAttack: 70, bight: 30 } } } as unknown as MonsterArchetype;
+    const typo = { id: "typo-test", baseSpeed: 0, baseAccuracy: 0, style: { abbr: "TYP", color: "#000000" }, aiPattern: "aggressive", attackRange: "melee", roles: ["normal"], powerTier: "weak", minFloor: 0, skillIds: ["bite"], actionWeights: { normal: { basicAttack: 70, bight: 30 } } } as unknown as MonsterArchetype;
     expect(() => assertMonsterDataConsistent([typo])).toThrow(/actionWeights\.normal key "bight" is not in its skillIds/);
 
-    const ghost = { id: "ghost-test", style: { abbr: "GHT", color: "#000000" }, aiPattern: "aggressive", attackRange: "melee", roles: ["normal"], powerTier: "weak", minFloor: 0, skillIds: ["no-such-skill"], actionWeights: { normal: { basicAttack: 100 } } } as unknown as MonsterArchetype;
+    const ghost = { id: "ghost-test", baseSpeed: 0, baseAccuracy: 0, style: { abbr: "GHT", color: "#000000" }, aiPattern: "aggressive", attackRange: "melee", roles: ["normal"], powerTier: "weak", minFloor: 0, skillIds: ["no-such-skill"], actionWeights: { normal: { basicAttack: 100 } } } as unknown as MonsterArchetype;
     expect(() => assertMonsterDataConsistent([ghost])).toThrow(/Unknown monster skill: no-such-skill/);
   });
 
@@ -252,6 +270,30 @@ describe("aiPattern: \"defensive\" HP<40% self-skill bias", () => {
     }
     expect(castCount).toBeGreaterThan(notCastCount);
     expect(notCastCount).toBeGreaterThan(0);
+  });
+
+  test("Water Elemental shares the two-turn heal cooldown across both selection paths", () => {
+    const { ctx } = makeCtx();
+    const water = spawnInto(ctx, "water-elemental");
+    water.maxHp = 1000;
+    water.hp = 600;
+    const combat = startCombat("r1", [water.id], ctx, false);
+    const turn = () => runMonsterTurn({ kind: "monster", id: water.id }, combat, ctx);
+    ctx.rng.next = () => 0.9;
+    turn();
+    expect(water.hp).toBe(600);
+    water.hp = 599;
+    turn();
+    expect(water.hp).toBe(799);
+    water.hp = 100;
+    ctx.rng.next = () => 0.5;
+    turn();
+    expect(water.hp).toBe(100);
+    turn();
+    expect(water.hp).toBe(300);
+    ctx.rng.next = () => 0.9;
+    turn();
+    expect(water.hp).toBe(300);
   });
 
   test("a Zombie at/above 40% HP never self-casts", () => {
@@ -420,22 +462,6 @@ function rangeShares(attackRange: AttackRange, pool: (Character | Summon)[], ran
 describe("aiPattern targeting: each pattern mixes its factors by its profile weights", () => {
   const { lowHpRankScores, fearRankScores, profiles } = BALANCE.targeting;
 
-  /** Counts which party member a monster's basic attack lands on, across many seeds. */
-  function countTargets(archetypeId: string, setup: (ctx: EngineContext) => void = () => {}, seeds = 300): Map<string, number> {
-    const hits = new Map<string, number>();
-    for (let seed = 0; seed < seeds; seed++) {
-      const { ctx } = makeCtx(seed);
-      const monster = spawnInto(ctx, archetypeId);
-      setup(ctx);
-      const combat = startCombat("r1", [monster.id], ctx, false);
-      resolveRound(combat, ctx);
-      for (const c of ctx.party) {
-        if (combat.log.some((l) => l.text.includes(`attacks ${c.name}`))) hits.set(c.classId, (hits.get(c.classId) ?? 0) + 1);
-      }
-    }
-    return hits;
-  }
-
   function chances(archetypeId: string, setup: (party: Character[]) => void = () => {}) {
     const { ctx } = makeCtx();
     const monster = spawnInto(ctx, archetypeId);
@@ -505,26 +531,30 @@ describe("aiPattern targeting: each pattern mixes its factors by its profile wei
     }
   });
 
-  test("an aggressive archetype hits the highest-aggro character more than the lowest", () => {
+  function targetWeights(archetypeId: string, setup?: (party: Character[]) => void) {
+    const { party, chance } = chances(archetypeId, setup);
+    return new Map(party.map(c => [c.classId, chance(c)]));
+  }
+
+  test("an aggressive archetype favors the highest-aggro character over the lowest", () => {
     expect(getArchetype("skeleton").aiPattern).toBe("aggressive");
-    const hits = countTargets("skeleton");
-    expect(hits.get("knight") ?? 0).toBeGreaterThan(hits.get("mage") ?? 0);
+    const weights = targetWeights("skeleton");
+    expect(weights.get("knight")!).toBeGreaterThan(weights.get("mage")!);
   });
 
   test("an opportunistic archetype ignores aggro: raising it changes nothing it does", () => {
     expect(getArchetype("dungeon-rat").aiPattern).toBe("opportunistic");
-    const taunt = (ctx: EngineContext) => (ctx.party.find((c) => c.classId === "knight")!.aggro += 40);
-    expect(countTargets("dungeon-rat", taunt)).toEqual(countTargets("dungeon-rat"));
-    expect(countTargets("skeleton", taunt).get("knight")).toBeGreaterThan(countTargets("skeleton").get("knight")!);
+    const taunt = (party: Character[]) => (party.find(c => c.classId === "knight")!.aggro += 40);
+    expect(targetWeights("dungeon-rat", taunt)).toEqual(targetWeights("dungeon-rat"));
+    expect(targetWeights("skeleton", taunt).get("knight")!).toBeGreaterThan(targetWeights("skeleton").get("knight")!);
   });
 
   test("an opportunistic archetype goes for the wounded, a dread archetype for the frightened", () => {
-    const wounded = countTargets("dungeon-rat", (ctx) => (ctx.party.find((c) => c.classId === "knight")!.hp = 1));
-    const baseline = countTargets("dungeon-rat");
-    expect(wounded.get("knight")!).toBeGreaterThan(baseline.get("knight") ?? 0);
+    const wounded = targetWeights("dungeon-rat", party => (party.find(c => c.classId === "knight")!.hp = 1));
+    expect(wounded.get("knight")!).toBeGreaterThan(targetWeights("dungeon-rat").get("knight")!);
 
-    const frightened = countTargets("ghost", (ctx) => (ctx.party.find((c) => c.classId === "mage")!.survival.fear = 50));
-    expect(frightened.get("mage")!).toBeGreaterThan(countTargets("ghost").get("mage") ?? 0);
+    const frightened = targetWeights("ghost", party => (party.find(c => c.classId === "mage")!.survival.fear = 50));
+    expect(frightened.get("mage")!).toBeGreaterThan(targetWeights("ghost").get("mage")!);
   });
 
   test("a single surviving character is still a valid target for every pattern", () => {
@@ -622,29 +652,28 @@ describe("the range factor: a monster prefers targets that fight the way its att
   });
 
   test("a skill's own attackRange replaces the monster's; a skill without one follows the monster", () => {
-    /** Share of the fixture skill's casts that land on a ranged class, across many seeds. */
-    function rangedShare(skillOver: object): number {
-      let ranged = 0;
-      let total = 0;
-      withFixture([sk("fx-reach", skillOver)], { aiPattern: "tactical", attackRange: "melee", actionWeights: { boss: { "fx-reach": 100 } } }, () => {
-        for (let seed = 0; seed < 300; seed++) {
-          const { ctx } = makeCtx(seed);
-          const boss = spawnMonster("fixture-boss", 1, { tier: "boss" });
-          ctx.monsters.push(boss);
-          const combat = startCombat("r1", [boss.id], ctx, true);
-          runMonsterTurn({ kind: "monster", id: boss.id }, combat, ctx);
-          const line = combat.log.find((l) => l.text.includes("uses fx-reach on "));
-          const target = line && ctx.party.find((c) => line.text.includes(`on ${c.name}`));
-          if (!target) continue;
-          total++;
-          if (getClass(target.classId).attackRange === "ranged") ranged++;
-        }
+    const fixture = { aiPattern: "tactical", attackRange: "melee", actionWeights: { boss: { "fx-reach": 100 } } };
+    for (const attackRange of [undefined, "melee", "ranged"] as const) {
+      withFixture([sk("fx-reach", attackRange ? { attackRange } : {})], fixture, () => {
+        const { ctx, party } = makeCtx();
+        const mage = party.find((c) => c.classId === "mage")!;
+        const knight = party.find((c) => c.classId === "knight")!;
+        ctx.party = [mage, knight, ...party.filter((c) => c !== mage && c !== knight).slice(0, 2)];
+        const boss = spawnMonster("fixture-boss", 1, { tier: "boss" });
+        ctx.monsters.push(boss);
+        const combat = startCombat("r1", [boss.id], ctx, true);
+        // With the mage first, this draw selects it only for a ranged attack.
+        const melee = targetingWeight(boss, ctx.party, "melee");
+        const ranged = targetingWeight(boss, ctx.party, "ranged")(mage);
+        expect(ranged).toBeGreaterThan(melee(mage));
+        const roll = melee(mage) + Math.min(ranged - melee(mage), melee(knight)) / 2;
+        ctx.rng.next = () => roll;
+        runMonsterTurn({ kind: "monster", id: boss.id }, combat, ctx);
+        const cast = combat.log.find((l) => l.text.includes("uses fx-reach on "));
+        const expected = attackRange === "ranged" ? mage : knight;
+        expect(cast?.text).toContain(`on ${expected.name}`);
       });
-      return ranged / total;
     }
-    const followsMonster = rangedShare({});
-    expect(rangedShare({ attackRange: "melee" })).toBeCloseTo(followsMonster, 1);
-    expect(rangedShare({ attackRange: "ranged" })).toBeGreaterThan(followsMonster + 0.15);
   });
 
   test("an attackRange that is not melee or ranged is rejected on load", () => {
@@ -722,20 +751,22 @@ describe("the damage factor: a monster remembers who hurt it", () => {
 
   test("a defensive monster turns on whoever has been hurting it", () => {
     expect(getArchetype("zombie").aiPattern).toBe("defensive");
-    function hitsOnMage(hurtByMage: boolean): number {
-      let n = 0;
-      for (let seed = 0; seed < 300; seed++) {
-        const { ctx } = makeCtx(seed);
-        const zombie = spawnInto(ctx, "zombie");
-        const mage = ctx.party.find((c) => c.classId === "mage")!;
-        if (hurtByMage) zombie.damageTakenFrom = { [mage.id]: 50 };
-        const combat = startCombat("r1", [zombie.id], ctx, false);
-        resolveRound(combat, ctx);
-        if (combat.log.some((l) => l.text.includes(`attacks ${mage.name}`))) n++;
-      }
-      return n;
+    function hitsMage(hurtByMage: boolean) {
+      const { ctx, monster, party } = setup();
+      const mage = party.find((c) => c.classId === "mage")!;
+      ctx.party = [mage, ...party.filter((c) => c !== mage).slice(0, 3)];
+      const combat = startCombat("r1", [monster.id], ctx, false);
+      // The mage is first, so its weight is the cutoff for the first target.
+      const damageTakenFrom = { [mage.id]: 50 };
+      const before = targetingWeight(monster, ctx.party)(mage);
+      const after = targetingWeight({ ...monster, damageTakenFrom }, ctx.party)(mage);
+      ctx.rng.next = () => (before + after) / 2;
+      if (hurtByMage) monster.damageTakenFrom = damageTakenFrom;
+      resolveRound(combat, ctx);
+      return combat.log.some((l) => l.text.includes(`attacks ${mage.name}`));
     }
-    expect(hitsOnMage(true)).toBeGreaterThan(hitsOnMage(false));
+    expect(hitsMage(false)).toBe(false);
+    expect(hitsMage(true)).toBe(true);
   });
 });
 
@@ -852,13 +883,45 @@ describe("monster AI rules, driven by fixture kits", () => {
     });
   });
 
-  test("an aiRule that multiplies a weight to 0 removes the skill from the pick", () => {
-    const rule = { if: { selfHpBelowPercent: 50 }, weightMultiplier: 0 };
-    withFixture([sk("fx-a", { aiRules: [rule] })], { actionWeights: { boss: { basicAttack: 50, "fx-a": 50 } } }, () => {
-      const { boss, turn, uses } = bossFight();
+  test("a weight rule replaces the entries it names while its condition holds, and leaves the rest", () => {
+    const weightRules = { boss: [{ if: { selfHpBelowPercent: 50 }, weights: { "fx-a": 0, "fx-b": 100 } }] };
+    withFixture([sk("fx-a"), sk("fx-b"), sk("fx-c")], { actionWeights: { boss: { "fx-a": 100, "fx-b": 0, "fx-c": 5 } }, weightRules }, () => {
+      const { boss, ctx, turn } = bossFight();
+      const offered: Record<string, number>[] = [];
+      const pick = ctx.rng.weightedPick.bind(ctx.rng);
+      ctx.rng.weightedPick = ((items: readonly unknown[], weightOf: (item: never) => number) => {
+        if (Array.isArray(items[0])) offered.push(Object.fromEntries(items as [string, number][]));
+        return pick(items as never[], weightOf);
+      }) as typeof ctx.rng.weightedPick;
+      turn();
       boss.hp = boss.maxHp * 0.4;
-      for (let i = 0; i < 30; i++) turn();
-      expect(uses("fx-a")).toBe(0);
+      turn();
+      expect(offered).toEqual([{ "fx-a": 100, "fx-c": 5 }, { "fx-b": 100, "fx-c": 5 }]);
+    });
+  });
+
+  test("only the first weight rule that holds is used", () => {
+    const weightRules = { boss: [{ if: { selfHpBelowPercent: 50 }, weights: { "fx-a": 0 } }, { if: {}, weights: { "fx-b": 0 } }] };
+    withFixture([sk("fx-a"), sk("fx-b")], { actionWeights: { boss: { "fx-a": 50, "fx-b": 50 } }, weightRules }, () => {
+      const { boss, turn, uses } = bossFight();
+      turn();
+      expect([uses("fx-a"), uses("fx-b")]).toEqual([1, 0]);
+      boss.hp = boss.maxHp * 0.4;
+      turn();
+      expect([uses("fx-a"), uses("fx-b")]).toEqual([1, 1]);
+    });
+  });
+
+  test("a phase follows its own weight rules, not the tier's", () => {
+    const weightRules = { boss: [{ if: {}, weights: { "fx-a": 0 } }] };
+    const phases = [{ tier: "boss", hpBelowPercent: 50, weights: { "fx-a": 50, "fx-b": 50 }, weightRules: [{ if: {}, weights: { "fx-b": 0 } }] }];
+    withFixture([sk("fx-a"), sk("fx-b")], { actionWeights: { boss: { "fx-a": 50, "fx-b": 50 } }, weightRules, phases }, () => {
+      const { boss, turn, uses } = bossFight();
+      turn();
+      expect([uses("fx-a"), uses("fx-b")]).toEqual([0, 1]);
+      boss.hp = boss.maxHp * 0.4;
+      turn();
+      expect([uses("fx-a"), uses("fx-b")]).toEqual([1, 1]);
     });
   });
 
@@ -914,7 +977,7 @@ describe("monster AI rules, driven by fixture kits", () => {
       loud.aggro = 10000;
       for (let i = 0; i < 200; i++) turn();
       const aimed = combat.log.filter((l) => l.text.includes(`attacks ${loud.name}.`) || l.text.includes(`on ${loud.name}.`) || l.text.includes(`attack on ${loud.name} out`));
-      const all = combat.log.filter((l) => l.text.includes(" attacks ") || l.text.includes("misses its attack"));
+      const all = combat.log.filter((l) => l.text.includes(" attacks ") || l.text.includes(" misses "));
       expect(all.length).toBeGreaterThan(100);
       expect(aimed.length / all.length).toBeLessThan(0.5);
     });

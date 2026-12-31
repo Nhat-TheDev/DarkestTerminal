@@ -1,6 +1,6 @@
 import type { KeyEvent } from "@opentui/core";
 import type { Game } from "../../engine/game";
-import { getArtifact, formatArtifactEffect } from "../../data/artifacts";
+import { artifactInstanceName, getArtifact, formatArtifactEffect } from "../../data/artifacts";
 import { MAX_EQUIPPED_ARTIFACTS } from "../../engine/party";
 import { t } from "../../data/strings";
 import type { UiState } from "../state";
@@ -30,7 +30,7 @@ export function handleKey(ctx: ScreenContext, ui: ArtifactDecisionUiState, _key:
       if (digit === null) break;
       const character = ctx.game.state.party.filter((c) => c.isAlive)[digit - 1];
       if (!character) break;
-      if (character.equippedArtifactIds.length < MAX_EQUIPPED_ARTIFACTS) {
+      if (character.equippedArtifacts.length < MAX_EQUIPPED_ARTIFACTS) {
         const err = ctx.game.resolveArtifactEquip(character.id);
         if (err) ctx.reportUnusable(err.reason);
         proceedAfterVictory(ctx);
@@ -42,10 +42,10 @@ export function handleKey(ctx: ScreenContext, ui: ArtifactDecisionUiState, _key:
     case "artifactDecisionPickReplace": {
       if (digit === null) break;
       const character = ctx.game.state.party.find((c) => c.id === ui.characterId);
-      const ordinary = character?.equippedArtifactIds.filter((id) => !getArtifact(id).isCursed) ?? [];
-      const replaceArtifactId = ordinary[digit - 1];
-      if (!replaceArtifactId) break;
-      const err = ctx.game.resolveArtifactEquip(ui.characterId, replaceArtifactId);
+      const ordinary = character?.equippedArtifacts.filter(({ artifactId }) => !getArtifact(artifactId).isCursed) ?? [];
+      const replacement = ordinary[digit - 1];
+      if (!replacement) break;
+      const err = ctx.game.resolveArtifactEquip(ui.characterId, replacement.instanceId);
       if (err) ctx.reportUnusable(err.reason);
       proceedAfterVictory(ctx);
       break;
@@ -59,7 +59,7 @@ export function renderMain(game: Game, ui: ArtifactDecisionUiState): string {
   if (!pending) return "";
   switch (ui.kind) {
     case "artifactDecision": {
-      const artifact = getArtifact(pending.artifactId);
+      const artifact = getArtifact(pending.artifact.artifactId);
       const header = pending.forceEquip
         ? t("ui.artifactForcedEquipTitle", { artifact: artifact.name, rarity: artifact.rarity })
         : t("ui.artifactDecisionTitle", { artifact: artifact.name, rarity: artifact.rarity });
@@ -79,21 +79,21 @@ export function renderMain(game: Game, ui: ArtifactDecisionUiState): string {
     }
 
     case "artifactDecisionPickCharacter": {
-      const artifact = getArtifact(pending.artifactId);
+      const artifact = getArtifact(pending.artifact.artifactId);
       const lines = [t("ui.artifactForcedEquipChooseCharacter", { artifact: artifact.name }), "", formatArtifactEffect(artifact), ""];
       s.party.filter((c) => c.isAlive).forEach((c, i) =>
-        lines.push(`  [${i + 1}] ${c.name} (${game.className(c.classId)}) ${t("ui.artifactSlotsTag", { count: c.equippedArtifactIds.length, max: MAX_EQUIPPED_ARTIFACTS })}`)
+        lines.push(`  [${i + 1}] ${c.name} (${game.className(c.classId)}) ${t("ui.artifactSlotsTag", { count: c.equippedArtifacts.length, max: MAX_EQUIPPED_ARTIFACTS })}`)
       );
       return lines.join("\n");
     }
 
     case "artifactDecisionPickReplace": {
       const character = s.party.find((c) => c.id === ui.characterId);
-      const ordinary = character?.equippedArtifactIds.filter((id) => !getArtifact(id).isCursed) ?? [];
+      const ordinary = character?.equippedArtifacts.filter(({ artifactId }) => !getArtifact(artifactId).isCursed) ?? [];
       const lines = [t("ui.artifactReplaceChooseOwn", { character: character?.name ?? "" })];
-      ordinary.forEach((id, i) => {
-        const a = getArtifact(id);
-        lines.push(t("ui.artifactReplaceOptionLine", { i: i + 1, name: a.name, rarity: a.rarity }));
+      ordinary.forEach((instance, i) => {
+        const a = getArtifact(instance.artifactId);
+        lines.push(t("ui.artifactReplaceOptionLine", { i: i + 1, name: artifactInstanceName(instance), rarity: a.rarity }));
       });
       if (ordinary.length === 0) lines.push(t("ui.noSuitableArtifacts"));
       return lines.join("\n");
@@ -109,7 +109,7 @@ export function renderFooter(ui: ArtifactDecisionUiState, game: Game): string {
       return digitHint("ui.footerChooseCharacterEsc", game.state.party.filter((c) => c.isAlive).length);
     case "artifactDecisionPickReplace": {
       const character = game.state.party.find((c) => c.id === ui.characterId);
-      const ordinary = character?.equippedArtifactIds.filter((id) => !getArtifact(id).isCursed) ?? [];
+      const ordinary = character?.equippedArtifacts.filter(({ artifactId }) => !getArtifact(artifactId).isCursed) ?? [];
       return digitHint("ui.footerChooseArtifactEsc", ordinary.length);
     }
   }

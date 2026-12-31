@@ -479,6 +479,34 @@
     "tier": "rare"
   },
   {
+    "id": "eyebright-drops",
+    "name": "Eyebright Drops",
+    "description": "Eyebright steeped in rainwater, in a bottle no bigger than a thumb joint. The stopper is sticky.",
+    "target": "singleAlly",
+    "effects": [
+      {
+        "kind": "applyStatusEffect",
+        "statusEffectId": "eyebright-drops-focus",
+        "durationTurns": 2
+      }
+    ],
+    "tier": "common"
+  },
+  {
+    "id": "range-cord",
+    "name": "Range Cord",
+    "description": "Waxed cord, knotted at every ten paces and rolled around a stick. The first few knots are black from handling.",
+    "target": "allAllies",
+    "effects": [
+      {
+        "kind": "applyStatusEffect",
+        "statusEffectId": "range-cords-focus",
+        "durationTurns": 2
+      }
+    ],
+    "tier": "uncommon"
+  },
+  {
     "id": "pitch-pipe",
     "name": "Pitch Pipe",
     "description": "A short reed pipe that gives one note and no other. The mouthpiece is chewed flat where someone held it between their teeth.",

@@ -14,17 +14,23 @@ export type RewardsUiState = Extract<UiState, { kind: "roomReward" }>;
 
 export function handleKey(ctx: ScreenContext, ui: RewardsUiState, key: KeyEvent, digit: number | null): void {
   if (ui.viewing) {
-    if (digit === 1) ctx.setUi({ kind: "roomReward", entries: ui.entries, viewing: null });
+    if (digit === 1) ctx.setUi({ ...ui, viewing: null });
     return;
   }
   if (key.name === "return") {
+    ctx.game.acknowledgePostBossRewards();
     proceedAfterVictory(ctx);
     return;
   }
   if (digit === null) return;
   const { pageItems } = paginate(ui.entries, ctx.getListPage());
   const entry = pageItems[digit - 1];
-  if (entry) ctx.setUi({ kind: "roomReward", entries: ui.entries, viewing: entry });
+  if (entry) ctx.setUi({ ...ui, viewing: entry });
+}
+
+function abilityLineKey(isNew: boolean | undefined): string {
+  if (isNew === undefined) return "ui.roomRewardArtifactLine";
+  return isNew ? "ui.roomRewardNewAbilityLine" : "ui.roomRewardSpareAbilityLine";
 }
 
 export function renderMain(_game: Game, ui: RewardsUiState, page = 0): string {
@@ -73,9 +79,10 @@ export function renderMain(_game: Game, ui: RewardsUiState, page = 0): string {
         ? t("ui.roomRewardItemLine", { i: i + 1, name: `${itemIcon(getItem(entry.id))} ${getItem(entry.id).name}`, qty: entry.qty })
         : entry.kind === "artifact"
           ? t("ui.roomRewardArtifactLine", { i: i + 1, name: `${ARTIFACT_ICON} ${getArtifact(entry.id).name}`, rarity: getArtifact(entry.id).rarity })
-          : t("ui.roomRewardArtifactLine", { i: i + 1, name: `${ABILITY_ICON} ${getAbility(entry.id).name}`, rarity: getAbility(entry.id).rarity })
+          : t(abilityLineKey(entry.isNew), { i: i + 1, name: `${ABILITY_ICON} ${getAbility(entry.id).name}`, rarity: getAbility(entry.id).rarity })
     );
   });
+  if (ui.stardust > 0) lines.push(t("ui.roomRewardStardustLine", { amount: ui.stardust }));
   if (pages > 1) lines.push(t("ui.pageIndicator", { page: p + 1, pages }));
   lines.push(t("ui.roomRewardContinueOption"));
   return lines.join("\n");
@@ -84,5 +91,5 @@ export function renderMain(_game: Game, ui: RewardsUiState, page = 0): string {
 export function renderFooter(ui: RewardsUiState, page = 0): string {
   if (ui.viewing) return digitHint("ui.detailFooter", 1);
   const { pageItems } = paginate(ui.entries, page);
-  return digitHint("ui.roomRewardFooter", pageItems.length);
+  return digitHint("ui.roomRewardFooter", pageItems.length, "ui.roomRewardContinueFooter");
 }

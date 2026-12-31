@@ -1,17 +1,27 @@
+import { artifactFixtures, pinData } from "./helpers";
 import { describe, test, expect } from "bun:test";
 import { formatPassiveEffect, renderMain, renderFooter, handleKey } from "../src/ui/screens/characterInfo";
-import { CLASSES } from "../src/data/classes";
-import { formatStatusEffectMechanics, getStatusEffect } from "../src/data/statusEffects";
+import { CLASSES, getClass } from "../src/data/classes";
+import { formatStatusEffectMechanics, getStatusEffect, STATUS_EFFECTS } from "../src/data/statusEffects";
 import { Game } from "../src/engine/game";
 import type { UiState } from "../src/ui/state";
 import type { Character, LogEntry, SkillEffect, Summon } from "../src/types";
 import { SUMMON_ARCHETYPES, getSummonSkill } from "../src/data/summons";
 import { t } from "../src/data/strings";
 import type { ScreenContext } from "../src/ui/screens/context";
-import { ARTIFACTS } from "../src/data/artifacts";
-import { ABILITIES } from "../src/data/abilities";
+import { ARTIFACTS, getArtifact } from "../src/data/artifacts";
+import { ABILITIES, MAX_ABILITY_LEVEL } from "../src/data/abilities";
+import { createTestRenderer } from "@opentui/core/testing";
+import { App } from "../src/ui/app";
+import { BALANCE } from "../src/data/balanceConfig";
+import { spawnMonster } from "../src/data/monsters";
+import { queueAction, startCombat } from "../src/engine/combat";
 import { createCharacter, recomputeCharacterStats, characterStatBreakdown } from "../src/engine/party";
 import { resolveSkillEffect, expireStatusEffect } from "../src/engine/resolver";
+
+pinData(
+  [getClass("ninja").passiveSkill, { ranks: { 1: { maxClones: 2 } } }],
+);
 
 describe("formatPassiveEffect", () => {
   test("every class's rank-3 passive has a formatter line", () => {
@@ -19,6 +29,22 @@ describe("formatPassiveEffect", () => {
       const rank3 = cls.passiveSkill.ranks.find((r) => r.rank === 3)!;
       expect(formatPassiveEffect(cls.passiveSkill, rank3)).not.toBe("");
     }
+  });
+
+  test("the Clockmaker's rank-3 text names Gear gains, Cores and Emergency Repair", () => {
+    const clockmaker = CLASSES.find((c) => c.id === "clockmaker")!;
+    const tokens = clockmaker.passiveSkill.rankTokens!;
+    const rank3 = clockmaker.passiveSkill.ranks.find((r) => r.rank === 3)!;
+    const text = formatPassiveEffect(clockmaker.passiveSkill, rank3);
+    const gear = getStatusEffect(tokens.statusEffectId);
+    expect(text).toContain(`${gear.name}: +${tokens.gainOnBasicAttackHit} on a Flung Cog hit, up to ${gear.maxStacks}.`);
+    expect(text).toContain("S0 applies only to Piston Strike.");
+    expect(text).toContain(`${tokens.overchargePercent}% stronger`);
+    expect(text).toContain(`Each skill has a ${rank3.bonusRankTokenChancePercent}% chance`);
+    expect(text).toContain("Basic attacks must hit. Only one chance per cast.");
+    expect(text).toContain(`${rank3.maxSummonCores} Cores`);
+    expect(text).toContain(`restore ${rank3.emergencyRepair!.restorePercent}% Max HP`);
+    expect(text).toContain(`Per room: ${rank3.emergencyRepair!.perRoom}.`);
   });
 
   test("mechanic text reflects the rank's actual fields, not placeholders", () => {
@@ -33,12 +59,12 @@ describe("formatPassiveEffect", () => {
   test("Viking and Ninja text reflects the passive's own top-level fields, not a hand-typed number", () => {
     const viking = CLASSES.find((c) => c.id === "viking")!;
     const vikingRank1 = viking.passiveSkill.ranks.find((r) => r.rank === 1)!;
-    expect(formatPassiveEffect(viking.passiveSkill, vikingRank1)).toContain(`costs ${viking.passiveSkill.selfDamagePerHitMaxHPPercent}%`);
+    expect(formatPassiveEffect(viking.passiveSkill, vikingRank1)).toContain(`costs ${vikingRank1.selfDamagePerHitMaxHPPercent}%`);
     expect(formatPassiveEffect(viking.passiveSkill, vikingRank1)).toContain(formatStatusEffectMechanics(getStatusEffect(vikingRank1.thresholdStatusEffectId!)));
 
     const ninja = CLASSES.find((c) => c.id === "ninja")!;
     const ninjaRank1 = ninja.passiveSkill.ranks.find((r) => r.rank === 1)!;
-    expect(formatPassiveEffect(ninja.passiveSkill, ninjaRank1)).toContain(`max ${ninja.passiveSkill.maxClones}`);
+    expect(formatPassiveEffect(ninja.passiveSkill, ninjaRank1)).toContain(`Up to ${ninjaRank1.maxClones} Shadow Clones`);
   });
 
   test("only fires the template for fields the rank actually has, not every class's template", () => {
@@ -59,6 +85,57 @@ describe("renderMain: active statuses", () => {
     const text = typeof out === "string" ? out : out.chunks.map((c) => c.text).join("\n");
     expect(text).toContain("+8 attack");
   });
+});
+
+describe("renderMain: accuracy", () => {
+  test("sits directly under speed and tags artifact and status amounts the same way", () => {
+    const game = new Game(7);
+    const member = game.state.party[0]!;
+    const statusId = "fx-sharp-and-quick";
+    STATUS_EFFECTS.push({ id: statusId, name: "Fixture", description: "x", perTurnEffects: [] });
+    const artifact = getArtifact("iron-gauntlet");
+    const original = { ...artifact };
+    artifact.effects = [];
+    artifact.statPackage = { speed: 2, accuracy: 5 };
+    try {
+      member.equippedArtifacts = artifactFixtures("iron-gauntlet");
+      member.activeStatusEffects.push({ statusEffectId: statusId, turnsRemaining: 2, appliedAmounts: { speed: -3, accuracy: 6 } });
+      recomputeCharacterStats(member, game.state.satiety, null);
+      const out = renderMain(game, { kind: "characterInfo", characterIndex: 0, previousUi: { kind: "room" } as UiState });
+      const rows = (typeof out === "string" ? out : out.chunks.map((c) => c.text).join("")).split("\n");
+      const speed = rows.findIndex((r) => r.includes(t("ui.characterInfoStatSpeed")));
+      const tag = (sign: string, amount: number) => t("ui.characterInfoStatTag", { sign, amount });
+      const line = t("ui.characterInfoStatLine", { stat: t("ui.characterInfoStatAccuracy").padEnd(12), total: member.accuracy });
+      expect(rows[speed + 1]).toContain(tag("+", 2));
+      expect(rows[speed + 4]).toBe(line);
+      expect(rows[speed + 5]).toContain(tag("+", 5));
+      expect(rows[speed + 5]).toContain(tag("+", 6));
+    } finally {
+      Object.assign(artifact, original);
+      STATUS_EFFECTS.splice(STATUS_EFFECTS.findIndex((s) => s.id === statusId), 1);
+    }
+  });
+});
+
+test("Initiative sits under speed and grows once a skill that raises it is queued", () => {
+  const game = new Game(7, ["knight", "mage", "rogue", "acolyte"]);
+  const [knight, mage] = game.state.party;
+  const rat = spawnMonster("dungeon-rat", 1);
+  game.ctx.monsters.push(rat);
+  const combat = (game.state.combat = startCombat("r1", [rat.id], game.ctx, false));
+  const initiativeRows = () => {
+    const out = renderMain(game, { kind: "characterInfo", characterIndex: 0, previousUi: { kind: "room" } as UiState });
+    const rows = (typeof out === "string" ? out : out.chunks.map((c) => c.text).join("")).split("\n");
+    const speed = rows.findIndex((r) => r.includes(t("ui.characterInfoStatSpeed")));
+    return rows.slice(speed + 2, speed + 4);
+  };
+  const row = (total: number) => t("ui.characterInfoStatLine", { stat: t("ui.characterInfoStatInitiative").padEnd(12), total });
+  const speedTag = `   ${t("ui.characterInfoSpeedTag", { speed: knight!.speed })}`;
+  expect(initiativeRows()).toEqual([row(knight!.speed), speedTag]);
+
+  expect(queueAction(combat, { kind: "character", id: knight!.id }, "interpose", [{ kind: "character", id: mage!.id }], game.ctx)).toBeNull();
+  const amount = BALANCE.combat.buffInitiativeBonus;
+  expect(initiativeRows()).toEqual([row(knight!.speed + amount), `${speedTag} ${t("ui.characterInfoStatTag", { sign: "+", amount })}`]);
 });
 
 describe("minion pages", () => {
@@ -110,7 +187,7 @@ describe("minion pages", () => {
 });
 
 describe("stat breakdown always adds up to the character's real stat", () => {
-  const STATS = ["maxHp", "maxMp", "attack", "defense", "magicPower", "speed", "aggro"] as const;
+  const STATS = ["maxHp", "maxMp", "attack", "defense", "magicPower", "speed", "accuracy", "aggro"] as const;
   const STAT_ARTIFACTS = ARTIFACTS.filter((a) => a.effects.some((e) => e.kind === "statBoost" || e.kind === "curseAggroBoost")).map((a) => a.id);
   const STAT_ABILITY = ABILITIES.find((a) => a.effects.some((e) => e.kind === "statBoost" && e.minPercent !== undefined))!.id;
   const log: LogEntry[] = [];
@@ -118,7 +195,7 @@ describe("stat breakdown always adds up to the character's real stat", () => {
     resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId, durationTurns: 3, ...override }, c, c, { log });
 
   function expectSums(c: Character, satiety: number, label: string) {
-    const stats = characterStatBreakdown(c, satiety);
+    const stats = characterStatBreakdown(c, satiety, null);
     for (const stat of STATS) {
       const s = stats[stat];
       expect(s.base + s.artifact + s.ability + s.passive + s.status, `${label} ${stat} parts`).toBe(s.total);
@@ -131,9 +208,9 @@ describe("stat breakdown always adds up to the character's real stat", () => {
       for (const satiety of [100, 10]) {
         test(`${cls.id} level ${level} satiety ${satiety}`, () => {
           const c = createCharacter("p1", cls.name, cls, level);
-          c.equippedArtifactIds.push(...STAT_ARTIFACTS.slice(0, 3));
+          c.equippedArtifacts.push(...artifactFixtures(...STAT_ARTIFACTS.slice(0, 3)));
           c.equippedAbilityId = STAT_ABILITY;
-          recomputeCharacterStats(c, satiety);
+          recomputeCharacterStats(c, satiety, null);
           expectSums(c, satiety, "equipped");
 
           applyStatus(c, "rallied-iii");
@@ -145,12 +222,12 @@ describe("stat breakdown always adds up to the character's real stat", () => {
           applyStatus(c, "stone-skin");
           expectSums(c, satiety, "buffed");
 
-          recomputeCharacterStats(c, satiety);
+          recomputeCharacterStats(c, satiety, null);
           expectSums(c, satiety, "recomputed");
 
           for (const active of [...c.activeStatusEffects]) expireStatusEffect(c, active, { log });
           expectSums(c, satiety, "expired");
-          recomputeCharacterStats(c, satiety);
+          recomputeCharacterStats(c, satiety, null);
           expectSums(c, satiety, "expired+recomputed");
         });
       }
@@ -162,11 +239,56 @@ describe("stat breakdown always adds up to the character's real stat", () => {
     const knight = game.state.party.find((p) => p.classId === "knight") ?? game.state.party[0]!;
     knight.classId = "knight";
     knight.level = 35;
-    recomputeCharacterStats(knight, game.state.satiety);
-    const passive = characterStatBreakdown(knight, game.state.satiety).defense.passive;
+    recomputeCharacterStats(knight, game.state.satiety, null);
+    const passive = characterStatBreakdown(knight, game.state.satiety, null).defense.passive;
     expect(passive).toBeGreaterThan(0);
     const out = renderMain(game, { kind: "characterInfo", characterIndex: game.state.party.indexOf(knight), previousUi: { kind: "room" } as UiState });
     const chunks = typeof out === "string" ? [] : out.chunks;
     expect(chunks.some((ch) => ch.text === `(+${passive})`)).toBe(true);
+  });
+});
+
+describe("party resource passive text", () => {
+  test("lists the resource's rules and the power per point at the rank", () => {
+    const bard = CLASSES.find((c) => c.id === "bard")!;
+    const resource = bard.passiveSkill.partyResource!;
+    const rank3 = bard.passiveSkill.ranks.find((r) => r.rank === 3)!;
+    const text = formatPassiveEffect(bard.passiveSkill, rank3);
+    expect(text).toContain(`${resource.name} starts at ${resource.start} of ${resource.max}`);
+    expect(text).toContain(`${resource.absorbedFearPercent}%`);
+    expect(text).toContain(`${resource.fearPerPoint}`);
+    expect(text).toContain(`${rank3.partyResourcePowerPercentPerPoint}%`);
+  });
+});
+
+describe("a carried ability at 150x45", () => {
+  const cases = ABILITIES.filter((a) => a.rarity !== "epic").flatMap(({ id }) => [[id, 0], [id, MAX_ABILITY_LEVEL]] as const);
+  test.each(cases)("%s +%i is read whole at the foot of the panel", async (id, level) => {
+    const game = new Game(1, ["knight", "mage", "rogue", "acolyte"], undefined, [id]);
+    game.state.combat = null;
+    game.memory = { ...game.memory, held: { [id]: { level, spares: 0 } } };
+    game.syncCarriedAbilities();
+    const setup = await createTestRenderer({ width: 150, height: 45, kittyKeyboard: true });
+    try {
+      new App(setup.renderer, game);
+      setup.mockInput.pressKey("b");
+      await setup.renderOnce();
+      let frame = setup.captureCharFrame();
+      let shown = frame;
+      while (frame.includes(t("ui.panelMainMoreBelow"))) {
+        setup.mockInput.pressArrow("down", { shift: true });
+        await setup.renderOnce();
+        frame = setup.captureCharFrame();
+        shown += frame;
+      }
+      const out = renderMain(game, { kind: "characterInfo", characterIndex: 0, previousUi: { kind: "room" } as UiState });
+      const lines = (typeof out === "string" ? out : out.chunks.map((c) => c.text).join("")).split("\n");
+      const heading = lines.indexOf(t("ui.characterInfoAbilityLabel"));
+      const block = lines.slice(heading, lines.indexOf("", heading) === -1 ? lines.length : lines.indexOf("", heading));
+      expect(block.length, id).toBeGreaterThan(2);
+      for (const line of block.filter((line) => line !== "")) expect(shown, `${id} +${level}`).toContain(line);
+    } finally {
+      setup.renderer.destroy();
+    }
   });
 });

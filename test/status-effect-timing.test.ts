@@ -1,7 +1,18 @@
 import { describe, test, expect } from "bun:test";
+import { recomputeCharacterStats } from "../src/engine/party";
 import { startCombat, queueAction, resolveRound } from "../src/engine/combat";
-import type { CombatantRef } from "../src/types";
-import { makeCtx, spawnInto } from "./helpers";
+import { tickDotEffects, type Actor } from "../src/engine/resolver";
+import type { CombatantRef, LogEntry, Summon } from "../src/types";
+import { makeCtx, spawnInto, pinData } from "./helpers";
+import { getSkill } from "../src/data/classes";
+import { getStatusEffect } from "../src/data/statusEffects";
+
+pinData(
+  [getSkill("engage"), { ranks: { 0: { effects: { 1: { durationTurns: 1 } } } } }],
+  [getSkill("fireball"), { ranks: { 0: { effects: { 1: { durationTurns: 2 } } } } }],
+  [getSkill("poison-coat"), { ranks: { 0: { effects: { 0: { durationTurns: 3 } } }, 1: { effects: { 0: { durationTurns: 3 }, 1: { durationTurns: 3 } } } } }],
+  [getStatusEffect("burning"), { perTurnEffects: { 0: { amount: 6, maxHpPercent: 3 } } }],
+);
 
 describe("status effect turn-countdown timing, per category", () => {
   test("DoT/HoT: casting round deals no damage; the tick lands at the start of the following round", () => {
@@ -41,11 +52,15 @@ describe("status effect turn-countdown timing, per category", () => {
     const { ctx } = makeCtx();
     const knight = ctx.party.find((p) => p.classId === "knight")!;
     const rat = spawnInto(ctx, "dungeon-rat");
+    // A level-25 Knight kills the rat in one hit — keep it alive so the round ends normally and the 1-turn buff is expired.
+    rat.maxHp = rat.hp = 50000;
     const combat = startCombat("r1", [rat.id], ctx, false);
     const self: CombatantRef = { kind: "character", id: knight.id };
 
     knight.level = 25;
     knight.unlockedSkillIds.push("engage");
+    recomputeCharacterStats(knight, 100, null);
+    knight.hp = knight.maxHp;
     knight.mp = knight.maxMp;
     queueAction(combat, self, "engage", [{ kind: "monster", id: rat.id }], ctx);
     resolveRound(combat, ctx);
@@ -121,12 +136,12 @@ describe("status effect turn-countdown timing, per category", () => {
 
     queueAction(combat, self, "poison-coat", [self], ctx);
     resolveRound(combat, ctx);
-    expect(rogue.activeStatusEffects.find((s) => s.statusEffectId === "poison-coated")?.turnsRemaining).toBe(3);
+    expect(rogue.activeStatusEffects.find((s) => s.statusEffectId === "poison-coated-ii")?.turnsRemaining).toBe(3);
     expect(rogue.activeStatusEffects.find((s) => s.statusEffectId === "venom-edge")?.turnsRemaining).toBe(3);
 
     queueAction(combat, self, "stab", [ratRef], ctx);
     resolveRound(combat, ctx);
-    expect(rogue.activeStatusEffects.find((s) => s.statusEffectId === "poison-coated")?.turnsRemaining).toBe(2);
+    expect(rogue.activeStatusEffects.find((s) => s.statusEffectId === "poison-coated-ii")?.turnsRemaining).toBe(2);
     expect(rogue.activeStatusEffects.find((s) => s.statusEffectId === "venom-edge")?.turnsRemaining).toBe(2);
   });
 
@@ -145,5 +160,65 @@ describe("status effect turn-countdown timing, per category", () => {
 
     expect(combat.log.some((l) => l.text.includes("stunned"))).toBe(true);
     expect(knight.activeStatusEffects.some((s) => s.statusEffectId === "stunned")).toBe(false);
+  });
+});
+
+describe("a damage-over-time tick that kills its bearer", () => {
+  const summon = (): Summon => ({
+    id: "p1-shadow-clone-1", ownerId: "p1", archetypeId: "shadow-clone", name: "Clone", hp: 1, maxHp: 100, attack: 1, defense: 1,
+    magicPower: 1, aggro: 1, speed: 1, activeStatusEffects: [], actionsTaken: 0, maxActions: 3,
+  });
+  const bearers: [string, () => Actor][] = [
+    ["hero", () => makeCtx().party[0]!],
+    ["monster", () => spawnInto(makeCtx().ctx, "dungeon-rat")],
+    ["summon", summon],
+  ];
+
+  test.each(bearers)("ends the pass for a %s: no later status heals or strikes the body", (_, make) => {
+    const bearer = make();
+    bearer.hp = 1;
+    bearer.activeStatusEffects = ["poisoned", "sanctified", "burning"].map((statusEffectId) => ({ statusEffectId, turnsRemaining: 3 }));
+    const log: LogEntry[] = [];
+    tickDotEffects(bearer, { log });
+    expect(bearer.hp).toBe(0);
+    expect(log.map((entry) => entry.kind)).toEqual(["attack", "death"]);
+  });
+
+  test("ends the status that dealt it: its own heal does not follow", () => {
+    const hero = makeCtx().party[0]!;
+    hero.hp = 1;
+    hero.activeStatusEffects = [{ statusEffectId: "poisoned", turnsRemaining: 3 }];
+    const effects = getStatusEffect("poisoned").perTurnEffects;
+    effects.push({ kind: "heal", amount: 50 });
+    try {
+      tickDotEffects(hero, { log: [] });
+    } finally {
+      effects.pop();
+    }
+    expect(hero.isAlive).toBe(false);
+    expect(hero.hp).toBe(0);
+  });
+
+  test("a hero it kills in a round is dead at 0 HP when the round ends", () => {
+    const { ctx } = makeCtx();
+    const hero = ctx.party[0]!;
+    const rat = spawnInto(ctx, "dungeon-rat");
+    rat.maxHp = rat.hp = 50000;
+    const combat = startCombat("r1", [rat.id], ctx, false);
+    hero.hp = 1;
+    hero.activeStatusEffects = ["poisoned", "sanctified"].map((statusEffectId) => ({ statusEffectId, turnsRemaining: 3 }));
+    resolveRound(combat, ctx);
+    expect(hero.isAlive).toBe(false);
+    expect(hero.hp).toBe(0);
+  });
+
+  test("goes on when Guardian Angel brings the bearer back", () => {
+    const hero = makeCtx().party[0]!;
+    hero.hp = 1;
+    hero.activeStatusEffects = ["poisoned", "guardian-angel", "sanctified"].map((statusEffectId) => ({ statusEffectId, turnsRemaining: 3 }));
+    tickDotEffects(hero, { log: [] });
+    expect(hero.isAlive).toBe(true);
+    expect(hero.hp).toBeGreaterThan(Math.round((hero.maxHp * getStatusEffect("guardian-angel").reviveHpPercent!) / 100));
+    expect(hero.activeStatusEffects.map((s) => [s.statusEffectId, s.turnsRemaining])).toEqual([["poisoned", 2], ["sanctified", 2]]);
   });
 });

@@ -6,12 +6,14 @@ import { STRINGS, t } from "../src/data/strings";
 import { composeFooter, globalHints, withPageHint, digitRange, digitHint, HINT_GAP } from "../src/ui/keyHints";
 import { MIN_TERMINAL_WIDTH } from "../src/ui/layout";
 import type { UiState } from "../src/ui/state";
+import { getRoom } from "../src/engine/dungeon";
+import { renderFooter as renderRoomFooter } from "../src/ui/screens/room";
 
 const FOOTER_KEYS = Object.keys(STRINGS).filter(
   (k) =>
     k.startsWith("ui.footer") ||
     k.startsWith("ui.hint") ||
-    ["ui.detailFooter", "ui.saveMenuFooter", "ui.roomRewardFooter", "ui.characterInfoFooter", "mainMenu.chooseHint", "mainMenu.continueHint", "mainMenu.pressAnyKey", "partySelect.browseHint", "partySelect.undoHint", "partySelect.mainMenuHint", "partySelect.abilityHint", "partySelect.abilityHintSkipOnly", "partySelect.abilityBackHint", "saveSelect.hint", "saveSelect.confirmHint"].includes(k)
+    ["ui.detailFooter", "ui.saveMenuFooter", "ui.roomRewardFooter", "ui.characterInfoFooter", "mainMenu.chooseHint", "mainMenu.continueHint", "mainMenu.pressAnyKey", "partySelect.browseHint", "partySelect.undoHint", "partySelect.mainMenuHint", "partySelect.abilityHint", "partySelect.starterHint", "partySelect.abilityHintSkipOnly", "partySelect.abilityBackHint", "saveSelect.hint", "saveSelect.confirmHint"].includes(k)
 );
 
 describe("key-hint grammar (R2/R3)", () => {
@@ -51,38 +53,77 @@ describe("key-hint grammar (R2/R3)", () => {
   });
 });
 
+describe("rest footer", () => {
+  test("offers [1-3] without the runner, [1-4] with it, and only Leave and Trade once rested", () => {
+    const game = new Game(1);
+    const room = getRoom(game.state.floor, game.state.currentRoomId);
+    room.type = "rest";
+    expect(renderRoomFooter({ kind: "rest" }, game)).toBe("[1-3] Choose   [Enter] Leave");
+    game.state.restRunner = { roomId: room.id, noticeShown: true, noticeVariant: 0, offers: [], refreshCount: 0 };
+    expect(renderRoomFooter({ kind: "rest" }, game)).toBe("[1-4] Choose   [Enter] Leave");
+    room.rested = true;
+    expect(renderRoomFooter({ kind: "rest" }, game)).toBe("[4] Trade   [Enter] Leave");
+    game.state.restRunner = null;
+    expect(renderRoomFooter({ kind: "rest" }, game)).toBe("[Enter] Leave");
+  });
+});
+
 describe("global hints (R5)", () => {
-  test("Memory goes after the party hint once unlocked, and never on screens that cannot open it", () => {
-    expect(globalHints("room", true, true)).toBe("[b] Party   [m] Memory   [p] Map   [l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit");
-    expect(globalHints("gameover", true, true)).not.toContain("Memory");
-    expect(globalHints("room")).not.toContain("Memory");
+  test("Memory is never offered on screens that cannot open it", () => {
+    for (const kind of ["gameover", "gatekeeper", "memoryIntro", "memory", "fullLog", "abilityStore", "abilityDetail", "abilityHero"] as const) expect(globalHints(kind), kind).not.toContain("[m]");
+  });
+
+  test("the rest stop offers party info and Memory", () => {
+    expect(globalHints("restStop", true, true, true)).toBe("[b] Party   [m] Memory   [j] Journal   [l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit");
+  });
+
+  test("every rest stop footer fits the smallest terminal", () => {
+    const fullest: [UiState["kind"], string, boolean][] = [
+      ["restStop", digitHint("ui.footerRestStop", 2), false],
+      ["exchangeArtifact", digitHint("ui.footerRestPick", 9), true],
+      ["exchangeHero", digitHint("ui.footerRestPick", 3), false],
+      ["exchangeReturn", digitHint("ui.footerRestPick", 4), false],
+      ["abilityStore", digitHint("ui.footerRestPick", 9), true],
+      ["abilityDetail", digitHint("ui.footerRestPick", 3), false],
+      ["abilityHero", digitHint("ui.footerRestPick", 4), false],
+    ];
+    for (const [kind, contextual, paged] of fullest) {
+      const footer = composeFooter(contextual, kind, paged, true, true, true);
+      expect(footer).toContain("[Enter] ");
+      expect({ kind, length: footer.length }).toEqual({ kind, length: Math.min(footer.length, MIN_TERMINAL_WIDTH) });
+    }
+  });
+
+  test("the skill detail screen leaves [m] out and keeps the journal", () => {
+    expect(globalHints("skillDetail", true, true, true)).toBe("[b] Party   [j] Journal   [p] Map   [v] Monsters   [l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit");
   });
 
   test("room offers party info, the map, saving and quicksaving", () => {
-    expect(globalHints("room")).toBe("[b] Party   [p] Map   [l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit");
+    expect(globalHints("room")).toBe("[b] Party   [m] Memory   [p] Map   [l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit");
   });
 
   test("[v] is offered in a fight and at rest when there is something to show, never on the room screen", () => {
-    expect(globalHints("pickAction", true, false, false, true)).toBe("[b] Party   [p] Map   [v] Monsters   [l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit");
-    expect(globalHints("rest", true, false, false, true)).toContain("[v] Monsters");
+    expect(globalHints("pickAction", true, false, true)).toBe("[b] Party   [m] Memory   [p] Map   [v] Monsters   [l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit");
+    expect(globalHints("rest", true, false, true)).toContain("[v] Monsters");
     expect(globalHints("pickAction")).not.toContain("[v]");
-    expect(globalHints("room", true, false, false, true)).not.toContain("[v]");
+    expect(globalHints("room", true, false, true)).not.toContain("[v]");
   });
 
   test("the viewers offer each other, not themselves, and no party info", () => {
-    expect(globalHints("floorMap", true, false, false, true)).toBe("[v] Monsters   [l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit");
-    expect(globalHints("monsterInfo", true, false, false, true)).toBe("[p] Map   [l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit");
-    expect(globalHints("bestiary", true, false, false, true)).toBe("[p] Map   [l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit");
+    expect(globalHints("floorMap", true, false, true)).toBe("[m] Memory   [v] Monsters   [l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit");
+    expect(globalHints("monsterInfo", true, false, true)).toBe("[m] Memory   [p] Map   [l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit");
+    expect(globalHints("bestiary", true, false, true)).toBe("[m] Memory   [p] Map   [l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit");
   });
 
   test("every screen offering [p] or [v] still fits its fullest footer on the smallest terminal", () => {
     const fullest: [UiState["kind"], string, boolean][] = [
       ["room", digitHint("ui.footerRoom", 3), false],
-      ["rest", digitHint("ui.footerRest", 3), false],
+      ["rest", digitHint("ui.footerRest", 4), false],
       ["campPrompt", t("ui.footerCampPrompt"), false],
       ["pickAction", digitHint("ui.footerChooseAction", 2), false],
       ["pickSkill", digitHint("ui.footerChooseSkillEsc", 9), false],
-      ["skillDetail", t("ui.footerSkillDetail"), false],
+      ["skillDetail", digitHint("ui.footerChooseBot", 9), false],
+      ["pickForm", digitHint("ui.footerChooseShapeEsc", 9), false],
       ["pickItemInCombat", digitHint("ui.footerChooseItemEsc", 9), true],
       ["pickTarget", digitHint("ui.footerChooseTargetEsc", 9), false],
       ["roundResolved", t("ui.footerPressAnyKey"), false],
@@ -91,14 +132,14 @@ describe("global hints (R5)", () => {
       ["bestiary", digitHint("ui.footerBestiary", 9), true],
     ];
     for (const [kind, contextual, paged] of fullest) {
-      const footer = composeFooter(contextual, kind, paged, true, true, true, true);
+      const footer = composeFooter(contextual, kind, paged, true, true, true);
       expect({ kind, length: footer.length }).toEqual({ kind, length: Math.min(footer.length, MIN_TERMINAL_WIDTH) });
     }
-    expect(composeFooter(digitHint("ui.footerRoom", 3), "room", false, true, true, true, true)).toContain("[p] Map");
+    expect(composeFooter(digitHint("ui.footerRoom", 3), "room", false, true, true, true)).toContain("[p] Map");
   });
 
   test("the save menu hides [q], since [q] is what opened it", () => {
-    expect(globalHints("saveMenu")).toBe("[l] Log   [s] Quicksave   [Ctrl+C] Quit");
+    expect(globalHints("saveMenu")).toBe("[m] Memory   [l] Log   [s] Quicksave   [Ctrl+C] Quit");
   });
 
   test("game over leaves only the quit key", () => {
@@ -110,11 +151,11 @@ describe("global hints (R5)", () => {
   });
 
   test("character info drops [b] — that screen is where [b] leads", () => {
-    expect(globalHints("characterInfo")).toBe("[l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit");
+    expect(globalHints("characterInfo")).toBe("[m] Memory   [l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit");
   });
 
   test("party info can be suppressed for a screen that swallows the key", () => {
-    expect(globalHints("room", false, false, false, true)).toBe("[l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit");
+    expect(globalHints("room", false, false, true)).toBe("[l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit");
   });
 });
 
@@ -133,7 +174,7 @@ describe("page hint placement (R4)", () => {
   });
 
   test("composeFooter divides the screen's hints from the global ones", () => {
-    expect(composeFooter("[1-9] Action", "pickAction", false)).toBe("[1-9] Action   │   [b] Party   [p] Map   [l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit");
+    expect(composeFooter("[1-9] Action", "pickAction", false)).toBe("[1-9] Action   │   [b] Party   [m] Memory   [p] Map   [l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit");
   });
 
   test("a screen contributing no hints still renders the globals alone", () => {
@@ -220,17 +261,20 @@ describe("footers resolve against a live game", () => {
   test("no screen ever renders an unresolved template or an empty bracket", async () => {
     const { renderer, mockInput, renderOnce, captureCharFrame } = await createTestRenderer({ width: 130, height: 47 });
     const app = new App(renderer, new Game(7));
-    await renderOnce();
-
-    let guard = 0;
-    while (app.debugUiState.kind !== "gameover" && guard < 600) {
-      guard++;
-      const frame = captureCharFrame();
-      expect(frame).not.toContain("{{");
-      expect(frame).not.toContain("[] ");
-      const kind = app.debugUiState.kind;
-      mockInput.pressKey(kind === "roomReward" || kind === "skillDetail" ? "RETURN" : "1");
-      await renderOnce();
+    try {
+      let previous = "";
+      for (let step = 0; step < 600 && app.debugUiState.kind !== "gameover"; step++) {
+        await renderOnce();
+        const frame = captureCharFrame();
+        const kind = app.debugUiState.kind;
+        if (kind === "rest" && frame === previous && !app.debugRevealActive) break;
+        expect(frame).not.toContain("{{");
+        expect(frame).not.toContain("[] ");
+        previous = frame;
+        mockInput.pressKey(kind === "roomReward" || kind === "skillDetail" ? "RETURN" : "1");
+      }
+    } finally {
+      renderer.destroy();
     }
   }, 30000);
 });

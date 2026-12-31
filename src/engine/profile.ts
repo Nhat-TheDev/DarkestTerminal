@@ -1,11 +1,12 @@
 import { existsSync, readFileSync, renameSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import type { Id, AbilityProfile, DroppedJournal, JournalLineState, SlotJournal } from "../types";
-import { ABILITIES } from "../data/abilities";
+import type { AbilityMemory, HeldAbility, Id, DroppedJournal, JournalLineState, SlotJournal } from "../types";
+import { ABILITIES, MAX_ABILITY_LEVEL } from "../data/abilities";
 import { MONSTER_ARCHETYPES } from "../data/monsters";
 import { JOURNAL_LINES, getJournalEcho, getJournalFragment } from "../data/journal";
 import { SAVE_DIR, writeFileAtomic } from "./paths";
 import { renamedClassId } from "./migration";
+import { addCopy, emptyMemory } from "./memory";
 
 /**
  * One profile per save slot, kept beside the slot's run file and surviving its permadeath clear. Never import
@@ -23,15 +24,15 @@ export interface LastRun {
   endedAt: number;
 }
 
-export interface Profile extends AbilityProfile {
+export interface Profile {
+  version: number;
+  memory: AbilityMemory;
   retiredCharacters: RetiredCharacter[];
   /** Across all runs in the slot, unlike `GameState.firedOnceEventIds`. */
   shownRetiredCharacterEvent: boolean;
   /** Runs started in the slot; the current or last one is this number. */
   runCount: number;
-  /** Set by the slot's first boss-tier kill; it opens the Memory screen. */
-  memoryUnlocked: boolean;
-  /** The one-time Memory intro has been read; `[m]` is offered only after it. */
+  /** The one-time Memory intro has been read. */
   memoryIntroShown: boolean;
   journal: SlotJournal;
   /** The readings a wiped party tore out, lying at its death depth. */
@@ -55,14 +56,14 @@ export function corruptProfileFilename(slotId: Id): string {
 }
 
 function defaultProfile(): Profile {
-  return { version: CURRENT_VERSION, unlockedAbilityIds: [], retiredCharacters: [], shownRetiredCharacterEvent: false, runCount: 0, memoryUnlocked: false, memoryIntroShown: false, journal: { fragments: [], lines: {}, echoes: [] }, droppedJournal: null, lastRun: null, seenMonsterIds: [] };
+  return { version: CURRENT_VERSION, memory: emptyMemory(), retiredCharacters: [], shownRetiredCharacterEvent: false, runCount: 0, memoryIntroShown: false, journal: { fragments: [], lines: {}, echoes: [] }, droppedJournal: null, lastRun: null, seenMonsterIds: [] };
 }
 
 function isKnownArchetype(id: unknown): id is Id {
   return MONSTER_ARCHETYPES.some((a) => a.id === id);
 }
 
-function isKnownAbility(id: Id): boolean {
+function isKnownAbility(id: unknown): id is Id {
   return ABILITIES.some((a) => a.id === id);
 }
 
@@ -107,16 +108,42 @@ function parseLastRun(raw: Partial<LastRun> | null | undefined): LastRun | null 
   return { playTime: raw.playTime!, endedAt: raw.endedAt! };
 }
 
+const toCount = (value: unknown): number => (Number.isInteger(value) && (value as number) > 0 ? (value as number) : 0);
+
+/** A profile from before Memory lists only unlocked ids; each becomes a +0 main copy. */
+export function parseMemory(raw: unknown, legacyUnlockedIds: unknown): AbilityMemory {
+  const memory = emptyMemory();
+  if (!raw || typeof raw !== "object") {
+    if (Array.isArray(legacyUnlockedIds)) {
+      for (const id of legacyUnlockedIds.filter(isKnownAbility)) memory.held[id] = { level: 0, spares: 0 };
+    }
+    return memory;
+  }
+  const stored = raw as Partial<AbilityMemory>;
+  for (const [id, held] of Object.entries((stored.held ?? {}) as Record<Id, Partial<HeldAbility> | null>)) {
+    if (isKnownAbility(id)) memory.held[id] = { level: Math.min(toCount(held?.level), MAX_ABILITY_LEVEL), spares: toCount(held?.spares) };
+  }
+  memory.stardust = toCount(stored.stardust);
+  if (isKnownAbility(stored.waitingId)) memory.waitingId = stored.waitingId;
+  const paid = stored.lastPaid;
+  if (paid && typeof paid.runId === "string" && Number.isInteger(paid.depth)) memory.lastPaid = { runId: paid.runId, depth: paid.depth };
+  const chests = stored.paidChests;
+  if (chests && typeof chests.runId === "string" && Array.isArray(chests.rooms) && chests.rooms.every((room) => typeof room === "string")) {
+    memory.paidChests = { runId: chests.runId, rooms: [...chests.rooms] };
+  }
+  memory.startersChosen = stored.startersChosen === true;
+  return memory;
+}
+
 /** Unknown ids are pruned. */
 export function parseProfile(text: string): Profile {
   const raw = JSON.parse(text) as Partial<Profile>;
   return {
     version: CURRENT_VERSION,
-    unlockedAbilityIds: Array.isArray(raw.unlockedAbilityIds) ? raw.unlockedAbilityIds.filter(isKnownAbility) : [],
+    memory: parseMemory(raw.memory, (raw as { unlockedAbilityIds?: unknown }).unlockedAbilityIds),
     retiredCharacters: Array.isArray(raw.retiredCharacters) ? raw.retiredCharacters.map((r) => ({ classId: renamedClassId(r.classId) })) : [],
     shownRetiredCharacterEvent: raw.shownRetiredCharacterEvent === true,
     runCount: Number.isInteger(raw.runCount) && (raw.runCount as number) > 0 ? (raw.runCount as number) : 0,
-    memoryUnlocked: raw.memoryUnlocked === true,
     memoryIntroShown: raw.memoryIntroShown === true,
     journal: parseJournal(raw.journal),
     droppedJournal: parseDroppedJournal(raw.droppedJournal),
@@ -163,8 +190,14 @@ export function deleteProfile(slotId: Id): void {
   }
 }
 
-export function beginRun(slotId: Id): void {
+/** A slot's first picks become its starting Memory; later picks only carry what Memory already holds. */
+export function beginRun(slotId: Id, abilityIds: (Id | null)[]): void {
   const profile = loadProfile(slotId);
+  const { memory } = profile;
+  if (!memory.startersChosen) {
+    for (const id of abilityIds) if (id && !memory.held[id]) addCopy(memory, id);
+    memory.startersChosen = true;
+  }
   profile.runCount += 1;
   saveProfile(slotId, profile);
 }
@@ -183,22 +216,4 @@ export function markRetiredCharacterEventShown(slotId: Id | null): void {
   const profile = loadProfile(slotId);
   profile.shownRetiredCharacterEvent = true;
   saveProfile(slotId, profile);
-}
-
-/** Does not persist; call `saveProfile` after. */
-export function unlockAbility(profile: Profile, id: Id): void {
-  if (!profile.unlockedAbilityIds.includes(id)) profile.unlockedAbilityIds.push(id);
-}
-
-export function lockAbility(profile: Profile, id: Id): void {
-  const idx = profile.unlockedAbilityIds.indexOf(id);
-  if (idx !== -1) profile.unlockedAbilityIds.splice(idx, 1);
-}
-
-export function isAbilityUnlocked(profile: Profile, id: Id): boolean {
-  return getAbilityRarity(id) === "common" || profile.unlockedAbilityIds.includes(id);
-}
-
-function getAbilityRarity(id: Id): string | undefined {
-  return ABILITIES.find((a) => a.id === id)?.rarity;
 }

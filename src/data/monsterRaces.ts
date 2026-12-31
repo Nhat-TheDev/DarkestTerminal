@@ -5,7 +5,7 @@ import traitsJson from "../../data/monster-traits.json";
 export const RACES = racesJson as unknown as RaceDefinition[];
 export const TRAITS = traitsJson as unknown as TraitDefinition[];
 
-const ALL_DAMAGE_TYPES: DamageType[] = ["physical", "magic", "fire", "ice", "lightning", "poison", "bleed", "holy"];
+export const ALL_DAMAGE_TYPES: DamageType[] = ["physical", "magic", "fire", "ice", "lightning", "poison", "bleed", "holy"];
 const STAT_BUFF_KEYS = ["maxHpPercent", "attackPercent", "defensePercent", "speedFlat"] as const;
 
 export function getRace(id: Id): RaceDefinition {

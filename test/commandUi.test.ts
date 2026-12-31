@@ -5,10 +5,16 @@ import { App } from "../src/ui/app";
 import { Game } from "../src/engine/game";
 import { startCombat, spawnAdditionalSummon } from "../src/engine/combat";
 import { spawnMonster } from "../src/data/monsters";
-import { getSkill, getEffectiveSkill } from "../src/data/classes";
+import { getSkill, getEffectiveSkill, getClass } from "../src/data/classes";
 import { getRoom } from "../src/engine/dungeon";
 import { skillEntries } from "../src/ui/state";
 import { applyStatusEffectToActor } from "../src/engine/resolver";
+import { pinData } from "./helpers";
+
+pinData(
+  [getClass("summoner"), { baseMaxMp: 55 }],
+  [getSkill("command"), { ranks: { 0: { mpCost: 54 } } }],
+);
 
 async function commandFight(withGoblin = true) {
   const harness = await createTestRenderer({ width: 150, height: 47 });

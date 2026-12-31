@@ -1,6 +1,7 @@
 import type { KeyEvent } from "@opentui/core";
+import { findEquippedArtifact } from "../../engine/artifactInstances";
 import type { Game } from "../../engine/game";
-import { getArtifact, formatArtifactEffect } from "../../data/artifacts";
+import { artifactInstanceName, getArtifactAtGrade, formatEquippedArtifactEffect } from "../../data/artifacts";
 import { t } from "../../data/strings";
 import type { UiState } from "../state";
 import { ownedArtifactEntries, ARTIFACT_ICON } from "../state";
@@ -21,7 +22,7 @@ export function handleKey(ctx: ScreenContext, ui: ArtifactsUiState, _key: KeyEve
       const { pageItems } = paginate(ownedArtifactEntries(ctx.game.state.party), ctx.getListPage());
       const entry = pageItems[digit - 1];
       if (!entry) break;
-      ctx.setUi({ kind: "artifactDetail", artifactId: entry.artifactId, origin: { kind: "owned", characterId: entry.character.id } });
+      ctx.setUi({ kind: "artifactDetail", instanceId: entry.instance.instanceId });
       break;
     }
   }
@@ -36,20 +37,22 @@ export function renderMain(game: Game, ui: ArtifactsUiState, page = 0): string {
       const { pageItems, page: p, pages } = paginate(entries, page);
       const lines = [t("ui.artifactsListTitle")];
       pageItems.forEach((entry, i) => {
-        const a = getArtifact(entry.artifactId);
-        lines.push(`  [${i + 1}] ${ARTIFACT_ICON} ${a.name} (${a.rarity})${a.isCursed ? t("ui.cursedTag") : ""} — ${entry.character.name} — ${formatArtifactEffect(a)}`);
+        const a = getArtifactAtGrade(entry.instance.artifactId, entry.instance.grade);
+        lines.push(`  [${i + 1}] ${ARTIFACT_ICON} ${artifactInstanceName(entry.instance)} (${a.rarity})${a.isCursed ? t("ui.cursedTag") : ""} — ${entry.character.name} — ${formatEquippedArtifactEffect(a, entry.character, s.party)}`);
       });
       if (pages > 1) lines.push(t("ui.pageIndicator", { page: p + 1, pages }));
       return lines.join("\n");
     }
 
     case "artifactDetail": {
-      const artifact = getArtifact(ui.artifactId);
+      const entry = findEquippedArtifact(s, ui.instanceId);
+      if (!entry) return t("errors.artifactNotOwned");
+      const artifact = getArtifactAtGrade(entry.instance.artifactId, entry.instance.grade);
       const lines = [
-        `${ARTIFACT_ICON} ${artifact.name} (${artifact.rarity})${artifact.isCursed ? t("ui.cursedTag") : ""}`,
+        `${ARTIFACT_ICON} ${artifactInstanceName(entry.instance)} (${artifact.rarity})${artifact.isCursed ? t("ui.cursedTag") : ""}`,
         "",
         t("ui.effectLabel"),
-        formatArtifactEffect(artifact),
+        formatEquippedArtifactEffect(artifact, entry.owner, s.party),
         "",
         t("ui.descriptionLabel"),
         artifact.description,

@@ -35,13 +35,13 @@ export function applyPendingBarterBuffs(state: GameState, ctx: EngineContext, lo
     }
   }
 
-  const { defenseMitigationX } = BALANCE.combat;
+  const { defenseBonusBase } = BALANCE.barter;
   for (const character of ctx.party) {
     if (!character.isAlive) continue;
     // Computed from the stats before any buff lands, so one buff never inflates another's base.
     const attackBonus = statBonus(percentByStat.attack, character.attack);
     const magicBonus = statBonus(percentByStat.attack, character.magicPower);
-    const defenseBonus = statBonus(percentByStat.defense, defenseMitigationX + character.defense);
+    const defenseBonus = statBonus(percentByStat.defense, defenseBonusBase + character.defense);
     const speedBonus = statBonus(percentByStat.speed, character.speed);
     const { statStatusIds, regenStatusIdByTier } = BALANCE.barter;
     if (attackBonus > 0) applyStatus(character, statStatusIds.attack, attackBonus);

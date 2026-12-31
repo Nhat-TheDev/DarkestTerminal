@@ -1,4 +1,7 @@
-import type { GameState } from "../../src/types";
+import type { AbilityMemory, GameState, ReflectionAnswer } from "../../src/types";
+import { MAX_ABILITY_LEVEL } from "../../src/data/abilities";
+import { conditionHolds } from "../../src/engine/reflection";
+import { pendingReflectionOptions } from "../../src/ui/screens/events";
 import type { EngineContext } from "../../src/engine/combat";
 
 /** `detail` must not name the screen or seed: the report groups findings by `type` + `detail`. */
@@ -34,7 +37,7 @@ function lineMatching(frame: string, pattern: RegExp): string {
   return frame.split("\n").find((line) => pattern.test(line)) ?? "";
 }
 
-export function findInvariantViolations(state: GameState, ctx: EngineContext): Finding[] {
+export function findInvariantViolations(state: GameState, ctx: EngineContext, memory?: AbilityMemory): Finding[] {
   const found: string[] = [];
   const checkNumber = (label: string, value: unknown) => {
     if (typeof value === "number" && !Number.isFinite(value)) found.push(`${label} is ${value}`);
@@ -44,7 +47,7 @@ export function findInvariantViolations(state: GameState, ctx: EngineContext): F
   };
 
   for (const c of state.party) {
-    for (const key of ["hp", "maxHp", "mp", "maxMp", "attack", "defense", "magicPower", "aggro", "speed"] as const) checkNumber(`character.${key}`, c[key]);
+    for (const key of ["hp", "maxHp", "mp", "maxMp", "attack", "defense", "magicPower", "aggro", "speed", "accuracy"] as const) checkNumber(`character.${key}`, c[key]);
     checkNumber("character.survival.fear", c.survival.fear);
     checkPool("character hp", c.hp, c.maxHp);
     checkPool("character mp", c.mp, c.maxMp);
@@ -62,6 +65,26 @@ export function findInvariantViolations(state: GameState, ctx: EngineContext): F
   const abilityIds = state.party.map((c) => c.equippedAbilityId).filter((id): id is string => !!id);
   if (new Set(abilityIds).size !== abilityIds.length) found.push("two characters carry the same Ability");
 
+  if (memory) {
+    const checkCount = (label: string, value: number) => {
+      if (!Number.isInteger(value) || value < 0) found.push(`${label} ${value} is not a whole number >= 0`);
+    };
+    for (const [id, { level, spares }] of Object.entries(memory.held)) {
+      if (!Number.isInteger(level) || level < 0 || level > MAX_ABILITY_LEVEL) found.push(`${id} level ${level} outside 0..${MAX_ABILITY_LEVEL}`);
+      checkCount(`${id} spares`, spares);
+    }
+    checkCount("Stardust", memory.stardust);
+    for (const c of state.party) {
+      if (!c.equippedAbilityId) continue;
+      const held = memory.held[c.equippedAbilityId];
+      const level = c.equippedAbilityLevel ?? 0;
+      if (!held) found.push(`hero carries ${c.equippedAbilityId}, which Memory does not hold`);
+      else if (held.level !== level) found.push(`hero carries ${c.equippedAbilityId} at level ${level}, Memory holds level ${held.level}`);
+    }
+  }
+
+  checkNumber("faith", state.faith);
+  if (state.faith < 0 || state.faith > 100) found.push(`faith ${state.faith} outside 0..100`);
   checkNumber("coins", state.coins);
   checkNumber("satiety", state.satiety);
   if (state.coins < 0) found.push(`coins ${state.coins} below 0`);
@@ -71,7 +94,14 @@ export function findInvariantViolations(state: GameState, ctx: EngineContext): F
   if (!state.floor.rooms.some((r) => r.id === state.currentRoomId)) found.push("currentRoomId is not a room on this floor");
   if (state.gameOver !== null && state.combat !== null) found.push("run is over but a combat is still open");
 
-  return [...new Set(found)].map((detail) => ({ type: "invariant", detail }));
+  const issues = [...new Set(found)].map((detail): Finding => ({ type: "invariant", detail }));
+  return [...issues, ...findShownAnswerIssues(state, pendingReflectionOptions(state))];
+}
+
+/** An answer on screen must have every `requires` holding. */
+export function findShownAnswerIssues(state: GameState, shown: Pick<ReflectionAnswer, "requires">[]): Finding[] {
+  const broken = shown.some((answer) => !(answer.requires ?? []).every((c) => conditionHolds(state, c)));
+  return broken ? [{ type: "invariant", detail: "a shown answer's requirements do not hold" }] : [];
 }
 
 export interface FooterInfo {

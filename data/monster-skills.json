@@ -8,7 +8,8 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 14
+        "amount": 14,
+        "animation": "bite"
       }
     ],
     "slot": 0,
@@ -24,7 +25,8 @@
       {
         "kind": "damage",
         "amount": 12,
-        "lifestealPercent": 50
+        "lifestealPercent": 50,
+        "animation": "blood-drain"
       }
     ],
     "slot": 0,
@@ -40,7 +42,8 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 10
+        "amount": 10,
+        "animation": "acid-spit"
       },
       {
         "kind": "applyStatusEffect",
@@ -49,7 +52,8 @@
           "corroded"
         ],
         "chance": 0.5,
-        "durationTurns": 2
+        "durationTurns": 2,
+        "animation": "poison"
       }
     ],
     "slot": 0,
@@ -65,7 +69,8 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 15
+        "amount": 15,
+        "animation": "shadow"
       }
     ],
     "slot": 0,
@@ -80,13 +85,15 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 12
+        "amount": 12,
+        "animation": "bite"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "poisoned",
         "chance": 0.5,
-        "durationTurns": 3
+        "durationTurns": 3,
+        "animation": "poison"
       }
     ],
     "slot": 0,
@@ -102,7 +109,8 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 12
+        "amount": 12,
+        "animation": "bone"
       }
     ],
     "slot": 0,
@@ -118,11 +126,33 @@
       {
         "kind": "heal",
         "amount": 15,
-        "maxHpPercent": 20
+        "maxHpPercent": 20,
+        "animation": "heal"
       }
     ],
     "slot": 0,
     "unlockLevel": 1
+  },
+  {
+    "id": "water-regeneration",
+    "name": "Regeneration",
+    "description": "The flesh knits itself shut, slowly, and not quite in the shape it had before.",
+    "mpCost": 0,
+    "target": "self",
+    "effects": [
+      {
+        "kind": "heal",
+        "amount": 15,
+        "maxHpPercent": 20,
+        "animation": "heal"
+      }
+    ],
+    "slot": 0,
+    "unlockLevel": 1,
+    "cooldownTurns": 2,
+    "aiCondition": {
+      "selfHpBelowPercent": 60
+    }
   },
   {
     "id": "quick-bite",
@@ -133,7 +163,8 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 13
+        "amount": 13,
+        "animation": "bite"
       }
     ],
     "slot": 0,
@@ -149,13 +180,15 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 13
+        "amount": 13,
+        "animation": "web"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "webbed",
         "chance": 0.5,
-        "durationTurns": 2
+        "durationTurns": 2,
+        "animation": "web-status"
       }
     ],
     "slot": 0,
@@ -171,13 +204,15 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 13
+        "amount": 13,
+        "animation": "ice"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "weakened",
         "chance": 0.5,
-        "durationTurns": 2
+        "durationTurns": 2,
+        "animation": "debuff"
       }
     ],
     "slot": 0,
@@ -192,13 +227,15 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 15
+        "amount": 15,
+        "animation": "fire-breath"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "burning",
         "chance": 0.5,
-        "durationTurns": 2
+        "durationTurns": 2,
+        "animation": "burn"
       }
     ],
     "slot": 0,
@@ -214,7 +251,8 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "guard",
-        "durationTurns": 2
+        "durationTurns": 2,
+        "animation": "ward"
       }
     ],
     "slot": 0,
@@ -230,7 +268,8 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 15
+        "amount": 15,
+        "animation": "arrow"
       }
     ],
     "slot": 0,
@@ -246,7 +285,8 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "guard",
-        "durationTurns": 2
+        "durationTurns": 2,
+        "animation": "ward"
       }
     ],
     "slot": 0,
@@ -261,13 +301,15 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 14
+        "amount": 14,
+        "animation": "blunt"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "weakened",
         "chance": 0.5,
-        "durationTurns": 2
+        "durationTurns": 2,
+        "animation": "debuff"
       }
     ],
     "slot": 0,
@@ -282,13 +324,15 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 13
+        "amount": 13,
+        "animation": "claw"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "bleeding",
         "chance": 0.5,
-        "durationTurns": 3
+        "durationTurns": 3,
+        "animation": "bleed"
       }
     ],
     "slot": 0,
@@ -304,20 +348,13 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "held-ground",
-        "durationTurns": 3
+        "durationTurns": 3,
+        "animation": "ward"
       }
     ],
     "slot": 0,
     "unlockLevel": 1,
     "cooldownTurns": 3,
-    "aiRules": [
-      {
-        "if": {
-          "selfHpBelowPercent": 50
-        },
-        "weightMultiplier": 3
-      }
-    ],
     "aiCondition": {
       "selfLacksStatusId": "held-ground"
     }
@@ -325,19 +362,21 @@
   {
     "id": "shield-bash",
     "name": "Shield Bash",
-    "description": "The shield edge, driven into the forearm that was raised to stop it.",
+    "description": "The rim catches the light and throws it in your eyes.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
       {
         "kind": "damage",
-        "amount": 18,
-        "offenseMultiplierPercent": 170
+        "amount": 17,
+        "offenseMultiplierPercent": 170,
+        "animation": "impact"
       },
       {
         "kind": "applyStatusEffect",
-        "statusEffectId": "enfeebled",
         "durationTurns": 2,
+        "animation": "debuff",
+        "statusEffectId": "blinded",
         "chance": 0.5
       }
     ],
@@ -347,14 +386,15 @@
   {
     "id": "riposte-stance",
     "name": "Riposte Stance",
-    "description": "The blade comes back to the guard and waits there for something to answer.",
+    "description": "The blade comes back to the guard and waits there for the next swing to come close enough.",
     "mpCost": 0,
     "target": "self",
     "effects": [
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "riposte",
-        "durationTurns": 1
+        "durationTurns": 2,
+        "animation": "buff"
       }
     ],
     "slot": 0,
@@ -370,14 +410,16 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 60,
+        "amount": 69,
         "ignoreDefensePercent": 40,
-        "offenseMultiplierPercent": 190
+        "offenseMultiplierPercent": 280,
+        "animation": "slash"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "weakened",
-        "durationTurns": 2
+        "durationTurns": 2,
+        "animation": "debuff"
       }
     ],
     "slot": 0,
@@ -388,27 +430,29 @@
     "id": "web-barrage",
     "name": "Web Barrage",
     "attackRange": "ranged",
-    "description": "Strands thrown in loose handfuls, at whoever is still moving freely.",
+    "description": "Strands thrown in loose handfuls, wall to wall, and the floor goes tacky under your boots.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
       {
         "kind": "damage",
         "amount": 10,
-        "offenseMultiplierPercent": 40
+        "offenseMultiplierPercent": 40,
+        "animation": "web"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "webbed",
-        "durationTurns": 2,
-        "chance": 0.6
+        "durationTurns": 3,
+        "animation": "web-status",
+        "chance": 0.9
       }
     ],
     "slot": 0,
     "unlockLevel": 1,
     "targetCount": {
-      "min": 2,
-      "max": 3
+      "min": 6,
+      "max": 6
     },
     "cooldownTurns": 2,
     "targetRules": [
@@ -423,19 +467,28 @@
   {
     "id": "venom-bite",
     "name": "Venom Bite",
-    "description": "Fangs, for whatever the web is holding still.",
+    "description": "Poison runs through two veins. Hold still in the web and it reaches the tongue.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
       {
         "kind": "damage",
-        "amount": 22,
-        "offenseMultiplierPercent": 60
+        "amount": 28,
+        "offenseMultiplierPercent": 170,
+        "animation": "bite"
       },
       {
         "kind": "applyStatusEffect",
-        "statusEffectId": "poisoned-ii",
-        "durationTurns": 3
+        "durationTurns": 4,
+        "animation": "poison",
+        "statusEffectId": "poisoned-iii"
+      },
+      {
+        "kind": "applyStatusEffect",
+        "durationTurns": 2,
+        "animation": "poison",
+        "statusEffectId": "silenced",
+        "requiresTargetControl": true
       }
     ],
     "slot": 0,
@@ -445,9 +498,13 @@
         "if": {
           "targetHasStatusId": "webbed"
         },
-        "weightMultiplier": 3
+        "weightMultiplier": 6
       }
-    ]
+    ],
+    "targetCount": {
+      "min": 2,
+      "max": 2
+    }
   },
   {
     "id": "cocoon",
@@ -458,19 +515,22 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 40,
-        "offenseMultiplierPercent": 190
+        "amount": 71,
+        "offenseMultiplierPercent": 280,
+        "animation": "web"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "cocooned",
-        "durationTurns": 1,
-        "requiresTargetStatusId": "webbed"
+        "durationTurns": 2,
+        "requiresTargetStatusId": "webbed",
+        "animation": "web-status"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "poisoned-iii",
-        "durationTurns": 3
+        "durationTurns": 3,
+        "animation": "poison"
       }
     ],
     "slot": 0,
@@ -488,23 +548,37 @@
   {
     "id": "feed",
     "name": "Feed",
-    "description": "Taken slowly, from the one that has stopped fighting back.",
+    "description": "Fangs leave a second mouth in the wound. While the web holds, it learns to swallow medicine.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
       {
         "kind": "damage",
-        "amount": 24,
-        "offenseMultiplierPercent": 110
+        "amount": 30,
+        "offenseMultiplierPercent": 170,
+        "animation": "bite"
+      },
+      {
+        "kind": "applyStatusEffect",
+        "statusEffectId": "hollow-bite",
+        "durationTurns": 3,
+        "requiresTargetStatusId": "webbed",
+        "animation": "poison"
       }
     ],
     "slot": 0,
     "unlockLevel": 1,
     "executeBonus": {
-      "hpPercentThreshold": 40,
-      "bonusDamagePercent": 60
+      "hpPercentThreshold": 45,
+      "bonusDamagePercent": 80
     },
     "targetRules": [
+      {
+        "if": {
+          "targetHasStatusId": "webbed"
+        },
+        "weightMultiplier": 6
+      },
       {
         "if": {
           "targetHasStatusId": "poisoned"
@@ -517,7 +591,10 @@
         },
         "weightMultiplier": 2
       }
-    ]
+    ],
+    "aiCondition": {
+      "targetHasStatusId": "webbed"
+    }
   },
   {
     "id": "into-the-rafters",
@@ -529,7 +606,8 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "airborne",
-        "durationTurns": 1
+        "durationTurns": 1,
+        "animation": "buff"
       }
     ],
     "slot": 0,
@@ -538,18 +616,22 @@
   {
     "id": "claw-rake",
     "name": "Claw Rake",
-    "description": "A claw brought down like a roof coming in, and sometimes the other one after it.",
+    "description": "One claw buries a live coal in a burning wound. Pull it out before the whole company catches fire.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
       {
         "kind": "damage",
-        "amount": 14,
-        "hitCountRange": {
-          "min": 1,
-          "max": 2
-        },
-        "offenseMultiplierPercent": 65
+        "amount": 13,
+        "offenseMultiplierPercent": 102,
+        "animation": "claw"
+      },
+      {
+        "kind": "applyStatusEffect",
+        "durationTurns": 2,
+        "animation": "burn",
+        "statusEffectId": "live-coal",
+        "requiresTargetStatusId": "burning"
       }
     ],
     "slot": 0,
@@ -565,27 +647,20 @@
       {
         "kind": "damage",
         "amount": 10,
-        "offenseMultiplierPercent": 55
+        "offenseMultiplierPercent": 55,
+        "animation": "fire-breath"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "burning",
         "durationTurns": 2,
-        "chance": 0.5
+        "chance": 0.5,
+        "animation": "burn"
       }
     ],
     "slot": 0,
     "unlockLevel": 1,
-    "cooldownTurns": 2,
-    "aiRules": [
-      {
-        "if": {
-          "targetsBelowHpPercent": 50,
-          "atLeast": 2
-        },
-        "weightMultiplier": 2
-      }
-    ]
+    "cooldownTurns": 2
   },
   {
     "id": "brand",
@@ -597,12 +672,14 @@
       {
         "kind": "damage",
         "amount": 12,
-        "offenseMultiplierPercent": 90
+        "offenseMultiplierPercent": 110,
+        "animation": "fire-pillar"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "burning-vulnerable",
-        "durationTurns": 3
+        "durationTurns": 3,
+        "animation": "burn"
       }
     ],
     "slot": 0,
@@ -619,19 +696,29 @@
   {
     "id": "inferno",
     "name": "Inferno",
-    "description": "Out of reach near the ceiling, and the air up there starts to glow.",
+    "description": "It hangs out of reach near the ceiling until the air glows, and the sparks on your clothes lean up toward it.",
     "mpCost": 0,
     "target": "allEnemies",
     "effects": [
       {
+        "kind": "applyStatusEffect",
+        "statusEffectId": "flammable",
+        "durationTurns": 2,
+        "requiresTargetStatusId": "burning",
+        "animation": "burn"
+      },
+      {
         "kind": "damage",
         "amount": 10,
-        "offenseMultiplierPercent": 190
+        "offenseMultiplierPercent": 195,
+        "animation": "fire-pillar",
+        "damageType": "fire"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "burning",
-        "durationTurns": 2
+        "durationTurns": 2,
+        "animation": "burn"
       }
     ],
     "slot": 0,
@@ -641,7 +728,8 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "airborne",
-        "durationTurns": 2
+        "durationTurns": 2,
+        "animation": "buff"
       }
     ]
   },
@@ -655,7 +743,8 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "empower",
-        "durationTurns": 99
+        "durationTurns": 99,
+        "animation": "buff"
       }
     ],
     "slot": 0,
@@ -664,23 +753,29 @@
   {
     "id": "diseased-blade",
     "name": "Diseased Blade",
-    "description": "The edge is black with what has been growing on it, and the arm it opens goes slack.",
+    "description": "A black edge seeks a clean wound. Grave Rot weakens the arm that takes the blow.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
       {
         "kind": "damage",
-        "amount": 50,
-        "offenseMultiplierPercent": 170
-      },
-      {
-        "kind": "applyStatusEffect",
-        "statusEffectId": "enfeebled",
-        "durationTurns": 2
+        "amount": 81,
+        "offenseMultiplierPercent": 170,
+        "animation": "slash"
       }
     ],
     "slot": 0,
-    "unlockLevel": 1
+    "unlockLevel": 1,
+    "cooldownTurns": 3,
+    "initialCooldownTurns": 1,
+    "targetRules": [
+      {
+        "if": {
+          "targetLacksStatusId": "grave-rot"
+        },
+        "weightMultiplier": 4
+      }
+    ]
   },
   {
     "id": "guard-position",
@@ -692,7 +787,8 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "guard-ii",
-        "durationTurns": 2
+        "durationTurns": 2,
+        "animation": "ward"
       }
     ],
     "slot": 0,
@@ -702,22 +798,23 @@
   {
     "id": "undying",
     "name": "Undying",
-    "description": "Down, and then getting up again, as if the first time did not count.",
+    "description": "Under the mail, the torn flesh stitches itself shut.",
     "mpCost": 0,
     "target": "self",
     "effects": [
       {
-        "kind": "heal",
-        "amount": 0,
-        "maxHpPercent": 35
+        "kind": "applyStatusEffect",
+        "statusEffectId": "knitting-iii",
+        "durationTurns": 3,
+        "animation": "heal"
       }
     ],
     "slot": 0,
     "unlockLevel": 1,
-    "usesPerCombat": 1,
     "aiCondition": {
-      "selfHpBelowPercent": 30
-    }
+      "selfHpBelowPercent": 40
+    },
+    "cooldownTurns": 8
   },
   {
     "id": "rotting-embrace",
@@ -728,13 +825,15 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 60,
-        "offenseMultiplierPercent": 200
+        "amount": 98,
+        "offenseMultiplierPercent": 280,
+        "animation": "impact"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "agony",
-        "durationTurns": 3
+        "durationTurns": 3,
+        "animation": "burn"
       }
     ],
     "slot": 0,
@@ -751,25 +850,26 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "challenged",
-        "durationTurns": 3
+        "durationTurns": 4,
+        "animation": "mark"
       },
       {
         "kind": "modifyStat",
         "stat": "fear",
-        "amount": 8
+        "amount": 8,
+        "animation": "debuff"
+      },
+      {
+        "kind": "applyStatusEffect",
+        "statusEffectId": "duel",
+        "durationTurns": 4,
+        "animation": "ward",
+        "target": "self"
       }
     ],
     "slot": 0,
     "unlockLevel": 1,
     "cooldownTurns": 4,
-    "aiRules": [
-      {
-        "if": {
-          "targetHasStatusId": "challenged"
-        },
-        "weightMultiplier": 0.2
-      }
-    ],
     "targetRules": [
       {
         "if": {
@@ -777,20 +877,34 @@
         },
         "weightMultiplier": 5
       }
-    ]
+    ],
+    "aiCondition": {
+      "selfLacksStatusId": "duel"
+    }
   },
   {
     "id": "measured-cut",
     "name": "Measured Cut",
-    "description": "Exactly as much as the opening allows, and the opening was its own.",
+    "description": "It reads the stance of its challenger. Steel loses sight, spells lose their words, armor splits.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
       {
         "kind": "damage",
-        "amount": 50,
-        "critChance": 0.25,
-        "offenseMultiplierPercent": 170
+        "amount": 49,
+        "offenseMultiplierPercent": 170,
+        "animation": "slash"
+      },
+      {
+        "kind": "applyStatusEffect",
+        "durationTurns": 2,
+        "animation": "debuff",
+        "statusByTargetRole": {
+          "attack": "blinded",
+          "magic": "silenced",
+          "guard": "breached"
+        },
+        "requiresTargetStatusId": "challenged"
       }
     ],
     "slot": 0,
@@ -800,21 +914,24 @@
         "if": {
           "targetHasStatusId": "challenged"
         },
-        "weightMultiplier": 5
+        "weightMultiplier": 20
       }
-    ]
+    ],
+    "cannotBeIntercepted": true
   },
   {
     "id": "parry-stance",
     "name": "Parry Stance",
-    "description": "The blade comes across the body and the whole of it closes behind.",
+    "description": "The blade comes across the body and leaves one gap, as wide as a single opponent.",
     "mpCost": 0,
     "target": "self",
     "effects": [
       {
         "kind": "applyStatusEffect",
-        "statusEffectId": "fortify",
-        "durationTurns": 2
+        "statusEffectId": "closed-guard",
+        "durationTurns": 2,
+        "animation": "ward",
+        "target": "self"
       }
     ],
     "slot": 0,
@@ -831,7 +948,8 @@
       {
         "kind": "modifyStat",
         "stat": "fear",
-        "amount": 6
+        "amount": 6,
+        "animation": "debuff"
       }
     ],
     "slot": 0,
@@ -847,13 +965,15 @@
     "effects": [
       {
         "kind": "damage",
-        "amount": 70,
-        "offenseMultiplierPercent": 200
+        "amount": 138,
+        "offenseMultiplierPercent": 280,
+        "animation": "slash"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "stunned",
-        "durationTurns": 1
+        "durationTurns": 1,
+        "animation": "stun"
       }
     ],
     "slot": 0,
@@ -869,24 +989,40 @@
         },
         "weightMultiplier": 0
       }
-    ]
+    ],
+    "cannotBeIntercepted": true
   },
   {
     "id": "second-salute",
     "name": "Second Salute",
-    "description": "It lowers the blade, looks at the rest of you, and chooses again.",
+    "description": "It lowers the blade, looks at the rest of you, and raises it twice.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
       {
+        "kind": "damage",
+        "amount": 0,
+        "offenseMultiplierPercent": 100,
+        "animation": "slash"
+      },
+      {
         "kind": "applyStatusEffect",
         "statusEffectId": "challenged",
-        "durationTurns": 3
+        "durationTurns": 4,
+        "animation": "mark"
       },
       {
         "kind": "modifyStat",
         "stat": "fear",
-        "amount": 8
+        "amount": 8,
+        "animation": "debuff"
+      },
+      {
+        "kind": "applyStatusEffect",
+        "statusEffectId": "duel",
+        "durationTurns": 4,
+        "animation": "ward",
+        "target": "self"
       }
     ],
     "slot": 0,
@@ -898,19 +1034,27 @@
         },
         "weightMultiplier": 5
       }
-    ]
+    ],
+    "targetCount": {
+      "min": 2,
+      "max": 2
+    }
   },
   {
     "id": "skullsplitter",
     "name": "Skullsplitter",
-    "description": "Brought down on whoever is already on one knee.",
+    "description": "The small ones go in first and pull the shield arm down, and then the axe arrives.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
       {
         "kind": "damage",
         "amount": 28,
-        "offenseMultiplierPercent": 120
+        "offenseMultiplierPercent": 120,
+        "animation": "blunt",
+        "scalesWithAllyCount": {
+          "percentPerAlly": 25
+        }
       }
     ],
     "slot": 0,
@@ -926,19 +1070,26 @@
         },
         "weightMultiplier": 3
       }
-    ]
+    ],
+    "alliesStrikeFirst": {
+      "offenseMultiplierPercent": 110
+    },
+    "aiCondition": {
+      "alliesAtLeast": 1
+    }
   },
   {
     "id": "call-the-warband",
     "name": "Call the Warband",
-    "description": "Without getting up, it shouts, and something smaller comes running.",
+    "description": "It shouts, and two smaller things come running over the bones.",
     "mpCost": 0,
     "target": "self",
     "effects": [
       {
         "kind": "summonMonster",
         "monsterArchetypeId": "goblin",
-        "count": 1
+        "count": 2,
+        "animation": "summon"
       }
     ],
     "slot": 0,
@@ -958,44 +1109,42 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "rallied-ii",
-        "durationTurns": 2
+        "durationTurns": 2,
+        "animation": "focus"
       }
     ],
     "slot": 0,
     "unlockLevel": 1,
     "cooldownTurns": 3,
-    "aiRules": [
-      {
-        "if": {
-          "alliesFewerThan": 1
-        },
-        "weightMultiplier": 0.2
-      }
-    ]
+    "aiCondition": {
+      "alliesAtLeast": 1
+    }
   },
   {
     "id": "rout",
     "name": "Rout",
-    "description": "It wades through the line at whoever looks ready to break.",
+    "description": "The warband comes through your line in a body, and it wades in behind them.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
       {
         "kind": "damage",
         "amount": 16,
-        "offenseMultiplierPercent": 70
+        "offenseMultiplierPercent": 90,
+        "animation": "blunt"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "weakened",
-        "durationTurns": 2
+        "durationTurns": 2,
+        "animation": "debuff"
       }
     ],
     "slot": 0,
     "unlockLevel": 1,
     "targetCount": {
-      "min": 2,
-      "max": 3
+      "min": 1,
+      "max": 1
     },
     "targetRules": [
       {
@@ -1004,7 +1153,14 @@
         },
         "weightMultiplier": 2
       }
-    ]
+    ],
+    "extraTargetPerAlly": true,
+    "alliesStrikeFirst": {
+      "offenseMultiplierPercent": 100
+    },
+    "aiCondition": {
+      "alliesAtLeast": 1
+    }
   },
   {
     "id": "gets-up",
@@ -1016,12 +1172,14 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "bloodrage",
-        "durationTurns": 99
+        "durationTurns": 99,
+        "animation": "buff"
       },
       {
         "kind": "summonMonster",
         "monsterArchetypeId": "orc-brute",
-        "count": 1
+        "count": 1,
+        "animation": "summon"
       }
     ],
     "slot": 0,
@@ -1030,40 +1188,28 @@
   {
     "id": "crimson-talon",
     "name": "Crimson Talon",
-    "description": "A single nail, drawn across the throat with care.",
+    "description": "The first cut draws blood. The sight of an open wound breeds terror.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
       {
         "kind": "damage",
-        "amount": 20,
-        "offenseMultiplierPercent": 80
+        "amount": 21,
+        "offenseMultiplierPercent": 145,
+        "animation": "claw"
       },
       {
         "kind": "applyStatusEffect",
-        "statusEffectId": "bleeding",
-        "durationTurns": 3
-      }
-    ],
-    "slot": 0,
-    "unlockLevel": 1
-  },
-  {
-    "id": "drink",
-    "name": "Drink",
-    "description": "It goes where the blood is already coming, and stays a while.",
-    "mpCost": 0,
-    "target": "singleEnemy",
-    "effects": [
+        "durationTurns": 3,
+        "animation": "fear",
+        "statusEffectId": "terrified",
+        "requiresTargetStatusId": "bleeding"
+      },
       {
-        "kind": "damage",
-        "amount": 16,
-        "lifestealPercent": 60,
-        "scalesWithStatusStacks": {
-          "statusEffectId": "bleeding",
-          "percentPerStack": 20
-        },
-        "offenseMultiplierPercent": 85
+        "kind": "applyStatusEffect",
+        "durationTurns": 4,
+        "animation": "bleed",
+        "statusEffectId": "bleeding"
       }
     ],
     "slot": 0,
@@ -1078,6 +1224,39 @@
     ]
   },
   {
+    "id": "drink",
+    "name": "Drink",
+    "description": "It goes where the blood is already coming, and stays a while.",
+    "mpCost": 0,
+    "target": "singleEnemy",
+    "effects": [
+      {
+        "kind": "damage",
+        "amount": 13,
+        "lifestealPercent": 80,
+        "scalesWithStatusStacks": {
+          "statusEffectId": "bleeding",
+          "percentPerStack": 24
+        },
+        "offenseMultiplierPercent": 85,
+        "animation": "bite"
+      }
+    ],
+    "slot": 0,
+    "unlockLevel": 1,
+    "targetRules": [
+      {
+        "if": {
+          "targetHasStatusId": "bleeding"
+        },
+        "weightMultiplier": 10
+      }
+    ],
+    "aiCondition": {
+      "targetHasStatusId": "bleeding"
+    }
+  },
+  {
     "id": "bat-swarm",
     "name": "Bat Swarm",
     "description": "The coat opens, and the dark inside it comes apart into wings.",
@@ -1087,7 +1266,8 @@
       {
         "kind": "summonMonster",
         "monsterArchetypeId": "vampire-bat",
-        "count": 2
+        "count": 2,
+        "animation": "smoke"
       }
     ],
     "slot": 0,
@@ -1095,28 +1275,25 @@
     "cooldownTurns": 3,
     "aiCondition": {
       "alliesFewerThan": 2
-    },
-    "aiRules": [
-      {
-        "if": {
-          "selfHpBelowPercent": 50
-        },
-        "weightMultiplier": 3
-      }
-    ]
+    }
   },
   {
     "id": "final-draught",
     "name": "Final Draught",
-    "description": "It has decided which of you it will finish, and it lets you see it decide.",
+    "description": "It lifts an arm that is already bleeding and sets its mouth to the wound.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
       {
         "kind": "damage",
-        "amount": 10,
+        "amount": 14,
         "lifestealPercent": 100,
-        "offenseMultiplierPercent": 190
+        "offenseMultiplierPercent": 280,
+        "animation": "bite",
+        "scalesWithStatusStacks": {
+          "statusEffectId": "bleeding",
+          "percentPerStack": 50
+        }
       }
     ],
     "slot": 0,
@@ -1127,52 +1304,59 @@
         "if": {
           "targetHasStatusId": "bleeding"
         },
-        "weightMultiplier": 6
+        "weightMultiplier": 10
       }
     ]
   },
   {
     "id": "grasping-remnants",
     "name": "Grasping Remnants",
-    "description": "Several of the parts reach out at once, each for someone different.",
+    "description": "Several of the parts reach for the same person, and each comes away with a strip.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
       {
         "kind": "damage",
-        "amount": 14,
-        "offenseMultiplierPercent": 70
-      },
-      {
-        "kind": "applyStatusEffect",
-        "statusEffectId": "shredded",
-        "durationTurns": 3
+        "amount": 9,
+        "offenseMultiplierPercent": 44,
+        "animation": "tentacle",
+        "hitCountRange": {
+          "min": 4,
+          "max": 5
+        },
+        "onHitStatus": {
+          "statusEffectId": "shredded",
+          "chance": 1,
+          "durationTurns": 3,
+          "animation": "debuff"
+        }
       }
     ],
     "slot": 0,
-    "unlockLevel": 1,
-    "targetCount": {
-      "min": 2,
-      "max": 3
-    }
+    "unlockLevel": 1
   },
   {
     "id": "unravelling-tide",
     "name": "Unravelling Tide",
-    "description": "It spills across the floor and what it touches comes loose at the seams.",
+    "description": "It spills across the floor in waves, and what it touches comes loose at the seams.",
     "mpCost": 0,
     "target": "allEnemies",
     "effects": [
       {
         "kind": "damage",
         "amount": 12,
-        "offenseMultiplierPercent": 65
-      },
-      {
-        "kind": "applyStatusEffect",
-        "statusEffectId": "corroded",
-        "durationTurns": 2,
-        "chance": 0.5
+        "offenseMultiplierPercent": 75,
+        "animation": "shadow-burst",
+        "hitCountRange": {
+          "min": 2,
+          "max": 3
+        },
+        "onHitStatus": {
+          "statusEffectId": "corroded",
+          "chance": 0.5,
+          "durationTurns": 3,
+          "animation": "poison"
+        }
       }
     ],
     "slot": 0,
@@ -1181,37 +1365,77 @@
   {
     "id": "old-work",
     "name": "Old Work",
-    "description": "One of the parts goes back to what it used to do, and what it used to do was mend.",
-    "mpCost": 0,
-    "target": "self",
-    "effects": [
-      {
-        "kind": "applyStatusEffect",
-        "statusEffectId": "regeneration",
-        "durationTurns": 3
-      }
-    ],
-    "slot": 0,
-    "unlockLevel": 1,
-    "cooldownTurns": 5
-  },
-  {
-    "id": "subsume",
-    "name": "Subsume",
-    "description": "It folds over one of you, and comes back up a little larger.",
+    "description": "The hands that used to sew take up the motion again, with one of you for cloth.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
       {
         "kind": "damage",
-        "amount": 40,
-        "lifestealPercent": 50,
-        "offenseMultiplierPercent": 145
+        "amount": 9,
+        "offenseMultiplierPercent": 44,
+        "animation": "tentacle",
+        "hitCountRange": {
+          "min": 4,
+          "max": 5
+        }
+      },
+      {
+        "kind": "applyStatusEffect",
+        "statusEffectId": "agony",
+        "durationTurns": 3,
+        "animation": "burn",
+        "chance": 0.6
+      },
+      {
+        "kind": "applyStatusEffect",
+        "statusEffectId": "withered",
+        "durationTurns": 3,
+        "animation": "fear",
+        "chance": 0.6
+      },
+      {
+        "kind": "applyStatusEffect",
+        "statusEffectId": "blinded",
+        "durationTurns": 2,
+        "animation": "blind",
+        "chance": 0.4
+      },
+      {
+        "kind": "applyStatusEffect",
+        "statusEffectId": "slowed",
+        "durationTurns": 2,
+        "animation": "debuff",
+        "chance": 0.6
       }
     ],
     "slot": 0,
     "unlockLevel": 1,
-    "cooldownTurns": 3
+    "cooldownTurns": 2
+  },
+  {
+    "id": "subsume",
+    "name": "Subsume",
+    "description": "It folds over one of you, feeling for the torn places, and comes back up a little larger.",
+    "mpCost": 0,
+    "target": "singleEnemy",
+    "effects": [
+      {
+        "kind": "damage",
+        "amount": 38,
+        "lifestealPercent": 60,
+        "offenseMultiplierPercent": 107,
+        "animation": "shadow-burst",
+        "scalesWithDebuffCount": {
+          "percentPerDebuff": 25
+        }
+      }
+    ],
+    "slot": 0,
+    "unlockLevel": 1,
+    "cooldownTurns": 3,
+    "aiCondition": {
+      "targetHasStatusId": "shredded"
+    }
   },
   {
     "id": "stoneshear",
@@ -1223,7 +1447,8 @@
       {
         "kind": "damage",
         "amount": 70,
-        "offenseMultiplierPercent": 170
+        "offenseMultiplierPercent": 170,
+        "animation": "impact"
       }
     ],
     "slot": 0,
@@ -1239,12 +1464,14 @@
       {
         "kind": "damage",
         "amount": 20,
-        "offenseMultiplierPercent": 110
+        "offenseMultiplierPercent": 110,
+        "animation": "shockwave"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "slowed",
-        "durationTurns": 2
+        "durationTurns": 1,
+        "animation": "debuff"
       }
     ],
     "slot": 0,
@@ -1260,14 +1487,16 @@
       {
         "kind": "damage",
         "amount": 90,
-        "offenseMultiplierPercent": 210
+        "offenseMultiplierPercent": 210,
+        "animation": "impact"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "stunned",
         "durationTurns": 1,
         "target": "allEnemies",
-        "chance": 0.6
+        "chance": 0.3,
+        "animation": "stun"
       }
     ],
     "slot": 0,
@@ -1284,7 +1513,8 @@
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "empower",
-        "durationTurns": 99
+        "durationTurns": 99,
+        "animation": "buff"
       }
     ],
     "slot": 0,
@@ -1294,19 +1524,21 @@
     "id": "withering-touch",
     "name": "Withering Touch",
     "attackRange": "melee",
-    "description": "One dry hand, laid flat, and the years go out of whatever it touches.",
+    "description": "A cold hand measures how much of you is still alive.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
       {
         "kind": "damage",
-        "amount": 22,
-        "offenseMultiplierPercent": 135
+        "amount": 40,
+        "offenseMultiplierPercent": 142,
+        "animation": "shadow-beam"
       },
       {
         "kind": "applyStatusEffect",
-        "statusEffectId": "withered",
-        "durationTurns": 3
+        "durationTurns": 3,
+        "animation": "fear",
+        "statusEffectId": "withered"
       }
     ],
     "slot": 0,
@@ -1322,12 +1554,14 @@
       {
         "kind": "summonMonster",
         "monsterArchetypeId": "skeleton-mage",
-        "count": 1
+        "count": 1,
+        "animation": "summon"
       },
       {
         "kind": "summonMonster",
         "monsterArchetypeId": "skeleton",
-        "count": 1
+        "count": 1,
+        "animation": "summon"
       }
     ],
     "slot": 0,
@@ -1340,84 +1574,67 @@
   {
     "id": "ledger-mark",
     "name": "Ledger Mark",
-    "description": "It looks at one of you for exactly as long as it takes to write something down.",
+    "description": "A stroke in the muster roll. A dead archer stands to attention.",
     "mpCost": 0,
-    "target": "singleEnemy",
+    "target": "self",
     "effects": [
       {
-        "kind": "applyStatusEffect",
-        "statusEffectId": "marked",
-        "durationTurns": 4
+        "kind": "summonMonster",
+        "monsterArchetypeId": "skeleton-archer",
+        "count": 1,
+        "animation": "summon"
       }
     ],
     "slot": 0,
     "unlockLevel": 1,
-    "cooldownTurns": 3,
-    "targetRules": [
-      {
-        "if": {
-          "targetLacksStatusId": "marked"
-        },
-        "weightMultiplier": 5
-      }
-    ],
-    "aiRules": [
-      {
-        "if": {
-          "targetHasStatusId": "marked"
-        },
-        "weightMultiplier": 0.2
-      }
-    ]
+    "cooldownTurns": 2,
+    "aiCondition": {
+      "alliesFewerThan": 2
+    }
   },
   {
     "id": "name-struck-out",
     "name": "Name Struck Out",
-    "description": "Draws a slow line through the air in front of one of you, from left to right.",
+    "description": "The king strikes his own soldiers from the roll. Every skeleton still standing bursts into a storm of bone. Cut them down before he finishes.",
     "mpCost": 0,
-    "target": "singleEnemy",
+    "target": "allEnemies",
     "effects": [
       {
         "kind": "damage",
-        "amount": 65,
-        "offenseMultiplierPercent": 280
-      },
-      {
-        "kind": "removeStatusEffect",
-        "statusEffectId": "marked"
+        "amount": 35,
+        "offenseMultiplierPercent": 42,
+        "animation": "shadow-burst"
       }
     ],
     "slot": 0,
     "unlockLevel": 1,
     "telegraph": true,
-    "aiCondition": {
-      "targetHasStatusId": "marked"
-    },
-    "targetRules": [
-      {
-        "if": {
-          "targetLacksStatusId": "marked"
-        },
-        "weightMultiplier": 0
-      }
-    ]
+    "sacrificeSummonsAttackPercent": 74
   },
   {
     "id": "unhurried",
     "name": "Unhurried",
-    "description": "It stops trying to be quick about any of this.",
+    "description": "The king and troops already present gain Fortify. Reinforcements fill empty ranks without the buff.",
     "mpCost": 0,
-    "target": "allEnemies",
+    "target": "allAllies",
     "effects": [
       {
-        "kind": "applyStatusEffect",
-        "statusEffectId": "marked",
-        "durationTurns": 4
+        "kind": "summonMonster",
+        "monsterArchetypeId": "skeleton-warrior",
+        "count": 1,
+        "animation": "summon"
       },
       {
         "kind": "summonMonster",
-        "monsterArchetypeId": "skeleton",
-        "count": 2
+        "monsterArchetypeId": "skeleton-archer",
+        "count": 1,
+        "animation": "summon"
+      },
+      {
+        "kind": "applyStatusEffect",
+        "statusEffectId": "fortify",
+        "durationTurns": 3,
+        "animation": "buff"
       }
     ],
     "slot": 0,
@@ -1426,14 +1643,21 @@
   {
     "id": "paid-in-full",
     "name": "Paid In Full",
-    "description": "Ropes of tissue snap out of the dark, more than one, each finding someone.",
+    "description": "Ropes of tissue snap out of the dark, and each leaves a loop around the wrist it struck.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
       {
         "kind": "damage",
         "amount": 20,
-        "offenseMultiplierPercent": 115
+        "offenseMultiplierPercent": 115,
+        "animation": "tentacle"
+      },
+      {
+        "kind": "applyStatusEffect",
+        "statusEffectId": "owed",
+        "durationTurns": 6,
+        "animation": "mark"
       }
     ],
     "slot": 0,
@@ -1446,7 +1670,7 @@
   {
     "id": "the-same-price",
     "name": "The Same Price",
-    "description": "Every rope lashes out at once, and every one of you is struck, none harder than the rest.",
+    "description": "Every rope lashes out at once, and leaves the same mark on every one of you.",
     "mpCost": 0,
     "target": "allEnemies",
     "effects": [
@@ -1454,7 +1678,14 @@
         "kind": "damage",
         "amount": 16,
         "ignoreDefensePercent": 100,
-        "offenseMultiplierPercent": 100
+        "offenseMultiplierPercent": 100,
+        "animation": "tentacle"
+      },
+      {
+        "kind": "applyStatusEffect",
+        "statusEffectId": "owed",
+        "durationTurns": 6,
+        "animation": "mark"
       }
     ],
     "slot": 0,
@@ -1470,17 +1701,32 @@
       {
         "kind": "damage",
         "amount": 22,
-        "offenseMultiplierPercent": 155
+        "offenseMultiplierPercent": 155,
+        "animation": "tentacle"
       },
       {
         "kind": "applyStatusEffect",
         "statusEffectId": "blinded",
-        "durationTurns": 2
+        "durationTurns": 2,
+        "animation": "blind"
       },
       {
         "kind": "modifyStat",
         "stat": "fear",
-        "amount": 8
+        "amount": 8,
+        "animation": "debuff"
+      },
+      {
+        "kind": "applyStatusEffect",
+        "statusEffectId": "owed",
+        "durationTurns": 6,
+        "animation": "mark"
+      },
+      {
+        "kind": "applyStatusEffect",
+        "statusEffectId": "owed",
+        "durationTurns": 6,
+        "animation": "mark"
       }
     ],
     "slot": 0,
@@ -1489,7 +1735,7 @@
   {
     "id": "everything-you-asked-for",
     "name": "Everything You Asked For",
-    "description": "Draws every rope in toward a single spot on the floor, and waits for someone to be standing on it.",
+    "description": "Every rope draws in toward one of you, following the marks the others left.",
     "mpCost": 0,
     "target": "singleEnemy",
     "effects": [
@@ -1497,7 +1743,17 @@
         "kind": "damage",
         "amount": 70,
         "ignoreDefensePercent": 40,
-        "offenseMultiplierPercent": 250
+        "offenseMultiplierPercent": 200,
+        "animation": "tentacle",
+        "scalesWithStatusStacks": {
+          "statusEffectId": "owed",
+          "percentPerStack": 25
+        }
+      },
+      {
+        "kind": "removeStatusEffect",
+        "statusEffectId": "owed",
+        "animation": "cleanse"
       }
     ],
     "slot": 0,
@@ -1515,7 +1771,17 @@
         "kind": "damage",
         "amount": 60,
         "ignoreDefensePercent": 50,
-        "offenseMultiplierPercent": 205
+        "offenseMultiplierPercent": 190,
+        "animation": "tentacle",
+        "scalesWithStatusStacks": {
+          "statusEffectId": "owed",
+          "percentPerStack": 25
+        }
+      },
+      {
+        "kind": "removeStatusEffect",
+        "statusEffectId": "owed",
+        "animation": "cleanse"
       }
     ],
     "slot": 0,
@@ -1537,7 +1803,17 @@
         "kind": "damage",
         "amount": 70,
         "ignoreDefensePercent": 60,
-        "offenseMultiplierPercent": 190
+        "offenseMultiplierPercent": 190,
+        "animation": "tentacle",
+        "scalesWithStatusStacks": {
+          "statusEffectId": "owed",
+          "percentPerStack": 25
+        }
+      },
+      {
+        "kind": "removeStatusEffect",
+        "statusEffectId": "owed",
+        "animation": "cleanse"
       }
     ],
     "slot": 0,
@@ -1553,8 +1829,9 @@
     "effects": [
       {
         "kind": "applyStatusEffect",
-        "statusEffectId": "knitting-ii",
-        "durationTurns": 6
+        "statusEffectId": "knitting-iv",
+        "durationTurns": 999,
+        "animation": "buff"
       }
     ],
     "slot": 0,
@@ -1570,7 +1847,15 @@
       {
         "kind": "modifyStat",
         "stat": "fear",
-        "amount": 12
+        "amount": 12,
+        "animation": "debuff"
+      },
+      {
+        "kind": "damage",
+        "amount": 0,
+        "offenseMultiplierPercent": 100,
+        "hitCount": 3,
+        "animation": "tentacle"
       }
     ],
     "slot": 0,
@@ -1587,15 +1872,62 @@
         "kind": "damage",
         "amount": 30,
         "offenseMultiplierPercent": 200,
-        "ignoreDefensePercent": 30
+        "ignoreDefensePercent": 30,
+        "animation": "explosion"
       },
       {
         "kind": "damage",
         "amount": 99999,
-        "target": "self"
+        "target": "self",
+        "animation": "explosion"
       }
     ],
     "slot": 0,
     "unlockLevel": 1
+  },
+  {
+    "id": "grave-communion",
+    "name": "Grave Communion",
+    "description": "The bones draw together. The cracks in its own skull close first.",
+    "mpCost": 0,
+    "target": "allAllies",
+    "effects": [
+      {
+        "kind": "heal",
+        "amount": 0,
+        "maxHpPercent": 20,
+        "animation": "heal"
+      }
+    ],
+    "slot": 0,
+    "unlockLevel": 1,
+    "cooldownTurns": 3,
+    "aiCondition": {
+      "selfHpBelowPercent": 70,
+      "alliesAtLeast": 1
+    }
+  },
+  {
+    "id": "grave-cleaver",
+    "name": "Grave Cleaver",
+    "description": "The blade sweeps across two bodies. A single cut on each is enough.",
+    "mpCost": 0,
+    "target": "singleEnemy",
+    "effects": [
+      {
+        "kind": "damage",
+        "amount": 64,
+        "offenseMultiplierPercent": 105,
+        "animation": "slash"
+      }
+    ],
+    "slot": 0,
+    "unlockLevel": 1,
+    "cooldownTurns": 3,
+    "initialCooldownTurns": 2,
+    "targetCount": {
+      "min": 2,
+      "max": 2
+    }
   }
 ]

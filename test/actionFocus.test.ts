@@ -1,8 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, onTestFinished, test } from "bun:test";
 import { createTestRenderer } from "@opentui/core/testing";
 import { App } from "../src/ui/app";
 import { Game } from "../src/engine/game";
-import { CLASSES } from "../src/data/classes";
+import { CLASSES, getClass } from "../src/data/classes";
 import { getRoom } from "../src/engine/dungeon";
 import { applySkillEffects, getActorByRef, snapshotCombatants, startCombat } from "../src/engine/combat";
 import { runInSession } from "../src/engine/logSession";
@@ -13,17 +13,29 @@ import { monsterStyle } from "../src/ui/layout";
 import { t } from "../src/data/strings";
 import { gameFromSave, loadSave } from "../src/engine/save";
 import type { Id, Monster, SkillDefinition, Summon } from "../src/types";
+import { pinData } from "./helpers";
+
+pinData(
+  [getClass("mage"), { baseMaxHp: 75 }],
+  [getClass("rogue").passiveSkill, { ranks: { 0: { swiftVenomChancePercent: 50 } } }],
+);
 
 const PARTY = CLASSES.slice(0, 4).map((c) => c.id);
 const count = (frame: string, glyph: string) => frame.split(glyph).length - 1;
 
-/** An app standing at the first command prompt of a fight against 2 sturdy goblins, reveal clock under test control. */
-async function openFight(options: { goblinAttack?: number; partyHp?: number; satiety?: number; expiringBuff?: boolean; stunnedMonsters?: boolean } = {}) {
+/** An app standing at the first command prompt of a fight against sturdy goblins, reveal clock under test control. */
+async function openFight(options: { duel?: boolean; goblinAttack?: number; partyHp?: number; satiety?: number; expiringBuff?: boolean; stunnedMonsters?: boolean } = {}) {
   // Kitty key encoding sends Esc as a full sequence, so a lone Esc is not held back to tell it from the start of one.
   const { renderer, mockInput, renderOnce, captureCharFrame } = await createTestRenderer({ width: 150, height: 62, kittyKeyboard: true });
+  onTestFinished(() => renderer.destroy());
   const game = new Game(7, PARTY);
   const room = getRoom(game.state.floor, game.state.currentRoomId);
-  const goblins = [spawnMonster("goblin", 1), spawnMonster("goblin", 1)];
+  const goblins = [spawnMonster("goblin", 1)];
+  if (options.duel) {
+    for (const hero of game.state.party.slice(1)) Object.assign(hero, { hp: 0, isAlive: false });
+  } else {
+    goblins.push(spawnMonster("goblin", 1));
+  }
   for (const g of goblins) {
     g.hp = g.maxHp = 500;
     if (options.goblinAttack !== undefined) g.attack = options.goblinAttack;
@@ -32,7 +44,7 @@ async function openFight(options: { goblinAttack?: number; partyHp?: number; sat
   if (options.partyHp !== undefined) for (const c of game.state.party) c.hp = options.partyHp;
   if (options.satiety !== undefined) game.state.satiety = options.satiety;
   if (options.stunnedMonsters) for (const g of goblins) g.activeStatusEffects.push({ statusEffectId: "stunned", turnsRemaining: 3 });
-  if (options.expiringBuff) for (const c of game.state.party) c.activeStatusEffects.push({ statusEffectId: "guard", turnsRemaining: 1 });
+  if (options.expiringBuff) for (const c of game.state.party.filter((c) => c.isAlive)) c.activeStatusEffects.push({ statusEffectId: "guard", turnsRemaining: 1 });
   room.monsterIds = goblins.map((g) => g.id);
   room.cleared = false;
   game.state.combat = startCombat(room.id, room.monsterIds, game.ctx, false);
@@ -52,9 +64,9 @@ async function playRound(fight: Fight) {
   while (!fight.app.debugRevealActive && guard++ < 6 * PARTY.length + 10) {
     const kind = fight.app.debugUiState.kind;
     fight.mockInput.pressKey(kind === "skillDetail" ? "RETURN" : "1");
-    await fight.renderOnce();
   }
   expect(fight.app.debugRevealActive).toBe(true);
+  await fight.renderOnce();
 }
 
 async function pressEscape(fight: Fight) {
@@ -64,24 +76,29 @@ async function pressEscape(fight: Fight) {
 
 describe("battlefield and log stay in step", () => {
   test("every render shows the session of the newest visible log line, and the icons of that session", async () => {
-    const fight = await openFight();
+    const fight = await openFight({ duel: true, expiringBuff: true });
     await playRound(fight);
+    let sawDebuff = false;
     let guard = 0;
     while (fight.app.debugRevealActive && guard++ < 400) {
       const last = fight.app.debugLastRender;
       if (last.revealing) expect(last.focusId).toBe(last.logTailSessionId);
       const frame = fight.captureCharFrame();
       const focus = fight.app.debugFocus;
+      if (focus && focus.attackedIds.length > 0) expect(frame).toContain(fight.app.debugRoomLog.at(-1)!.text.slice(0, 20));
       // In the fear beat a character whose fear rose wears only `◉ +N`.
       const fearing = new Set(fight.app.debugFearBeat ? (focus?.fearChangedIds ?? []).filter((id) => (fight.app.debugFocusFearDeltas.get(id) ?? 0) > 0) : []);
       const shown = (ids: Id[]) => ids.filter((id) => !fearing.has(id));
       expect(count(frame, FOCUS_GLYPH.shield)).toBe(shown(focus?.attackedIds ?? []).length);
-      expect(count(frame, FOCUS_GLYPH.debuff)).toBe(new Set(shown([...(focus?.debuffedIds ?? []), ...(focus?.buffLostIds ?? [])])).size);
+      if (frame.includes(FOCUS_GLYPH.debuff)) sawDebuff = true;
+      const aimed = (focus?.debuffedIds ?? []).filter((id) => !focus!.attackedIds.includes(id));
+      expect(count(frame, FOCUS_GLYPH.debuff)).toBe(new Set(shown([...aimed, ...(focus?.debuffLandedIds ?? []), ...(focus?.buffLostIds ?? [])])).size);
       for (const id of fearing) expect(frame).toContain(`${FOCUS_GLYPH.fear} +${fight.app.debugFocusFearDeltas.get(id)}`);
       fight.app.tickReveal();
       await fight.renderOnce();
     }
     expect(guard).toBeLessThan(400);
+    expect(sawDebuff).toBe(true);
   }, 30000);
 
   test("units that lose a buff wear the debuff glyph in the frame that logs it", async () => {
@@ -122,26 +139,27 @@ describe("battlefield and log stay in step", () => {
   }, 30000);
 
   test("at least one session shows a shield, and the frame with it also shows that session's log line", async () => {
-    const fight = await openFight();
+    const fight = await openFight({ duel: true });
     await playRound(fight);
-    let sawShield = false;
-    let guard = 0;
-    while (fight.app.debugRevealActive && guard++ < 400) {
+    for (let i = 0; fight.app.debugRevealActive && i < 400; i++) {
       const focus = fight.app.debugFocus;
       if (focus && focus.attackedIds.length > 0) {
-        sawShield = true;
         const newest = fight.app.debugRoomLog.at(-1)!;
         expect(newest.session?.id).toBe(focus.id);
-        expect(fight.captureCharFrame()).toContain(newest.text.slice(0, 20));
+        await fight.renderOnce();
+        const frame = fight.captureCharFrame();
+        expect(frame).toContain(FOCUS_GLYPH.shield);
+        expect(frame).toContain(newest.text.slice(0, 20));
+        return;
       }
       fight.app.tickReveal();
-      await fight.renderOnce();
     }
-    expect(sawShield).toBe(true);
+    throw new Error("No attack session was revealed");
   }, 30000);
 
   test("a session changes HP only at its impact, and then shows each attacked unit's drop next to its icon", async () => {
-    const fight = await openFight({ goblinAttack: 40 });
+    // Low enough that no one dies: an overkill blow shows its full amount, not the HP it took.
+    const fight = await openFight({ duel: true, goblinAttack: 30 });
     await playRound(fight);
     let held = fight.app.debugDisplaySnapshot;
     let lastFocus = fight.app.debugFocus;
@@ -157,7 +175,7 @@ describe("battlefield and log stay in step", () => {
       const frame = fight.captureCharFrame();
       if (focus && fight.app.debugRevealHolding) {
         expect(fight.app.debugDisplaySnapshot).toBe(held);
-        expect(frame).not.toMatch(/⛨ -\d/);
+        expect(frame).not.toMatch(/⛨▼? -\d/);
       } else if (focus) {
         for (const id of focus.attackedIds) {
           const fearGain = fight.app.debugFocusFearDeltas.get(id) ?? 0;
@@ -169,7 +187,7 @@ describe("battlefield and log stay in step", () => {
           const delta = fight.app.debugFocusDeltas.get(id);
           if (delta !== undefined && delta < 0) {
             impacts++;
-            expect(frame).toContain(`${FOCUS_GLYPH.shield} -${-delta}`);
+            expect(frame).toContain(`${FOCUS_GLYPH.shield}${focus.debuffLandedIds.includes(id) ? FOCUS_GLYPH.debuff : ""} -${-delta}`);
           }
         }
       }
@@ -415,13 +433,11 @@ describe("battlefield and log stay in step", () => {
   }, 30000);
 
   test("when the last session's hold ends the round is over for the screen too", async () => {
-    const fight = await openFight();
+    const fight = await openFight({ duel: true });
     await playRound(fight);
-    let guard = 0;
-    while (fight.app.debugRevealActive && guard++ < 400) {
-      fight.app.tickReveal();
-      await fight.renderOnce();
-    }
+    for (let i = 0; fight.app.debugRevealActive && i < 400; i++) fight.app.tickReveal();
+    expect(fight.app.debugRevealActive).toBe(false);
+    await fight.renderOnce();
     expect(fight.app.debugFocus).toBeNull();
     expect(fight.captureCharFrame()).not.toContain("Revealing");
   }, 30000);
@@ -646,13 +662,29 @@ describe("run log screen", () => {
     expect(fight.app.debugRunLog.length).toBe(before);
   }, 30000);
 
-  test("keeps the latest 500 entries of the run, across rooms", async () => {
-    const fight = await openFight();
-    for (let i = 0; i < 600; i++) fight.app.pushToast(`entry ${i}`);
-    fight.app.tickReveal(); // the first tick renders, which queues the toasts
-    for (let i = 0; i < 1000 && fight.app.debugRevealActive; i++) fight.app.tickReveal();
-    expect(fight.app.debugRunLog).toHaveLength(500);
-    expect(fight.app.debugRunLog.at(-1)!.text).toBe("entry 599");
-    expect(fight.app.debugRunLog[0]!.text).toBe("entry 100");
+  test("keeps the latest 500 entries in order after skipping a reveal", async () => {
+    const { app, mockInput, renderOnce } = await openFight();
+    const entries = Array.from({ length: 600 }, (_, i) => `entry ${i}`);
+    for (const text of entries) app.pushToast(text);
+    app.tickReveal();
+    expect(app.debugRevealActive).toBe(true);
+    mockInput.pressKey("1");
+    await renderOnce();
+    expect(app.debugRevealActive).toBe(false);
+    expect(app.debugRunLog.map((entry) => entry.text)).toEqual(entries.slice(-500));
   }, 30000);
+
+  test("preserves run history across rooms while clearing the room log", async () => {
+    const { app, game } = await openFight();
+    game.state.combat = null;
+    app.pushToast("first room");
+    expect(app.debugRoomLog.at(-1)?.text).toBe("first room");
+    const next = game.connectedRoomChoices()[0]!;
+    next.cleared = true;
+    game.move(next.id);
+    expect(game.state.currentRoomId).toBe(next.id);
+    app.pushToast("second room");
+    expect(app.debugRoomLog.map((entry) => entry.text)).toEqual(["second room"]);
+    expect(app.debugRunLog.slice(-2).map((entry) => entry.text)).toEqual(["first room", "second room"]);
+  });
 });
