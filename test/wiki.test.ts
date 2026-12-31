@@ -326,3 +326,62 @@ test("the ability guide's numbers come from the config", () => {
     Object.assign(cfg, before);
   }
 });
+
+test("all public records expose searchable summaries without revealing spoilers", () => {
+  const files = catalog(CLASSES);
+  for (const route of ["items", "artifacts", "statuses", "abilities", "events", "monster-skills", "forms", "summons", "personalities", "temples", "races", "monsters"]) {
+    const page = files.get("database/" + route + ".md")!;
+    expect(page).toContain("<Catalog ");
+    for (const [, id] of visible(page).matchAll(/\{#entry-([^}]+)\}/g)) {
+      expect(page).toContain("<template #row-" + id + ">");
+    }
+  }
+  const index = files.get("database/statuses.md")!.split("<template")[0]!;
+  expect(index).toContain("Non-stacking");
+  expect(index).not.toContain(MONSTER_ARCHETYPES.find(m => m.finalBoss)!.name);
+});
+
+test("global search links resolve and hide boss tiers, endings and event outcomes", () => {
+  const index: import("../tools/wiki/catalog").SearchEntry[] = [];
+  const files = catalog(CLASSES, index);
+  expect(index.some(row => row.category === "Heroes")).toBe(true);
+  expect(index.some(row => row.category === "Skills")).toBe(true);
+  for (const row of index) {
+    const [path, hash] = row.url.split("#");
+    const body = files.get(path!.slice(1).replace(/\.html$/, ".md"));
+    expect(body).toBeDefined();
+    if (hash) expect(body!.includes("{#" + hash + "}")).toBe(true);
+    expect(row.url).not.toEndWith("#boss");
+    expect(row.url).not.toInclude("/lore.html");
+    expect(row.keywords).not.toContain("Guaranteed rewards");
+    expect(row.keywords).not.toContain(finalBoss.name);
+  }
+  expect(index.some(row => row.category === "Monsters" && row.url.endsWith("#elite"))).toBe(true);
+  expect(files.get("database/monsters.md")).toContain('"spoiler":true');
+});
+
+test("comparison is opt-in for party, equipment and action choices", () => {
+  const files = catalog(CLASSES);
+  const comparable = [...files].filter(([path, body]) =>
+    path.endsWith(".md") && body.includes("<Catalog can-compare ")).map(([path]) => path).sort();
+  expect(comparable).toEqual([
+    "database/abilities.md", "database/artifacts.md", "database/forms.md",
+    "database/items.md", "index.md", "skills.md",
+  ]);
+});
+
+test("search prioritizes exact names, prefixes, names, effects and body in that order", async () => {
+  const { rankSearch } = await import("../wiki/.vitepress/theme/search");
+  const names = ["Shield", "Ward", "High Guard", "Guardian", "Guard"];
+  const rows = names.map(name => ({ name, summary: name === "Ward" ? "Guard an ally" : "", keywords: "guard", url: name, category: "Skills" }));
+  expect(rankSearch(rows, "  GUARD ").map(r => r.name)).toEqual([...names].reverse());
+  expect(rankSearch(rows, "guard ally").map(r => r.name)).toEqual(["Ward"]);
+});
+
+test("comparison attributes come from game data", () => {
+  const files = catalog(CLASSES);
+  for (const h of CLASSES) expect(files.get("index.md")!.includes(`"HP":${h.baseMaxHp},"MP":${h.baseMaxMp}`)).toBe(true);
+  for (const name of ["abilities", "artifacts", "forms", "items"]) {
+    expect(files.get("database/" + name + ".md")!.includes('"attributes":')).toBe(true);
+  }
+});

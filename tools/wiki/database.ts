@@ -1,20 +1,23 @@
-import { ABILITIES } from "../../src/data/abilities";
+import { listing, searchable, type SearchEntry, type RecordRow } from "./catalog";
+import { RACES } from "../../src/data/monsterRaces";
+import { isHelpfulStatusEffect } from "../../src/engine/statusRoles";
+import { ABILITIES, getAbility, getAbilityAtLevel, MAX_ABILITY_LEVEL, formatAbilityEffect } from "../../src/data/abilities";
 import { ARTIFACTS, formatArtifactEffect, getArtifact, getArtifactAtGrade } from "../../src/data/artifacts";
 import { ITEMS, formatItemEffect, getItem } from "../../src/data/items";
 import { getBarterEntry } from "../../src/data/barter";
 import { describeBarterBuff } from "../../src/ui/screens/runner";
 import { EVENTS, plainEventText } from "../../src/data/events";
 import { FORMS, formatFormMechanics } from "../../src/data/forms";
-import { MONSTER_SKILLS, getArchetype } from "../../src/data/monsters";
+import { getMonsterSkill, MONSTER_SKILLS, getArchetype } from "../../src/data/monsters";
 import { PERSONALITIES } from "../../src/data/personalities";
 import { RELIGIONS } from "../../src/data/religions";
 import { getSummonArchetype, SUMMON_ARCHETYPES, SUMMON_CASTS, SUMMON_SKILLS } from "../../src/data/summons";
-import { STATUS_EFFECTS, getStatusEffect, statusDisplayName, formatStatusEffectMechanics } from "../../src/data/statusEffects";
+import { STATUS_EFFECTS, statusFamilyOf, getStatusEffect, statusDisplayName, formatStatusEffectMechanics } from "../../src/data/statusEffects";
 import { spriteForEvent, spriteForForm, spriteForSummon, spriteForTemple } from "../../src/ui/sprites";
 import type { CharacterClass, SkillEffect } from "../../src/types";
 import { burst, formula } from "../docs-sync/generators/minions";
 import { abilityEntries, abilityStatuses } from "./abilities";
-import { bossOnly, bestiary, monsterLink, skillText } from "./bestiary";
+import { bossOnly, bestiary, monsterRows, monsterLink, skillText } from "./bestiary";
 import { entry, heading, join, label, literal, spoiler, spriteSvg } from "./format";
 import { guides } from "./guides";
 import { effectLinks, statusIds } from "./links";
@@ -101,7 +104,7 @@ function statuses(heroes: CharacterClass[]) {
   };
 }
 
-export function database(files: Map<string, string>, heroes: CharacterClass[]) {
+export function database(files: Map<string, string>, heroes: CharacterClass[], index: SearchEntry[]) {
   function image(id: string, sprite: Parameters<typeof spriteSvg>[0] | null) {
     if (!sprite) return "";
     files.set("database/" + id + ".svg", spriteSvg(sprite));
@@ -123,6 +126,11 @@ export function database(files: Map<string, string>, heroes: CharacterClass[]) {
     guardPair: "Fight two elites for a chest of Stardust, or leave.",
     scripted: "Decide whether to pay the toll before entering the dungeon.",
   };
+  function outcome(e: typeof EVENTS[number]) {
+    const rewards = [e.guaranteedArtifactId && entry("artifacts", getArtifact(e.guaranteedArtifactId)),
+      ...e.guaranteedItems?.map(i => entry("items", getItem(i.itemId)) + " ×" + i.count) ?? []].filter(Boolean);
+    return join([choices[e.kind], rewards.length ? "Guaranteed rewards · " + rewards.join(" · ") : ""]);
+  }
   const effects = statuses(heroes);
   const guidePages = guides();
   const pages: Record<string, string[]> = {
@@ -146,7 +154,9 @@ export function database(files: Map<string, string>, heroes: CharacterClass[]) {
     personalities: PERSONALITIES.map(p => heading({ id: p.id, name: label(p.id) }) + join(["The darker voice appears in the journal when " + (p.badWhen.match === "all" ? "all" : "any") + " of these conditions hold.",
       p.badWhen.when.map(c => "- " + label(c.kind) + ("value" in c ? " " + c.value : "fraction" in c ? " " + Math.round(c.fraction * 100) + "%" : "")).join("\n"),
       heroLinks(h => h.personalityId === p.id)])),
-    forms: FORMS.map(f => heading(f) + join([!!f.spriteId && image("form-" + f.spriteId, spriteForForm(f.spriteId)), literal(f.description), literal(formatFormMechanics(f))])),
+    forms: FORMS.map(f => heading(f) + join([!!f.spriteId && image("form-" + f.spriteId, spriteForForm(f.spriteId)), literal(f.description), literal(formatFormMechanics(f)),
+      ...heroes.flatMap(h => h.skills.filter(s => s.effects?.some(e => e.formId === f.id || e.formChoices?.some(c => c.formId === f.id)))
+        .map(s => `[${literal(h.name)} / ${literal(s.name)}](../heroes/${h.id}.md#skill-${s.id})`))])),
     summons: [...SUMMON_ARCHETYPES.map(a => heading(a) + join([
       image("summon-" + a.id, spriteForSummon(a.id)), `Speed ${a.speed} · ${label(a.attackRange)}`,
       a.basicAttackOnHit && `Basic attack · ${a.basicAttackOnHit.chance * 100}% base chance of ${statusLink(a.basicAttackOnHit.statusEffectId)} for ${a.basicAttackOnHit.durationTurns} turns`,
@@ -165,31 +175,111 @@ export function database(files: Map<string, string>, heroes: CharacterClass[]) {
       literal(r.templeDescription), "Boon · " + (r.boon.emphasis ? label(r.boon.emphasis) : "Balanced") + (r.boon.recoversHpMp ? ` · Restores ${BALANCE.temple.boon.recoveryPerRoom * 100}% HP and MP per room, ${BALANCE.temple.boon.matchingRecoveryPerRoom * 100}% for followers` : ""),
       heroLinks(h => h.religionId === r.id)]))],
     events: EVENTS.map(e => {
-      const rewards = [e.guaranteedArtifactId && entry("artifacts", getArtifact(e.guaranteedArtifactId)),
-        ...e.guaranteedItems?.map(i => entry("items", getItem(i.itemId)) + " ×" + i.count) ?? []].filter(Boolean);
       return heading(e) + join([image("event-" + e.id, spriteForEvent(e.id)),
         [label(e.tier), label(e.kind), e.minFloorDepth && "From floor " + e.minFloorDepth].filter(Boolean).join(" · "),
         literal(plainEventText(e.description.replaceAll("{{class}}", "a former companion’s"))),
-        spoiler(join([choices[e.kind], rewards.length ? "Guaranteed rewards · " + rewards.join(" · ") : ""]))]);
+        spoiler(outcome(e))]);
     }),
   };
-  const catalogs: Record<string, { id: string; name: string; group?: string }[]> = {
-    abilities: ABILITIES.map(a => ({ id: a.id, name: a.name, group: label(a.rarity) })),
-    items: ITEMS.map(i => ({ id: i.id, name: i.name, group: label(i.tier) })),
-    artifacts: ARTIFACTS.map(a => ({ id: a.id, name: a.name, group: label(a.rarity) })),
-    statuses: effects.publicStatuses.map(s => ({ id: s.id, name: statusDisplayName(s), group: s.stackable ? "Stackable" : "Non-stacking" })),
-    "monster-skills": MONSTER_SKILLS.filter(s => !bossOnly(s.id)).map(s => ({ id: s.id, name: s.name, group: label(s.target) })),
-    events: EVENTS.map(e => ({ id: e.id, name: e.name, group: label(e.tier) })),
+  const facets: Record<string, string[]> = {
+    items: ["Tier", "Type"], artifacts: ["Rarity", "Curse", "Forging"], statuses: ["Effect", "Stacking"],
+    abilities: ["Rarity"], events: ["Tier", "Encounter"], "monster-skills": ["Target"],
+    summons: ["Type"], races: ["Type"], temples: ["Boon"],
   };
+  function metadata(key: string, id: string): Partial<RecordRow> {
+    switch (key) {
+      case "items": {
+        const item = getItem(id);
+        const price = buybackPrice(item);
+        const type = item.archetypeIds?.length ? "Trophy" : item.campKit ? "Camp" : "Consumable";
+        return { tags: [label(item.tier), type],
+          attributes: { Tier: label(item.tier), Type: type, Effect: formatItemEffect(item),
+            Resale: price === null ? "Not accepted" : price + " coins" },
+          summary: [formatItemEffect(item), price === null ? "No resale" : `Runner pays ${price} coins`].join(" / ") };
+      }
+      case "artifacts": {
+        const a = getArtifact(id);
+        return { attributes: { Rarity: label(a.rarity), Curse: a.isCursed ? "Cursed" : "Uncursed", Effect: formatArtifactEffect(a),
+          Forged: a.upgradeProfile ? formatArtifactEffect(getArtifactAtGrade(id, 1)) : "Cannot forge" },
+          tags: [label(a.rarity), a.isCursed ? "Cursed" : "Uncursed", a.upgradeProfile ? "Forgeable" : "Cannot forge"], summary: formatArtifactEffect(a) };
+      }
+      case "abilities": {
+        const a = getAbility(id);
+        const levels = Object.fromEntries(Array.from({ length: MAX_ABILITY_LEVEL + 1 }, (_, level) =>
+          ["+" + level, formatAbilityEffect(getAbilityAtLevel(id, level))]));
+        return { tags: [label(a.rarity)], summary: formatAbilityEffect(a),
+          attributes: { Rarity: label(a.rarity), Suits: heroes.filter(h => h.recommendedAbilityIds.includes(id)).map(h => h.name).join(", ") || "—", ...levels } };
+      }
+      case "statuses": {
+        const s = getStatusEffect(id);
+        return { tags: [isHelpfulStatusEffect(s) ? "Buff" : "Debuff", s.stackable ? "Stackable" : "Non-stacking"],
+          family: statusFamilyOf(s), summary: formatStatusEffectMechanics(s) || s.description };
+      }
+      case "monster-skills": return { tags: [label(getMonsterSkill(id).target)] };
+      case "forms": {
+        const form = FORMS.find(f => f.id === id)!;
+        const stats = Object.fromEntries(Object.entries(form.statPercent).map(([name, value]) => [label(name), value + "%"]));
+        const sources = heroes.flatMap(h => h.skills.filter(s => [s.effects, ...s.ranks?.map(r => r.effects) ?? []]
+          .some(effects => effects?.some(e => e.formId === id || e.formChoices?.some(c => c.formId === id))))
+          .map(s => h.name + " / " + s.name));
+        return { summary: formatFormMechanics(form), attributes: { Source: sources.join(", ") || "—",
+          Range: form.attackRange ?? "Unchanged", ...stats, Effect: formatFormMechanics(form) } };
+      }
+      case "events": {
+        const e = EVENTS.find(e => e.id === id)!;
+        return { tags: [label(e.tier), label(e.kind)], summary: plainEventText(e.description.replaceAll("{{class}}", "a former companion’s")) };
+      }
+      case "summons": return { tags: [SUMMON_ARCHETYPES.some(a => a.id === id) ? "Summon" : "Skill"] };
+      case "races": return { tags: [RACES.some(r => r.id === id) ? "Race" : "Trait"] };
+      case "temples": return { tags: [label(RELIGIONS.find(r => r.id === id)!.boon.emphasis ?? "balanced")] };
+      default: return {};
+    }
+  }
+
   for (const { items } of sections) for (const { text, link } of items) {
     const key = link.split("/").pop()!;
     const path = link.slice(1) + ".md";
     if (files.has(path)) throw new Error("Duplicate wiki route " + path);
-    const hidden = ["lore"].includes(key);
-    const meta = hidden ? "---\nsearch: false\n---\n\n" : key === "abilities" ? "---\noutline: [2, 3]\n---\n\n" : "";
-    const rows = catalogs[key];
-    const lookup = rows ? `<Catalog :entries='${JSON.stringify(rows).replaceAll("&", "&amp;").replaceAll("'", "&#39;").replaceAll("<", "&lt;")}' />` : "";
-    files.set(path, meta + join(["# " + text, ...(key === "abilities" ? [...guidePages.abilities, "## Find an ability"] : []), lookup, ...pages[key]!]) + "\n");
+    const route = link + ".html";
+    const parts = pages[key]!;
+    const intro: string[] = [];
+    const extra: string[] = [];
+    const rows: RecordRow[] = [];
+    let group = "";
+    for (const part of parts) {
+      const match = part.match(/^#{2,3} (.+) \{#entry-([\w-]+)\}/);
+      if (match) {
+        const id = match[2]!;
+        const name = searchable(match[1]!);
+        const excerpt = searchable(part.slice(match[0].length));
+        const summary = excerpt.length > 170 ? excerpt.slice(0, 170).replace(/\s+\S*$/, "") + "…" : excerpt;
+        rows.push({ id, name, summary, ...metadata(key, id), body: join([group, part]) });
+        group = "";
+      } else if (key === "abilities") group = part;
+      else (rows.length ? extra : intro).push(part);
+    }
+    if (key === "monsters") {
+      extra.push(...intro.splice(0));
+      intro.push("[Boss encounters](#boss)");
+      rows.push(...monsterRows());
+      facets[key] = ["Tier", "Race", "Range"];
+    }
+    if (!rows.length) {
+      const links: string[] = [];
+      const body = join(intro).replace(/^## ([^\n{]+?)(?: \{#([\w-]+)\})?$/gm, (_, title, anchor) => {
+        const id = anchor ?? title.toLowerCase().replaceAll(" ", "-");
+        links.push(`[${title}](#${id})`);
+        return `## ${title} {#${id}}`;
+      });
+      intro.splice(0, intro.length, links.join(" / "), body);
+    }
+    if (key !== "lore") index.push({ name: text, category: "Pages", url: route, summary: text, keywords: searchable(join([...intro, ...(key === "abilities" ? guidePages.abilities : [])])) });
+    const meta = key === "lore" ? "---\nsearch: false\n---\n\n" : rows.length ? "---\naside: false\n---\n\n" : "";
+    const rules = key === "abilities" ? [":::: details How abilities work", ...guidePages.abilities, "::::", "## Find an ability"] : [];
+    if (key === "artifacts") intro.splice(0, intro.length, join(["::: details Forging at the Ashen Forge", ...intro, ":::"]));
+    if (key === "items") intro.push("[Barter and prices](./economy.md)");
+    const reference = rows.length ? listing(index, key === "monsters" ? "Monsters" : text, route, rows, facets[key]) : "";
+    files.set(path, meta + join(["# " + text, ...rules, ...intro, reference, ...extra]) + "\n");
   }
   validate(files);
 }

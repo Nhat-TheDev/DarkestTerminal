@@ -1368,9 +1368,15 @@ src/
   ui/combatReveal.ts    # CombatReveal: replays a fight's new log lines beat by beat, with the HP, statuses and party stats each beat shows
   ui/screens/           # 1 module per screen (room, combat, artifacts, artifactDecision, camp, events, rewards, inventory, save, log, gameover, campReflection, temple, choiceNarration, runner, characterInfo, context, ending, floorMilestone, founderDialogue, memory, memoryFull, restStop (the stop and the Artifact exchange), abilityStore (merge, let go and change abilities), floorMapView, monsterInfo, gatekeeper, journal) — handleKey/renderMain/renderFooter; registry.ts maps each UiState kind to its screen
   main.ts              # actual entry point (createCliRenderer → mainMenu → partySelect/saveSelect → App)
+wiki/.vitepress/theme/
+  Catalog.vue          # Filter, sort, compare and restore listings from the URL.
+  Compare.vue          # Compare game attributes across selected entries in a dialog.
+  search.ts            # Rank public results by name, effect and body text.
+  WikiSearch.vue       # Search public records from the generated lookup index and remember recent selections locally.
 tools/
   game-editor/          # dev tool: sprites, backdrops, stat/balance rebalancing, damage/skill preview, and CRUD for monsters/artifacts/items/status effects/monster skills (bun run game-editor)
   wiki/                 # Generates the player wiki, reference links and sprites for VitePress from game data.
+                        # catalog.ts: searchable records, public text and Markdown slots for each listing
                         # abilities.ts: the wiki entry of each ability, with the numbers of every level, its guards, classes and statuses
   docs-sync/            # dev tool (bun run docs:sync): keeps the docs in step with data/*.json — pairs (checked against data/balance-config.json), generated blocks, the reference check and the --coverage check
   dev-save-dump/        # dev tool (bun run dump-save, dev mode only): server.ts + index.html write a devDump save at any level/floor/room (the Room list takes `temple`, which rolls the floor with the temple chance raised to certain)/Faith/event; applyDump.ts (also used by random-play to start runs mid-dungeon)
