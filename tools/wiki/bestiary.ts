@@ -1,3 +1,4 @@
+import type { RecordRow } from "./catalog";
 import { ABILITIES, deeperRares } from "../../src/data/abilities";
 import { MONSTER_ARCHETYPES, MONSTER_SKILLS, getArchetype, getMonsterSkill, spawnMonster, getBossTelegraph } from "../../src/data/monsters";
 import { getRace, getSubRace, getTrait, RACES, TRAITS, resolveRaceProfile } from "../../src/data/monsterRaces";
@@ -107,7 +108,7 @@ function monsterPage(m: MonsterArchetype, files: Map<string, string>): string {
         tell && `Telegraph · ${skill(tell.skillId)} · Starting meter ${bar.startingMeter ?? 0}/${tell.meterLength}`]);
     }) : [];
     const actions = ["Basic attack", ...Array.from(tierSkills(m, tier), skill)];
-    const body = join([actions.join(" · "), `![${label(tier)}](./${asset})`, series, table(["Floor", ...labels], samples), ...phases ?? [], ...bars]);
+    const body = join([actions.join(" · "), `![${label(tier)}](./${asset})`, series, series ? `<details><summary>Compare floors</summary>\n\n${table(["Floor", ...labels], samples)}\n\n</details>` : table(["Floor", ...labels], samples), ...phases ?? [], ...bars]);
     return `## ${label(tier)} {#${tier}}\n\n` + (tier === "boss" && !m.finalBoss ? spoiler(body) : body);
   });
   const body = join([literal(m.description), [entry("races", getRace(m.race)), m.subRace && literal(getSubRace(m.race, m.subRace).name),
@@ -133,11 +134,8 @@ export function bestiary(files: Map<string, string>) {
     return heading(s) + join([skillText(s), "Used by · " + owners.join(" · ")]);
   }
   return {
-    monsters: (["normal", "elite", "boss"] as const).map(tier => {
-      const list = MONSTER_ARCHETYPES.filter(m => m.roles.includes(tier)).map(m =>
-        `- ${monsterLink(m, m.finalBoss ? "" : "#" + tier)}`).join("\n");
-      return "## " + label(tier) + "\n\n" + (tier === "boss" ? spoiler(list) : list);
-    }),
+    monsters: ["## Boss {#boss}", spoiler(MONSTER_ARCHETYPES.filter(m => m.roles.includes("boss")).map(m =>
+      `- ${monsterLink(m, m.finalBoss ? "" : "#boss")}`).join("\n"))],
     races: [...RACES.map(r => heading(r) + users(m => m.race === r.id)),
       ...TRAITS.map(t => heading(t) + join([Object.entries(t.profile.statBuff ?? {}).map(([k,v]) => label(k) + " " + v).join(" · "),
         t.profile.resistPercent && "Resists · " + profile(t.profile.resistPercent), users(m => !!m.traitIds?.includes(t.id))]))],
@@ -147,4 +145,22 @@ export function bestiary(files: Map<string, string>) {
       spoiler(join(MONSTER_SKILLS.filter(s => bossOnly(s.id)).map(s => "#" + skillPage(s)))),
     ],
   };
+}
+
+export function monsterRows(): RecordRow[] {
+  const rows: RecordRow[] = [];
+  for (const m of MONSTER_ARCHETYPES) for (const tier of m.roles) {
+    if (m.finalBoss) continue;
+    const tags = [label(tier), getRace(m.race).name, label(m.attackRange)];
+    let floor = Math.max(m.minFloor ?? 1, 1);
+    if (tier === "boss") floor = Math.ceil(floor / BOSS_FLOOR_INTERVAL) * BOSS_FLOOR_INTERVAL;
+    if (tier === "elite" && floor % BOSS_FLOOR_INTERVAL === 0) floor++;
+    const stats = spawnMonster(m.id, floor, { tier });
+    const summary = `Floor ${floor} / HP ${stats.maxHp} / Attack ${stats.attack} / Defense ${stats.defense} / Speed ${stats.speed}. ${m.description}`;
+    const skills = Array.from(tierSkills(m, tier), id => getMonsterSkill(id).name).join(", ");
+    rows.push({ id: m.id + "-" + tier, name: m.name, tags, summary, spoiler: tier === "boss", url: `/database/${m.id}.html#${tier}`,
+      body: join([`![${literal(m.name)}](./monster-${m.id}-${tier}.svg)`, monsterLink(m, "#" + tier),
+        skills && literal(skills)]) });
+  }
+  return rows;
 }
