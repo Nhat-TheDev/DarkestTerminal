@@ -30,8 +30,8 @@ export function entry(route: string, record: Entry): string {
   return `[${literal(record.name)}](./${route}.md#entry-${record.id})`;
 }
 
-export function heading(record: Entry): string {
-  return `## ${literal(record.name)} {#entry-${record.id}}\n\n`;
+export function heading(record: Entry, level: 2 | 3 = 2): string {
+  return `${"#".repeat(level)} ${literal(record.name)} {#entry-${record.id}}\n\n`;
 }
 
 export function join(parts: (string | false | undefined)[]): string {

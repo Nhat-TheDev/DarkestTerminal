@@ -14,6 +14,7 @@ import { spawnEventGuardianMonsters } from "../src/data/floor";
 import { spawnMonster } from "../src/data/monsters";
 import { Game } from "../src/engine/game";
 import { armEventExit, pickReflectionPrompt } from "../src/engine/events/shared";
+import { eventUiState } from "../src/ui/state";
 import { artifactFixtureId, artifactFixtures, makeCtx, pinData } from "./helpers";
 import { BALANCE } from "../src/data/balanceConfig";
 import { getItem } from "../src/data/items";
@@ -1744,6 +1745,12 @@ describe("choice narration resolution", () => {
     expect(narration.result.hpChanges).toEqual([{ characterId: actor.id, name: actor.name, before: hp, after: actor.hp }]);
     expect(narration.result.offeredArtifacts?.[0]?.name).toBe(getArtifact(game.state.pendingArtifactDecision!.artifact.artifactId).name);
     expect(narration.text).toContain(actor.name);
+  });
+});
+
+describe("event screens", () => {
+  test("every event a room can roll has its own", () => {
+    for (const event of EVENTS.filter((e) => e.kind !== "scripted")) expect(eventUiState(event.id).kind, event.id).not.toBe("room");
   });
 });
 

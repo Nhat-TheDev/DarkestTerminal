@@ -1,6 +1,5 @@
 import type { KeyEvent } from "@opentui/core";
 import type { Game } from "../../engine/game";
-import { getAbility } from "../../data/abilities";
 import { t } from "../../data/strings";
 import type { ScreenContext } from "./context";
 
@@ -18,17 +17,6 @@ export function renderMain(game: Game): string {
   const lines = [base];
   const dropped = game.state.gameOver === "defeat" ? game.droppedJournal() : null;
   if (dropped?.hands.some((h) => h.run === game.runNumber)) lines.push("", t("ui.journalStaysOnFloor", { depth: dropped.depth }));
-  const results = game.state.abilityDeathResults ?? [];
-  if (results.length > 0) lines.push("", t("ui.abilityResultsTitle"));
-  for (const result of results) {
-    const character = game.state.party.find((c) => c.id === result.characterId);
-    const ability = getAbility(result.lostAbilityId);
-    lines.push(
-      result.outcome === "reclaimed"
-        ? t("ui.abilityResultReclaimed", { character: character?.name ?? "", ability: ability.name })
-        : t("ui.abilityResultLost", { character: character?.name ?? "", ability: ability.name })
-    );
-  }
   lines.push("", t("ui.gameOverNewRunOption"), t("ui.gameOverMenuOption"));
   return lines.join("\n");
 }

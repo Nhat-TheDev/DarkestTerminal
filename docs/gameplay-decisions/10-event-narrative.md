@@ -16,8 +16,8 @@ craft review (cringe/slop/craft) and a compliance check against `12-world-bible.
 
 ## Part A — The relationship graph
 
-19 events, all in `data/events.json`. `the-wanderer`, `the-one-who-stayed`, and `the-gatekeeper`
-are not part of this graph; each has its own section below.
+19 events, all in `data/events.json`. `the-wanderer`, `the-one-who-stayed`, `the-gatekeeper` and
+`two-at-the-chest` are not part of this graph; each is described below.
 
 ### A.1 — What each event teaches the player
 
@@ -542,6 +542,19 @@ before reaching for another Covenant-adjacent scene.
 **`waiting-supplies`** — Thread 3 & 4, common tier. Base text and `merchant`-sourced variant are in
 B.1, entry 11. `guaranteedArtifactId: "travelers-ration"`.
 
+**`two-at-the-chest`** ("Two at the Chest") — outside the threads, rare tier. Two elites and a chest of
+Stardust; the mechanics are in `08-events.md` §8.25a.
+
+> "The room is cold enough to show your breath, and the floor has been swept clean to the walls. Grey dust glitters in the seams of a low iron chest. On either side of it two shapes stand facing each other, close enough to touch. Neither has looked at the door."
+
+```
+fight: "The party steps in together. Both heads turn at the same moment."
+leave: "You pull the door to. Through the gap, the two shapes have not moved."
+```
+
+It has no reflection and no description variant. It outlives the founder: it stays in the roll pool after
+his defeat (Part F.5).
+
 **`the-gatekeeper`** — the scene that opens every run, outside the dungeon (`08-events.md` §8.7). The
 party are fortune-seekers who came down for treasure that would change their lives. The man at the
 gate is neither priest nor guide: he keeps it, watches parties go in, and never says how many come
@@ -737,9 +750,9 @@ No combat, no cost — matches the established "just talk, no transaction" shape
 
 **The persistence layer**, `src/engine/profile.ts`: a small `slotN.profile.json` per save slot,
 living beside that slot's run file, but never importing `save.ts`/`game.ts` (they import it).
-Holds `{ version, unlockedAbilityIds, retiredCharacters: { classId }[], shownRetiredCharacterEvent:
-boolean, runCount, memoryUnlocked, memoryIntroShown }` — `version` and `unlockedAbilityIds` come from `AbilityProfile`
-(`src/types/items.ts`), the ability unlocks that share the file. A retired character belongs to the slot
+Holds `{ version, memory, retiredCharacters: { classId }[], shownRetiredCharacterEvent:
+boolean, runCount, memoryIntroShown }` — `memory` is the slot's ability Memory
+(`AbilityMemory`, `src/types/items.ts`), which shares the file. A retired character belongs to the slot
 it retired in: only a later run in that same slot can meet them. `addRetiredCharacter()` is called the moment Ending 1 is
 chosen (`Game.pickEndingChoice`); a fresh `Game` reads the profile once at construction and, if a
 retired character exists and the payoff hasn't already been shown in any previous run, pre-fills
@@ -966,8 +979,8 @@ defeat bulk-inserts all 11 ids into `GameState.firedOnceEventIds` in 1 pass, and
 same check it applies to spent `onceLifetime` events. Staying in the pool, unaffected: `open-chest`,
 `collapsed-floor`, `old-count`, `doubled-back`, `the-delay`,
 `waiting-supplies`, `vigil-candle` (mundane/pure-dream-logic, no institutional tie), `gambling-den`
-(the Stranger, explicitly not Covenant, §12.8), `the-wanderer` (Part E), and Ending 1's
-retired-character event (§F.2).
+(the Stranger, explicitly not Covenant, §12.8), `the-wanderer` (Part E), `two-at-the-chest`, and
+Ending 1's retired-character event (§F.2).
 
 ### F.5a The journal's Last page
 

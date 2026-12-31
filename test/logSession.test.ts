@@ -13,9 +13,11 @@ import { noteAffected, noteBasicAttack, noteMiss, noteResisted, noteSkillTarget,
 import { expireStatusEffect, statusRole, type Actor } from "../src/engine/resolver";
 import { recomputeCharacterStats } from "../src/engine/party";
 import type { Character, CombatantRef, CombatState, SkillDefinition, SkillEffect, Summon } from "../src/types";
-import { artifactFixtures, makeCtx, NEUTRAL_FAITH, pinCombatBalance, spawnInto, pinData } from "./helpers";
+import { artifactFixtures, makeCtx, NEUTRAL_FAITH, pinCombatBalance, spawnInto, pinData, withAbility, pinAbility, AUTO_STRIKE } from "./helpers";
 import { BALANCE } from "../src/data/balanceConfig";
 import { getRace } from "../src/data/monsterRaces";
+
+pinAbility("lodestone", AUTO_STRIKE);
 
 pinData(
   [BALANCE.combat, { resistance: { maxPercent: 100 } }],
@@ -324,7 +326,7 @@ describe("applySkillEffects notes its targets", () => {
     const bite = skill({ target: "singleEnemy", effects: [{ kind: "damage", amount: 5 }] });
     runInSession(combat, goblin.id, () => applySkillEffects(bite, goblin, [knight], combat, ctx, combat.log));
     expect(knight.hp).toBeLessThan(knight.maxHp);
-    expect(knight.survival.fear).toBe(resistedFearGain(knight, BALANCE.survival.fearPerHitTaken, NEUTRAL_FAITH));
+    expect(knight.survival.fear).toBe(resistedFearGain(knight, BALANCE.survival.fearPerHitTaken, NEUTRAL_FAITH, ctx.party));
     expect(combat.log.at(-1)!.session!.fearChangedIds).toEqual([knight.id]);
   });
 
@@ -410,7 +412,7 @@ describe("applySkillEffects notes its targets", () => {
 
   test("a debuff the target throws off is a miss, not a debuff; one that lands stays a debuff", () => {
     const { ctx, combat, goblin, knight } = setup();
-    knight.equippedAbilityId = "stubborn-blood";
+    knight.equippedAbilityId = "warded-flesh";
     const resist = debuffResistPercent(knight);
     expect(resist).toBeGreaterThan(0);
     const weaken = skill({ target: "singleEnemy", effects: [weakenDebuff] });
@@ -469,7 +471,7 @@ describe("a status that lands on the opposing side", () => {
 
   test("a debuff the target throws off is not noted", () => {
     const { ctx, combat, goblin, knight } = setup();
-    knight.equippedAbilityId = "stubborn-blood";
+    knight.equippedAbilityId = "warded-flesh";
     ctx.rng.next = () => 1 - debuffResistPercent(knight) / 200;
     runInSession(combat, goblin.id, () => applySkillEffects(skill({ target: "singleEnemy", effects: [weakenDebuff] }), goblin, [knight], combat, ctx, combat.log));
     expect(combat.log.at(-1)!.session).toMatchObject({ debuffLandedIds: [], missedIds: [knight.id] });
@@ -620,9 +622,9 @@ describe("resolveRound tags what a round logs", () => {
   test("artifact auto-damage is one actor-less session lighting the bearer and its target", () => {
     const { ctx, combat } = fight();
     const mage = ctx.party.find((p) => p.classId === "mage")!;
-    mage.equippedAbilityId = "thunderous-aura";
+    mage.equippedAbilityId = "lodestone";
     resolveRound(combat, ctx);
-    const hit = combat.log.find((e) => e.text.includes("Thunderous Aura"))!;
+    const hit = combat.log.find((e) => e.text.includes("Lodestone"))!;
     expect(hit.session).toMatchObject({ actorId: null, cause: "artifact", affectedIds: [mage.id] });
     expect(hit.session!.attackedIds).toHaveLength(1);
   });
@@ -753,19 +755,21 @@ describe("sessions for the less common paths", () => {
   });
 
   test("a monster's missed and dodged basic attacks are both noted as misses", () => {
-    for (const setupMiss of ["blind", "dodge"] as const) {
-      const { ctx, combat, rats } = fight();
-      const rat = rats[0]!;
-      const knight = ctx.party.find((p) => p.classId === "knight")!;
-      for (const c of ctx.party) if (c !== knight) c.isAlive = false;
-      if (setupMiss === "blind") rat.activeStatusEffects.push({ statusEffectId: "blinded", turnsRemaining: 2 });
-      else knight.equippedAbilityId = "phantom-reflexes";
-      ctx.rng.next = () => 0;
-      runInSession(combat, rat.id, () => runMonsterTurn({ kind: "monster", id: rat.id }, combat, ctx));
-      const entry = combat.log.at(-1)!;
-      expect(entry.text).toMatch(setupMiss === "blind" ? /misses/ : /dodge/i);
-      expect(entry.session!.missedIds).toEqual([knight.id]);
-    }
+    withAbility([{ kind: "dodgeChance", chance: 100 }], (dodging) => {
+      for (const setupMiss of ["blind", "dodge"] as const) {
+        const { ctx, combat, rats } = fight();
+        const rat = rats[0]!;
+        const knight = ctx.party.find((p) => p.classId === "knight")!;
+        for (const c of ctx.party) if (c !== knight) c.isAlive = false;
+        if (setupMiss === "blind") rat.activeStatusEffects.push({ statusEffectId: "blinded", turnsRemaining: 2 });
+        else knight.equippedAbilityId = dodging;
+        ctx.rng.next = () => 0;
+        runInSession(combat, rat.id, () => runMonsterTurn({ kind: "monster", id: rat.id }, combat, ctx));
+        const entry = combat.log.at(-1)!;
+        expect(entry.text).toMatch(setupMiss === "blind" ? /misses/ : /dodge/i);
+        expect(entry.session!.missedIds).toEqual([knight.id]);
+      }
+    });
   });
 });
 

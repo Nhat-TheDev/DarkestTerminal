@@ -4,6 +4,8 @@ import type { ArtifactSkillPayment, LogEntry, SkillDefinition, Character, Combat
 import { getStatusEffect, isInert } from "../data/statusEffects";
 import { Rng } from "./rng";
 import { isActorAlive, type Actor } from "./resolver";
+import { shownCounter } from "./abilityCounters";
+import { threadsOn } from "./abilityWeb";
 
 export interface EngineContext {
   initializeCombatArtifacts?: (enemies: Monster[]) => void;
@@ -26,6 +28,10 @@ export interface EngineContext {
   cancelHostileStatus?: (wearer: Character, log: LogEntry[]) => boolean;
   monsterActionStarted?: (targets: Actor[], singleTarget: boolean) => void;
   monsterIntercepted?: (target: Character, guardian: Character) => void;
+  /** A monster's skill is about to take effect, after any allies it sends in first. */
+  monsterSkillStarted?: (skillId: Id) => void;
+  /** Whose blows the hits that follow are, where an ally strikes inside another enemy's turn. */
+  monsterStrikes?: (striker: Monster) => void;
   monsterArtifactGuard?: (ally: Character, candidates: Character[]) => Character | undefined;
   party: Character[];
   monsters: Monster[];
@@ -121,6 +127,11 @@ export function autoResolveTargets(target: SkillTarget, actor: CombatantRef, com
   }
 }
 
+function shownThreads(enemy: Monster, combat: CombatState, ctx: EngineContext): { held: number; needed: number } | undefined {
+  const threads = threadsOn(enemy, ctx.party, combat);
+  return threads?.held ? threads : undefined;
+}
+
 export function snapshotCombatants(combat: CombatState, ctx: EngineContext): CombatantSnapshot[] {
   const departed: CombatantSnapshot[] = (combat.departedSummons ?? []).map((d) => ({ id: d.id, hp: d.hp, maxHp: d.maxHp, isAlive: false, activeStatusEffects: [] }));
   const present = combat.combatants.map((c): CombatantSnapshot => {
@@ -137,6 +148,8 @@ export function snapshotCombatants(combat: CombatState, ctx: EngineContext): Com
       fear: isCharacter ? (actor as Character).survival.fear : undefined,
       activeStatusEffects: actor.activeStatusEffects.map((s) => ({ ...s })),
       form: isCharacter ? structuredClone((actor as Character).form) : undefined,
+      counter: isCharacter ? shownCounter(actor as Character, combat)?.value : undefined,
+      threads: c.ref.kind === "monster" ? shownThreads(actor as Monster, combat, ctx) : undefined,
       shell: c.ref.kind === "monster" && (actor as Monster).shell ? { ...(actor as Monster).shell! } : undefined,
       telegraphMeter: c.ref.kind === "monster" ? (actor as Monster).telegraphMeter : undefined,
       barIndex: c.ref.kind === "monster" ? (actor as Monster).barIndex : undefined,

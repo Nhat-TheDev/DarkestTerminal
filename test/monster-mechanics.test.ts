@@ -22,11 +22,13 @@ import { afterDeaths } from "../src/engine/combatCast";
 import { spawnSummon } from "../src/engine/combatSummons";
 import { detonateMine, detonateStatus } from "../src/engine/combatDevices";
 import { runMonsterTurn } from "../src/engine/monsterAI";
-import { artifactFixtures, makeCtx, pickAnyAction, spawnInto, sk, withFixture, pinData } from "./helpers";
+import { artifactFixtures, makeCtx, pickAnyAction, spawnInto, sk, withFixture, pinData, pinAbility, AUTO_STRIKE } from "./helpers";
 import { CLASSES, effectiveCombatRole, getSkill, getEffectiveSkill } from "../src/data/classes";
 import { createCharacter } from "../src/engine/party";
 import { GROWTH_WEIGHTS } from "../src/data/growthWeights";
 import { getRace } from "../src/data/monsterRaces";
+
+pinAbility("lodestone", AUTO_STRIKE);
 
 pinData(
   [BALANCE.combat, { resistance: { maxPercent: 100 } }],
@@ -606,14 +608,14 @@ describe("a summoner killed by artifact auto-damage", () => {
           combat.combatants.find((c) => c.ref.id === add.id)!.speed = 999;
         }
         boss.hp = 1;
-        ctx.party[0]!.equippedAbilityId = "thunderous-aura";
+        ctx.party[0]!.equippedAbilityId = "lodestone";
         const logStart = combat.log.length;
         resolveRound(combat, ctx);
         const roundLog = combat.log.slice(logStart).map((l) => l.text);
         const bossFellAt = roundLog.findIndex((l) => l.startsWith(`${boss.name} is defeated`));
         if (bossFellAt === -1) continue;
         // Only seeds where the auto-damage itself landed on the summoner prove anything.
-        if (!roundLog.slice(0, bossFellAt).some((l) => l.includes("Thunderous Aura"))) continue;
+        if (!roundLog.slice(0, bossFellAt).some((l) => l.includes("Lodestone"))) continue;
         checked += 1;
         const addNames = new Set(addsOf().map((a) => a.name));
         expect(roundLog.some((l) => [...addNames].some((n) => l.startsWith(`${n} attacks`) || l.startsWith(`${n} uses`)))).toBe(false);

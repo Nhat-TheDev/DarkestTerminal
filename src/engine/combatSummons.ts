@@ -135,6 +135,8 @@ interface SummonSpawnOptions {
   rank?: number;
   /** A Gear overcharge frozen onto the summon's hit points, attack, magic power and burst. */
   overchargePercent?: number;
+  /** Ability output, already counted in `overchargePercent`, kept for the status of a death burst. */
+  outputPercent?: number;
   name?: string;
   fromPassive?: boolean;
   logKey?: string;
@@ -165,6 +167,7 @@ function addSummon(effect: SkillEffect, owner: Character, combat: CombatState, c
         statusEffectChance: resolveRankValue(onDeath.statusEffectChance, rank),
         durationTurns: onDeath.durationTurns,
         ...(onDeath.target ? { target: onDeath.target } : {}),
+        ...(opts.outputPercent ? { outputPercent: opts.outputPercent } : {}),
       }
     : undefined;
   const summon: Summon = {
@@ -198,7 +201,7 @@ function addSummon(effect: SkillEffect, owner: Character, combat: CombatState, c
   return summon;
 }
 
-export function spawnSummon(effect: SkillEffect, owner: Character, combat: CombatState, ctx: EngineContext, log: LogEntry[], opts: Pick<SummonSpawnOptions, "rank" | "overchargePercent" | "castId"> = {}): Summon | undefined {
+export function spawnSummon(effect: SkillEffect, owner: Character, combat: CombatState, ctx: EngineContext, log: LogEntry[], opts: Pick<SummonSpawnOptions, "rank" | "overchargePercent" | "outputPercent" | "castId"> = {}): Summon | undefined {
   if (opts.castId !== undefined && opts.castId !== effect.summonCastId && !effect.summonCastIds?.includes(opts.castId)) return undefined;
   const castId = opts.castId ?? rolledSummonCast(effect, owner, combat);
   if (!castId) return undefined;
@@ -248,7 +251,8 @@ function triggerSummonDeathBurst(summon: Summon, combat: CombatState, ctx: Engin
           { log, nativeSummonMultiplier, offensiveStatOverride: burst.offensiveStatOverride, floorDepth: ctx.floorDepth, party: ctx.party, rollDamage: () => ctx.rng.next(), noReflect: true }
         );
         if (burst.statusEffectId && ctx.rng.chance(burst.statusEffectChance)) {
-          resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: burst.statusEffectId, durationTurns: burst.durationTurns }, summon, target, { log, rollDamage: () => ctx.rng.next() });
+          resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: burst.statusEffectId, durationTurns: burst.durationTurns }, summon, target,
+            { log, rollDamage: () => ctx.rng.next(), ...(burst.outputPercent ? { abilityOutputPercent: burst.outputPercent, potencyPercent: 100 + burst.outputPercent } : {}) });
         }
       }
     },

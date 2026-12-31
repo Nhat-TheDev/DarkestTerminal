@@ -106,7 +106,7 @@ ${levels.map(level => {
 
 ## Recommended abilities
 
-${hero.recommendedAbilityIds.map(getAbility).map(ability => `### ${literal(ability.name)}
+${hero.recommendedAbilityIds.map(getAbility).map(ability => `### [${literal(ability.name)}](../database/abilities.md#entry-${ability.id})
 
 ${literal(formatAbilityEffect(ability))}`).join("\n\n")}
 
@@ -143,11 +143,11 @@ aside: false
 
 # Darkest Terminal Wiki
 
-[Start your first run](./database/guide.md) · [Combat](./database/combat.md) · [Bestiary](./database/monsters.md) · [Items](./database/items.md) · [Artifacts](./database/artifacts.md)
+[Start your first run](./database/guide.md) · [Combat](./database/combat.md) · [Bestiary](./database/monsters.md) · [Items](./database/items.md) · [Artifacts](./database/artifacts.md) · [Abilities](./database/abilities.md)
 
 ## Heroes {#heroes}
 
-Browse [skills and passives](./skills.md) or choose a hero to see their stats and abilities.
+Browse [skills and passives](./skills.md) or choose a hero to see their stats and recommended abilities.
 
 <div class="roster">
 ${cards.join("\n")}

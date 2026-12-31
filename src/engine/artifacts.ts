@@ -1,4 +1,4 @@
-import type { Character, ArtifactEffect, StatusEffectDefinition } from "../types";
+import type { Character, ArtifactEffect, CombatState, StatusEffectDefinition } from "../types";
 import { getArtifact, getArtifactAtGrade } from "../data/artifacts";
 import { BALANCE } from "../data/balanceConfig";
 import { ARTIFACT_SCALED_STATS } from "../data/artifactRules";
@@ -6,6 +6,8 @@ import { ownPassiveRank } from "../data/classes";
 import { getStatusEffect } from "../data/statusEffects";
 import type { Rng } from "./rng";
 import { amountWithFloor, legacyAbilityEntries } from "./abilityEffects";
+import { missingHpPercent } from "./abilityFight";
+import { counterValue } from "./abilityCounters";
 
 function artifactEntries(character: Character): { effect: ArtifactEffect; sourceName: string }[] {
   return character.equippedArtifacts.flatMap(({ artifactId }) => {
@@ -14,11 +16,11 @@ function artifactEntries(character: Character): { effect: ArtifactEffect; source
   });
 }
 
-function legacyCombatEntries(character: Character): { effect: ArtifactEffect; sourceName: string }[] {
+export function legacyCombatEntries(character: Character): { effect: ArtifactEffect; sourceName: string }[] {
   return [...artifactEntries(character), ...legacyAbilityEntries(character)];
 }
 
-function legacyCombatEffects(character: Character): ArtifactEffect[] {
+export function legacyCombatEffects(character: Character): ArtifactEffect[] {
   return legacyCombatEntries(character).map((entry) => entry.effect);
 }
 
@@ -51,11 +53,12 @@ export function blocksConsumableMp(character: Character): boolean {
 }
 
 export function alwaysHitChance(character: Character): number {
-  return legacyCombatEffects(character).reduce((total, e) => (e.kind === "alwaysHit" ? combinePercents(total, e.chance) : total), 0);
+  return legacyCombatEffects(character).reduce((total, e) => (e.kind === "alwaysHit" && e.on === undefined ? combinePercents(total, e.chance) : total), 0);
 }
 
 export function debuffResistPercent(character: Character): number {
-  return legacyCombatEffects(character).reduce((total, e) => (e.kind === "debuffResist" ? combinePercents(total, e.percent) : total), 0);
+  const flat = legacyCombatEffects(character).reduce((total, e) => (e.kind === "debuffResist" ? combinePercents(total, e.percent) : total), 0);
+  return combinePercents(flat, missingHpPercent(character, "debuffResist"));
 }
 
 function sumOf<K extends ArtifactEffect["kind"]>(character: Character, kind: K, field: "amount" | "percent" | "turns"): number {
@@ -97,8 +100,16 @@ export function artifactStatBoostSum(character: Character, base: Record<StatBoos
   return sums;
 }
 
-export function rollDodge(character: Character, rng: Rng): boolean {
-  if (legacyCombatEffects(character).some((e) => e.kind === "dodgeChance" && rng.chance(e.chance / 100))) return true;
+export function rollDodge(character: Character, rng: Rng, combat: CombatState): boolean {
+  // Kept apart by source: a `counterDodge` raises only the chance declared beside it.
+  const sources: ArtifactEffect[][] = [
+    ...character.equippedArtifacts.map(({ artifactId }) => getArtifact(artifactId).effects),
+    legacyAbilityEntries(character).map((entry) => entry.effect),
+  ];
+  for (const effects of sources) {
+    const raised = effects.reduce((total, e) => (e.kind === "counterDodge" ? total + e.chance * counterValue(character, e.counter, combat) : total), 0);
+    if (effects.some((e) => e.kind === "dodgeChance" && rng.chance((e.chance + raised) / 100))) return true;
+  }
   for (const active of character.activeStatusEffects) {
     const percent = getStatusEffect(active.statusEffectId).dodgePercent ?? 0;
     if (percent > 0 && rng.chance(percent / 100)) return true;
@@ -136,8 +147,17 @@ export function totalExpBoostPercent(party: Character[]): number {
   return party.reduce((sum, c) => sum + sumOf(c, "expBoost", "percent"), 0);
 }
 
-export function fearResistMultiplier(character: Character): number {
-  return 1 - Math.min(1, sumOf(character, "fearResist", "percent") / 100);
+export function fearResistMultiplier(character: Character, party: readonly Character[]): number {
+  const shared = party.reduce((total, member) => (member.isAlive ? total + sumOf(member, "partyFearResist", "percent") : total), 0);
+  return 1 - Math.min(1, (sumOf(character, "fearResist", "percent") + shared) / 100);
+}
+
+export function healingBonusPercent(character: Character): number {
+  return sumOf(character, "healingBonus", "percent");
+}
+
+export function raisedHealing(character: Character, amount: number): number {
+  return Math.round((amount * (100 + healingBonusPercent(character))) / 100);
 }
 
 export function totalCooldownReduction(character: Character): number {

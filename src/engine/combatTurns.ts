@@ -8,10 +8,11 @@ import { getClass, activeFormId, basicAttackUpgrade, getEffectiveSkill, getSkill
 import { getItem } from "../data/items";
 import { getStatusEffect, isInert, statusDisplayName } from "../data/statusEffects";
 import { getSummonArchetype, getSummonSkill } from "../data/summons";
-import { totalCooldownReduction } from "./artifacts";
+import { legacyCombatEffects, totalCooldownReduction } from "./artifacts";
+import { characterBaseStats } from "./party";
 import { Rng } from "./rng";
 import { t } from "../data/strings";
-import { gainPartyResourceOnCast } from "./partyResource";
+import { gainPartyResourceOnCast, partyResourcePowerPercent } from "./partyResource";
 import { noteBasicAttack, noteDotEffect, noteLostTurn, noteMiss, noteSummonActor, runInSession } from "./logSession";
 import {
   expireStatusEffect,
@@ -37,6 +38,13 @@ import {
 import { expireSummonIfDone, pruneDeadSummons, rolledSummonCast, summonCastUnavailable } from "./combatSummons";
 import { addDice, withAccuracyBonus } from "./combatHits";
 import { hasOwnPopulation, applySkillEffects } from "./combatCast";
+import { finishDrillTurn } from "./abilityDrill";
+import { layThreads } from "./abilityWeb";
+import { carryOutOrder, giveOrder, waitingOrder } from "./abilityOrders";
+import { castPower, freeCastOf, noteFreeCast, settleAction, settleHelp, noteDamageDealt, notePackHit, packDamagePercent, leaveAfterimage, type ActionOutcome, type CastPower } from "./abilityFight";
+import { fillCounter, noteHeroStruck } from "./abilityCounters";
+import { followUpAction } from "./abilityFollowUp";
+import { countAction, isRepeatable, repeatAction, repeatDue, repeatOf } from "./abilityStrikes";
 import { placeFieldStatus } from "./combatDevices";
 import { actionDefinition, channelStatus, orderableSummons } from "./combatQueue";
 
@@ -91,9 +99,44 @@ function runChannelPulse(actor: Character, combat: CombatState, ctx: EngineConte
       ctx.recordArtifactDeathSource?.(result.targetId, "direct");
     },
   };
-  applySkillEffects(pulse, actor, targets, combat, ctx, combat.log, { observation, takeDirectDamageBonus: hooks?.takeDirectDamageBonus });
+  // A pulse is no action: it has the output of the cast and nothing that waits on one.
+  const power = { outputPercent: active.castOutputPercent ?? 0, directDamagePercent: 0, statusTurns: 0 };
+  applySkillEffects(pulse, actor, targets, combat, ctx, combat.log, {
+    observation, takeDirectDamageBonus: hooks?.takeDirectDamageBonus, power,
+    onResolved: ({ struck }) => {
+      if (struck.length > 0) noteDamageDealt(actor);
+      notePackHit(actor, struck, ctx.party, combat);
+    },
+  });
   if (token && killedEnemy) hooks?.onSkillKilled(actor.id, skill.id, false, token, combat.log, true);
   gainPartyResourceOnCast(actor, skill, combat, ctx);
+}
+
+/** A cast that is the hero's own action: it takes the ability's power, then spends and records what the action used. */
+export function castOwnAction(
+  skill: SkillDefinition, hero: Character, targets: Actor[], combat: CombatState, ctx: EngineContext, log: LogEntry[],
+  { onSettled, ...options }: Parameters<typeof applySkillEffects>[6] & { onSettled?: (outcome: ActionOutcome, power: CastPower) => void } = {}
+): Summon | undefined {
+  const commanded = options.commandedOwnerId !== undefined;
+  const ownSkill = !commanded && skill.slot !== 0;
+  const power = castPower(hero, skill, combat, ownSkill, ctx.party);
+  const order = waitingOrder(hero, ctx.party, combat);
+  if (order) {
+    power.outputPercent += order.percent;
+    power.sureHit = true;
+  }
+  return applySkillEffects(skill, hero, targets, combat, ctx, log, {
+    ...options,
+    power,
+    ownAction: commanded ? undefined : true,
+    onResolved: (outcome) => {
+      settleAction(hero, skill, commanded ? { landedDamageHit: false, helped: [], aimedAtEnemy: false, reached: [], struck: [] } : outcome, combat, ownSkill, ctx.party);
+      const hitter = commanded ? options.minion : hero;
+      if (hitter) notePackHit(hitter, outcome.struck, ctx.party, combat);
+      if (ownSkill) settleHelp(hero, outcome.helped, combat);
+      onSettled?.(outcome, power);
+    },
+  });
 }
 
 /** Refunds a pre-committed item; an upgraded skill's held tokens are released by `releaseReservedTokens`. */
@@ -102,8 +145,14 @@ export function refundQueuedAction(queued: QueuedAction, ctx: EngineContext): vo
   ctx.inventory[queued.source.itemId] = (ctx.inventory[queued.source.itemId] ?? 0) + 1;
 }
 
+/** A cancelled order is no longer one the caster gave this round. */
+function cancelOrder(order: QueuedAction, combat: CombatState): void {
+  combat.queuedActions = combat.queuedActions.filter((qa) => qa !== order);
+}
+
 export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: EngineContext, artifactHooks?: ArtifactRoundHooks): void {
   const actor = getActorByRef(ref, ctx) as Character;
+  delete combat.abilityFight?.[actor.id]?.guarding;
   const queued = combat.queuedActions.find((qa) => refEquals(qa.actor, ref));
   if (!queued) {
     if (!channelStatus(actor)) return;
@@ -140,11 +189,13 @@ export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: En
   const command = queued.source.kind === "skill" ? queued.source.command : undefined;
   const commanded = command ? orderableSummons(actor, combat, ctx).find((s) => s.id === command.summonId) : undefined;
   if (command && !commanded) {
+    cancelOrder(queued, combat);
     combat.log.push({ text: t("combat.commandLost", { actor: actor.name }), kind: "info" });
     return;
   }
   // A minion stunned by the time the order comes cancels it, with nothing paid.
   if (commanded && hasStunningStatus(commanded)) {
+    cancelOrder(queued, combat);
     combat.log.push({ text: t("combat.commandStunned", { actor: actor.name, summon: commanded.name }), kind: "info" });
     return;
   }
@@ -176,8 +227,11 @@ export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: En
   // Committed only now that the skill is confirmed to execute.
   const source = queued.source;
   const isSkill = source.kind === "skill";
+  const repeat = isSkill && repeatDue(actor, combat) ? repeatOf(actor) : undefined;
+  const repeatable = !commanded && isRepeatable(skill);
   const payment = isSkill ? ctx.artifactPayment?.(actor, skill, false, targets.some(isMonster)) : undefined;
-  const mpPaid = isSkill ? payment?.mp ?? skill.mpCost : 0;
+  const free = isSkill ? freeCastOf(actor, skill, ctx.party, combat) : null;
+  const mpPaid = isSkill && !free ? payment?.mp ?? skill.mpCost : 0;
   if (actor.mp < mpPaid || (payment?.hp && actor.hp <= payment.hp)) {
     combat.log.push({ text: t("combat.wastedAction", { actor: actor.name, skill: skill.name }), kind: "info" });
     return;
@@ -186,16 +240,21 @@ export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: En
     combat.log.push({ text: t("combat.wastedAction", { actor: actor.name, skill: skill.name }), kind: "info" });
     return;
   }
+  let startCooldown: (() => void) | undefined;
   const eventToken = artifactHooks?.beginAction();
   const token = isSkill ? eventToken : undefined;
   const startingHp = actor.hp;
   const recovery = eventToken && !commanded && artifactHooks?.prepareRecovery(actor, !isSkill, eventToken) || undefined;
+  const mpAfterPayment = actor.mp - mpPaid;
   if (isSkill) {
+    countAction(actor, combat);
+    leaveAfterimage(actor, combat);
     if (tokens) {
       const cost = reserved!;
       delete queued.reservedTokens;
       combat.log.push({ text: t(cost === 1 ? "combat.rankTokenSpent" : "combat.rankTokensSpent", { amount: cost, actor: actor.name, token: statusDisplayName(getStatusEffect(tokens.statusEffectId)) }), kind: "info" });
     }
+    if (free) noteFreeCast(actor, skill, ctx.party, combat);
     actor.mp -= mpPaid;
     if (queued.diceCommand) payDiceCommand(actor, queued.diceCommand, combat.log);
     if (token) payment?.commit(token, () => ctx.rng.next());
@@ -208,10 +267,17 @@ export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: En
       const used = actor.usesRemainingThisCombat[source.skillId] ?? skill.usesPerCombat;
       actor.usesRemainingThisCombat[source.skillId] = used - 1;
     }
+    const keepsReady = repeat && repeatable && legacyCombatEffects(actor).some((effect) => effect.kind === "repeatKeepsReady");
     if (skill.cooldownTurns !== undefined) {
       const turns = Math.max(0, skill.cooldownTurns - totalCooldownReduction(actor));
-      actor.cooldownsRemaining[source.skillId] = turns;
-      if (skill.sharedCooldownWith) actor.cooldownsRemaining[skill.sharedCooldownWith] = turns;
+      startCooldown = () => {
+        actor.cooldownsRemaining[source.skillId] = turns;
+        if (skill.sharedCooldownWith) actor.cooldownsRemaining[skill.sharedCooldownWith] = turns;
+      };
+      if (!keepsReady) {
+        startCooldown();
+        startCooldown = undefined;
+      }
     }
   }
 
@@ -302,10 +368,17 @@ export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: En
       });
     },
   } : undefined;
-  const spawnedSummon = applySkillEffects(skill, actor, targets, combat, ctx, combat.log, {
-    observation, recovery, commandedOwnerId: commanded?.ownerId, takeDirectDamageBonus: commanded ? undefined : artifactHooks?.takeDirectDamageBonus,
+  let cast: { outcome: ActionOutcome; power: CastPower } | undefined;
+  const options = {
+    observation, recovery, commandedOwnerId: commanded?.ownerId, minion: commanded, takeDirectDamageBonus: commanded ? undefined : artifactHooks?.takeDirectDamageBonus,
     targetedEnemies, upgrade, formId: queued.formId, summonCastId, diceCommand: queued.diceCommand, face,
-  });
+  };
+  const held = combat.abilityFight?.[actor.id]?.heldStatuses;
+  // Read before the cast's own gain, for a second cast to match the first.
+  const resourcePercent = partyResourcePowerPercent(actor, skill, combat, ctx);
+  const spawnedSummon = isSkill
+    ? castOwnAction(skill, actor, targets, combat, ctx, combat.log, { ...options, onSettled: (outcome, power) => { cast = { outcome, power }; } })
+    : applySkillEffects(skill, actor, targets, combat, ctx, combat.log, options);
   recovery?.finish(combat.log);
   observation?.artifactOffense?.finish(combat.log);
   if (token && healing.size) {
@@ -361,6 +434,32 @@ export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: En
   }, token, combat.log);
   if (queued.source.kind === "skill") gainPartyResourceOnCast(actor, skill, combat, ctx);
   if (queued.source.kind === "skill" && skill.grantsDice && actor.isAlive) addDice(actor, skill.grantsDice, combat.log);
+  if (cast && !commanded) followUpAction(actor, { ...cast.outcome, held, skill, targets, mpPaid, mpReturned: Math.max(0, actor.mp - mpAfterPayment), power: cast.power }, combat, ctx);
+  if (cast && !commanded) layThreads(actor, cast.outcome.struck, combat, ctx);
+  if (cast) {
+    carryOutOrder(actor, ctx.party, combat);
+    giveOrder(actor, ctx.party, combat);
+    finishDrillTurn(actor, ctx.party, combat);
+  }
+  // After the release, which strikes with what was held before this action.
+  if (cast) for (const member of ctx.party) fillCounter(member, "partyAction", combat);
+  if (cast) fillCounter(actor, "action", combat);
+  if (mpPaid > 0) for (const member of ctx.party) fillCounter(member, "partyMpPaid", combat, mpPaid);
+  if (cast && !commanded && cast.outcome.struck.length > 0) noteHeroStruck(actor, ctx.party, combat);
+  let repeated = false;
+  if (repeat && cast) {
+    const again = repeatable ? skill : actionDefinition({ kind: "skill", skillId: getClass(actor.classId).skills.find((own) => own.slot === 0)!.id }, actor, ctx);
+    repeated = repeatAction(actor, {
+      skill: again,
+      targets: repeatable ? targets : [],
+      percent: repeat.percent,
+      power: cast.power,
+      resourcePercent,
+      line: t("combat.repeat", { actor: actor.name, skill: again.name }),
+      ...(repeatable ? { face: cast.outcome.face, die: cast.outcome.die, upgrade } : {}),
+    }, combat, ctx);
+  }
+  if (!repeated) startCooldown?.();
   // A summon spawned mid-round isn't in this round's turnQueue, so it acts once right after the cast,
   // in its own session, then takes normal turns from next round.
   if (spawnedSummon && !getSummonArchetype(spawnedSummon.archetypeId).passive && !isCombatOver(combat, ctx)) {
@@ -378,6 +477,13 @@ export function runCharacterTurn(ref: CombatantRef, combat: CombatState, ctx: En
     commanded.actionsTaken += 1;
     expireSummonIfDone(commanded, combat, ctx, combat.log);
   }
+}
+
+export function healAtTurnStart(actor: Character, log: LogEntry[]): void {
+  const percent = legacyCombatEffects(actor).reduce((total, effect) => (effect.kind === "turnStartHeal" ? total + effect.percent : total), 0);
+  if (percent <= 0 || actor.hp >= actor.maxHp) return;
+  const amount = Math.max(1, Math.round((characterBaseStats(actor).maxHp * percent) / 100));
+  resolveSkillEffect({ kind: "heal", amount }, actor, actor, { log });
 }
 
 /** A bearer of `selfHarmOnAct` rolls the highest chance when it uses a skill; on success the action is lost and the bearer takes the hit. */
@@ -520,7 +626,7 @@ export function runSummonTurn(ref: CombatantRef, combat: CombatState, ctx: Engin
     const owner = getActorByRef(order.actor, ctx);
     if (hasStunningStatus(summon)) {
       // The stun takes the turn the order was owed, so the order goes with it, unpaid.
-      combat.queuedActions = combat.queuedActions.filter((qa) => qa !== order);
+      cancelOrder(order, combat);
       combat.log.push({ text: t("combat.commandStunned", { actor: owner.name, summon: summon.name }), kind: "info" });
       noteLostTurn(combat, summon);
       return;
@@ -544,7 +650,7 @@ export function runSummonTurn(ref: CombatantRef, combat: CombatState, ctx: Engin
     const targets = resolveSummonSkillTargets(skill, ref, combat, ctx).map((r) => getActorByRef(r, ctx));
     if (targets.length === 0) return;
     combat.log.push({ text: t("combat.monsterSkillOnTarget", { actor: summon.name, skill: skill.name, target: targets[0]!.name }), kind: "attack" });
-    applySkillEffects(skill, summon, targets, combat, ctx, combat.log);
+    applySkillEffects(skill, summon, targets, combat, ctx, combat.log, { onResolved: ({ struck }) => notePackHit(summon, struck, ctx.party, combat) });
     if (skill.fieldAfterCast) {
       const field = skill.fieldAfterCast;
       for (let i = 0; i < field.count; i++) placeFieldStatus({ kind: "placeFieldStatus", statusEffectId: field.statusEffectId, durationTurns: field.durationTurns }, summon, combat, ctx, combat.log, 100);
@@ -561,7 +667,11 @@ export function runSummonTurn(ref: CombatantRef, combat: CombatState, ctx: Engin
       combat.log.push({ text: missText(summon, target), kind: "info" });
     } else {
       combat.log.push({ text: t("combat.basicAttack", { actor: summon.name, target: target.name }), kind: "attack" });
-      resolveSkillEffect({ kind: "damage", amount: 0 }, summon, target, { log: combat.log, floorDepth: ctx.floorDepth, party: ctx.party, nativeSummonMultiplier: ctx.artifactSummonMultiplier?.(summon.ownerId), rollDamage: () => ctx.rng.next() });
+      resolveSkillEffect({ kind: "damage", amount: 0 }, summon, target, {
+        log: combat.log, floorDepth: ctx.floorDepth, party: ctx.party, nativeSummonMultiplier: ctx.artifactSummonMultiplier?.(summon.ownerId), rollDamage: () => ctx.rng.next(),
+        castDamagePercent: (foe) => packDamagePercent(summon, foe, ctx.party, combat),
+      });
+      notePackHit(summon, [target], ctx.party, combat);
       const onHit = archetype.basicAttackOnHit;
       if (onHit && isActorAlive(target)) {
         const rider = withAccuracyBonus({ kind: "applyStatusEffect", ...onHit }, summon, target, false, ctx);

@@ -101,7 +101,7 @@ How the catalog is laid out: in each race group, one representative monster also
 
 ### 7.2.1 Equipment — permanent, one-shot decision on pickup
 
-An Artifact is **equipment**, attached to 1 specific character (not the whole party). Unlike a normal equipment system, there is **no free reassignment**: the moment an Artifact is granted, the player makes a single, immediate, permanent decision.
+An Artifact is **equipment**, attached to 1 specific character (not the whole party). The moment an Artifact is granted, the player makes a single, immediate decision: it is worn or it is gone. A worn one can change hands at the rest stop, and leaves the party only in the ways §7.2.2 lists.
 
 ```
 Character.equippedArtifacts: ArtifactInstance[]   // capped per data/balance-config.json field party.maxEquippedArtifacts
@@ -116,7 +116,7 @@ There is **no shared "unequipped pool"** — an Artifact either ends up equipped
 2. **Decision**:
    - **Ordinary artifact**: **Equip** (choose any character — including one already at 3/3, which becomes a voluntary *replacement*: pick 1 of that character's own currently-equipped *ordinary*, non-Cursed artifacts to permanently discard, freeing the slot) or **Discard** (gone for good, never offered for a Cursed artifact).
    - **Cursed artifact** (`isCursed: true`) or an event marked `forceEquip: true` (Twin Altars, §8.17): **no Discard option** — the player must designate a character, including one at 3/3 (same forced-replacement rule as above, still restricted to discarding an *ordinary* artifact on that character).
-3. Equipping consumes 1 of that character's `party.maxEquippedArtifacts` (3) personal slots, **permanently** — see "Ways an equipped Artifact can leave a character" below.
+3. Equipping consumes 1 of that character's `party.maxEquippedArtifacts` (3) personal slots for as long as that character wears it — see "Ways an equipped Artifact can leave a character" below.
 
 - **Capped Artifacts per character** (`party.maxEquippedArtifacts`, `data/balance-config.json`) — multiplied by the party size, `party.size` (4), gives the total equip-slot budget for a run.
 - Each Artifact has one wearer. The item’s rule defines whether its effect reaches the wearer, an ally, a summon, an enemy or the party.
@@ -131,7 +131,9 @@ Implementation: `grantArtifact`/`resolveArtifactEquip`/`discardPendingArtifact`/
 
 4. **The Ashen Forge** — pay with another equipped copy of the target’s base rarity, or pay coins and risk the target. Cursed and ending-protected Artifacts cannot be Forge targets or material.
 
-There is no swap screen for Artifacts. Pressing `a` in-game opens a **view-only** artifact list (name, rarity, wearer, full effect text) rather than a management screen.
+**Exchange at the rest stop.** After every guard (`11-abilities.md`, "The rest stop") the player can move an Artifact from one living hero to another, for free and as often as they like. A hero with an empty slot can simply take it; otherwise, or by choice, one of that hero's Artifacts comes back in exchange. The party holds the same Artifacts before and after, and each keeps its Forge grade. A Cursed Artifact cannot move in either direction, and what a fallen hero wears stays with them.
+
+Pressing `a` in-game opens a **view-only** artifact list (name, rarity, wearer, full effect text).
 
 ### 7.2.3 Item identity, rules and stat packages
 
@@ -149,7 +151,7 @@ Cooldowns run on the wearer’s scheduled turns, including turns lost to Stun or
 
 ### 7.2.5 The Ashen Forge
 
-After an eligible milestone boss victory, the party can visit the Forge once rewards, narrative scenes and optional camp are over. Select a grade-0 Artifact equipped by a living character. The preview shows what changes at +1, the payment and the risk to the selected copy.
+After an eligible milestone boss victory, the party can visit the Forge once rewards, narrative scenes, and optional camp are over, before the rest stop (`11-abilities.md`). Select a grade-0 Artifact equipped by a living character. The preview shows what changes at +1, the payment and the risk to the selected copy.
 
 Pay 25, 35, 50 or 75 coins for a Common, Rare, Unique or Epic target respectively, or sacrifice a different equipped copy of the same base rarity from a living character. The material can already be tempered. Cursed and ending-protected copies cannot serve as targets or materials.
 
@@ -173,9 +175,17 @@ A tempered Artifact aims to contribute roughly 20–30% more in a build that use
 | Killing a **real Boss** (every `bossFloorInterval` floors, `06-level-system.md` §6.11) | Guaranteed | Rarity rolled from the `boss` odds at the current floor depth — mostly Common/Rare on floors 1–20, Unique/Epic-heavy from floor 31 |
 | **Event room** | Guaranteed, when visited | See `08-events.md` §8 for the specific event types (`data/events.json`) — `open-chest` (§8.8) is the "guaranteed artifact, no combat" room. Rarity uses the `treasureOrEvent` odds at the current floor depth (`treasureOrEvent` is only the odds table's name, also used by the Merchant's offers; there is no Treasure room type), except the exchange events, see below |
 
+The two elites of the Two at the Chest event drop no Artifact (`08-events.md` §8.25a).
+
 **Regular monsters** (non-Elite/Boss) **don't** drop Artifacts — only Items (section 7.1) and Cursed Coins (`09-currency.md`). The 2 sources stay separate: regular/Elite/Boss monsters can all drop Items, but only Elite/Boss/the Event room drop Artifacts.
 
 **1 exception to this table**: `waystone-shard` (Catalog, "Older Than the Mark", below) opts out of the normal per-rarity pool entirely via `restrictedDropSources` — it never appears from Elite kills or the Event room's standard roll, only from a Boss kill or from `blood-altar` once paid enough times. See its own entry for the full mechanism.
+
+**Reloading does not reroll a guard's drop.** A won fight's rewards draw from a stream of their own, seeded by the run
+and the room (`derivedRng(runSeed, "rewards", depth, roomId)`, `grantVictoryRewards`), so what an Elite or Boss drops is
+fixed before the fight starts: restoring a copied save and playing the fight another way gives the same Artifact. Which
+event a room holds and how an event's own rolls land come from the run's main stream, so those can differ after an
+earlier fight is replayed differently.
 
 ### 7.2.7 Rarity & drop rate per tier
 

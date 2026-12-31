@@ -55,6 +55,8 @@ export interface Room {
   /** The religion this floor's temple belongs to; set only on a temple room. */
   templeReligionId?: Id;
   chainVariant?: "buildup" | "forced" | "forced2" | "forced3";
+  /** The two guard archetypes of a `guardPair` event, drawn when the room is first entered. */
+  guardPair?: [Id, Id];
   /** Index into `[event.description, ...event.descriptionVariants]`; undefined when the event has no variants. */
   descriptionVariantIndex?: number;
 }
@@ -68,7 +70,7 @@ export interface Floor {
 export interface PostBossState {
   floorDepth: number;
   roomId: Id;
-  stage: "rewards" | "narrative" | "camp" | "forge" | "advance" | "complete";
+  stage: "rewards" | "narrative" | "camp" | "forge" | "rest" | "advance" | "complete";
   forgeEligible: boolean;
   forgeRoomId?: Id;
   forgeReceipt?: ForgeReceipt;
@@ -109,6 +111,8 @@ export interface GameState {
   /** Blocks floor 1's entry ambush until `Game.enterDungeon()` clears it. */
   pendingGatekeeper: boolean;
   gatekeeperAnswer: "paid" | "refused" | null;
+  /** The party is through the gate, but a Memory scene still comes before floor 1's journal pickup and entry ambush. */
+  pendingEntry?: boolean;
   /** Floor-1 rooms the blessing still covers, counted on entry; rest rooms don't count. */
   blessingRoomsLeft: number;
   /** A fight that starts in this room starts with the blessing applied. */
@@ -138,7 +142,7 @@ export interface GameState {
   pendingBarterBuffs?: Id[];
   /** Later Rest rooms on this depth offer no barter. */
   barterUsedDepth?: number | null;
-  lastRoomDrops: { itemIds: Id[]; artifactIds: Id[]; abilityIds: Id[] } | null;
+  lastRoomDrops: { itemIds: Id[]; artifactIds: Id[]; abilityIds: Id[]; newAbilityIds?: Id[]; stardust?: number } | null;
   /** Drives the "return" text of merchant/wandering-hermit/gambling-den. */
   metNarrativeNpcIds: Id[];
   /** "declined" covers leaving before any round was played. */
@@ -193,9 +197,4 @@ export interface GameState {
   eventOutcomes: Partial<Record<Id, string>>;
   /** `onceLifetime` events already fired, plus every `removedOnFounderVictory` id once the founder falls; excluded from future rolls. */
   firedOnceEventIds: Id[];
-  /** 1 per Boss kill; spent only in this run's death flow. */
-  runStardust: number;
-  /** Set at a party wipe when a non-common ability was lost; walks through reclaiming each entry. */
-  pendingAbilityBuyback?: { entries: { characterId: Id; lostAbilityId: Id; rarity: Exclude<ArtifactRarity, "common"> }[]; resolvedIndex: number } | null;
-  abilityDeathResults?: { characterId: Id; lostAbilityId: Id; outcome: "reclaimed" | "lost" }[] | null;
 }

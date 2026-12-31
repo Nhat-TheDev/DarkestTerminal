@@ -16,12 +16,13 @@ async function startRun(renderer: CliRenderer, slotId: Id, overwrite = false, ex
   const picks = await showPartySelect(renderer, CLASSES, overwrite ? null : slotId, exitHint);
   if (!picks) return null;
   if (overwrite) clearSlot(slotId);
-  beginRun(slotId);
+  const abilityIds = picks.map((p) => p.abilityId);
+  beginRun(slotId, abilityIds);
   const game = new Game(
     Date.now(),
     picks.map((p) => p.classId),
     undefined,
-    picks.map((p) => p.abilityId),
+    abilityIds,
     true,
     slotId
   );

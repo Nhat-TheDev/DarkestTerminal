@@ -44,8 +44,9 @@ export type ArtifactObservation = {
   | ({ kind: "statusRemoved"; harmful: boolean } & CleansedArtifactStatus)
 );
 
+/** The shield HP Artifact rules see: an ability's shield is left out. */
 export function totalArtifactShield(target: Actor): number {
-  return target.artifactShields?.reduce((sum, contribution) => sum + contribution.amount, 0) ?? 0;
+  return target.artifactShields?.reduce((sum, contribution) => sum + (contribution.ofAbility ? 0 : contribution.amount), 0) ?? 0;
 }
 
 export function artifactWearerDirectDamageBonus(owner: Character, target: Monster): number {
@@ -73,7 +74,7 @@ export function artifactShieldCapacity(
   const limit = ceiling === "currentMaxHp"
     ? Math.floor(target.maxHp * balance.shieldCeilingCurrentMaxHpPercent / 100)
     : Math.floor(baseMaxHp * Math.max(balance.shieldCeilingBaseHpPercent, capacityPercent ?? 0) / 100);
-  return Math.max(0, limit - totalArtifactShield(target));
+  return Math.max(0, limit - (target.artifactShields?.reduce((sum, contribution) => sum + contribution.amount, 0) ?? 0));
 }
 
 export function grantArtifactShield(

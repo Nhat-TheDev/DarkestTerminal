@@ -3,7 +3,7 @@ import { growthBonusForDepth } from "../src/data/levelGrowth";
 import { getSkill, getClass } from "../src/data/classes";
 import { forecastDamage, resolveSkillEffect, getFearTier, rollLosesControl, tickDotEffects, tickStatModEffects, mitigatedOffense, statusCategory, isHelpfulStatusEffect } from "../src/engine/resolver";
 import type { LogEntry, CombatantRef, StatusEffectDefinition, SkillDefinition, SkillEffect } from "../src/types";
-import { artifactFixtures, makeCtx, NEUTRAL_FAITH, pinCombatBalance, spawnInto, pinData } from "./helpers";
+import { artifactFixtures, makeCtx, NEUTRAL_FAITH, pinCombatBalance, spawnInto, pinAbility, pinData } from "./helpers";
 import { Game } from "../src/engine/game";
 import { applySkillEffects, resolveRound, startCombat, passiveDebuffResistPercent } from "../src/engine/combat";
 import { getRoom } from "../src/engine/dungeon";
@@ -13,8 +13,9 @@ import { BALANCE } from "../src/data/balanceConfig";
 import { getRace } from "../src/data/monsterRaces";
 import { getAbility } from "../src/data/abilities";
 
+pinAbility("unerring-will", [{ kind: "alwaysHit", chance: 20 }, { kind: "fearResist", percent: 12 }]);
+
 pinData(
-  [getAbility("unerring-will"), { effects: { 0: { chance: 20 }, 1: { percent: 12 } } }],
   [BALANCE.combat, { defaultCritMultiplierPercent: 150, resistance: { maxPercent: 100 } }],
   [BALANCE.floorGeneration, { eventRoomWeight: 0.25 }],
   [getClass("knight"), { baseMaxHp: 130 }],
@@ -1256,6 +1257,19 @@ describe("monster defense against status damage (combat.statusDamageDefensePerce
     const percent = 2 + (3 - 2) * ((1 - hpAfterHit / 500) / 0.8);
     const expected = Math.max(1, Math.round(mitigatedOffense(4 + (500 * percent) / 100, (100 * share) / 100)));
     expect(log.map((l) => l.text)).toContain(`Goblin's Deep Wound tears open for ${expected} damage.`);
+  });
+
+  test("a Deep Wound opened by a stronger action tears for that much more", () => {
+    const torn = (abilityOutputPercent?: number) => {
+      const goblin = spawnMonster("goblin", 30);
+      Object.assign(goblin, { defense: 0, maxHp: 100_000, hp: 100_000 });
+      const source = { attack: 0, magicPower: 0 } as unknown as Parameters<typeof resolveSkillEffect>[1];
+      const log: LogEntry[] = [];
+      resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: "deep-wound", durationTurns: 3 }, source, goblin, { log, abilityOutputPercent });
+      resolveSkillEffect({ kind: "damage", amount: 1 }, source, goblin, { log });
+      return Number(log.find((l) => l.text.includes("Deep Wound tears open"))!.text.match(/for (\d+) damage/)![1]);
+    };
+    expect(Math.abs(torn(50) - torn() * 1.5)).toBeLessThanOrEqual(1);
   });
 
   test("a hit that ignores defense lets the Deep Wound it opens ignore the same share", () => {

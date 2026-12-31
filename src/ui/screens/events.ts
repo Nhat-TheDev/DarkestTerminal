@@ -5,6 +5,7 @@ import { MERCHANT_PRICE_COINS, BLOOD_ALTAR_HP_PERCENT, COLLAPSED_FLOOR_HP_PERCEN
 import { artifactInstanceName, getArtifact, formatArtifactEffect } from "../../data/artifacts";
 import { eventTextParts, getEvent } from "../../data/events";
 import { getItem } from "../../data/items";
+import { getArchetype } from "../../data/monsters";
 import { getRoom, pickEventText } from "../../engine/dungeon";
 import { getJournalEcho } from "../../data/journal";
 import { pickReflectionPrompt, eventParticipants } from "../../engine/events/shared";
@@ -48,6 +49,7 @@ export type EventUiState = Extract<
   | { kind: "eventFortuneExchange" }
   | { kind: "eventFortuneExchangePickArtifact" }
   | { kind: "eventCombatReward" }
+  | { kind: "eventGuardPair" }
   | { kind: "eventExit" }
 >;
 
@@ -223,6 +225,14 @@ export function handleKey(ctx: ScreenContext, ui: EventUiState, key: KeyEvent, d
         runChoice(ctx, key, () => ctx.game.enterGuardianFight());
       } else if (digit === 2 || key.name === "escape") {
         runChoice(ctx, key, () => ctx.game.skipGuardianFight());
+      }
+      break;
+    }
+    case "eventGuardPair": {
+      if (digit === 1) {
+        runChoice(ctx, key, () => ctx.game.enterGuardPair());
+      } else if (digit === 2 || key.name === "escape") {
+        runChoice(ctx, key, () => ctx.game.leaveGuardPair());
       }
       break;
     }
@@ -433,6 +443,20 @@ export function renderMain(game: Game, ui: EventUiState, page = 0): string | Sty
       return joinLines(lines);
     }
 
+    case "eventGuardPair": {
+      const room = getRoom(s.floor, s.currentRoomId);
+      const [first, second] = room.guardPair!.map((id) => getArchetype(id).name + t("monster.eliteNameSuffix"));
+      return joinLines([
+        [boldColorChunk(getEvent(room.rolledEventId!).name, PALETTE.title)],
+        [],
+        ...eventTextLines(currentEventDescription(s)),
+        [],
+        text(t("ui.guardPairFightOption")),
+        ...optionDetailLines(t("ui.guardPairCost", { first: first!, second: second! }), t("ui.guardPairResult")),
+        text(t("ui.leaveOption")),
+      ]);
+    }
+
     case "eventExit": {
       const pending = s.pendingEventExit;
       if (!pending) return "";
@@ -480,6 +504,7 @@ export function renderFooter(ui: EventUiState, game: Game, page = 0): string {
     case "eventHpGamble":
     case "eventCoinGamble":
     case "eventFortuneExchange":
+    case "eventGuardPair":
       return digitHint("ui.footerChoose", 2);
   }
 }

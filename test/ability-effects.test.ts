@@ -7,25 +7,27 @@ import { recomputeCharacterStats, statsForLevel, characterBaseStats } from "../s
 import { applyArtifactHealOnKill } from "../src/engine/combatHooks";
 import { alwaysHitChance, artifactStatBoostSum, debuffResistPercent, totalCooldownReduction, totalHealOnKill, totalLifestealPercent, totalReflectDamagePercent, rollPoisonOnHit } from "../src/engine/artifacts";
 import { abilityWidenedStatBoost } from "../src/engine/abilityEffects";
-import { ABILITIES, getAbility, rollAbility, formatAbilityEffect } from "../src/data/abilities";
+import { ABILITIES, getAbility, formatAbilityEffect } from "../src/data/abilities";
 import { getArtifact } from "../src/data/artifacts";
-import { loadProfile, saveProfile, unlockAbility, lockAbility, isAbilityUnlocked, type Profile } from "../src/engine/profile";
 import { Game } from "../src/engine/game";
 import { BALANCE } from "../src/data/balanceConfig";
-import { artifactFixtures, makeCtx, spawnInto, withoutDamageRolls, pinData } from "./helpers";
+import { artifactFixtures, makeCtx, spawnInto, withAbility, withoutDamageRolls, pinAbility, pinData, AUTO_STRIKE } from "./helpers";
 import { migrateGameState } from "../src/engine/migration";
 import { CLASSES } from "../src/data/classes";
 import { buildRewardEntries } from "../src/ui/state";
 import type { LogEntry, SkillDefinition } from "../src/types";
 
+pinAbility("lodestone", AUTO_STRIKE);
+
+pinAbility("unerring-will", [{ kind: "alwaysHit", chance: 20 }, { kind: "fearResist", percent: 12 }]);
+pinAbility("sealed-bulwark", [{ kind: "debuffResist", percent: 32 }, { kind: "statBoost", stat: "defense", amount: 12, minPercent: 10 }]);
+pinAbility("grandmasters-focus", [{ kind: "cooldownReduction", turns: 1 }, { kind: "expBoost", percent: 20 }]);
+pinAbility("reapers-instinct", [{ kind: "healOnKill", amount: 25, minPercent: 5 }, { kind: "lifesteal", percent: 8 }]);
+
 pinData(
-  [getAbility("stubborn-blood"), { effects: { 0: { percent: 10 } } }],
-  [getAbility("thornhide"), { effects: { 0: { percent: 15 } } }],
-  [getAbility("reapers-instinct"), { effects: { 1: { percent: 8 } } }],
-  [getAbility("grandmasters-focus"), { effects: { 0: { turns: 1 } } }],
-  [getAbility("unerring-will"), { effects: { 0: { chance: 20 } } }],
+  [getAbility("warded-flesh"), { effects: { 0: { percent: 10 } } }],
+  [getAbility("thornhide"), { effects: { 1: { percent: 15 } } }],
   [getArtifact("iron-gauntlet"), { statPackage: { attack: { percent: 20 } } }],
-  [BALANCE.abilities, { dropChance: { boss: 1 }, dropMinDepth: { elite: 5 } }],
   [BALANCE.combat, { fearAccuracyPenaltyByTier: { 3: 0.2 } }],
 );
 
@@ -38,47 +40,56 @@ function expectedAbilityStatBoost(abilityId: string, stat: string, base: number)
   return Math.max(effect.amount, Math.round((base * effect.minPercent) / 100));
 }
 
+/** Runs `body` with a made-up ability that boosts attack. */
+const withBlade = (body: (id: string) => void) => withAbility([{ kind: "statBoost", stat: "attack", amount: 10, minPercent: 10 }], body);
+
 describe("Abilities: stat boosts", () => {
   test("the Artifact stat sum excludes Ability bonuses while recompute still applies both", () => {
-    const { ctx } = makeCtx();
-    const c = ctx.party[0]!;
-    c.level = 100;
-    c.equippedAbilityId = "battle-instinct";
-    const base = { ...characterBaseStats(c), speed: c.speed };
-    const abilityBonus = expectedAbilityStatBoost("battle-instinct", "attack", base.attack);
-    expect(artifactStatBoostSum(c, base).attack).toBe(0);
-    recomputeCharacterStats(c, 100, null);
-    expect(c.attack).toBe(base.attack + abilityBonus);
+    withBlade((blade) => {
+      const { ctx } = makeCtx();
+      const c = ctx.party[0]!;
+      c.level = 100;
+      c.equippedAbilityId = blade;
+      const base = { ...characterBaseStats(c), speed: c.speed };
+      const abilityBonus = expectedAbilityStatBoost(blade, "attack", base.attack);
+      expect(artifactStatBoostSum(c, base).attack).toBe(0);
+      recomputeCharacterStats(c, 100, null);
+      expect(c.attack).toBe(base.attack + abilityBonus);
 
-    c.equippedArtifacts = artifactFixtures("iron-gauntlet");
-    const boost = Math.max(8, Math.round(base.attack * 0.2));
-    expect(artifactStatBoostSum(c, base).attack).toBe(boost);
-    recomputeCharacterStats(c, 100, null);
-    expect(c.attack).toBe(base.attack + abilityBonus + boost);
+      c.equippedArtifacts = artifactFixtures("iron-gauntlet");
+      const boost = Math.max(8, Math.round(base.attack * 0.2));
+      expect(artifactStatBoostSum(c, base).attack).toBe(boost);
+      recomputeCharacterStats(c, 100, null);
+      expect(c.attack).toBe(base.attack + abilityBonus + boost);
+    });
   });
 
   test("statBoost through an equipped Ability applies via the same hook Artifacts use (attack/defense/maxHp/maxMp)", () => {
-    const { ctx } = makeCtx();
-    const c = ctx.party[0]!;
-    const baseAttack = c.attack;
-    c.equippedAbilityId = "battle-instinct";
-    recomputeCharacterStats(c, 100, null);
-    expect(c.attack).toBe(baseAttack + expectedAbilityStatBoost("battle-instinct", "attack", baseAttack));
+    withBlade((blade) => {
+      const { ctx } = makeCtx();
+      const c = ctx.party[0]!;
+      const baseAttack = c.attack;
+      c.equippedAbilityId = blade;
+      recomputeCharacterStats(c, 100, null);
+      expect(c.attack).toBe(baseAttack + expectedAbilityStatBoost(blade, "attack", baseAttack));
+    });
   });
 
   test("the minPercent floor is measured against the raw base stat, not the Exhausted-reduced one", () => {
-    const { ctx } = makeCtx();
-    const c = ctx.party[0]!;
-    c.level = 100;
-    const base = characterBaseStats(c);
-    c.equippedAbilityId = null;
-    recomputeCharacterStats(c, 0, null);
-    const exhaustedAttack = c.attack;
-    expect(exhaustedAttack).toBeLessThan(base.attack);
+    withBlade((blade) => {
+      const { ctx } = makeCtx();
+      const c = ctx.party[0]!;
+      c.level = 100;
+      const base = characterBaseStats(c);
+      c.equippedAbilityId = null;
+      recomputeCharacterStats(c, 0, null);
+      const exhaustedAttack = c.attack;
+      expect(exhaustedAttack).toBeLessThan(base.attack);
 
-    c.equippedAbilityId = "battle-instinct";
-    recomputeCharacterStats(c, 0, null);
-    expect(c.attack - exhaustedAttack).toBe(expectedAbilityStatBoost("battle-instinct", "attack", base.attack));
+      c.equippedAbilityId = blade;
+      recomputeCharacterStats(c, 0, null);
+      expect(c.attack - exhaustedAttack).toBe(expectedAbilityStatBoost(blade, "attack", base.attack));
+    });
   });
 
   test("Ability-only statBoost stats (aggro/speed/magicPower) apply via the widened hook", () => {
@@ -86,7 +97,6 @@ describe("Abilities: stat boosts", () => {
     const c = ctx.party[0]!;
     const baseSpeed = c.speed;
     const baseAggro = c.aggro;
-    const baseMagicPower = c.magicPower;
 
     c.equippedAbilityId = "lodestone"; // autoDamage + statBoost aggro
     recomputeCharacterStats(c, 100, null);
@@ -95,10 +105,6 @@ describe("Abilities: stat boosts", () => {
     c.equippedAbilityId = "restless-vigor"; // statBoost speed
     recomputeCharacterStats(c, 100, null);
     expect(c.speed).toBe(baseSpeed + expectedAbilityStatBoost("restless-vigor", "speed", baseSpeed));
-
-    c.equippedAbilityId = "arcane-aptitude"; // statBoost magicPower
-    recomputeCharacterStats(c, 100, null);
-    expect(c.magicPower).toBe(baseMagicPower + expectedAbilityStatBoost("arcane-aptitude", "magicPower", baseMagicPower));
   });
 
   test("no Ability equipped contributes nothing", () => {
@@ -161,6 +167,8 @@ describe("Legacy equipment hooks", () => {
   });
 });
 
+const MADE_BOLT = { kind: "autoDamage" as const, amount: 20, offenseMultiplierPercent: 40, isMagic: true };
+
 describe("Abilities: healOnKill and autoDamage scale off the bearer's base stats", () => {
   withoutDamageRolls();
   test("healOnKill takes the larger of the flat amount and minPercent of the bearer's base max HP", () => {
@@ -218,33 +226,37 @@ describe("Abilities: healOnKill and autoDamage scale off the bearer's base stats
   }
 
   test("autoDamage deals amount + offenseMultiplierPercent of the BASE stat, ignoring the live (buffed) stat", () => {
-    for (const [ability, classId] of [
-      ["thunderous-aura", "mage"],
-      ["lodestone", "rogue"],
-    ] as const) {
-      const plain = autoDamageTaken(ability, classId, null);
-      const buffed = autoDamageTaken(ability, classId, 9999);
-      const drained = autoDamageTaken(ability, classId, 1);
-      expect(plain.taken).toBe(plain.expected);
-      expect(buffed.taken).toBe(plain.taken);
-      expect(drained.taken).toBe(plain.taken);
-    }
+    withAbility([MADE_BOLT], (made) => {
+      for (const [ability, classId] of [
+        [made, "mage"],
+        ["lodestone", "rogue"],
+      ] as const) {
+        const plain = autoDamageTaken(ability, classId, null);
+        const buffed = autoDamageTaken(ability, classId, 9999);
+        const drained = autoDamageTaken(ability, classId, 1);
+        expect(plain.taken).toBe(plain.expected);
+        expect(buffed.taken).toBe(plain.taken);
+        expect(drained.taken).toBe(plain.taken);
+      }
+    });
   });
 
   test("a magic autoDamage Ability reads base magicPower, a non-magic one reads base attack", () => {
     // mage: high base magicPower, tiny base attack — rogue: the reverse
-    expect(autoDamageTaken("thunderous-aura", "mage", null).taken).toBeGreaterThan(autoDamageTaken("thunderous-aura", "rogue", null).taken);
-    expect(autoDamageTaken("lodestone", "rogue", null).taken).toBeGreaterThan(autoDamageTaken("lodestone", "mage", null).taken);
+    withAbility([MADE_BOLT], (made) => {
+      expect(autoDamageTaken(made, "mage", null).taken).toBeGreaterThan(autoDamageTaken(made, "rogue", null).taken);
+      expect(autoDamageTaken("lodestone", "rogue", null).taken).toBeGreaterThan(autoDamageTaken("lodestone", "mage", null).taken);
+    });
   });
 
   test("the combat log names the Ability that dealt the auto damage", () => {
     const { ctx } = makeCtx();
     const c = ctx.party.find((p) => p.classId === "mage")!;
-    c.equippedAbilityId = "thunderous-aura";
+    c.equippedAbilityId = "lodestone";
     const rat = spawnInto(ctx, "dungeon-rat");
     const combat = startCombat("r1", [rat.id], ctx, false);
     resolveRound(combat, ctx);
-    expect(combat.log.some((l) => l.text.includes("Thunderous Aura"))).toBe(true);
+    expect(combat.log.some((l) => l.text.includes("Lodestone"))).toBe(true);
   });
 });
 
@@ -369,196 +381,7 @@ describe("Abilities: debuffResist", () => {
   });
 
   test("effect text states the percent", () => {
-    expect(formatAbilityEffect(getAbility("stubborn-blood"))).toContain("10%");
-  });
-});
-
-describe("rollAbility", () => {
-  test("never rolls an id already in unlockedAbilityIds", () => {
-    const nonCommonIds = ABILITIES.filter((a) => a.rarity !== "common").map((a) => a.id);
-    const rng = new Rng(3);
-    for (let i = 0; i < 500; i++) {
-      expect(rollAbility("boss", 30, rng, nonCommonIds)).toBeNull();
-    }
-  });
-
-  test("depth 1 vs. depth cap: Elite never rolls epic at depth 1, but does by depth cap", () => {
-    const rng = new Rng(21);
-    let sawEpicAtCap = false;
-    for (let i = 0; i < 3000; i++) {
-      const shallow = rollAbility("elite", 1, rng, []);
-      if (shallow) expect(getAbility(shallow).rarity).not.toBe("epic");
-      const deep = rollAbility("elite", 30, rng, []);
-      if (deep && getAbility(deep).rarity === "epic") sawEpicAtCap = true;
-    }
-    expect(sawEpicAtCap).toBe(true);
-  });
-
-  test("boss never rolls common", () => {
-    const rng = new Rng(11);
-    for (let i = 0; i < 3000; i++) {
-      const id = rollAbility("boss", 15, rng, []);
-      if (id) expect(getAbility(id).rarity).not.toBe("common");
-    }
-  });
-
-  test("boss always drops an ability while one is left to unlock", () => {
-    expect(BALANCE.abilities.dropChance.boss).toBe(1);
-    const rng = new Rng(5);
-    for (let i = 0; i < 500; i++) {
-      expect(rollAbility("boss", 5, rng, [])).not.toBeNull();
-    }
-  });
-
-  test("elite drops nothing below its minimum depth, and can drop from it on", () => {
-    const minDepth = BALANCE.abilities.dropMinDepth.elite;
-    expect(minDepth).toBe(5);
-    const rng = new Rng(8);
-    let droppedAtMin = false;
-    for (let i = 0; i < 500; i++) {
-      expect(rollAbility("elite", minDepth - 1, rng, [])).toBeNull();
-      if (rollAbility("elite", minDepth, rng, [])) droppedAtMin = true;
-    }
-    expect(droppedAtMin).toBe(true);
-  });
-
-  test("catalog exhaustion: only the 1 remaining unfilled id can ever be rolled", () => {
-    const allNonCommon = ABILITIES.filter((a) => a.rarity !== "common").map((a) => a.id);
-    const target = "bloodletting";
-    const almostAllUnlocked = allNonCommon.filter((id) => id !== target);
-    const rng = new Rng(42);
-    const seen = new Set<string>();
-    for (let i = 0; i < 3000; i++) {
-      const id = rollAbility("boss", 30, rng, almostAllUnlocked);
-      if (id) seen.add(id);
-    }
-    expect([...seen]).toEqual([target]);
-  });
-
-  test("whole non-common catalog exhausted returns null every time", () => {
-    const allNonCommon = ABILITIES.filter((a) => a.rarity !== "common").map((a) => a.id);
-    const rng = new Rng(99);
-    for (let i = 0; i < 200; i++) {
-      expect(rollAbility("boss", 30, rng, allNonCommon)).toBeNull();
-    }
-  });
-});
-
-const SLOT = "slot1";
-
-describe("AbilityProfile persistence", () => {
-  test("round-trips unlock/lock across save/load; commons are always unlocked regardless", () => {
-    saveProfile(SLOT, { version: 1, unlockedAbilityIds: [], retiredCharacters: [], shownRetiredCharacterEvent: false, runCount: 0, memoryUnlocked: false, memoryIntroShown: false, journal: { fragments: [], lines: {}, echoes: [] }, droppedJournal: null, lastRun: null, seenMonsterIds: [] });
-    let profile = loadProfile(SLOT);
-    expect(profile.unlockedAbilityIds).toEqual([]);
-    expect(isAbilityUnlocked(profile, "iron-skin")).toBe(true);
-    expect(isAbilityUnlocked(profile, "bloodletting")).toBe(false);
-
-    unlockAbility(profile, "bloodletting");
-    saveProfile(SLOT, profile);
-    profile = loadProfile(SLOT);
-    expect(profile.unlockedAbilityIds).toEqual(["bloodletting"]);
-    expect(isAbilityUnlocked(profile, "bloodletting")).toBe(true);
-
-    lockAbility(profile, "bloodletting");
-    saveProfile(SLOT, profile);
-    profile = loadProfile(SLOT);
-    expect(profile.unlockedAbilityIds).toEqual([]);
-  });
-
-  test("unlockAbility is a no-op for an id already present", () => {
-    const profile: Profile = { version: 1, unlockedAbilityIds: ["bloodletting"], retiredCharacters: [], shownRetiredCharacterEvent: false, runCount: 0, memoryUnlocked: false, memoryIntroShown: false, journal: { fragments: [], lines: {}, echoes: [] }, droppedJournal: null, lastRun: null, seenMonsterIds: [] };
-    unlockAbility(profile, "bloodletting");
-    expect(profile.unlockedAbilityIds).toEqual(["bloodletting"]);
-  });
-
-  test("lockAbility is a no-op for an id not present", () => {
-    const profile: Profile = { version: 1, unlockedAbilityIds: [], retiredCharacters: [], shownRetiredCharacterEvent: false, runCount: 0, memoryUnlocked: false, memoryIntroShown: false, journal: { fragments: [], lines: {}, echoes: [] }, droppedJournal: null, lastRun: null, seenMonsterIds: [] };
-    lockAbility(profile, "bloodletting");
-    expect(profile.unlockedAbilityIds).toEqual([]);
-  });
-});
-
-const PARTY = ["knight", "mage", "rogue", "acolyte"];
-
-function wipeParty(game: Game): void {
-  for (const c of game.state.party) {
-    c.hp = 0;
-    c.isAlive = false;
-  }
-  // `triggerDefeat` is private; it is the transition `postMoveCheck`/`resolve()` run on a real wipe.
-  (game as unknown as { triggerDefeat: () => void }).triggerDefeat();
-}
-
-describe("Game: ability death flow", () => {
-  test("a common equipped ability is never at risk — no buyback needed", () => {
-    saveProfile(SLOT, { version: 1, unlockedAbilityIds: [], retiredCharacters: [], shownRetiredCharacterEvent: false, runCount: 0, memoryUnlocked: false, memoryIntroShown: false, journal: { fragments: [], lines: {}, echoes: [] }, droppedJournal: null, lastRun: null, seenMonsterIds: [] });
-    const game = new Game(1, PARTY, undefined, ["battle-instinct", null, null, null], false, SLOT);
-    wipeParty(game);
-    expect(game.state.gameOver).toBe("defeat");
-    expect(game.state.pendingAbilityBuyback).toBeNull();
-    expect(game.state.abilityDeathResults).toEqual([]);
-  });
-
-  test("a non-common equipped ability is struck from the profile immediately, then reclaimable with enough Stardust", () => {
-    saveProfile(SLOT, { version: 1, unlockedAbilityIds: ["bloodletting"], retiredCharacters: [], shownRetiredCharacterEvent: false, runCount: 0, memoryUnlocked: false, memoryIntroShown: false, journal: { fragments: [], lines: {}, echoes: [] }, droppedJournal: null, lastRun: null, seenMonsterIds: [] });
-    const game = new Game(2, PARTY, undefined, ["bloodletting", null, null, null], false, SLOT);
-    game.state.runStardust = 10;
-    wipeParty(game);
-
-    expect(loadProfile(SLOT).unlockedAbilityIds).not.toContain("bloodletting");
-    expect(game.state.pendingAbilityBuyback?.entries).toHaveLength(1);
-    expect(game.state.pendingAbilityBuyback?.entries[0]).toEqual({ characterId: "p1", lostAbilityId: "bloodletting", rarity: "rare" });
-
-    const cost = BALANCE.abilities.stardustCostByRarity.rare;
-    const err = game.resolveAbilityBuyback("reclaim");
-    expect(err).toBeNull();
-    expect(game.state.runStardust).toBe(10 - cost);
-    expect(loadProfile(SLOT).unlockedAbilityIds).toContain("bloodletting");
-    expect(game.state.pendingAbilityBuyback).toBeNull();
-    expect(game.state.abilityDeathResults).toEqual([{ characterId: "p1", lostAbilityId: "bloodletting", outcome: "reclaimed" }]);
-  });
-
-  test("skipping a buyback entry leaves it lost", () => {
-    saveProfile(SLOT, { version: 1, unlockedAbilityIds: ["bloodletting"], retiredCharacters: [], shownRetiredCharacterEvent: false, runCount: 0, memoryUnlocked: false, memoryIntroShown: false, journal: { fragments: [], lines: {}, echoes: [] }, droppedJournal: null, lastRun: null, seenMonsterIds: [] });
-    const game = new Game(3, PARTY, undefined, ["bloodletting", null, null, null], false, SLOT);
-    wipeParty(game);
-
-    const err = game.resolveAbilityBuyback("skip");
-    expect(err).toBeNull();
-    expect(loadProfile(SLOT).unlockedAbilityIds).not.toContain("bloodletting");
-    expect(game.state.abilityDeathResults).toEqual([{ characterId: "p1", lostAbilityId: "bloodletting", outcome: "lost" }]);
-    expect(game.state.pendingAbilityBuyback).toBeNull();
-  });
-
-  test("reclaim fails outright with insufficient Stardust, and nothing is consumed", () => {
-    saveProfile(SLOT, { version: 1, unlockedAbilityIds: ["bloodletting"], retiredCharacters: [], shownRetiredCharacterEvent: false, runCount: 0, memoryUnlocked: false, memoryIntroShown: false, journal: { fragments: [], lines: {}, echoes: [] }, droppedJournal: null, lastRun: null, seenMonsterIds: [] });
-    const game = new Game(4, PARTY, undefined, ["bloodletting", null, null, null], false, SLOT);
-    game.state.runStardust = 0;
-    wipeParty(game);
-
-    const err = game.resolveAbilityBuyback("reclaim");
-    expect(err).not.toBeNull();
-    expect(game.state.runStardust).toBe(0);
-    expect(game.state.pendingAbilityBuyback?.entries).toHaveLength(1);
-    expect(loadProfile(SLOT).unlockedAbilityIds).not.toContain("bloodletting");
-  });
-
-  test("multiple lost abilities resolve one at a time, in order", () => {
-    saveProfile(SLOT, { version: 1, unlockedAbilityIds: ["bloodletting", "predators-edge"], retiredCharacters: [], shownRetiredCharacterEvent: false, runCount: 0, memoryUnlocked: false, memoryIntroShown: false, journal: { fragments: [], lines: {}, echoes: [] }, droppedJournal: null, lastRun: null, seenMonsterIds: [] });
-    const game = new Game(5, PARTY, undefined, ["bloodletting", "predators-edge", null, null], false, SLOT);
-    game.state.runStardust = 100;
-    wipeParty(game);
-
-    expect(game.state.pendingAbilityBuyback?.entries).toHaveLength(2);
-    expect(game.resolveAbilityBuyback("skip")).toBeNull();
-    expect(game.state.pendingAbilityBuyback?.resolvedIndex).toBe(1);
-    expect(game.resolveAbilityBuyback("reclaim")).toBeNull();
-    expect(game.state.pendingAbilityBuyback).toBeNull();
-    expect(game.state.abilityDeathResults).toEqual([
-      { characterId: "p1", lostAbilityId: "bloodletting", outcome: "lost" },
-      { characterId: "p2", lostAbilityId: "predators-edge", outcome: "reclaimed" },
-    ]);
+    expect(formatAbilityEffect(getAbility("warded-flesh"))).toContain("10%");
   });
 });
 
@@ -589,20 +412,22 @@ describe("Elite/Boss ability unlock: revealed on the room-clear reward screen, l
 
 describe("Abilities: run entry", () => {
   test("an equipped Ability's stat boost is live before the first combat, at full hp", () => {
-    const classIds = CLASSES.map((c) => c.id);
-    // Each boost resolves against the level-1 pre-equipment base (satiety 100: no Exhausted multiplier).
-    const game = new Game(11, classIds, undefined, ["thornhide", "battle-instinct"]);
-    const [knight, mage] = game.state.party;
-    const knightMaxHp = statsForLevel(getClass(knight!.classId), knight!.level).maxHp;
-    const mageAttack = statsForLevel(getClass(mage!.classId), mage!.level).attack;
+    withBlade((blade) => {
+      const classIds = CLASSES.map((c) => c.id);
+      // Each boost resolves against the level-1 pre-equipment base (satiety 100: no Exhausted multiplier).
+      const game = new Game(11, classIds, undefined, ["thornhide", blade]);
+      const [knight, mage] = game.state.party;
+      const knightMaxHp = statsForLevel(getClass(knight!.classId), knight!.level).maxHp;
+      const mageAttack = statsForLevel(getClass(mage!.classId), mage!.level).attack;
 
-    expect(knight!.maxHp).toBe(knightMaxHp + expectedAbilityStatBoost("thornhide", "maxHp", knightMaxHp));
-    expect(knight!.hp).toBe(knight!.maxHp);
-    expect(mage!.attack).toBe(mageAttack + expectedAbilityStatBoost("battle-instinct", "attack", mageAttack));
+      expect(knight!.maxHp).toBe(knightMaxHp + expectedAbilityStatBoost("thornhide", "maxHp", knightMaxHp));
+      expect(knight!.hp).toBe(knight!.maxHp);
+      expect(mage!.attack).toBe(mageAttack + expectedAbilityStatBoost(blade, "attack", mageAttack));
 
-    // `recomputeCharacterStats` only clamps hp down, so the bonus must survive it.
-    recomputeCharacterStats(knight!, game.state.satiety, null);
-    expect(knight!.hp).toBe(knight!.maxHp);
+      // `recomputeCharacterStats` only clamps hp down, so the bonus must survive it.
+      recomputeCharacterStats(knight!, game.state.satiety, null);
+      expect(knight!.hp).toBe(knight!.maxHp);
+    });
   });
 
   test("two characters cannot enter a run carrying the same Ability", () => {
@@ -618,9 +443,6 @@ describe("Abilities: old saves", () => {
   test("a pre-Abilities lastRoomDrops is backfilled with an empty abilityIds", () => {
     const state = JSON.parse(JSON.stringify(new Game(3).state));
     state.lastRoomDrops = { itemIds: ["exploration-kit"], artifactIds: [] };
-    delete state.runStardust;
-    delete state.pendingAbilityBuyback;
-    delete state.abilityDeathResults;
 
     migrateGameState(state);
 

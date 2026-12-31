@@ -71,8 +71,20 @@
 .roster strong { font: bold 20px Georgia, serif; }
 .roster span { color: var(--vp-c-text-2); font-size: 13px; }
 .vp-doc td { vertical-align: top; }
+.vp-doc h3[id^="entry-"] { margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--vp-c-divider); }
+.vp-doc h2 + h3[id^="entry-"] { margin-top: 16px; padding-top: 0; border-top: 0; }
+.vp-doc .levels { display: table; table-layout: fixed; width: 100%; font-variant-numeric: tabular-nums; }
+.vp-doc .levels :is(th, td) { text-align: center; }
+.vp-doc .levels :is(th:first-child, td[colspan]) { text-align: left; }
+.vp-doc .levels th:first-child { width: 8.5rem; }
 @media (max-width: 540px) {
   .vp-doc :is(td, th) { padding: 6px; font-size: 13px; }
+  .vp-doc .levels :is(td, th) { padding-inline: 3px; font-size: 12px; }
+  .vp-doc .levels th:first-child { width: 4.5rem; }
+}
+@media (max-width: 374px) {
+  .vp-doc .levels :is(td, th) { padding-inline: 1px; font-size: 11px; }
+  .vp-doc .levels th:first-child { width: 4rem; }
 }
 
 .vp-doc p > img:only-child:not(.portrait img) {

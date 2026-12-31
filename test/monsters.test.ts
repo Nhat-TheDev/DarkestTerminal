@@ -55,6 +55,23 @@ describe("minFloor validation", () => {
   });
 });
 
+describe("guard strength", () => {
+  const isGuard = (a: (typeof MONSTER_ARCHETYPES)[number]) => a.roles.includes("elite") && a.roles.includes("boss") && !a.finalBoss;
+  const changed = (id: string, over: object) => MONSTER_ARCHETYPES.map((a) => (a.id === id ? { ...a, ...over } : a));
+
+  test("every guard needs a whole strength from 1 to 10", () => {
+    const guard = MONSTER_ARCHETYPES.find(isGuard)!.id;
+    for (const strength of [1, 10]) expect(() => assertMonsterDataConsistent(changed(guard, { strength }))).not.toThrow();
+    for (const strength of [undefined, 0, 11, 2.5]) expect(() => assertMonsterDataConsistent(changed(guard, { strength }))).toThrow("strength");
+  });
+
+  test("no other archetype may set one", () => {
+    for (const other of [MONSTER_ARCHETYPES.find((a) => a.finalBoss)!, MONSTER_ARCHETYPES.find((a) => !a.roles.includes("boss"))!]) {
+      expect(() => assertMonsterDataConsistent(changed(other.id, { strength: 3 }))).toThrow("strength");
+    }
+  });
+});
+
 describe("spawnMonster applies the floor-depth buff", () => {
   test("floor 10 vs floor 11: attack/defense/maxHp jump at the bracket boundary", () => {
     const atFloor10 = spawnMonster("goblin", 10);

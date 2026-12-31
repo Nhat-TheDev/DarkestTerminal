@@ -289,6 +289,13 @@ async function catalogErrorOnDisk(entityType: EntityType, entries: { id: string 
       assertMonsterDataConsistent(archetypes);
       assertMonsterKitConsistent(archetypes, skills);
     }
+    if (entityType === "monster") {
+      const abilities = await readJsonFile("abilities.json") as AbilityDefinition[];
+      const guards = new Set((entries as unknown as MonsterArchetype[])
+        .filter((a) => a.roles.some((role) => role === "elite" || role === "boss")).map((a) => a.id));
+      const missing = abilities.flatMap((a) => a.archetypeIds ?? []).find((id) => !guards.has(id));
+      if (missing) return `Monster "${missing}" is still used by an ability.`;
+    }
     if (entityType === "status") {
       const classes = await readJsonFile("classes.json") as CharacterClass[];
       const statuses = entries as StatusEffectDefinition[];

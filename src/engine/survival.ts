@@ -135,8 +135,8 @@ function passiveFearMultiplier(character: Character): number {
   return 1 - (min + ((rank.fearReductionLowHpPercent ?? min) - min) * factor) / 100;
 }
 
-export function resistedFearGain(character: Character, amount: number, faith: number): number {
-  return roundFear(amount * fearResistMultiplier(character) * statusFearResistMultiplier(character) * passiveFearMultiplier(character) * faithFearMultiplier(faith));
+export function resistedFearGain(character: Character, amount: number, faith: number, party: readonly Character[]): number {
+  return roundFear(amount * fearResistMultiplier(character, party) * statusFearResistMultiplier(character) * passiveFearMultiplier(character) * faithFearMultiplier(faith));
 }
 
 /** The one place fear is written. Returns the change actually made. */
@@ -146,21 +146,21 @@ export function adjustFear(character: Character, delta: number): number {
   return roundFear(character.survival.fear - before);
 }
 
-function scaledFearGain(character: Character, base: number, cap: number, floorDepth: number, faith: number): number {
+function scaledFearGain(character: Character, base: number, cap: number, floorDepth: number, faith: number, party: readonly Character[]): number {
   const growthMultiplier = 1 + FEAR_PER_ROUND_DEPTH_GROWTH * (floorDepth - 1);
   const scaled = Math.min(base * growthMultiplier, cap);
-  return scaled > 0 ? resistedFearGain(character, scaled, faith) : roundFear(scaled);
+  return scaled > 0 ? resistedFearGain(character, scaled, faith, party) : roundFear(scaled);
 }
 
-export function fearGainForRound(character: Character, floorDepth: number, faith: number): number {
+export function fearGainForRound(character: Character, floorDepth: number, faith: number, party: readonly Character[]): number {
   const isLowHp = character.hp < character.maxHp * FEAR_LOW_HP_THRESHOLD_FRACTION;
   return isLowHp
-    ? scaledFearGain(character, FEAR_PER_ROUND_LOW_HP, FEAR_PER_ROUND_LOW_HP_CAP, floorDepth, faith)
-    : scaledFearGain(character, FEAR_PER_ROUND_BASE, FEAR_PER_ROUND_BASE_CAP, floorDepth, faith);
+    ? scaledFearGain(character, FEAR_PER_ROUND_LOW_HP, FEAR_PER_ROUND_LOW_HP_CAP, floorDepth, faith, party)
+    : scaledFearGain(character, FEAR_PER_ROUND_BASE, FEAR_PER_ROUND_BASE_CAP, floorDepth, faith, party);
 }
 
-export function fearGainForHit(character: Character, floorDepth: number, faith: number): number {
-  return scaledFearGain(character, FEAR_PER_HIT_TAKEN, FEAR_PER_HIT_TAKEN_CAP, floorDepth, faith);
+export function fearGainForHit(character: Character, floorDepth: number, faith: number, party: readonly Character[]): number {
+  return scaledFearGain(character, FEAR_PER_HIT_TAKEN, FEAR_PER_HIT_TAKEN_CAP, floorDepth, faith, party);
 }
 
 export type FearAbsorber = (character: Character, gain: number) => number;
@@ -169,12 +169,12 @@ function adjustFearThrough(character: Character, gain: number, absorb?: FearAbso
   return adjustFear(character, absorb && gain > 0 ? absorb(character, gain) : gain);
 }
 
-export function applyRoundFear(character: Character, floorDepth: number, faith: number, absorb?: FearAbsorber): number {
-  return character.isAlive ? adjustFearThrough(character, fearGainForRound(character, floorDepth, faith), absorb) : 0;
+export function applyRoundFear(character: Character, floorDepth: number, faith: number, party: readonly Character[], absorb?: FearAbsorber): number {
+  return character.isAlive ? adjustFearThrough(character, fearGainForRound(character, floorDepth, faith, party), absorb) : 0;
 }
 
-export function applyHitFear(character: Character, floorDepth: number, faith: number, absorb?: FearAbsorber): number {
-  return character.isAlive ? adjustFearThrough(character, fearGainForHit(character, floorDepth, faith), absorb) : 0;
+export function applyHitFear(character: Character, floorDepth: number, faith: number, party: readonly Character[], absorb?: FearAbsorber): number {
+  return character.isAlive ? adjustFearThrough(character, fearGainForHit(character, floorDepth, faith, party), absorb) : 0;
 }
 
 export function applyVictoryFearRelief(party: Character[], isEliteOrBossFight: boolean, roundNumber: number): Character[] {

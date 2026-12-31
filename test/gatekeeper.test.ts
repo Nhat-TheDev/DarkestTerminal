@@ -72,6 +72,7 @@ describe("the Gatekeeper scene", () => {
     const paid = newRun();
     paid.answerGatekeeper("paid");
     paid.enterDungeon();
+    paid.dismissMemoryIntro();
     expect(paid.state.pendingGatekeeper).toBe(false);
     expect(paid.state.combat).not.toBeNull();
     expect(paid.state.blessedRoomId).toBe(paid.state.floor.entryRoomId);
@@ -81,6 +82,7 @@ describe("the Gatekeeper scene", () => {
     const refused = newRun();
     refused.answerGatekeeper("refused");
     refused.enterDungeon();
+    refused.dismissMemoryIntro();
     expect(refused.state.combat).not.toBeNull();
     expect(refused.state.party.some((c) => c.activeStatusEffects.some((s) => s.statusEffectId === BLESSED))).toBe(false);
   });
@@ -89,9 +91,11 @@ describe("the Gatekeeper scene", () => {
     const paid = newRun();
     paid.answerGatekeeper("paid");
     paid.enterDungeon();
+    paid.dismissMemoryIntro();
     const refused = newRun();
     refused.answerGatekeeper("refused");
     refused.enterDungeon();
+    refused.dismissMemoryIntro();
     const before = refused.state.party[0]!.defense;
     const percent = getStatusEffect(BLESSED).perTurnEffects.find((e) => e.combatStat === "defense")!.minPercent!;
     expect(paid.state.party[0]!.defense).toBe(before + Math.round((before * percent) / 100));
@@ -153,6 +157,7 @@ describe("the blessing's room count", () => {
     const game = newRun(1);
     game.answerGatekeeper("paid");
     game.enterDungeon();
+    game.dismissMemoryIntro();
     game.state.combat = null;
     const next = game.connectedRoomChoices().find((r) => r.type === "combat");
     expect(next).toBeDefined();
@@ -233,6 +238,8 @@ describe("the Gatekeeper screen", () => {
     mockInput.pressKey("1");
     await renderOnce();
     expect(game.state.pendingGatekeeper).toBe(false);
+    mockInput.pressKey("RETURN");
+    await renderOnce();
     frame = captureCharFrame();
     expect(frame).not.toContain(pathLine);
     expect(frame).toContain("[q] Save");
@@ -268,6 +275,7 @@ describe("a temple entry", () => {
     const game = templeRun(true);
     game.answerGatekeeper("paid");
     game.enterDungeon();
+    game.dismissMemoryIntro();
     expect(game.state.combat).toBeNull();
     expect(game.state.blessingRoomsLeft).toBe(BALANCE.gatekeeper.blessingRooms);
     expect(game.state.blessedRoomId).toBeNull();

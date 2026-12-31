@@ -14,13 +14,13 @@ import { BALANCE } from "../src/data/balanceConfig";
 import { skillEntries } from "../src/ui/state";
 import { getAbility } from "../src/data/abilities";
 import { spawnMonster } from "../src/data/monsters";
-import { makeCtx, pickAnyAction, spawnInto, withoutDamageRolls, pinData } from "./helpers";
+import { makeCtx, pickAnyAction, spawnInto, withoutDamageRolls, pinData, withAbility } from "./helpers";
 import { livingCharacterRefs } from "../src/engine/combat";
 import { formatPassiveEffect } from "../src/ui/screens/characterInfo";
 import type { Character, CharacterClass, FormDefinition, PassiveRankDefinition, SkillDefinition, StatusEffectDefinition } from "../src/types";
 
 pinData(
-  [getAbility("thornhide"), { effects: { 0: { percent: 15 } } }],
+  [getAbility("thornhide"), { effects: { 1: { percent: 15 } } }],
   [BALANCE.floorGeneration, { crossMergeChance: 0.35, eventRoomWeight: 0.25 }],
   [getClass("mage"), { baseDefense: 5 }],
   [getForm("own-shape"), { statPercent: { maxHp: 100 } }],
@@ -1171,19 +1171,20 @@ describe("shields", () => {
     test("a thrown die's Ability lifesteal draws on the damage that got through", () => {
       const { ctx, caster, rat } = setup();
       const jester = ctx.party.find((c) => c.classId === "jester")!;
-      const cloak = getAbility("reapers-instinct");
-      const percent = cloak.effects.find((e) => e.kind === "lifesteal")!.percent;
-      jester.maxHp = 1000;
-      jester.hp = 500;
-      jester.equippedAbilityId = cloak.id;
-      const combat = startCombat("r1", [rat.id], ctx, false);
-      jester.dice = 1;
-      rat.defense = 0;
-      place("fx-ward", caster, rat);
-      const die = skill("fx-sh-die", 1, { effects: [{ kind: "throwDice", amount: 40, offenseMultiplierPercent: 0, damageRollFaces: [100] }] });
-      applySkillEffects(die, jester, [rat], combat, ctx, []);
-      expect(rat.hp).toBe(990);
-      expect(jester.hp).toBe(500 + Math.round((10 * percent) / 100));
+      const percent = 40;
+      withAbility([{ kind: "lifesteal", percent }], (id) => {
+        jester.maxHp = 1000;
+        jester.hp = 500;
+        jester.equippedAbilityId = id;
+        const combat = startCombat("r1", [rat.id], ctx, false);
+        jester.dice = 1;
+        rat.defense = 0;
+        place("fx-ward", caster, rat);
+        const die = skill("fx-sh-die", 1, { effects: [{ kind: "throwDice", amount: 40, offenseMultiplierPercent: 0, damageRollFaces: [100] }] });
+        applySkillEffects(die, jester, [rat], combat, ctx, []);
+        expect(rat.hp).toBe(990);
+        expect(jester.hp).toBe(500 + Math.round((10 * percent) / 100));
+      });
     });
 
     test("an Ability reflect on a shielded bearer turns back the damage that got through", () => {

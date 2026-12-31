@@ -4,7 +4,7 @@ import type { Rng } from "../engine/rng";
 import { t } from "./strings";
 import { signed } from "./items";
 import { BALANCE } from "./balanceConfig";
-import { autoDamageSummary, poisonOnHitSummary } from "./abilities";
+import { abilityEffectSummary, autoDamageSummary, poisonOnHitSummary } from "./abilities";
 import { getStatusEffect, statusDisplayName } from "./statusEffects";
 import { ARTIFACT_SCALED_STATS, validateArtifactCatalog } from "./artifactRules";
 
@@ -73,12 +73,96 @@ function artifactEffectSummary(effect: ArtifactEffect): string {
       return t("artifact.effectFearResist", { percent: effect.percent });
     case "cooldownReduction":
       return t("artifact.effectCooldownReduction", { turns: effect.turns });
-    case "alwaysHit":
-      return t("ability.effectAlwaysHit", { chance: effect.chance });
     case "debuffResist":
       return t("ability.effectDebuffResist", { percent: effect.percent });
     case "curseAggroBoost":
       return t("artifact.effectCurseAggroBoost", { amount: effect.amount });
+    case "alwaysHit":
+    case "statusLifesteal":
+    case "summonLifesteal":
+    case "overhealShield":
+    case "partyFearResist":
+    case "easeFear":
+    case "helpedOutput":
+    case "directDamage":
+    case "countedStrike":
+    case "output":
+    case "statusTurns":
+    case "watchedExposure":
+    case "basicAttackMp":
+    case "skillDiscount":
+    case "statusOnHitTaken":
+    case "turnStartHeal":
+    case "healingBonus":
+    case "missingHp":
+    case "counter":
+    case "counterOutput":
+    case "seenSkillMitigation":
+    case "shareCounterOutput":
+    case "counterImmunity":
+    case "counterBlast":
+    case "counterBlastToAll":
+    case "blastStatus":
+    case "counterHeal":
+    case "counterDamage":
+    case "counterShieldAllies":
+    case "counterMitigation":
+    case "answer":
+    case "answerAimed":
+    case "answerStatus":
+    case "counterMp":
+    case "counterMpShare":
+    case "fullCounterOutput":
+    case "counterDodge":
+    case "actFirst":
+    case "sureCrit":
+    case "extraStrike":
+    case "repeatAction":
+    case "repeatKeepsReady":
+    case "afterimage":
+    case "afterimageRepeat":
+    case "afterimageForAllies":
+    case "stoneShell":
+    case "shellShards":
+    case "shellRelease":
+    case "counterStrikes":
+    case "strikeStatus":
+    case "statusOnStrike":
+    case "tearStatus":
+    case "holdStatus":
+    case "shareDebuffResist":
+    case "roundHeal":
+    case "roundHealShare":
+    case "packHunt":
+    case "packHuntEach":
+    case "packCall":
+    case "spread":
+    case "spreadToAll":
+    case "spreadHarmful":
+    case "afflict":
+    case "afflictedDamage":
+    case "afflictedExposure":
+    case "targetMissingHp":
+    case "brokenEnemyMp":
+    case "brokenEnemyStatus":
+    case "orderToAll":
+    case "orderEasesFear":
+    case "order":
+    case "ignoreFearPenalty":
+    case "counterFills":
+    case "freeNextAlly":
+    case "fullCounterFree":
+    case "blastBurst":
+    case "blastAllyStatus":
+    case "blastCleanse":
+    case "counterSave":
+    case "blastHealShare":
+    case "blastHeal":
+    case "blastKeeps":
+    case "blastShield":
+    case "reflectForAllies":
+    case "counterReflect":
+      return abilityEffectSummary(effect);
     default:
       return t("effect.default");
   }
@@ -419,7 +503,7 @@ export function formatArtifactEffect(artifact: ArtifactDefinition): string {
 export function formatEquippedArtifactEffect(artifact: ArtifactDefinition, owner: Character, party: readonly Character[]): string {
   const description = formatArtifactEffect(artifact);
   if (!artifact.rules?.some((rule) => rule.operations.some((operation) => operation.kind === "recycleBrokenShield"))) return description;
-  const hasShieldSource = owner.artifactShields?.some((shield) => shield.amount > 0)
+  const hasShieldSource = owner.artifactShields?.some((shield) => !shield.ofAbility && shield.amount > 0)
     || party.some((member) => member.isAlive && member.equippedArtifacts.some((instance) =>
       getArtifactAtGrade(instance.artifactId, instance.grade).rules?.some((rule) => rule.operations.some((operation) =>
         (operation.kind === "shieldPartyAfterCleanse" || (member !== owner && (operation.kind === "shieldHealedAlly" || operation.kind === "shieldInjuredAlly")))

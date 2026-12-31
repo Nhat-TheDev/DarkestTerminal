@@ -1,4 +1,5 @@
 import { decayToxicity } from "./formula";
+import { getArchetype, getBossTelegraph } from "../data/monsters";
 import { diceCap, diceHandOf } from "./dice";
 import { isMonster, isSummon } from "./actors";
 import { artifactDirectDamageExposure } from "./damageMath";
@@ -13,7 +14,7 @@ import { t } from "../data/strings";
 import { BALANCE } from "../data/balanceConfig";
 import { fearGainForRound, applyDyingDamage, applyRoundFear, applyVictoryFearRelief, isPartyDying } from "./survival";
 import { absorbFearGain, initPartyResource, partyResourcePowerPercent } from "./partyResource";
-import { advanceBar } from "./monsterBars";
+import { advanceBar, noteQuartersLost } from "./monsterBars";
 import { fadeDamageMemory, fillTelegraphMeter, finishMonsterTurn, runMonsterTurn } from "./monsterAI";
 import { noteAffected, noteBasicAttack, noteDotEffect, noteFearChange, noteLostTurn, noteMiss, runInSession, runTicksInSession, unitId } from "./logSession";
 import { getBasicAttackVisual, getReactionVisual } from "../data/combatFx";
@@ -50,13 +51,18 @@ import {
 } from "./combatRefs";
 import { syncConductedAuras, tickSummonLife } from "./combatSummons";
 import { detonateStatus, tickField } from "./combatDevices";
-import { gainRankTokens } from "./combatHits";
+import { gainRankTokens, shutOut } from "./combatHits";
 import { clearDirectHits, runEmergencyRepairs } from "./emergencyRepair";
 import { resolveWoundGrace } from "./protection";
 import { releaseReservedTokens } from "./combatQueue";
 import { afterDeaths } from "./combatCast";
 import { actionDefinition, rollSummonPools } from "./combatQueue";
-import { endChannelBoundStatuses, refundQueuedAction, runCharacterTurn, runSummonTurn } from "./combatTurns";
+import { forgetFalls, releaseHeld, watchFalls } from "./abilitySaves";
+import { abilityStatusContext, castPower, forgetRound, healAtRoundEnd, noteDamageDealt, buildForm, noteHpLost, ownDamagePercentOn, noteRoundCountdown, forgetRoundCountdown } from "./abilityFight";
+import { formShells, regrowShells, settleBrokenShells } from "./abilityShell";
+import { setSeals, settleBrokenSeals, takeSeals } from "./abilitySeals";
+import { pullEnemies } from "./abilityPull";
+import { endChannelBoundStatuses, refundQueuedAction, runCharacterTurn, healAtTurnStart, runSummonTurn } from "./combatTurns";
 
 export {
   autoResolveTargets,
@@ -84,7 +90,7 @@ export {
   summonCoreUsage,
 } from "./combatSummons";
 export { deployedDeviceCounts, detonateMine, detonateStatus, rollMineStep } from "./combatDevices";
-export { applyMonsterHitFear, coinFlipWinChance, onStruckByMonster, passiveDebuffResistPercent } from "./combatHits";
+export { answerEnemyHits, applyMonsterHitFear, coinFlipWinChance, onStruckByMonster, passiveDebuffResistPercent } from "./combatHits";
 export { applySkillEffects } from "./combatCast";
 export {
   allLivingCharactersHaveQueuedActions,
@@ -110,6 +116,7 @@ export function startCombat(roomId: string, monsterIds: string[], ctx: EngineCon
   ctx.summons.length = 0;
   for (const c of ctx.party) {
     preserveRankTokens(c);
+    forgetRound(c);
     // Round numbers restart with each fight; the room count carries on.
     if (c.emergencyRepair) c.emergencyRepair.roundUses = 0;
     c.usesRemainingThisCombat = {};
@@ -140,6 +147,8 @@ export function startCombat(roomId: string, monsterIds: string[], ctx: EngineCon
     isBossFight,
     log: [{ text: t("combat.started"), kind: "info" }],
   };
+  formShells(ctx.party, combat);
+  setSeals(ctx.party, combat);
   initPartyResource(combat, ctx);
   rollSummonPools(combat, ctx);
   return combat;
@@ -164,38 +173,53 @@ export function initiativeBonus(ref: CombatantRef, combat: CombatState): number 
   }, 0);
 }
 
+function actsLast(actor: Actor): boolean {
+  if (!actor.activeStatusEffects.some((status) => getStatusEffect(status.statusEffectId).actsLast)) return false;
+  if (!isMonster(actor) || actor.tier !== "boss") return true;
+  const telegraph = getBossTelegraph(getArchetype(actor.archetypeId), actor.barIndex);
+  // The meter fills one more icon as the turn starts.
+  return !telegraph || (actor.telegraphMeter ?? 0) + 1 < telegraph.meterLength;
+}
+
 function buildTurnQueue(combat: CombatState, ctx: EngineContext): CombatantRef[] {
   const living = combat.combatants.filter((c) => isActorAlive(getActorByRef(c.ref, ctx)));
   for (const c of living) c.speed = getActorByRef(c.ref, ctx).speed;
+  const orderKey = (c: Combatant) => {
+    if (c.ref.kind === "character" && combat.abilityFight?.[c.ref.id]?.actsFirst) return Infinity;
+    if (actsLast(getActorByRef(c.ref, ctx))) return -Infinity;
+    return c.speed + initiativeBonus(c.ref, combat);
+  };
   const sorted = [...living].sort((a, b) => {
-    const bKey = b.speed + initiativeBonus(b.ref, combat);
-    const aKey = a.speed + initiativeBonus(a.ref, combat);
+    const bKey = orderKey(b);
+    const aKey = orderKey(a);
     if (bKey !== aKey) return bKey - aKey;
     if (a.ref.kind !== b.ref.kind) return a.ref.kind === "character" ? -1 : 1;
     return 0;
   });
+  for (const state of Object.values(combat.abilityFight ?? {})) delete state.actsFirst;
   return sorted.map((c) => c.ref);
 }
 
 /** Which characters would pass a foe at next round's base speed if the cast's tempo effects land. */
 export function previewTempoCrossings(skill: SkillDefinition, source: Actor, combat: CombatState, ctx: EngineContext): Character[] | undefined {
   if (skill.target !== "allAlliesAndEnemies") return undefined;
+  const power = isCharacter(source) ? castPower(source, skill, combat, skill.slot !== 0, ctx.party) : undefined;
   const speedEffects = (skill.effects ?? []).filter((effect) => {
-    if (effect.kind !== "applyStatusEffect" || !effect.statusEffectId || (effect.durationTurns ?? 1) < 2 ||
+    if (effect.kind !== "applyStatusEffect" || !effect.statusEffectId || (effect.durationTurns ?? 1) + (power?.statusTurns ?? 0) < 2 ||
       effect.target !== undefined || effect.statusByTargetRole || effect.alsoApplyStatusEffectIds?.length || effect.rankWeights) return false;
     const def = getStatusEffect(effect.statusEffectId);
     return (!def.tickCategory || def.tickCategory === "statMod") && def.perTurnEffects.length > 0 &&
       def.perTurnEffects.every((tick) => tick.kind === "modifyCombatStat" && tick.combatStat === "speed");
   });
   if (speedEffects.length === 0) return undefined;
-  const potencyPercent = 100 + partyResourcePowerPercent(source, skill, combat, ctx);
+  const potencyPercent = 100 + partyResourcePowerPercent(source, skill, combat, ctx) + (power?.outputPercent ?? 0);
   const estimate = (actor: Actor, apply: boolean) => {
     const projected = structuredClone(actor);
     const log: LogEntry[] = [];
     if (apply) for (const effect of speedEffects) {
       if (effect.appliesToRelation && (effect.appliesToRelation === "ally") !== isPlayerSide(actor)) continue;
       if (effect.excludesCaster && source.id === actor.id) continue;
-      resolveSkillEffect(effect, source, projected, { log, potencyPercent });
+      resolveSkillEffect(effect, source, projected, { log, potencyPercent, ...(power && abilityStatusContext(power, potencyPercent)) });
     }
     tickStatModEffects(projected, { log });
     return projected.speed;
@@ -258,6 +282,7 @@ function runArtifactAutoDamage(combat: CombatState, ctx: EngineContext): void {
           const amount = Math.round(effect.amount * damageTakenMultiplier(target) * (1 + artifactDirectDamageExposure(character, target) / 100));
           const hpBefore = target.hp;
           target.hp = Math.max(0, target.hp - amount);
+          noteQuartersLost(target);
           const hpLost = hpBefore - target.hp;
           noteDamageTaken(target, character.id, hpBefore - target.hp);
           if (target.hp <= 0) advanceBar(target, combat.log);
@@ -300,8 +325,11 @@ function tryTriggerOverwatch(monsterRef: CombatantRef, combat: CombatState, ctx:
       combat.log.push({ text: t(hitText, { actor: watcher.name, target: target.name }), kind: "attack" });
       resolveSkillEffect({ kind: "damage", animation: getBasicAttackVisual("classes", watcher.classId), amount: def.overwatchShot?.amount ?? 0, offenseMultiplierPercent: def.overwatchShot?.offenseMultiplierPercent }, watcher, target, {
         log: combat.log,
-        floorDepth: ctx.floorDepth, party: ctx.party, rollDamage: () => ctx.rng.next(),
+        floorDepth: ctx.floorDepth, party: ctx.party, rollDamage: () => ctx.rng.next(), ownStrike: true,
+        castDamagePercent: (foe) => ownDamagePercentOn(watcher, foe, combat),
+        shutsOutContact: (hero, touch) => shutOut(touch, hero, ctx.party, combat, combat.log),
       });
+      noteDamageDealt(watcher);
       expireStatusEffect(watcher, active, { log: combat.log });
       // A killed monster has no turn left to lose.
       if (interrupts && isActorAlive(target)) noteLostTurn(combat, target);
@@ -353,6 +381,15 @@ export interface ArtifactRoundHooks {
 }
 
 export function resolveRound(combat: CombatState, roundCtx: EngineContext, floorDepth = 1, satiety = 100, faith = BALANCE.faith.initial, artifactHooks?: ArtifactRoundHooks): void {
+  watchFalls(roundCtx.party, combat);
+  try {
+    runRound(combat, roundCtx, floorDepth, satiety, faith, artifactHooks);
+  } finally {
+    forgetFalls(roundCtx.party);
+  }
+}
+
+function runRound(combat: CombatState, roundCtx: EngineContext, floorDepth: number, satiety: number, faith: number, artifactHooks?: ArtifactRoundHooks): void {
   const ctx: EngineContext = { ...roundCtx, floorDepth, faith };
   if (artifactHooks) {
     const artifactDeathSources = new Map<Id, { deathBy: "dot" | "direct" | "other"; statusEffectId?: Id }>();
@@ -406,8 +443,9 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
       tickDotEffects(actor, {
         floorDepth: ctx.floorDepth, party: ctx.party, detonate, log: combat.log,
         onDotEffect: (kind) => noteDotEffect(combat, actor, kind),
+        onDrain: (hero) => noteAffected(combat, hero),
         onArtifactObservation: artifactHooks ? (observation) => {
-          if (observation.kind !== "damage" || (!observation.hpLost && !observation.shieldAbsorbed)) return;
+          if (observation.kind !== "damage" || (!observation.hpLost && observation.outcome !== "absorbed")) return;
           if (isMonster(actor)) {
             if (observation.outcome === "killed") {
               ctx.recordArtifactDeathSource?.(actor.id, "dot", observation.source.kind === "periodic" ? observation.source.statusEffectId : undefined);
@@ -429,14 +467,20 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
           if (isSummon(actor) && hpLost > 0 && actor.hp <= 0) actor.hostileDeath = true;
           artifactHooks.onHostileDamage([{ target: actor, hpBefore: observation.hpBefore, hpAfter: observation.hpAfter, hpLost: observation.hpLost,
             shieldBefore: observation.shieldBefore, shieldAbsorbed: observation.shieldAbsorbed,
-            brokenArtifactShieldInstanceIds: observation.brokenArtifactShieldInstanceIds }], false, combat.log, attacker, undefined, { sourceKind: "dot" });
+            absorbedWhole: observation.outcome === "absorbed", brokenArtifactShieldInstanceIds: observation.brokenArtifactShieldInstanceIds }], false, combat.log, attacker, undefined, { sourceKind: "dot" });
           if (hpLost > 0) artifactHooks.onHostileDamage([{ target: actor, hpLost, shieldAbsorbed: observation.shieldAbsorbed }], false, combat.log);
         } : undefined,
       });
     },
     { cause: "dot", snapshot }
   );
-  runInSession(combat, null, () => afterDeaths(combat, ctx), { snapshot });
+  releaseHeld(ctx.party);
+  runInSession(combat, null, () => {
+    settleBrokenShells(combat, ctx);
+    settleBrokenSeals(null, combat, ctx);
+    afterDeaths(combat, ctx);
+  }, { snapshot });
+  if (!isCombatOver(combat, ctx)) runInSession(combat, null, () => pullEnemies(combat, ctx), { snapshot });
   if (!isCombatOver(combat, ctx)) runArtifactAutoDamage(combat, ctx);
   // Auto-damage can kill a summoner before anyone acts; its adds fall before they get a turn.
   runInSession(combat, null, () => afterDeaths(combat, ctx), { snapshot });
@@ -455,6 +499,7 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
       () => {
         clearDirectHits(ctx.party);
         if (ref.kind === "character") {
+          healAtTurnStart(actor as Character, combat.log);
           artifactHooks?.onCharacterTurn(ref.id, combat.log, livingTargetableMonsterRefs(combat, ctx).map((enemy) => getActorByRef(enemy, ctx) as Monster));
           afterDeaths(combat, ctx);
           if (isCombatOver(combat, ctx)) return;
@@ -486,7 +531,10 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
           if (isCharacter(actor)) tickOverlay(actor, "ownTurn", overlay, combat.log);
         }
         if (ref.kind === "character") artifactHooks?.onCharacterTurnEnded(ref.id, combat.log);
+        settleBrokenShells(combat, ctx);
+        settleBrokenSeals(null, combat, ctx);
         afterDeaths(combat, ctx);
+        releaseHeld(ctx.party);
       },
       { snapshot, bySummon: ref.kind === "summon", summonActorId: ref.kind === "summon" ? ref.id : undefined }
     );
@@ -517,6 +565,7 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
       { snapshot }
     );
     tickField(combat);
+    noteRoundCountdown(combat);
     if (!isCombatOver(combat, ctx)) {
       runInSession(
         combat,
@@ -538,6 +587,7 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
         { snapshot }
       );
     }
+    buildForm(ctx.party, combat);
     for (const c of ctx.party) {
       if (!c.isAlive) continue;
       for (const skillId of Object.keys(c.cooldownsRemaining)) {
@@ -548,15 +598,17 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
     if (!isCombatOver(combat, ctx)) {
       runFearSession(combat, ctx, () => {
         const changed = new Set(ctx.party.filter((c) => (
-          ctx.ordinaryFear ? ctx.ordinaryFear(c, absorbFearGain(c, fearGainForRound(c, floorDepth, faith), combat, ctx), false, combat.log)
-            : applyRoundFear(c, floorDepth, faith, (ch, gain) => absorbFearGain(ch, gain, combat, ctx))
+          ctx.ordinaryFear ? ctx.ordinaryFear(c, absorbFearGain(c, fearGainForRound(c, floorDepth, faith, ctx.party), combat, ctx), false, combat.log)
+            : applyRoundFear(c, floorDepth, faith, ctx.party, (ch, gain) => absorbFearGain(ch, gain, combat, ctx))
         ) !== 0));
         for (const owner of artifactHooks?.onRoundEnded() ?? []) changed.add(owner);
         return [...changed];
       });
       if (isPartyDying(satiety)) {
         runInSession(combat, null, () => {
+          const before = ctx.party.map((c) => c.hp);
           applyDyingDamage(ctx.party, combat.log);
+          ctx.party.forEach((c, i) => noteHpLost(c, before[i]! - c.hp));
           afterDeaths(combat, ctx);
         }, {
           affectedIds: ctx.party.filter((c) => c.isAlive).map((c) => c.id),
@@ -567,6 +619,9 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
     }
   }
 
+  forgetRoundCountdown(combat);
+  runInSession(combat, null, () => healAtRoundEnd(ctx.party, combat), { snapshot });
+
   // Every entry above belongs to a session that tagged its own state; finalizeRound's lines belong to none.
   const blockStart = combat.log.length;
   finalizeRound(combat, ctx);
@@ -576,7 +631,10 @@ export function resolveRound(combat: CombatState, roundCtx: EngineContext, floor
 /** Drops every combat-only resource the party carried through the fight that just ended. */
 export function clearCombatResources(ctx: EngineContext): void {
   for (const actor of [...ctx.party, ...ctx.monsters, ...ctx.summons]) delete actor.artifactShields;
-  for (const monster of ctx.monsters) delete monster.toxicity;
+  for (const monster of ctx.monsters) {
+    delete monster.toxicity;
+    delete monster.quartersLost;
+  }
   for (const c of ctx.party) {
     preserveRankTokens(c);
     delete c.dice;
@@ -626,5 +684,9 @@ function finalizeRound(combat: CombatState, ctx: EngineContext): void {
   combat.queuedActions = [];
   delete combat.heldChannelIds;
   combat.phase = "command";
+  // Off before the shells grow, or an old Seal keeps their room under the shield ceiling.
+  const sealLeftovers = takeSeals(ctx.party);
+  regrowShells(ctx.party, combat);
+  setSeals(ctx.party, combat, sealLeftovers);
   rollSummonPools(combat, ctx);
 }

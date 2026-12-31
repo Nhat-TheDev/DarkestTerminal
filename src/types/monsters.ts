@@ -162,6 +162,8 @@ export interface MonsterArchetype {
   /** Boss only: fights in HP bars instead of `phases`; at least two. */
   bars?: MonsterBar[];
   powerTier?: "weak" | "medium" | "strong";
+  /** Guards only: how hard it is as one of an elite pair, 1 to 10. */
+  strength?: number;
   /** Per tier: "basicAttack" or a `skillIds` id mapped to its relative weight, 0 to 100 in steps of 5; validated on load. */
   actionWeights?: Partial<Record<MonsterTier, Record<string, number>>>;
   /** Per tier: rules over that tier's `actionWeights`. */
@@ -178,6 +180,8 @@ export type MonsterTier = "normal" | "elite" | "boss";
 export interface Monster {
   /** `idleTurns` counts its turns since a cast last built or spent it. */
   toxicity?: { value: number; idleTurns: number };
+  /** The most `quartersGone` has read after a loss of HP. */
+  quartersLost?: number;
   id: Id;
   artifactTerminalDeath?: true;
   archetypeId: Id;

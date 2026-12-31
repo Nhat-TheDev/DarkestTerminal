@@ -1,18 +1,23 @@
+import { ABILITIES, getAbility, MAX_ABILITY_LEVEL } from "../../src/data/abilities";
 import { getArtifact } from "../../src/data/artifacts";
+import { getClass } from "../../src/data/classes";
 import { derivedRng } from "../../src/engine/rng";
-import type { Id } from "../../src/types";
+import type { ArtifactRarity, Id } from "../../src/types";
 import type { Team } from "../random-play/team";
 
-export const LOADOUT_VERSION = "progression-v4";
+export const LOADOUT_VERSION = "progression-v9";
+
+/** Below this floor the veteran party keeps its Rares, from it the class's Epic or else its Unique. */
+export const VETERAN_UNIQUE_FROM = 11;
 
 const bands = [
-  { from: 1, pool: 3, abilities: 0, tempered: 0 },
-  { from: 5, pool: 4, abilities: 1, tempered: 0 },
-  { from: 11, pool: 5, abilities: 2, tempered: 0 },
-  { from: 21, pool: 5, abilities: 3, tempered: 1 },
-  { from: 41, pool: 6, abilities: 4, tempered: 3 },
-  { from: 61, pool: 6, abilities: 4, tempered: 4 },
-  { from: 81, pool: 6, abilities: 4, tempered: 6 },
+  { from: 1, pool: 3, abilityLevel: 0, tempered: 0 },
+  { from: 5, pool: 4, abilityLevel: 0, tempered: 0 },
+  { from: 11, pool: 5, abilityLevel: 1, tempered: 0 },
+  { from: 21, pool: 5, abilityLevel: 1, tempered: 1 },
+  { from: 41, pool: 6, abilityLevel: 2, tempered: 3 },
+  { from: 61, pool: 6, abilityLevel: 3, tempered: 4 },
+  { from: 81, pool: 6, abilityLevel: 3, tempered: 6 },
 ];
 
 // Later floors replace the oldest candidates first. The first four choices are Common.
@@ -45,28 +50,27 @@ const pools = {
 
 interface Build {
   pool: keyof typeof pools;
-  ability: Id;
   core: Id;
   lateCore: Id;
   extra?: Id;
 }
 
 const builds: Record<Id, Build> = {
-  knight: { pool: "guard", ability: "iron-skin", core: "heart-of-stone", lateCore: "guardians-unburnt-ember", extra: "signal-whistle" },
-  paladin: { pool: "guard", ability: "sealed-bulwark", core: "half-a-chalice", lateCore: "guardians-scale", extra: "tethered-needle" },
-  viking: { pool: "guard", ability: "thornhide", core: "thorned-armor", lateCore: "armor-of-wholeness", extra: "vampiric-fang" },
-  acolyte: { pool: "support", ability: "deep-reserves", core: "tethered-needle", lateCore: "surgeons-ledger", extra: "signal-whistle" },
-  "plague-doctor": { pool: "support", ability: "wellspring", core: "half-a-chalice", lateCore: "sealed-retort", extra: "surgeons-ledger" },
-  mage: { pool: "magic", ability: "arcane-font", core: "resonant-tuning-fork", lateCore: "stormglass-orb" },
-  rogue: { pool: "physical", ability: "sidestep", core: "venomous-dagger-relic", lateCore: "serpent-ring", extra: "phantom-step" },
-  archer: { pool: "physical", ability: "fixed-gaze", core: "hunters-tally-stick", lateCore: "hourkeepers-eye" },
-  warlock: { pool: "magic", ability: "hexbinder", core: "hollow-reed", lateCore: "censer-of-ash", extra: "quickcharge-rune" },
-  summoner: { pool: "support", ability: "deepened-channel", core: "worn-wedding-band", lateCore: "crown-of-the-unburied", extra: "choirmasters-baton" },
-  ninja: { pool: "physical", ability: "phantom-reflexes", core: "ancient-sword", lateCore: "runners-ankle-cord", extra: "phantom-step" },
-  jester: { pool: "physical", ability: "quickened-pulse", core: "vampiric-fang", lateCore: "cracked-spiral-stone" },
-  bard: { pool: "support", ability: "unshaken-resolve", core: "worn-wedding-band", lateCore: "signal-whistle", extra: "bundle-of-undelivered-letters" },
-  clockmaker: { pool: "physical", ability: "grandmasters-focus", core: "ancient-sword", lateCore: "armor-of-wholeness" },
-  druid: { pool: "support", ability: "arcane-aptitude", core: "half-a-chalice", lateCore: "loom-of-last-breaths", extra: "tethered-needle" },
+  knight: { pool: "guard", core: "heart-of-stone", lateCore: "guardians-unburnt-ember", extra: "signal-whistle" },
+  paladin: { pool: "guard", core: "half-a-chalice", lateCore: "guardians-scale", extra: "tethered-needle" },
+  viking: { pool: "guard", core: "thorned-armor", lateCore: "armor-of-wholeness", extra: "vampiric-fang" },
+  acolyte: { pool: "support", core: "tethered-needle", lateCore: "surgeons-ledger", extra: "signal-whistle" },
+  "plague-doctor": { pool: "support", core: "half-a-chalice", lateCore: "sealed-retort", extra: "surgeons-ledger" },
+  mage: { pool: "magic", core: "resonant-tuning-fork", lateCore: "stormglass-orb" },
+  rogue: { pool: "physical", core: "venomous-dagger-relic", lateCore: "serpent-ring", extra: "phantom-step" },
+  archer: { pool: "physical", core: "hunters-tally-stick", lateCore: "hourkeepers-eye" },
+  warlock: { pool: "magic", core: "hollow-reed", lateCore: "censer-of-ash", extra: "quickcharge-rune" },
+  summoner: { pool: "support", core: "worn-wedding-band", lateCore: "crown-of-the-unburied", extra: "choirmasters-baton" },
+  ninja: { pool: "physical", core: "ancient-sword", lateCore: "runners-ankle-cord", extra: "phantom-step" },
+  jester: { pool: "physical", core: "vampiric-fang", lateCore: "cracked-spiral-stone" },
+  bard: { pool: "support", core: "worn-wedding-band", lateCore: "signal-whistle", extra: "bundle-of-undelivered-letters" },
+  clockmaker: { pool: "physical", core: "ancient-sword", lateCore: "armor-of-wholeness" },
+  druid: { pool: "support", core: "half-a-chalice", lateCore: "loom-of-last-breaths", extra: "tethered-needle" },
 };
 
 const classPicks: Partial<Record<number, Partial<Record<Id, Id>>>> = {
@@ -97,9 +101,22 @@ const classPicks: Partial<Record<number, Partial<Record<Id, Id>>>> = {
   },
 };
 
-export function progression(team: Team, depth: number) {
+/** What a party has of Memory: a first run's commons, or a slot that has played enough to carry finished abilities. */
+export type CurveParty = "firstRun" | "veteran";
+
+/** The class's first recommended ability of `rarities`, in that order, that no earlier member took, else the first free common. */
+function partyAbility(classId: Id, rarities: readonly ArtifactRarity[], taken: Set<Id>): Id {
+  const recommended = getClass(classId).recommendedAbilityIds.map(getAbility);
+  const picks = rarities.flatMap((rarity) => recommended.filter((a) => a.rarity === rarity));
+  const { id } = [...picks, ...ABILITIES.filter((a) => a.rarity === "common")].find((a) => !taken.has(a.id))!;
+  taken.add(id);
+  return id;
+}
+
+export function progression(team: Team, depth: number, party: CurveParty = "firstRun") {
   const band = bands.filter(b => depth >= b.from).at(-1)!;
-  const members = team.members.map(({ classId }, index) => {
+  const taken = new Set<Id>();
+  const members = team.members.map(({ classId }) => {
     const build = builds[classId]!;
     const lateCore = team.name === "Tempo" && classId === "paladin" ? "surgeons-ledger"
       : team.name === "Blight" && classId === "warlock" ? "vessel-of-the-black-tide"
@@ -111,7 +128,9 @@ export function progression(team: Team, depth: number) {
     const pool = candidates.filter(id => id !== core).slice(-band.pool);
     const pick = classPicks[band.from]?.[classId];
     if (pick) pool[0] = pick;
-    return { classId, ability: index < band.abilities ? build.ability : null, core, pool };
+    const veteran: ArtifactRarity[] = depth < VETERAN_UNIQUE_FROM ? ["rare", "common"] : ["epic", "unique", "rare", "common"];
+    const ability = partyAbility(classId, party === "veteran" ? veteran : ["common"], taken);
+    return { classId, ability, abilityLevel: party === "veteran" ? MAX_ABILITY_LEVEL : band.abilityLevel, core, pool };
   });
   return { from: band.from, randomSlots: depth >= 61 ? 2 : 1, tempered: band.tempered, members };
 }

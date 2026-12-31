@@ -1,25 +1,25 @@
 import { expect, test } from "bun:test";
-import { getAbility } from "../src/data/abilities";
+import { ABILITIES, getAbility, MAX_ABILITY_LEVEL } from "../src/data/abilities";
 import { ARTIFACTS, getArtifact } from "../src/data/artifacts";
-import { guardCases } from "../tools/curve/bench";
-import { drawLoadout, progression } from "../tools/curve/loadouts";
+import { getClass } from "../src/data/classes";
+import { guardCases, guardFight } from "../tools/curve/bench";
+import { drawLoadout, progression, VETERAN_UNIQUE_FROM } from "../tools/curve/loadouts";
+import { VETERAN_MAX_DEPTH } from "../tools/curve/bench";
 import { TEAMS } from "../tools/random-play/team";
+import { withAbility } from "./helpers";
 
 test.each([
-  [1, 4, 3, 0, 0],
-  [5, 10, 4, 1, 0],
-  [11, 20, 5, 2, 0],
-  [21, 40, 5, 3, 1],
-  [41, 60, 6, 4, 3],
-  [61, 80, 6, 4, 4],
-  [81, 120, 6, 4, 6],
-] as const)("equipment from floor %i through %i", (start, end, size, abilities, tempered) => {
+  [1, 4, 3, 0],
+  [5, 10, 4, 0],
+  [11, 20, 5, 0],
+  [21, 40, 5, 1],
+  [41, 60, 6, 3],
+  [61, 80, 6, 4],
+  [81, 120, 6, 6],
+] as const)("equipment from floor %i through %i", (start, end, size, tempered) => {
   for (const team of TEAMS) {
     const plan = progression(team, start);
     expect(progression(team, end)).toEqual(plan);
-    const ids = plan.members.flatMap(m => m.ability ? [getAbility(m.ability).id] : []);
-    expect(ids).toHaveLength(abilities);
-    expect(new Set(ids).size).toBe(abilities);
     for (const { pool, core } of plan.members) {
       expect(Boolean(core)).toBe(start >= 21);
       expect(pool).toHaveLength(size);
@@ -45,6 +45,52 @@ test.each([
       }
     }
   }
+});
+
+test.each([
+  [1, 0], [10, 0], [11, 1], [40, 1], [41, 2], [60, 2], [61, 3], [120, 3],
+] as const)("a first-run party on floor %i carries four different commons at level %i", (depth, level) => {
+  for (const team of TEAMS) {
+    const { members } = progression(team, depth);
+    const taken = new Set<string>();
+    for (const { classId, ability, abilityLevel } of members) {
+      const free = [...getClass(classId).recommendedAbilityIds.map(getAbility), ...ABILITIES]
+        .find(a => a.rarity === "common" && !taken.has(a.id))!;
+      expect(ability).toBe(free.id);
+      expect(abilityLevel).toBe(level);
+      taken.add(ability);
+    }
+    expect(taken.size).toBe(members.length);
+  }
+});
+
+test("a veteran party carries its class's Epic or else its Unique once likely held, else its Rare or a Common, each at +5 and none twice", () => {
+  // The veteran party is only measured up to this floor, so the Uniques have to arrive by then.
+  expect(VETERAN_UNIQUE_FROM).toBeLessThanOrEqual(VETERAN_MAX_DEPTH);
+  for (const team of TEAMS) for (const depth of [1, VETERAN_UNIQUE_FROM - 1, VETERAN_UNIQUE_FROM, 45, 100]) {
+    const taken = new Set<string>();
+    const rarities = depth < VETERAN_UNIQUE_FROM ? ["rare", "common"] : ["epic", "unique", "rare", "common"];
+    for (const { classId, ability, abilityLevel } of progression(team, depth, "veteran").members) {
+      const recommended = getClass(classId).recommendedAbilityIds.map(getAbility);
+      const free = rarities.flatMap(rarity => recommended.filter(a => a.rarity === rarity)).find(a => !taken.has(a.id))!;
+      expect(ability, `${team.name} ${classId}`).toBe(free.id);
+      expect(abilityLevel).toBe(MAX_ABILITY_LEVEL);
+      taken.add(ability);
+    }
+  }
+});
+
+test("a guard fight plays each ability at the level the party carries it", () => {
+  const guard = guardCases()[0]!;
+  const team = TEAMS[0]!;
+  const levels = Array.from({ length: MAX_ABILITY_LEVEL }, (_, i) => ({ effects: { 0: { amount: 10000 + i } } }));
+  withAbility([{ kind: "statBoost", stat: "attack", amount: 1 }], (id) => {
+    const fight = (level: number) => guardFight(guard, team, 1, 1, undefined, {
+      loadout: [], abilities: team.members.map((_, i) => i === 3 ? id : null), abilityLevels: team.members.map(() => level),
+      startingHpShare: 1, startingMpShare: 1,
+    });
+    expect(fight(MAX_ABILITY_LEVEL).rounds).toBeLessThan(fight(0).rounds);
+  }, levels);
 });
 
 test("guard encounters cover every eligible artifact across progression bands", () => {

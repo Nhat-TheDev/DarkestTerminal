@@ -232,8 +232,10 @@ export interface Character {
   emergencyRepair?: { roomUses: number; round: number; roundUses: number };
   equippedArtifacts: ArtifactInstance[];
   artifactShields?: ArtifactShieldContribution[];
-  /** Fixed at character select for the whole run; `null`/absent = none. */
+  /** Chosen at character select, changed only at the rest stop; `null`/absent = none. */
   equippedAbilityId?: Id | null;
+  /** Level of the equipped Ability; absent means 0. */
+  equippedAbilityLevel?: number;
 }
 
 /** Every form declares every field. A `null` falls back: a shape to its class, an overlay to the shape beneath it. */

@@ -383,7 +383,7 @@ Secondary animation coverage includes:
 - Engaged I–III counterattacks.
 - Storm-Empowered I–III additional area damage.
 - Venomcraft bonus damage.
-- Automatic damage from Thunder Totem, Crown of Destruction, Thunderous Aura and Lodestone.
+- Automatic damage from Thunder Totem, Crown of Destruction and Lodestone.
 - The additional Shadow Clone II created by Afterimage.
 - The summon components of Call the Warband, Gets Up, Bat Swarm and Unhurried.
 
@@ -442,7 +442,8 @@ Summon visuals require a successful spawn. A failed proc, reached cap or invalid
 | Engaged I–III | Each landed counter hit; counter target | `counter` | Preserve the existing damage flash and show the counter visual once per affected enemy. |
 | Storm-Empowered I–III | Each additional area-damage result; affected enemy | `storm` | A target lightning burst on each recipient; retain the original attack visual separately. |
 | Venomcraft | Successful bonus-damage result; poisoned target | `poison` | Show the additional poison damage separately from the primary attack. |
-| Thunder Totem / Thunderous Aura | Automatic damage result; selected enemy | `storm` | The equipped bearer is the source. Visual styling does not change the mechanic's existing damage type. |
+| Thunder Totem | Automatic damage result; selected enemy | `storm` | The equipped bearer is the source. Visual styling does not change the mechanic's existing damage type. |
+| Thunderous Aura | The hit of its blast; each enemy struck | `storm` | The bearer is the source. |
 | Crown of Destruction / Lodestone | Automatic damage result; selected enemy | `impact` | Animate every applied automatic hit; any successful poison application remains a separate status cue. |
 | Afterimage | Successful extra clone spawn; Ninja owner | `smoke` | Animate only the newly spawned passive clone event. The original skill's summon cue remains separate. |
 | Call the Warband / Gets Up | Successful summon component; summoner | `summon` | Keep the summon component's cue separate from the skill's other effects. |

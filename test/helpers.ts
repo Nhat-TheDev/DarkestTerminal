@@ -1,4 +1,5 @@
 import { afterAll, beforeAll } from "bun:test";
+import { ABILITIES, MAX_ABILITY_LEVEL } from "../src/data/abilities";
 import { BALANCE, type AccuracyConfig } from "../src/data/balanceConfig";
 import { CLASSES, getSkill } from "../src/data/classes";
 import { createFloor } from "../src/data/floor";
@@ -6,7 +7,7 @@ import { createCharacter } from "../src/engine/party";
 import { Rng } from "../src/engine/rng";
 import { getActorByRef, startCombat, autoResolveTargets, livingMonsterRefs, livingCharacterRefs, queueAction, resolveRound, isCombatOver, type EngineContext } from "../src/engine/combat";
 import { spawnMonster, MONSTER_ARCHETYPES, MONSTER_SKILLS } from "../src/data/monsters";
-import type { ArtifactInstance, Character, CombatantRef, Id } from "../src/types";
+import type { AbilityEffect, AbilityLevelEntry, ArtifactInstance, Character, CombatantRef, Id } from "../src/types";
 
 let artifactFixtureSequence = 0;
 
@@ -84,6 +85,21 @@ export function pinData(...mocks: Mock[]): void {
   afterAll(mockAll(mocks));
 }
 
+/** A made ability that strikes a random enemy each round, for tests of `autoDamage`; pin it on any record. */
+export const AUTO_STRIKE: AbilityEffect[] = [{ kind: "autoDamage", animation: "impact", amount: 20, offenseMultiplierPercent: 50 }, { kind: "statBoost", stat: "aggro", amount: 15 }];
+
+/** Gives a real ability made-up effects for a whole file. */
+export function pinAbility(id: Id, effects: AbilityEffect[]): void {
+  const ability = ABILITIES.find((a) => a.id === id)!;
+  const real = ability.effects;
+  beforeAll(() => {
+    ability.effects = effects;
+  });
+  afterAll(() => {
+    ability.effects = real;
+  });
+}
+
 export function pinCombatBalance(values: Partial<typeof BALANCE.combat>): void {
   const saved: Partial<typeof BALANCE.combat> = {};
   beforeAll(() => {
@@ -141,6 +157,19 @@ export function withFixture(skills: any[], archetypeOver: any, body: () => void)
   } finally {
     for (const x of skills) MONSTER_SKILLS.splice(MONSTER_SKILLS.findIndex((y) => y.id === x.id), 1);
     MONSTER_ARCHETYPES.splice(MONSTER_ARCHETYPES.findIndex((a) => a.id === "fixture-boss"), 1);
+  }
+}
+
+let abilityFixtureSequence = 0;
+
+/** Puts a made-up common with these effects in the catalog while `body` runs. */
+export function withAbility(effects: AbilityEffect[], body: (id: Id) => void, levels: AbilityLevelEntry[] = Array.from({ length: MAX_ABILITY_LEVEL }, () => ({}))): void {
+  const id = `fixture-ability-${++abilityFixtureSequence}`;
+  ABILITIES.push({ id, name: "Fixture Ability", description: "", rarity: "common", effects, levels });
+  try {
+    body(id);
+  } finally {
+    ABILITIES.splice(ABILITIES.findIndex((a) => a.id === id), 1);
   }
 }
 

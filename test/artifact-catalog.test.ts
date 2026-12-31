@@ -230,3 +230,9 @@ test("grade-specific limiter validation rejects unknown rules, changed limiter k
   artifact.upgradeProfile.limits = { calm: { kind: "room", uses: 2 } };
   expect(() => validateArtifactCatalog([artifact])).not.toThrow();
 });
+
+test("the catalog refuses an effect only an Ability can run", () => {
+  for (const effect of [{ kind: "holdStatus", on: "thrownOff", limit: 1 }, { kind: "shareDebuffResist", percent: 1 }] as const) {
+    expect(() => validateArtifactCatalog([{ ...structuredClone(pendant), effects: [effect] }])).toThrow(/Ability only/);
+  }
+});

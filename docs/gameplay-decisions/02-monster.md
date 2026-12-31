@@ -419,6 +419,8 @@ player will actually read.
 
 Skeleton Guard (triple-role, shared with regular combat) plus the archetypes with `roles: ["elite","boss"]` — currently 9: Giant Spider, Dragon, Zombie Knight, Dark Knight, Orc Chieftain, Vampire Lord, Void Amalgamation, Ancient Golem, and Lich — each with its own elite/boss kit (`skillIds` + `actionWeights.elite`/`actionWeights.boss`, optional `phases`, `targeting`, `shell`; skills in `data/monster-skills.json`). The kit is built around what the archetype's `description` says it does, and the elite tier runs a reduced subset of its boss kit. The kits, the AI turn flow, the mechanics they use (telegraphs, phases, summoning, riposte, the breakable shell) and the difficulty curve by `minFloor` are in `06-level-system.md` §6.12. Again, treat `data/monsters.json`/`data/monster-skills.json` as the authoritative list, not this doc.
 
+**`strength`.** Every guard-room archetype declares a whole number from 1 to 10, and no other archetype may (checked at load, `src/data/monsters.ts`). It says how hard the guard is as one of an elite pair, and only the pair's chest odds read it: it changes nothing about how the guard fights. It is set from measured fights (`bun run curve --pairs`), not from `minFloor`. The values are tabled in `08-events.md` §8.25a.
+
 ### Monster Balance Points
 
 Extends the char "Base stats balancing formula (Balance Points)" (`01-class-skill.md`) to monster archetypes, using the same `speed` and `accuracy` terms the char formula has — neither scales with level/floor depth (see "Scaling formula by floor depth" above), so there's no `tier1` growth rate to derive a conversion constant from the way `attack`/`defense`/`maxHp` do; both formulas use the same hand-picked `speedRate` and `accuracyRate` instead.

@@ -64,6 +64,8 @@ export interface RoomScript {
   level: number;
   /** Artifacts a hero wears in this room, by class id. */
   artifacts?: Record<Id, Id[]>;
+  /** The ability a hero carries in this room, by class id. */
+  abilities?: Record<Id, Id>;
   /** Stats a hero or monster has in this room instead of its own. Turn order and anything decided by an amount of damage belong here. */
   stats?: Record<string, Stats>;
   /** Data this room is written for: durations, cooldowns, gains and costs its rounds count on. Put back when the room ends. */
@@ -115,10 +117,10 @@ function play(script: RoomScript): Game {
   if (script.level > 1) applyPartyExp(game.state, expCostForLevel(script.level) - game.state.partyExp);
   for (const hero of game.state.party) {
     hero.isAlive = script.party.includes(hero.classId);
+    hero.equippedAbilityId = script.abilities?.[hero.classId];
     const worn = script.artifacts?.[hero.classId];
-    if (!worn) continue;
-    hero.equippedArtifacts = artifactFixtures(...worn);
-    recomputeCharacterStats(hero, game.state.satiety, null);
+    if (worn) hero.equippedArtifacts = artifactFixtures(...worn);
+    if (worn || hero.equippedAbilityId) recomputeCharacterStats(hero, game.state.satiety, null);
   }
 
   const actors = new Map<string, Character | Monster>(game.state.party.map((hero) => [hero.classId, hero]));

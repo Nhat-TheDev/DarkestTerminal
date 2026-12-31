@@ -12,6 +12,12 @@ import { expect, test } from "bun:test";
 import { CLASSES, getClass } from "../src/data/classes";
 import { spriteForClass } from "../src/ui/sprites";
 import { catalog, classPage, spriteSvg } from "../tools/wiki";
+import { ABILITIES, abilityPool, deeperRares, formatAbilityEffect, getAbilityAtLevel, MAX_ABILITY_LEVEL, unlockEffects } from "../src/data/abilities";
+import { BALANCE } from "../src/data/balanceConfig";
+import { growth, ROW_NAMES } from "../tools/wiki/abilities";
+import { literal } from "../tools/wiki/format";
+import { withAbility } from "./helpers";
+import type { AbilityLevelEntry } from "../src/types";
 
 const hero = getClass("knight");
 
@@ -90,7 +96,6 @@ test("reference covers the release catalogs and resolves every generated link", 
     }
   }
   expect(files.get("database/lore.md")).toContain("search: false");
-  expect(files.has("database/abilities.md")).toBeFalse();
   expect([...files]).toEqual([...catalog(CLASSES)]);
 });
 
@@ -158,5 +163,166 @@ test("defensive low-HP actions and summon bursts remain discoverable", () => {
     const section = files.get("database/summons.md")!.split("{#entry-" + cast.archetypeId + "}")[1]!.split("\n## ")[0]!;
     expect(section).toContain("On death");
     if (cast.onDeath.statusEffectId) expect(section).toContain("#entry-" + cast.onDeath.statusEffectId);
+  }
+});
+
+const abilityEntry = (files: Map<string, string>, id: string) =>
+  files.get("database/abilities.md")!.split(`{#entry-${id}}`)[1]!.split(/\n#{2,3} /)[0]!;
+const cells = (values: string[]) => values.map(value => `<td>${literal(value)}</td>`).join("");
+const finalBoss = MONSTER_ARCHETYPES.find(m => m.finalBoss)!;
+const guards = MONSTER_ARCHETYPES.filter(m => m.roles.some(t => t !== "normal"));
+
+test("every ability has an entry", () => {
+  const files = catalog(CLASSES);
+  for (const a of ABILITIES) expect(files.get("database/abilities.md")).toContain(`{#entry-${a.id}}`);
+  expect(files.get("index.md")).toContain("./database/abilities.md");
+  expect(files.get("database/guide.md")).toContain("./abilities.md");
+});
+
+test("the rules of abilities stand apart from the abilities, listed by rarity", () => {
+  const page = catalog(CLASSES).get("database/abilities.md")!;
+  const [intro, rules, lookup, ...groups] = page.split(/\n## /);
+  expect(intro).not.toContain("<Catalog");
+  expect(lookup).toContain("<Catalog");
+  expect(rules).toContain("### Memory");
+  expect(rules).not.toContain("{#entry-");
+  const rarities = [...new Set(ABILITIES.map(a => a.rarity))];
+  expect(groups).toHaveLength(rarities.length);
+  rarities.forEach((rarity, i) => {
+    const ids = [...groups[i]!.matchAll(/\n### [^\n]*\{#entry-([^}]+)\}/g)].map(match => match[1]!);
+    expect(ids).toEqual(ABILITIES.filter(a => a.rarity === rarity).map(a => a.id));
+  });
+});
+
+test("an ability entry gives every level a column and each new effect a row", () => {
+  const levels: AbilityLevelEntry[] = [11, 12.5, 13, 14, 15].map(percent => ({ effects: { "0": { percent } } }));
+  levels[2]!.adds = [{ kind: "healingBonus", percent: 41 }];
+  levels[4]!.adds = [{ kind: "debuffResist", percent: 43 }];
+  withAbility([{ kind: "lifesteal", percent: 10 }], id => {
+    const section = abilityEntry(catalog(CLASSES), id);
+    expect(section).toContain(`Heals **${literal("10%")} to ${literal("15%")}** of direct damage dealt.`);
+    for (let level = 0; level <= MAX_ABILITY_LEVEL; level++) expect(section).toContain(`<th scope="col">+${level}</th>`);
+    expect(section).toContain(`<th scope="row">Effect</th>${cells(["10%", "11%", "12.5%", "13%", "14%", "15%"])}`);
+    for (const level of [3, 5] as const) {
+      const added = formatAbilityEffect({ ...getAbilityAtLevel(id, 0), effects: unlockEffects(id, level) });
+      expect(section).toContain(`<th scope="row">New at +${level}</th><td colspan="${MAX_ABILITY_LEVEL + 1}">${literal(added)}</td>`);
+    }
+  }, levels);
+});
+
+test("every number a level changes has a row name", () => {
+  expect(Object.keys(ROW_NAMES).sort()).toEqual(ABILITIES.map(a => a.id).sort());
+  const files = catalog(CLASSES);
+  for (const a of ABILITIES) {
+    expect({ id: a.id, names: ROW_NAMES[a.id]!.length }).toEqual({ id: a.id, names: growth(a).rows.length });
+    for (const name of ROW_NAMES[a.id]!) expect(abilityEntry(files, a.id)).toContain(`<th scope="row">${literal(name)}</th>`);
+  }
+});
+
+test("an ability whose wording changes with a level shows each level's text", () => {
+  // At 100% the sentence drops its number.
+  const levels: AbilityLevelEntry[] = [50, 50, 50, 50, 100].map(percent => ({ effects: { "0": { percent } } }));
+  withAbility([{ kind: "counterMpShare", percent: 50 }], id => {
+    const texts = Array.from({ length: MAX_ABILITY_LEVEL + 1 }, (_, level) => formatAbilityEffect(getAbilityAtLevel(id, level)));
+    expect(abilityEntry(catalog(CLASSES), id)).toContain(`<th scope="row">Effect</th>${cells(texts)}`);
+  }, levels);
+});
+
+test("an ability entry names who drops it and whom it suits", () => {
+  const files = catalog(CLASSES);
+  for (const a of ABILITIES) {
+    const section = abilityEntry(files, a.id);
+    if (!a.archetypeIds) expect(section).toContain("Every Elite and Boss");
+    for (const id of a.archetypeIds ?? []) expect(section).toContain(`](./${id}.md)`);
+    for (const c of CLASSES) {
+      const link = `](../heroes/${c.id}.md)`;
+      if (c.recommendedAbilityIds.includes(a.id)) expect(section).toContain(link);
+      else expect(section).not.toContain(link);
+    }
+  }
+});
+
+test("the final boss's drops stay behind a spoiler", () => {
+  withAbility([{ kind: "lifesteal", percent: 10 }], id => {
+    ABILITIES.find(a => a.id === id)!.archetypeIds = [finalBoss.id];
+    const files = catalog(CLASSES);
+    expect(abilityEntry(files, id)).toContain(`](./${finalBoss.id}.md)`);
+    expect(visible(abilityEntry(files, id))).not.toContain(finalBoss.id);
+    expect(visible(files.get(`database/${finalBoss.id}.md`)!)).not.toContain("abilities.md");
+  });
+  expect(catalog(CLASSES).get(`database/${finalBoss.id}.md`)).toContain("abilities.md");
+});
+
+test("a guard's page lists the abilities it can drop", () => {
+  const files = catalog(CLASSES);
+  for (const m of guards) {
+    const page = files.get(`database/${m.id}.md`)!;
+    const own = ABILITIES.filter(a => a.archetypeIds?.includes(m.id));
+    for (const a of own) expect(page).toContain("./abilities.md#entry-" + a.id);
+    for (const a of ABILITIES) {
+      if (a.archetypeIds && !abilityPool(m.id).includes(a)) expect(page).not.toContain("#entry-" + a.id + ")");
+    }
+    expect(page).toContain("./abilities.md");
+  }
+  for (const m of MONSTER_ARCHETYPES) {
+    if (!guards.includes(m)) expect(files.get(`database/${m.id}.md`)).not.toContain("abilities.md");
+  }
+});
+
+test("a guard's page mentions lent Rares only while a deeper one is left to lend", () => {
+  const files = catalog(CLASSES);
+  const lends = (m: (typeof guards)[number]) =>
+    ABILITIES.some(a => a.archetypeIds?.includes(m.id)) && deeperRares(Math.max(1, m.minFloor ?? 0)).length > 0;
+  expect(new Set(guards.map(lends))).toEqual(new Set([true, false]));
+  for (const m of guards) {
+    const page = files.get(`database/${m.id}.md`)!;
+    if (lends(m)) expect(page).toContain("](./abilities.md#drops)");
+    else expect(page).not.toContain("#drops");
+  }
+  expect(files.get("database/abilities.md")).toContain("{#drops}");
+});
+
+test("the room behind the chest of Stardust stays in a spoiler", () => {
+  const page = catalog(CLASSES).get("database/abilities.md")!;
+  const room = "#entry-" + EVENTS.find(e => e.kind === "guardPair")!.id;
+  expect(page).toContain(room);
+  expect(visible(page)).not.toContain(room);
+  expect(visible(page)).not.toContain("chest");
+});
+
+test("a hero's recommended abilities link to their entries", () => {
+  for (const c of CLASSES) {
+    for (const id of c.recommendedAbilityIds) expect(classPage(c)).toContain(`](../database/abilities.md#entry-${id})`);
+  }
+});
+
+test("a status names the abilities that put it on", () => {
+  const status = STATUS_EFFECTS[0]!;
+  const section = (files: Map<string, string>) => files.get("database/statuses.md")!.split(`{#entry-${status.id}}`)[1]!.split("\n## ")[0]!;
+  const levels: AbilityLevelEntry[] = Array.from({ length: MAX_ABILITY_LEVEL }, () => ({}));
+  levels[2] = { adds: [{ kind: "strikeStatus", statusEffectId: status.id, durationTurns: 2 }] };
+  withAbility([{ kind: "lifesteal", percent: 10 }], id => {
+    const files = catalog(CLASSES);
+    expect(section(files)).toContain("./abilities.md#entry-" + id);
+    expect(abilityEntry(files, id)).toContain("./statuses.md#entry-" + status.id);
+  }, levels);
+});
+
+test("the ability guide's numbers come from the config", () => {
+  const before = structuredClone(BALANCE.abilities);
+  const cfg = BALANCE.abilities;
+  try {
+    cfg.capacity = 137;
+    cfg.ownRareShare = 0.43;
+    cfg.dropChance.elite = 0.37;
+    cfg.stardustPerGuard.boss = { min: 141, max: 143 };
+    cfg.mergeCost.common[0] = 147;
+    cfg.changeCost.rare[0]!.cost = 1;
+    cfg.changeCost.rare.at(-1)!.cost = 149;
+    cfg.letGoStardust.epic = { copy: 151, perLevel: 153 };
+    const page = catalog(CLASSES).get("database/abilities.md")!;
+    for (const text of ["137 copies", "43% of the time", "37%", "141&#8211;143", "| 147 |", "| 149 |", "| 151 |", "plus 153"]) expect(page).toContain(text);
+  } finally {
+    Object.assign(cfg, before);
   }
 });

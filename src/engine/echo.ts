@@ -41,7 +41,7 @@ export function resolveEchoes(source: Character, skill: SkillDefinition, draw: E
         { log, floorDepth: ctx.floorDepth, party: ctx.party, isCrit: false, ignoreFearDamagePenalty: true, offensiveStatOverride: (draw.damage * percent) / 100, nativeSummonMultiplier: ctx.artifactSummonMultiplier?.(source.id) }
       );
     }
-    applyEchoStatuses(clone, skill, statuses, echo.statusChanceScalePercent, target, ctx, log);
+    applyEchoStatuses(clone, skill, statuses, echo.statusChanceScalePercent, target, combat, ctx, log);
     clone.actionsTaken += 1;
     clone.echoedRound = combat.roundNumber;
     noteAffected(combat, clone);
@@ -49,12 +49,12 @@ export function resolveEchoes(source: Character, skill: SkillDefinition, draw: E
   }
 }
 
-function applyEchoStatuses(clone: Summon, skill: SkillDefinition, statuses: SkillEffect[], scalePercent: number, target: Monster, ctx: EngineContext, log: LogEntry[]): void {
+function applyEchoStatuses(clone: Summon, skill: SkillDefinition, statuses: SkillEffect[], scalePercent: number, target: Monster, combat: CombatState, ctx: EngineContext, log: LogEntry[]): void {
   for (const status of statuses) {
     if (!isActorAlive(target)) return;
     const scaled = { ...status, chance: ((status.chance ?? 1) * scalePercent) / 100 };
     const effect = withAccuracyBonus(scaled, clone, target, false, ctx);
-    const resist = rollDebuffResist(effect, target, true, ctx, log);
+    const resist = rollDebuffResist(effect, target, true, ctx, log, combat);
     if (resist === null ? !ctx.rng.chance(effect.chance!) : resist !== "landed") continue;
     resolveSkillEffect(effect, clone, target, { log, isMagic: skill.isMagic });
   }

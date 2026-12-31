@@ -16,14 +16,15 @@ export function nextUiState(game: Game, current: UiState): UiState | null {
   if (s.pendingEndingCheckpoint) return { kind: "endingCheckpoint" };
   if (s.pendingFounderDialogue) return { kind: "founderDialogue" };
   if (s.pendingJournalPickup) return { kind: "journalPickup" };
-  if (s.gameOver) return { kind: s.pendingAbilityBuyback ? "abilityBuyback" : "gameover" };
+  if (s.gameOver) return { kind: "gameover" };
   if (s.pendingChoiceNarration) return { kind: "choiceNarration" };
   return s.combat ? combatUiState(game, s.combat) : roomUiState(game, current);
 }
 
 function roomUiState(game: Game, current: UiState): UiState | null {
   const s = game.state;
-  if (activePostBoss(s) && s.lastRoomDrops) return { kind: "roomReward", entries: buildRewardEntries(s.lastRoomDrops), viewing: null };
+  if (activePostBoss(s) && s.lastRoomDrops) return { kind: "roomReward", entries: buildRewardEntries(s.lastRoomDrops), stardust: s.lastRoomDrops.stardust ?? 0, viewing: null };
+  if (game.memory.waitingId) return { kind: "memoryFull" };
   if (s.pendingArtifactDecision) return { kind: "artifactDecision" };
   const journalWaiting = s.pendingJournalFind || s.pendingJournal || game.journalNoticeView();
   if (s.pendingEventExit && (s.pendingEventExit.withReflection || !journalWaiting)) return { kind: "eventExit" };

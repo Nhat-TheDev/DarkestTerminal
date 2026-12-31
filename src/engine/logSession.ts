@@ -32,7 +32,7 @@ export function noteSummonActor(combat: CombatState, summonId: Id): void {
 }
 
 /** `null` when the effect is a cost or drawback rather than help. */
-function sameSideRole(effect: SkillEffect): "healed" | "buffed" | null {
+export function sameSideRole(effect: SkillEffect): "healed" | "buffed" | null {
   switch (effect.kind) {
     case "heal":
     case "restoreMp":

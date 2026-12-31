@@ -27,8 +27,11 @@
     "religionId": "light-and-glory",
     "recommendedAbilityIds": [
       "iron-skin",
-      "hardy-constitution",
-      "unshaken-resolve"
+      "unshaken-resolve",
+      "stubborn-blood",
+      "bulwark-stance",
+      "answered-blow",
+      "unbroken-drill"
     ],
     "skills": [
       {
@@ -542,7 +545,9 @@
     "recommendedAbilityIds": [
       "arcane-aptitude",
       "deep-reserves",
-      "hardy-constitution"
+      "deepened-channel",
+      "thunderous-aura",
+      "arcane-font"
     ],
     "skills": [
       {
@@ -1070,7 +1075,10 @@
     "recommendedAbilityIds": [
       "battle-instinct",
       "leechs-thirst",
-      "sidestep"
+      "sidestep",
+      "restless-vigor",
+      "executioners-instinct",
+      "quickened-pulse"
     ],
     "skills": [
       {
@@ -1569,9 +1577,12 @@
     "personalityId": "blunt",
     "religionId": "light-and-glory",
     "recommendedAbilityIds": [
+      "unshaken-resolve",
       "deep-reserves",
       "arcane-aptitude",
-      "unshaken-resolve"
+      "deepened-channel",
+      "sealed-bulwark",
+      "unerring-will"
     ],
     "skills": [
       {
@@ -2284,9 +2295,11 @@
     "personalityId": "craft-pride",
     "religionId": "fury-and-blood",
     "recommendedAbilityIds": [
+      "stubborn-blood",
       "battle-instinct",
-      "leechs-thirst",
-      "hardy-constitution"
+      "restless-vigor",
+      "bitter-marrow",
+      "shed-stone"
     ],
     "skills": [
       {
@@ -2762,8 +2775,11 @@
     "religionId": "plague-and-healing",
     "recommendedAbilityIds": [
       "arcane-aptitude",
+      "leechs-thirst",
       "deep-reserves",
-      "stubborn-blood"
+      "fixed-gaze",
+      "hexbinder",
+      "patient-web"
     ],
     "skills": [
       {
@@ -3549,8 +3565,10 @@
     "religionId": "fury-and-blood",
     "recommendedAbilityIds": [
       "battle-instinct",
-      "sidestep",
-      "deep-reserves"
+      "deep-reserves",
+      "fixed-gaze",
+      "executioners-instinct",
+      "grandmasters-focus"
     ],
     "skills": [
       {
@@ -4003,8 +4021,11 @@
     "religionId": "night-and-silence",
     "recommendedAbilityIds": [
       "sidestep",
+      "leechs-thirst",
       "battle-instinct",
-      "leechs-thirst"
+      "bloodletting",
+      "phantom-reflexes",
+      "reapers-instinct"
     ],
     "skills": [
       {
@@ -4587,8 +4608,9 @@
     "religionId": "plague-and-healing",
     "recommendedAbilityIds": [
       "arcane-aptitude",
-      "deep-reserves",
-      "hardy-constitution"
+      "hardy-constitution",
+      "predators-edge",
+      "arcane-font"
     ],
     "skills": [
       {
@@ -5121,7 +5143,8 @@
     "recommendedAbilityIds": [
       "sidestep",
       "battle-instinct",
-      "arcane-aptitude"
+      "featherstep-training",
+      "quickened-pulse"
     ],
     "dice": {
       "startCount": 3,
@@ -5752,9 +5775,13 @@
     "personalityId": "dry-wit",
     "religionId": "light-and-glory",
     "recommendedAbilityIds": [
-      "iron-skin",
       "hardy-constitution",
-      "deep-reserves"
+      "iron-skin",
+      "unshaken-resolve",
+      "second-wind",
+      "warded-flesh",
+      "thornhide",
+      "lodestone"
     ],
     "skills": [
       {
@@ -6372,9 +6399,11 @@
     "personalityId": "cautious",
     "religionId": "fury-and-blood",
     "recommendedAbilityIds": [
+      "leechs-thirst",
       "arcane-aptitude",
-      "deep-reserves",
-      "stubborn-blood"
+      "fixed-gaze",
+      "vampiric-discipline",
+      "hexbinder"
     ],
     "skills": [
       {
@@ -6997,9 +7026,12 @@
     "personalityId": "gentle",
     "religionId": "light-and-glory",
     "recommendedAbilityIds": [
+      "unshaken-resolve",
       "deep-reserves",
       "arcane-aptitude",
-      "unshaken-resolve"
+      "deepened-channel",
+      "battle-scholar",
+      "unerring-will"
     ],
     "passiveSkill": {
       "id": "kindled-hearts",
@@ -7656,9 +7688,12 @@
     "personalityId": "craft-pride",
     "religionId": "night-and-silence",
     "recommendedAbilityIds": [
-      "battle-instinct",
       "deep-reserves",
-      "hardy-constitution"
+      "arcane-aptitude",
+      "battle-instinct",
+      "wellspring",
+      "thunderous-aura",
+      "banked-fire"
     ],
     "passiveSkill": {
       "id": "overclock",
@@ -8283,7 +8318,8 @@
     "recommendedAbilityIds": [
       "arcane-aptitude",
       "hardy-constitution",
-      "deep-reserves"
+      "deepened-channel",
+      "battle-scholar"
     ],
     "skills": [
       {

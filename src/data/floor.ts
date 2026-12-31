@@ -1,4 +1,4 @@
-import type { Floor, Monster, Room, RoomType, MonsterArchetype } from "../types";
+import type { Floor, Id, Monster, Room, RoomType, MonsterArchetype } from "../types";
 import { spawnMonster } from "./monsters";
 import { COMBAT_ROOM_ARCHETYPES, GUARD_ROOM_ARCHETYPES } from "./monsters";
 import { generateFloorLayout, type LayoutRoom } from "./floorPatterns";
@@ -48,6 +48,12 @@ function poolsAtDepth(depth: number): DepthPools {
     byTier,
     guards: eligibleAtDepth(GUARD_ROOM_ARCHETYPES, depth),
   };
+}
+
+/** Every pair of different guards is equally likely, whatever their `minFloor`. */
+export function rollGuardPair(rng: Rng): [Id, Id] {
+  const first = rng.pick(GUARD_ROOM_ARCHETYPES);
+  return [first.id, rng.pick(GUARD_ROOM_ARCHETYPES.filter((a) => a !== first)).id];
 }
 
 type RoomSpawnFn = (rng: Rng, depth: number, pools: DepthPools) => Monster[];

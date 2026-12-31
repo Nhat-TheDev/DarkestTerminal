@@ -73,11 +73,13 @@ function validateAttackVisual(visual: string | null | undefined, file: CombatFxC
 
 type ReactionStatus = Partial<Pick<StatusEffectDefinition, "id" | "perTurnEffects" | "detonation" | "stepTrigger" | "basicAttackOverride" | "shield" | "woundOnHit" | "counterAttack" | "onHitAoeDamage">>;
 
+type GearEffect = { kind: string; animation?: string | null };
+
 export function validateReactionReferences(
   file: CombatFxConfig,
   statuses: ReactionStatus[],
   classes: { id?: string; passiveSkill?: Pick<PassiveSkillDefinition, "bonusDamageAnimation" | "secondCloneAnimation"> }[] = [],
-  gear: { id?: string; rules?: ArtifactRule[]; effects?: { kind: string; animation?: string | null }[] }[] = [],
+  gear: { id?: string; rules?: ArtifactRule[]; effects?: GearEffect[]; levels?: { adds?: GearEffect[] }[] }[] = [],
 ): void {
   for (const entry of gear) for (const rule of entry.rules ?? []) for (const operation of rule.operations) {
     for (const field of Object.keys(ARTIFACT_ANIMATION_KINDS) as (keyof ArtifactAnimations)[]) {
@@ -96,7 +98,10 @@ export function validateReactionReferences(
     for (const key of ["woundOnHit", "counterAttack", "onHitAoeDamage"] as const) validateReactionAnimation(status[key]?.animation, file, `status ${status.id}.${key}`);
   }
   for (const entry of classes) for (const key of ["bonusDamageAnimation", "secondCloneAnimation"] as const) validateReactionAnimation(entry.passiveSkill?.[key], file, `class ${entry.id}.passiveSkill.${key}`);
-  for (const entry of gear) for (const [index, effect] of (entry.effects ?? []).entries()) if (effect.kind === "autoDamage") validateReactionAnimation(effect.animation, file, `gear ${entry.id}.effects.${index}`);
+  for (const entry of gear) {
+    const lists = [["effects", entry.effects] as const, ...(entry.levels ?? []).map((level, n) => [`levels.${n}.adds`, level.adds] as const)];
+    for (const [path, effects] of lists) for (const [index, effect] of (effects ?? []).entries()) if (effect.kind === "autoDamage") validateReactionAnimation(effect.animation, file, `gear ${entry.id}.${path}.${index}`);
+  }
 }
 
 export function validateEffectAnimation(effect: SkillEffect, file: CombatFxConfig = COMBAT_FX): void {

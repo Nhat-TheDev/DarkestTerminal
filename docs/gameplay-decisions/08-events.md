@@ -20,7 +20,7 @@ Every time the party steps into a room with `RoomType === "event"`, the system r
 | Tier | Total weight | Includes |
 |---|---|---|
 | Common | 65 | `open-chest`, `guardian-fight`, `merchant` (from floor 2), `desecrated-altar`, `old-count`, `doubled-back`, `the-delay`, `waiting-supplies` |
-| Rare | 35 | `blood-altar`, `cursed-shrine`, `twin-altars`, `sacrificial-circle` (from floor 2), `gambling-den` (from floor 2), `wandering-hermit` (from floor 3), `collapsed-floor`, `vigil-candle` (from floor 15, once per run), `broken-seal` (from floor 15, once per run), `half-a-warning` (from floor 35, once per run), `still-breathing` (from floor 70, once per run), `the-wanderer` (from floor 10), `the-one-who-stayed` (once per run) |
+| Rare | 35 | `two-at-the-chest` (from floor 5), `blood-altar`, `cursed-shrine`, `twin-altars`, `sacrificial-circle` (from floor 2), `gambling-den` (from floor 2), `wandering-hermit` (from floor 3), `collapsed-floor`, `vigil-candle` (from floor 15, once per run), `broken-seal` (from floor 15, once per run), `half-a-warning` (from floor 35, once per run), `still-breathing` (from floor 70, once per run), `the-wanderer` (from floor 10), `the-one-who-stayed` (once per run) |
 <!-- docs:end -->
 
 - **Common** — light, familiar events with few branches. Weight: `events.commonTierWeight` (`data/balance-config.json`).
@@ -39,7 +39,7 @@ EventDefinition {
   id: Id
   name: string
   description: string
-  kind: "instantReward" | "combatReward" | "artifactShop" | "hpGamble" | "cursedOffer" | "pairedOffer" | "artifactSacrifice" | "fortuneExchange" | "rescueGamble" | "coinGamble" | "scripted"
+  kind: "instantReward" | "combatReward" | "artifactShop" | "hpGamble" | "cursedOffer" | "pairedOffer" | "artifactSacrifice" | "fortuneExchange" | "rescueGamble" | "coinGamble" | "guardPair" | "scripted"
   tier: "common" | "rare"
   forceEquip?: boolean       // true only for twin-altars, see 07-items-artifacts.md §7.2
   minFloorDepth?: number     // rollEvent() gate — never rolled before this floor (values in the tier table above)
@@ -71,7 +71,7 @@ EventDefinition {
   descriptionVariants?: string[]       // Part B.2 — random alternate base scenes, picked once per room and pinned
   narration?: Record<string, string>  // §8.26 — required for non-scripted events; semantic action/outcome passages
   instantRewardActionLabel?: string    // overrides "Open the chest" for instantReward events whose scene isn't a chest
-  reflection?: {                       // §8.6 — the exit scene's prompt and answers; absent on open-chest/collapsed-floor/the-one-who-stayed/the-gatekeeper
+  reflection?: {                       // §8.6 — the exit scene's prompt and answers; absent on open-chest/collapsed-floor/the-one-who-stayed/the-gatekeeper/two-at-the-chest
     prompt: string
     escalatedPrompt?: string           // shown instead of `prompt`, only for the 4 events with a chain, once escalated
     escalated2Prompt?: string          // shown instead of `escalatedPrompt`, once tier-2 escalated
@@ -85,7 +85,7 @@ EventDefinition {
 
 Every Artifact granted by any event in this section — whether revealed up front or rolled blind then revealed — goes through the same **decision flow** described in `07-items-artifacts.md` §7.2: Equip (any character, replacing 1 of their own ordinary artifacts if full) or Discard (unless Cursed/`forceEquip`, which skips straight to a forced Equip). None of the per-event sections below repeat that flow — they only describe what's specific to that room.
 
-On event choice screens, each choice that costs or gives something shows it in up to two dim lines under the choice: `Cost:` (coins, HP, an artifact, a fight) and `Result:` (what the party gets, or its odds). A line is left out when there is nothing to show, so Leave and Decline have none. Every figure in them is read from `data/balance-config.json` (`events`) or the event's own record (`guaranteedArtifactId`, `guaranteedItems`, `noArtifactReward`) when the screen is drawn, and the choice labels themselves name only the action. When a `Result:` names a specific artifact (Cursed Shrine, Twin Altars, a merchant offer's detail screen, a scene with a `guaranteedArtifactId`), it ends in `*` (`**` for Twin Altars' second altar), and a note under the choices repeats the marker with the artifact's rarity, effect and description; the description above the choices stays the room's own. The lines are built in `renderMain` (`src/ui/screens/events.ts`) with `optionDetailLines` and `footnoteLines` (`src/ui/effectLine.ts`). A choice that spends the visit also asks for a second press of its key (`developer-guide.md`, "Key hints", R7).
+On event choice screens, each choice that costs or gives something shows it in up to two dim lines under the choice: `Cost:` (coins, HP, an artifact, a fight) and `Result:` (what the party gets, or its odds). A line is left out when there is nothing to show, so Leave and Decline have none. Every figure in them is read from `data/balance-config.json` (`events`) or the event's own record (`guaranteedArtifactId`, `guaranteedItems`, `noArtifactReward`) when the screen is drawn (Two at the Chest also names the room's two guards), and the choice labels themselves name only the action. When a `Result:` names a specific artifact (Cursed Shrine, Twin Altars, a merchant offer's detail screen, a scene with a `guaranteedArtifactId`), it ends in `*` (`**` for Twin Altars' second altar), and a note under the choices repeats the marker with the artifact's rarity, effect and description; the description above the choices stays the room's own. The lines are built in `renderMain` (`src/ui/screens/events.ts`) with `optionDetailLines` and `footnoteLines` (`src/ui/effectLine.ts`). A choice that spends the visit also asks for a second press of its key (`developer-guide.md`, "Key hints", R7).
 
 An event text marks what the room holds, asks for or puts in the way with `[[` and `]]`: the chest, the cup, the thing behind the altar, the stranger's "Put it on the crate." The event and gatekeeper screens draw those parts in the title colour (`eventTextLines`, `src/ui/screens/events.ts`); the log and the journal read the text with the marks dropped (`plainEventText`, `src/data/events.ts`). Every text a room can show (description, variants, chain and return texts) marks at least one part when the room gives, asks or fights; a room that gives nothing (`the-delay`, `still-breathing`, `the-wanderer`, `the-one-who-stayed`) marks none. A fight for a reward marks both, so `guardian-fight` lights the chest and whatever is waiting past the light. The marks must open and close in pairs, unnested, or the game refuses to load (`assertEventDataConsistent`), and `test/events.test.ts` holds the at-least-one rule. Docs quote event texts without the marks.
 
@@ -108,6 +108,7 @@ Darkest Terminal runs entirely on a TUI — no cutscene, no character portrait, 
 | Event id | Faction | Why (1 line) |
 |---|---|---|
 | `open-chest` | — (mundane) | belongings of a dead adventurer |
+| `two-at-the-chest` | — (no mark) | two guards over a chest of Stardust; the text carries no Covenant sign |
 | `guardian-fight` | Covenant, containment-leaning | present at disturbed, marked ground — not built or summoned by the Covenant, only warded and claimed by them (12-world-bible.md §12.6) — spiral scratched closed, coiled tight |
 | `merchant` | Covenant | a pilgrim trading relics scavenged from deeper floors |
 | `desecrated-altar` | Covenant, containment-leaning | a Sleeper shrine, disturbed — spiral cut into the base, closed like a knot (§12.6) |
@@ -350,7 +351,7 @@ Faith appears in an answer only where the room touches belief. The gambling den 
 
 ### Where the exit scene is armed
 
-From two places, since not every event closes the same way: `closeEvent()` (`src/engine/events/shared.ts`) for the choice-based events plus the Skip half of the two combat events, and `Game.resolve()`'s victory branch for the Fight-and-win half of `guardian-fight` and `desecrated-altar`. Both go through `Game.afterEventAction`, which finds journal fragments first and then arms the exit scene.
+From two places, since not every event closes the same way: `closeEvent()` (`src/engine/events/shared.ts`) for the choice-based events plus the Skip or Leave half of the three combat events, and `Game.resolve()`'s victory branch for the Fight-and-win half of `guardian-fight`, `desecrated-altar` and `two-at-the-chest`. Both go through `Game.afterEventAction`, which finds journal fragments first and then arms the exit scene.
 
 ### Content
 
@@ -672,6 +673,74 @@ The single deepest-lore reveal in the game — the spiral the Covenant built its
 
 ---
 
+## 8.25a Two at the Chest (`two-at-the-chest`) — *Rare*
+
+> "The room is cold enough to show your breath, and the floor has been swept clean to the walls. Grey dust glitters in the seams of a low iron chest. On either side of it two shapes stand facing each other, close enough to touch. Neither has looked at the door."
+
+Two different elites guard a chest of Stardust (`kind: "guardPair"`, `src/engine/events/guardPair.ts`). It can roll from the first boss's floor on (the gate is in the event table at the top of this doc), and it stays in the roll pool after the founder falls. It is a kind of its own because the fight events count a refusal, force the fight after enough of them and pay an Artifact, and the pair does none of these.
+
+- **The pair** is drawn from every guard that can be an elite, each pair of different guards equally likely, whatever their `minFloor`. The final boss is never one. It is drawn when the room is first entered and saved with it (`Room.guardPair`), and the screen names both before the party decides. Their stats follow the floor, as any elite's do.
+- **[1] Fight** (`Game.enterGuardPair()`) starts the fight against both at elite tier.
+- **[2] Leave** (`Game.leaveGuardPair()`) costs nothing and has no later effect: nothing counts the refusal and no fight is forced later. Like any room event, the visit counts toward Camp Reflection.
+- **Winning** gives the EXP and coins of the two elites, whatever items each of them rolls (`07-items-artifacts.md` §7.1), and the chest. Neither pays as a guard: no Artifact, no ability and no Stardust of its own. The chest is the whole reward.
+- **Losing** is an ordinary party wipe. No pair is softened or left out for being hard.
+
+The room is not the floor's guard room: the stages after a guard do not follow it, and the floor's own guard pays in full.
+
+**The chest** goes to the slot's Memory as Stardust, listed on the reward screen and in the log. It comes in three sizes, and the smallest holds more than a boss gives (at most `abilities.stardustPerGuard.boss.max` (7)). A room pays its chest once per run (`paidChests` in the profile, `payChest`, `src/engine/memory.ts`), even if an earlier copy of the run save is restored.
+
+<!-- docs:begin stardustChest -->
+*Generated from `data/balance-config.json` (`events.stardustChest`) by `bun run docs:sync`. Do not edit.*
+
+| Chest (Stardust) | Weight, weakest pair | Weight, strongest pair |
+|---|---|---|
+| 9 | 70 | 20 |
+| 14 | 25 | 35 |
+| 20 | 5 | 45 |
+<!-- docs:end -->
+
+A pair's strength is the sum of its two guards' `strength`. The weights move in a straight line from the weakest possible pair (the two lowest values) to the strongest (the two highest), so a stronger pair has better odds of a larger chest (`rollStardustChest`).
+
+<!-- docs:begin guardStrength -->
+*Generated from `data/monsters.json` (`strength`) by `bun run docs:sync`. Do not edit.*
+
+| Guard | Strength |
+|---|---|
+| Zombie Knight | 1 |
+| Skeleton Guard | 2 |
+| Lich | 2 |
+| Dragon | 3 |
+| Dark Knight | 3 |
+| Vampire Lord | 5 |
+| Orc Chieftain | 6 |
+| Ancient Golem | 6 |
+| Giant Spider | 7 |
+| Void Amalgamation | 10 |
+<!-- docs:end -->
+
+<!-- docs:intent-begin -->
+**Where the strengths come from.** They are set from measured fights, not from `minFloor`: `bun run curve --pairs` on the guards of release 1.3, every pair as elites on floors 5, 12 and 20 at the average level, all teams, 320 fights per pair and floor (Ancient Golem with Lich on floor 20 is not measured). Over all pairs the party wins 48% of fights on floor 5, 70% on floor 12 and 80% on floor 20. The average HP it loses over a guard's pairs:
+
+| Guard | HP lost |
+|---|---|
+| Zombie Knight | 31% |
+| Skeleton Guard | 35% |
+| Lich | 38% |
+| Dark Knight | 40% |
+| Dragon | 43% |
+| Vampire Lord | 50% |
+| Orc Chieftain | 59% |
+| Ancient Golem | 59% |
+| Giant Spider | 63% |
+| Void Amalgamation | 78% |
+<!-- docs:intent-end -->
+
+Beside a living partner an Orc Chieftain does not call its warband, and a Lich raises its dead only while it has fewer than two allies, because these conditions count every ally (`alliesFewerThan`, `06-level-system.md` §6.12). This is part of what the strength measures.
+
+**No recurring NPC, no chain, no reflection.** A won fight ends on the plain exit screen (§8.6).
+
+---
+
 ## 8.26 Choice narration
 
 ### Purpose and screen
@@ -697,7 +766,7 @@ The action executes once before narration is created. Continue only consumes the
 | Nonfinal gambling win | Stop/Continue choices; no automatic next roll |
 | Gambling Stop or loss | Existing exit routing |
 | Gambling jackpot | Both artifact decisions, sequentially, then existing exit routing |
-| Guardian/altar fight entry | Prepared combat; existing victory/defeat/escape presentation and follow-ups remain unchanged |
+| Guardian, altar or elite pair fight entry | Prepared combat; existing victory/defeat/escape presentation and follow-ups remain unchanged |
 | Temple Give blood, boon or Leave | Cleared temple room, with no temple Reflection |
 
 Narration precedes artifact decisions, event Reflection, journal finds/deductions produced by the action and combat input. Existing Gatekeeper, ending checkpoint, founder dialogue, journal pickup and game-over priorities remain ahead of narration (`App.syncUiToGameState`). Reflection keeps its existing repeat chance, engagement gates and replacement by journal scenes; narration does not force it to appear.
@@ -726,6 +795,7 @@ Exact passages live in each event's `narration` map in `data/events.json`. Keys 
 | Vigil (`vigil-candle`) | `moveOn` | Offer the existing cloth without tending/extinguishing the candle or using it as a bandage |
 | Broken Seal (`broken-seal`) | `moveOn` | Take the existing lock plate; fit inward/outward mortar variants without entering the hatch or explaining the broken seal |
 | Half a Warning (`half-a-warning`) | `moveOn` | Take the existing chalk; do not finish/erase the warning or claim a journal fragment unless actually granted |
+| Two at the Chest (`two-at-the-chest`) | `fight`, `leave` | The fight starts with both guards turning; a refusal leaves them as they stood; no new victory narration |
 | Still Breathing (`still-breathing`) | `moveOn` | No reward; do not cut the cloth free, name the draft's source or confirm the dungeon as a creature |
 | The Wanderer (`the-wanderer`) | `moveOn` | Fit every entrance posture and the Camp Reflection variant; do not add a name, repeated dialogue, candle or vow |
 | The One Who Stayed (`the-one-who-stayed`) | `moveOn` | No reward or new Reflection; do not identify, revive or recruit the figure or promise a return |

@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { COMBAT_FX, getBasicAttackVisual, getReactionVisual, validateEffectAnimation, getStatusVisual, validateCombatFx } from "../src/data/combatFx";
+import { COMBAT_FX, getBasicAttackVisual, getReactionVisual, validateEffectAnimation, getStatusVisual, validateCombatFx, validateReactionReferences } from "../src/data/combatFx";
 import { applySkillEffects, autoResolveTargets, commandedSkill, queueAction, queueCommand, resolveRound, snapshotCombatants, spawnAdditionalSummon, startCombat, withBasicAttackOverride } from "../src/engine/combat";
 import { noteDotEffect, noteSkillTarget, runInSession, runTicksInSession } from "../src/engine/logSession";
 import { applyStatusEffectToActor, expireStatusEffect, isHelpfulStatusEffect, resolveSkillEffect, tickDotEffects } from "../src/engine/resolver";
@@ -11,7 +11,7 @@ import { getAbility } from "../src/data/abilities";
 import { ARTIFACTS } from "../src/data/artifacts";
 import { STATUS_EFFECTS } from "../src/data/statusEffects";
 import type { LogEntry, SkillEffect } from "../src/types";
-import { artifactFixtures, makeCtx, spawnInto, pinData } from "./helpers";
+import { artifactFixtures, makeCtx, spawnInto, pinData, pinAbility, AUTO_STRIKE } from "./helpers";
 import { HIT_BEAT_TICKS, IMPACT_TICKS, RevealQueue } from "../src/ui/revealQueue";
 import { paintCombatFx, sideCombatFxAnchors, type CombatFxAnchor } from "../src/ui/combatFx";
 import { RGBA, type TextChunk, type TextRenderable } from "@opentui/core";
@@ -27,6 +27,8 @@ import { MIN_TERMINAL_WIDTH, SLOT_GAP, SLOT_WIDTH, UNIT_BLOCK_HEIGHT } from "../
 import { spriteForClass, spriteForMonster, spriteForSummon } from "../src/ui/sprites";
 import { BALANCE } from "../src/data/balanceConfig";
 import { getRace } from "../src/data/monsterRaces";
+
+pinAbility("lodestone", AUTO_STRIKE);
 
 pinData(
   [BALANCE.combat, { resistance: { maxPercent: 100 } }],
@@ -123,7 +125,7 @@ test("counterattacks, area follow-ups and Venomcraft keep their own impact visua
 });
 
 test("automatic damage covers scaled and flat damage without changing its target", () => {
-  const artifact = getAbility("thunderous-aura");
+  const artifact = getAbility("lodestone");
   const effect = artifact.effects.find((entry) => entry.kind === "autoDamage")!;
   if (effect.kind !== "autoDamage") throw new Error("autoDamage fixture");
   const original = effect.offenseMultiplierPercent;
@@ -133,7 +135,7 @@ test("automatic damage covers scaled and flat damage without changing its target
       const { ctx, source, target, combat } = fight();
       source.equippedAbilityId = artifact.id;
       resolveRound(combat, ctx);
-      expect(combat.log.some((entry) => scaled ? entry.hit?.visual === "storm" && entry.hit.targetId === target.id : entry.effect?.visual === "storm" && entry.effect.targetId === target.id && entry.effect.damage! > 0)).toBe(true);
+      expect(combat.log.some((entry) => scaled ? entry.hit?.visual === effect.animation! && entry.hit!.targetId === target.id : entry.effect?.visual === effect.animation! && entry.effect!.targetId === target.id && entry.effect!.damage! > 0)).toBe(true);
     }
   } finally { effect.offenseMultiplierPercent = original; }
 });
@@ -191,6 +193,11 @@ describe("combat effect declarations", () => {
     expect(() => validateCombatFx(draft)).not.toThrow();
     delete (draft.reactions as Partial<typeof draft.reactions>).reflectDamage;
     expect(() => validateCombatFx(draft)).toThrow();
+  });
+
+  test("an animation on an effect a level adds is checked like a base one", () => {
+    const gear = [{ id: "made-up", levels: [{}, {}, { adds: [{ kind: "autoDamage", animation: "nope" }] }] }];
+    expect(() => validateReactionReferences(COMBAT_FX, [], [], gear)).toThrow("gear made-up.levels.2.adds.0: reaction animation nope");
   });
 
   test("Overwatch follows the configured basic attack, including null, without changing damage or RNG", () => {

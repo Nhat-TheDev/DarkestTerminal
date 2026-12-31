@@ -12,6 +12,7 @@ import { t } from "../data/strings";
 import { BALANCE } from "../data/balanceConfig";
 import { campReflectionTier, highestAnsweredCampReflectionTier } from "../data/loreExposure";
 import { getClass } from "../data/classes";
+import { rollGuardPair } from "../data/floor";
 import { rollRestRunner } from "./events/runner";
 import { applyPendingBarterBuffs } from "./events/barter";
 import { applyBlessing, countBlessedRoom } from "./events/gatekeeper";
@@ -209,6 +210,7 @@ export function resolveEventEntry(state: GameState, room: Room, ctx: EngineConte
     }
   }
   const event = getEvent(room.rolledEventId);
+  if (event.kind === "guardPair") room.guardPair ??= rollGuardPair(ctx.rng);
 
   if (event.kind === "combatReward") {
     // Decided once at entry; guardianFightSkip() rejects Skip on any "forced" variant.
@@ -224,7 +226,7 @@ export function resolveEventEntry(state: GameState, room: Room, ctx: EngineConte
   state.message = plainEventText(pickEventText(state, room, event));
   // `metNarrativeNpcIds` is marked in `closeEvent()`, not here, so `alreadyMet` stays false across re-renders of the first visit.
 
-  if (event.kind === "instantReward" || event.kind === "combatReward") {
+  if (event.kind === "instantReward" || event.kind === "combatReward" || event.kind === "guardPair") {
     // Their outcome waits for the player's choice on the event screen.
     return;
   }

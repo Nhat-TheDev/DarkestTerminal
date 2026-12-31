@@ -25,6 +25,7 @@ const PARTY_INFO_KINDS: readonly UiState["kind"][] = [
   "artifactDetail",
   "roomReward",
   "campPrompt",
+  "restStop",
 ];
 const COMBAT_KINDS: readonly UiState["kind"][] = [
   "pickAction",
@@ -57,10 +58,13 @@ export function canOpenMonsters(kind: UiState["kind"]): boolean {
   return MONSTER_KINDS.includes(kind);
 }
 
-const NO_SAVE_KINDS: readonly UiState["kind"][] = ["gameover", "journalLastPage", "abilityBuyback", "saveMenu", "fullLog", "gatekeeper"];
-const NO_QUICKSAVE_KINDS: readonly UiState["kind"][] = ["gameover", "journalLastPage", "abilityBuyback", "fullLog", "gatekeeper"];
+const NO_SAVE_KINDS: readonly UiState["kind"][] = ["gameover", "journalLastPage", "saveMenu", "fullLog", "gatekeeper"];
+const NO_QUICKSAVE_KINDS: readonly UiState["kind"][] = ["gameover", "journalLastPage", "fullLog", "gatekeeper"];
 const NO_LOG_KINDS: readonly UiState["kind"][] = ["fullLog"];
-const NO_MEMORY_KINDS: readonly UiState["kind"][] = ["fullLog", "gameover", "abilityBuyback", "gatekeeper", "memoryIntro", "memory"];
+/** The screens that offer neither `[m]` nor `[j]`. */
+const NO_RECORD_KINDS: readonly UiState["kind"][] = ["fullLog", "gameover", "gatekeeper", "memoryIntro", "memory", "abilityStore", "abilityDetail", "abilityHero"];
+/** `skillDetail`'s fullest footer has no room for `[m]` on the smallest terminal. */
+const NO_MEMORY_KINDS: readonly UiState["kind"][] = [...NO_RECORD_KINDS, "skillDetail"];
 
 export function canOpenSaveMenu(kind: UiState["kind"]): boolean {
   return !NO_SAVE_KINDS.includes(kind);
@@ -75,7 +79,7 @@ export function canOpenMemory(kind: UiState["kind"]): boolean {
 }
 
 const NO_JOURNAL_KINDS: readonly UiState["kind"][] = [
-  ...NO_MEMORY_KINDS,
+  ...NO_RECORD_KINDS,
   "journal",
   "journalDeduction",
   "journalPickup",
@@ -90,17 +94,16 @@ export function joinHints(...parts: (string | null | false | undefined)[]): stri
   return parts.filter((p): p is string => typeof p === "string" && p.length > 0).join(HINT_GAP);
 }
 
-/** `allowPartyInfo` is false while the combat reveal swallows keys, which also covers `[p]` and `[v]`; `allowMonsters` says there is a fight or a bestiary entry to show. */
+/** `allowPartyInfo` is false while the combat reveal swallows keys, which also covers `[m]`, `[p]` and `[v]`; `allowMonsters` says there is a fight or a bestiary entry to show. */
 export function globalHints(
   kind: UiState["kind"],
   allowPartyInfo: boolean = true,
-  allowMemory: boolean = false,
   allowJournal: boolean = false,
   allowMonsters: boolean = false
 ): string {
   return joinHints(
     allowPartyInfo && canOpenPartyInfo(kind) ? t("ui.hintParty") : null,
-    allowMemory && canOpenMemory(kind) ? t("ui.hintMemory") : null,
+    allowPartyInfo && canOpenMemory(kind) ? t("ui.hintMemory") : null,
     allowJournal && canOpenJournal(kind) ? t("ui.hintJournal") : null,
     allowPartyInfo && canOpenMap(kind) ? t("ui.hintMap") : null,
     allowPartyInfo && allowMonsters && canOpenMonsters(kind) ? t("ui.hintMonsters") : null,
@@ -137,11 +140,10 @@ export function composeFooter(
   kind: UiState["kind"],
   paginated: boolean,
   allowPartyInfo: boolean = true,
-  allowMemory: boolean = false,
   allowJournal: boolean = false,
   allowMonsters: boolean = false
 ): string {
   const left = withPageHint(contextual, paginated);
-  const right = globalHints(kind, allowPartyInfo, allowMemory, allowJournal, allowMonsters);
+  const right = globalHints(kind, allowPartyInfo, allowJournal, allowMonsters);
   return left.length > 0 ? left + GROUP_SEP + right : right;
 }

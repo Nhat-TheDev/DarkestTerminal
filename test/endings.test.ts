@@ -354,6 +354,7 @@ describe("Part F.5: Continue → the founder encounter", () => {
     game.nextPostBossStage();
     expect(game.completePostBossCamp(false)).toBeNull();
     expect(game.skipForge()).toBeNull();
+    expect(game.leaveRestStop()).toBeNull();
     withTempleChance(chance, () => game.advancePostBoss());
     expect(game.state.floor.depth).toBe(FOUNDER_FLOOR_DEPTH + 1);
     expect(game.state.floor.rooms.some((room) => room.type === "temple")).toBe(chance === 1);

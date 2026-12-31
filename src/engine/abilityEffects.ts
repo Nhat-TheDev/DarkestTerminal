@@ -1,4 +1,4 @@
-import { getAbility } from "../data/abilities";
+import { getAbilityAtLevel } from "../data/abilities";
 import type { AbilityEffect, Character, LegacyEquipmentEffect } from "../types";
 
 export type AbilityStatBoostTarget = Extract<AbilityEffect, { kind: "statBoost" }>["stat"];
@@ -10,7 +10,7 @@ export function amountWithFloor(base: number, effect: { amount: number; minPerce
 
 export function abilityWidenedStatBoost(character: Character, stat: AbilityStatBoostTarget, base: number): number {
   if (!character.equippedAbilityId) return 0;
-  return getAbility(character.equippedAbilityId).effects.reduce((sum, effect) => {
+  return getAbilityAtLevel(character.equippedAbilityId, character.equippedAbilityLevel ?? 0).effects.reduce((sum, effect) => {
     return effect.kind === "statBoost" && effect.stat === stat ? sum + amountWithFloor(base, effect) : sum;
   }, 0);
 }
@@ -21,6 +21,6 @@ function isLegacyEquipmentEffect(effect: AbilityEffect): effect is LegacyEquipme
 
 export function legacyAbilityEntries(character: Character): { effect: LegacyEquipmentEffect; sourceName: string }[] {
   if (!character.equippedAbilityId) return [];
-  const ability = getAbility(character.equippedAbilityId);
+  const ability = getAbilityAtLevel(character.equippedAbilityId, character.equippedAbilityLevel ?? 0);
   return ability.effects.filter(isLegacyEquipmentEffect).map((effect) => ({ effect, sourceName: ability.name }));
 }

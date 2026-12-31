@@ -21,7 +21,7 @@ export interface ScreenContext {
 }
 
 export function proceedAfterVictory(ctx: ScreenContext): void {
-  if (activePostBoss(ctx.game.state) || ctx.game.state.pendingArtifactDecision || ctx.game.state.pendingJournalFind || ctx.game.state.pendingJournal || ctx.game.journalNoticeView() || ctx.game.memoryIntroPending) {
+  if (activePostBoss(ctx.game.state) || ctx.game.memory.waitingId || ctx.game.state.pendingArtifactDecision || ctx.game.state.pendingJournalFind || ctx.game.state.pendingJournal || ctx.game.journalNoticeView()) {
     ctx.syncUiToGameState();
     return;
   }

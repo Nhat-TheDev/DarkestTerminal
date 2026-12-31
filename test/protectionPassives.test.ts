@@ -265,7 +265,7 @@ describe("Fear reduction follows the Paladin's HP", () => {
     const paladin = scene(["paladin"], level).get("paladin");
     [200, 120, 40, 20].forEach((hp, i) => {
       paladin.hp = hp;
-      expect(resistedFearGain(paladin, 100, NEUTRAL_FAITH)).toBeCloseTo(100 - reductions[i]!, 1);
+      expect(resistedFearGain(paladin, 100, NEUTRAL_FAITH, [paladin])).toBeCloseTo(100 - reductions[i]!, 1);
     });
   });
 

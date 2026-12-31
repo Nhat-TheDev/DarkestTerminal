@@ -63,6 +63,9 @@ test("the terminal reopens a saved result and cannot charge twice", async () => 
     expect(loaded.state.coins).toBe(75);
     setup.mockInput.pressKey("RETURN");
     await setup.renderOnce();
+    expect(app.debugUiState.kind).toBe("restStop");
+    setup.mockInput.pressKey("RETURN");
+    await setup.renderOnce();
     expect(loaded.state.floor.depth).toBe(2);
   } finally {
     setup.renderer.destroy();
@@ -163,6 +166,9 @@ test("the terminal can back out of a Forge preview without spending the attempt"
     expect(state.coins).toBe(100);
     expect(state.postBoss.forgeReceipt).toBeUndefined();
     expect(state.party[0]!.equippedArtifacts).toEqual([target]);
+    setup.mockInput.pressKey("RETURN");
+    await setup.renderOnce();
+    expect(app.debugUiState.kind).toBe("restStop");
     setup.mockInput.pressKey("RETURN");
     await setup.renderOnce();
     expect(state.floor.depth).toBe(2);

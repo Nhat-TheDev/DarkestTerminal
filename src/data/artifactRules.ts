@@ -260,6 +260,8 @@ export function validateArtifactCatalog(definitions: readonly ArtifactDefinition
     if (effects.length === 0 && !rules?.length && (!statPackage || Object.keys(statPackage).length === 0)) {
       throw new Error(`Artifact ${id}: missing mechanics`);
     }
+    const abilityOnly = effects.find((effect) => effect.kind === "holdStatus" || effect.kind === "shareDebuffResist");
+    if (abilityOnly) throw new Error(`Artifact ${id}: ${abilityOnly.kind} works on an Ability only`);
     const keys = new Set<string>();
     for (const rule of rules ?? []) {
       if (!rule.key || keys.has(rule.key)) throw new Error(`Artifact ${id}: missing or duplicate rule key ${rule.key}`);

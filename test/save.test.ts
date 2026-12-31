@@ -25,6 +25,7 @@ import { wearOverlay, wearShape } from "../src/engine/forms";
 import type { CharacterForm } from "../src/types";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { beginRun, loadProfile, saveProfile } from "../src/engine/profile";
+import { emptyMemory } from "../src/engine/memory";
 import { join } from "node:path";
 import { SAVE_DIR } from "../src/engine/paths";
 import { Game } from "../src/engine/game";
@@ -631,28 +632,28 @@ describe("Save slots (isolated temp dir via bunfig.toml preload)", () => {
   test("deleteSlot keeps the slot's profile, so the slot reads as ended on the same run number", () => {
     withGame(8, (game) => {
       game.currentSaveSlot = "slot2";
-      beginRun("slot2");
-      saveProfile("slot2", { ...loadProfile("slot2"), unlockedAbilityIds: ["bloodletting"] });
+      beginRun("slot2", []);
+      saveProfile("slot2", { ...loadProfile("slot2"), memory: { ...emptyMemory(), held: { bloodletting: { level: 0, spares: 0 } } } });
       saveRun(game);
       deleteSlot("slot2");
       const slot = listSlots().find((s) => s.id === "slot2");
       expect(slot?.meta).toBeNull();
       expect(slot?.runCount).toBe(1);
-      expect(loadProfile("slot2").unlockedAbilityIds).toEqual(["bloodletting"]);
+      expect(loadProfile("slot2").memory.held).toEqual({ bloodletting: { level: 0, spares: 0 } });
     });
   });
 
   test("beginRun counts runs per slot, and clearSlot starts the slot over", () => {
     withGame(9, (game) => {
-      beginRun("slot4");
-      beginRun("slot4");
+      beginRun("slot4", []);
+      beginRun("slot4", []);
       expect(listSlots().find((s) => s.id === "slot4")?.runCount).toBe(2);
       expect(listSlots().find((s) => s.id === "slot5")?.runCount).toBe(0);
       game.currentSaveSlot = "slot4";
       saveRun(game);
       clearSlot("slot4");
       expect(listSlots().find((s) => s.id === "slot4")).toEqual({ id: "slot4", meta: null, runCount: 0, unreadable: false });
-      expect(loadProfile("slot4").unlockedAbilityIds).toEqual([]);
+      expect(loadProfile("slot4").memory).toEqual(emptyMemory());
     });
   });
 
@@ -663,13 +664,13 @@ describe("Save slots (isolated temp dir via bunfig.toml preload)", () => {
       const legacyPath = join(SAVE_DIR, "profile.json");
       writeFileSync(legacyPath, JSON.stringify({ version: 1, unlockedAbilityIds: ["bloodletting"], retiredCharacters: [{ classId: "rogue" }], shownRetiredCharacterEvent: true }));
       migrateLegacyProfile();
-      expect(loadProfile("slot3")).toMatchObject({ unlockedAbilityIds: ["bloodletting"], retiredCharacters: [{ classId: "rogue" }], shownRetiredCharacterEvent: true, runCount: 1 });
-      expect(loadProfile("slot1").unlockedAbilityIds).toEqual([]);
+      expect(loadProfile("slot3")).toMatchObject({ memory: { held: { bloodletting: { level: 0, spares: 0 } } }, retiredCharacters: [{ classId: "rogue" }], shownRetiredCharacterEvent: true, runCount: 1 });
+      expect(loadProfile("slot1").memory.held).toEqual({});
       expect(existsSync(legacyPath)).toBe(false);
       expect(existsSync(join(SAVE_DIR, "profile.legacy.json"))).toBe(true);
-      saveProfile("slot3", { ...loadProfile("slot3"), unlockedAbilityIds: [] });
+      saveProfile("slot3", { ...loadProfile("slot3"), memory: emptyMemory() });
       migrateLegacyProfile();
-      expect(loadProfile("slot3").unlockedAbilityIds).toEqual([]);
+      expect(loadProfile("slot3").memory.held).toEqual({});
     });
   });
 
@@ -687,10 +688,10 @@ describe("Save slots (isolated temp dir via bunfig.toml preload)", () => {
         try {
           game.currentSaveSlot = "slot1";
           saveRun(game);
-          saveProfile("slot1", { ...loadProfile("slot1"), runCount: 4, memoryUnlocked: true, unlockedAbilityIds: ["predators-edge"] });
+          saveProfile("slot1", { ...loadProfile("slot1"), runCount: 4, memoryIntroShown: true, memory: { ...emptyMemory(), held: { "predators-edge": { level: 0, spares: 0 } } } });
           writeLegacy();
           migrateLegacyProfile();
-          expect(loadProfile("slot1")).toMatchObject({ runCount: 4, memoryUnlocked: true, unlockedAbilityIds: ["predators-edge"] });
+          expect(loadProfile("slot1")).toMatchObject({ runCount: 4, memoryIntroShown: true, memory: { held: { "predators-edge": { level: 0, spares: 0 } } } });
         } finally {
           cleanUp();
         }
@@ -707,7 +708,7 @@ describe("Save slots (isolated temp dir via bunfig.toml preload)", () => {
           writeFileSync(join(SAVE_DIR, "slot2.json"), JSON.stringify(save));
           writeLegacy();
           migrateLegacyProfile();
-          expect(loadProfile("slot2").unlockedAbilityIds).toEqual([]);
+          expect(loadProfile("slot2").memory.held).toEqual({});
           expect(listSlots().find((s) => s.id === "slot2")).toMatchObject({ meta: null, runCount: 0 });
         } finally {
           cleanUp();
@@ -724,11 +725,49 @@ describe("Save slots (isolated temp dir via bunfig.toml preload)", () => {
           writeLegacy();
           mkdirSync(join(backupPath, "blocker"), { recursive: true });
           expect(() => migrateLegacyProfile()).not.toThrow();
-          expect(loadProfile("slot1").unlockedAbilityIds).toEqual(["bloodletting"]);
+          expect(loadProfile("slot1").memory.held).toEqual({ bloodletting: { level: 0, spares: 0 } });
         } finally {
           cleanUp();
         }
       });
+    });
+  });
+
+  test("a 1.1.0 save with runStardust and a pending buyback loads without them", () => {
+    withGame(17, (game) => {
+      game.currentSaveSlot = "slot1";
+      saveRun(game);
+      const save = loadSave("slot1");
+      save.meta.saveVersion = "1.1.0";
+      Object.assign(save.state, {
+        runStardust: 3,
+        pendingAbilityBuyback: { entries: [{ characterId: "p1", lostAbilityId: "bloodletting", rarity: "rare" }], resolvedIndex: 0 },
+        abilityDeathResults: null,
+      });
+
+      const restored = gameFromSave(save, "slot1");
+
+      for (const field of ["runStardust", "pendingAbilityBuyback", "abilityDeathResults"]) expect(restored.state).not.toHaveProperty(field);
+      expect(restored.memory.stardust).toBe(0);
+      SLOT_IDS.forEach(clearSlot);
+    });
+  });
+
+  test("a 1.1.0 run carrying an ability loads next to an old profile with both held", () => {
+    withGame(18, (game) => {
+      game.currentSaveSlot = "slot1";
+      game.state.party[0]!.equippedAbilityId = "thornhide";
+      saveRun(game);
+      const save = loadSave("slot1");
+      save.meta.saveVersion = "1.1.0";
+      delete save.state.party[0]!.equippedAbilityLevel;
+      writeFileSync(join(SAVE_DIR, "slot1.profile.json"), JSON.stringify({ version: 1, unlockedAbilityIds: ["bloodletting"] }));
+
+      const restored = gameFromSave(save, "slot1");
+
+      const held = { bloodletting: { level: 0, spares: 0 }, thornhide: { level: 0, spares: 0 } };
+      expect(restored.memory.held).toEqual(held);
+      expect(loadProfile("slot1").memory.held).toEqual(held);
     });
   });
 

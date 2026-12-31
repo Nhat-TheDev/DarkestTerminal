@@ -81,7 +81,7 @@ test("a committed coin payment and grade reload as a single Forge result", () =>
     expect(resumed.state.party[0]!.equippedArtifacts).toEqual([{ ...target, grade: 1 }, retained]);
     expect(resumed.forgeArtifact(request)).not.toBeNull();
     expect(resumed.acknowledgeForgeResult()).toBeNull();
-    expect(loadSave(slot).state.postBoss).toMatchObject({ stage: "advance", forgeReceipt: { acknowledged: true } });
+    expect(loadSave(slot).state.postBoss).toMatchObject({ stage: "rest", forgeReceipt: { acknowledged: true } });
   } finally {
     definition.upgradeProfile = approved;
     clearSlot(slot);

@@ -3,6 +3,23 @@ import { applyStatusEffectToActor, expireStatusEffect } from "./statuses";
 import type { LogEntry, Monster, MonsterBar } from "../types";
 import { t } from "../data/strings";
 import { getArchetype, getMonsterSkill } from "../data/monsters";
+import { isMonster, type Actor } from "./actors";
+
+export const QUARTERS = 4;
+
+/** Quarters of HP gone, counted across bars: the last quarter of a bar is its emptying. A normal enemy has none until it falls. */
+export function quartersGone(monster: Monster): number {
+  const hp = entryProtected(monster) ? Math.max(1, monster.hp) : monster.hp;
+  const quarters = hp <= 0 ? QUARTERS : monster.tier === "normal" ? 0 : Math.floor((QUARTERS * (monster.maxHp - hp)) / monster.maxHp);
+  return (monster.barIndex ?? 0) * QUARTERS + quarters;
+}
+
+/** Call whenever an actor loses HP: what a monster is healed back before anyone counts stays lost. */
+export function noteQuartersLost(actor: Actor): void {
+  if (!isMonster(actor)) return;
+  const gone = quartersGone(actor);
+  if (gone > (actor.quartersLost ?? 0)) actor.quartersLost = gone;
+}
 
 export function barsOf(monster: Monster): MonsterBar[] | undefined {
   return monster.tier === "boss" ? getArchetype(monster.archetypeId).bars : undefined;

@@ -1,11 +1,15 @@
-import { diceCommandBlocked, diceHandOf, dieSides, faceName } from "../../engine/dice";
+import { basicAttackRelease, shownCounter } from "../../engine/abilityCounters";
+import { isRepeatable, repeatDue } from "../../engine/abilityStrikes";
+import { diceCommandBlocked, diceHandOf, dieSides, faceName, gambleCannotLose } from "../../engine/dice";
 import { focusDraw } from "../../engine/focus";
+import { threadsOn } from "../../engine/abilityWeb";
 import { toxicityAfter } from "../../engine/formula";
 import { StyledText, type TextChunk, type KeyEvent } from "@opentui/core";
 import type { Character, CombatantRef, CombatStat, Id, SkillDefinition, SkillEffect, SkillTarget, ItemDefinition, StatusEffectDefinition, DiceCommand, Monster } from "../../types";
 import type { Game } from "../../engine/game";
 import { wearOverlay } from "../../engine/forms";
 import { casterInitiativeBonus, getActorByRef, checkSkillUsable, checkItemUsable, itemManaIsBlocked, channelStatus, commandableSummons, commandedSkill, isCommandSkill, rolledSummonCast, skillExcludesSummons, deployedDeviceCounts, previewTempoCrossings, summonCoreUsage, summonCastUnavailable } from "../../engine/combat";
+import { certainOnWatched, freeCastOf, freeCastOutput, packDamagePercent } from "../../engine/abilityFight";
 import { durationRange, formatFormMechanics, getForm } from "../../data/forms";
 import { getSkill, getClass, activeFormId, effectiveSkillRank, upgradedSkill, basicAttackUpgrade, rankTokenCost, ownPassiveRank } from "../../data/classes";
 import { PALETTE, plainChunk, colorChunk, joinLines } from "../theme";
@@ -21,6 +25,7 @@ import { proceedAfterVictory, type ScreenContext } from "./context";
 import { digitHint } from "../keyHints";
 import { targetChoiceLines } from "../targetPicker";
 import { counterText } from "../panels";
+import { MAIN_TEXT_WIDTH } from "../layout";
 
 export function lastsWholeFight(turns: number): boolean {
   return turns >= BALANCE.combat.statusLastsFightFromTurns;
@@ -143,6 +148,14 @@ function overchargedSkill(sk: SkillDefinition, percent: number): SkillDefinition
 
 export function skillMenuHead(option: number, sk: SkillDefinition, usesSuffix = ""): string {
   return `  [${option}] ${sk.name} (MP ${sk.mpCost}${usesSuffix})`;
+}
+
+/** A skill's menu row. What it releases takes a row of its own when the two do not fit one line at the smallest terminal. */
+export function skillRowLines(head: string, text: string, release?: string | null): string[] {
+  const row = `${head} — ${text}`;
+  if (!release) return [row];
+  const tail = t("ui.skillRelease", { release });
+  return row.length + tail.length <= MAIN_TEXT_WIDTH ? [row + tail] : [row, `      ${tail.trimStart()}`];
 }
 
 function durationSuffix(caster: Character | undefined, group: Id | undefined, turns?: number): string {
@@ -303,7 +316,7 @@ function dieLines(sk: SkillDefinition): string[] {
   return lines;
 }
 
-/** What each character's passive holds going into the round: Gear and repairs, Focus, Grace and Clone actions. */
+/** What each character's passive and ability hold going into the round: Gear and repairs, Focus, counters, Grace and Clone actions. */
 function turnCounterLines(game: Game): string[] {
   const { party, combat } = game.state;
   const graceIds = party.flatMap((c) => getClass(c.classId).passiveSkill.woundGraceSources?.statusEffectId ?? []);
@@ -321,6 +334,8 @@ function turnCounterLines(game: Game): string[] {
       parts.push(t("ui.repairStat", { left, max: repair.perRoom }));
     }
     if (passive.focus) parts.push(counterText(c, passive.focus.statusEffectId));
+    const counter = shownCounter(c, combat);
+    if (counter) parts.push(t("ui.partyResourceStat", { ...counter }));
     for (const status of c.activeStatusEffects) {
       if (graceIds.includes(status.statusEffectId)) parts.push(`${statusLabel(getStatusEffect(status.statusEffectId), status)}${statusTurnsSuffix(status.turnsRemaining)}`);
     }
@@ -659,8 +674,8 @@ export function handleKey(ctx: ScreenContext, ui: CombatUiState, key: KeyEvent, 
         }
         const drops = ctx.game.state.lastRoomDrops;
         ctx.game.state.lastRoomDrops = null;
-        if (drops && (drops.itemIds.length > 0 || drops.artifactIds.length > 0 || drops.abilityIds.length > 0)) {
-          ctx.setUi({ kind: "roomReward", entries: buildRewardEntries(drops), viewing: null });
+        if (drops && (drops.itemIds.length > 0 || drops.artifactIds.length > 0 || drops.abilityIds.length > 0 || drops.stardust)) {
+          ctx.setUi({ kind: "roomReward", entries: buildRewardEntries(drops), stardust: drops.stardust ?? 0, viewing: null });
           break;
         }
         proceedAfterVictory(ctx);
@@ -717,7 +732,10 @@ export function renderMain(game: Game, ui: CombatUiState, page = 0): string | St
         if (unusable) {
           lines.push([colorChunk(`${head} — ${unusable.reason}`, PALETTE.disabled)]);
         } else {
-          lines.push([plainChunk(`${head} — ${sk.shortDescription ?? sk.description}`)]);
+          const again = s.combat && repeatDue(actor, s.combat) ? t(isRepeatable(sk) ? "ui.releaseTwice" : "ui.releaseThenBasic") : null;
+          const freed = s.combat && freeCastOf(actor, sk, s.party, s.combat) === "own" ? freeCastOutput(actor) : null;
+          const release = [sk.slot === 0 ? basicAttackRelease(actor, s.party, s.combat) : null, freed, again].filter(Boolean).join(t("ui.skillRelease", { release: "" }));
+          for (const line of skillRowLines(head, sk.shortDescription ?? sk.description, release)) lines.push([plainChunk(line)]);
         }
       });
       return joinLines(lines);
@@ -852,6 +870,19 @@ export function renderMain(game: Game, ui: CombatUiState, page = 0): string | St
         const owner = getActorByRef(ui.actorRef, game.ctx) as Character;
         const skill = ui.source.skill;
         candidates.forEach(({ ref, actor }, index) => {
+          if (ref.kind === "monster" && rollsAgainstEnemy(skill, owner) && certainOnWatched(owner, actor, game.state.combat!)) options[index]?.push(colorChunk(t("ui.targetCannotMiss"), PALETTE.dim));
+        });
+        const damaging = skill.effects?.some((effect) => effect.kind === "damage");
+        candidates.forEach(({ ref, actor }, index) => {
+          if (ref.kind !== "monster" || !damaging) return;
+          const percent = Math.round(Math.min(BALANCE.artifacts.damageBonusCapPercent, packDamagePercent(owner, actor, s.party, game.state.combat!)));
+          if (percent > 0) options[index]?.push(colorChunk(t("ui.targetPackDamage", { percent }), PALETTE.dim));
+        });
+        candidates.forEach(({ ref, actor }, index) => {
+          const threads = ref.kind === "monster" ? threadsOn(actor as Monster, s.party, game.state.combat!) : null;
+          if (threads?.held) options[index]?.push(colorChunk(t("ui.targetThread", threads), PALETTE.dim));
+        });
+        candidates.forEach(({ ref, actor }, index) => {
           const after = ref.kind === "monster" ? toxicityAfter(owner, skill, actor as Monster) : undefined;
           if (after) options[index]?.push(colorChunk(t(after.reaction ? "ui.targetReaction" : "ui.targetToxicity", { ...after, reaction: after.reaction ?? "" }), after.reaction ? PALETTE.fearPanic : PALETTE.dim));
         });
@@ -863,6 +894,12 @@ export function renderMain(game: Game, ui: CombatUiState, page = 0): string | St
       return joinLines([...heading, ...options, ...unreachable]);
     }
   }
+}
+
+/** A hit roll, or a chance roll on one of its effects, and no coin flip that can still undo the hit. */
+function rollsAgainstEnemy(skill: SkillDefinition, caster: Character): boolean {
+  if (skill.coinFlip && !gambleCannotLose(caster)) return false;
+  return (!skill.isUltimate && !skill.alwaysHits) || !!skill.effects?.some((effect) => effect.chance !== undefined);
 }
 
 export function renderFooter(ui: CombatUiState, game: Game, page = 0): string {

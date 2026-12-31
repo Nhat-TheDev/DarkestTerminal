@@ -3232,22 +3232,128 @@ boot();
     commandSummons: ["target", "powerPercent"],
   };
   const ARTIFACT_EFFECT_KINDS = [
-    "statBoost", "reflectDamage", "poisonOnHit", "lifesteal", "dodgeChance", "healOnKill",
-    "autoDamage", "expBoost", "fearResist", "cooldownReduction", "alwaysHit", "debuffResist", "curseAggroBoost",
+    "statBoost", "reflectDamage", "poisonOnHit", "lifesteal", "statusLifesteal", "summonLifesteal", "overhealShield",
+    "dodgeChance", "healOnKill", "autoDamage", "expBoost", "fearResist", "partyFearResist", "easeFear", "helpedOutput",
+    "cooldownReduction", "alwaysHit", "debuffResist", "directDamage", "countedStrike", "output", "statusTurns",
+    "watchedExposure", "basicAttackMp", "skillDiscount", "statusOnHitTaken", "turnStartHeal", "healingBonus", "missingHp",
+    "counter", "counterOutput", "seenSkillMitigation", "shareCounterOutput", "counterImmunity", "counterHeal", "counterBlast", "counterBlastToAll", "blastStatus", "counterDamage", "counterShieldAllies", "counterMitigation", "counterMp", "counterMpShare", "fullCounterOutput", "counterDodge", "actFirst", "sureCrit", "extraStrike", "repeatAction", "repeatKeepsReady", "afterimage", "afterimageRepeat", "afterimageForAllies", "stoneShell", "shellShards", "shellRelease", "counterStrikes", "strikeStatus", "statusOnStrike", "tearStatus", "roundHeal", "roundHealShare", "packHunt", "packHuntEach", "packCall", "spread", "spreadToAll", "spreadHarmful", "answer", "answerAimed", "answerStatus", "afflict", "afflictedDamage", "afflictedExposure", "targetMissingHp", "brokenEnemyMp", "brokenEnemyStatus", "counterReflect", "reflectForAllies", "blastShield", "blastKeeps", "blastHeal", "blastHealShare", "counterSave", "blastCleanse", "blastAllyStatus", "blastBurst", "fullCounterFree", "freeNextAlly", "counterFills", "ignoreFearPenalty", "order", "orderEasesFear", "orderToAll", "drillStep", "drillShare", "drillFinale", "drag", "dragMitigation", "dragMore", "bearStatuses", "dragPerHarm", "seal", "sealWard", "sealBreakStatus", "sealCarries", "web", "webFromAllies", "webExposure", "opponent", "opponentDamage", "opponentMitigation", "opponentCooldown", "opponentKeeps", "opponentShare", "curseAggroBoost",
   ];
   const ARTIFACT_EFFECT_FIELDS = {
     statBoost: ["stat", "amount", "minPercent"],
     reflectDamage: ["percent"],
     poisonOnHit: ["chance", "statusEffectId", "durationTurns"],
     lifesteal: ["percent"],
+    statusLifesteal: ["percent", "statusEffectId"],
+    summonLifesteal: ["percent"],
+    overhealShield: ["percent", "capPercent"],
     dodgeChance: ["chance"],
     healOnKill: ["amount", "minPercent"],
     autoDamage: ["amount", "offenseMultiplierPercent", "isMagic", "animation"],
     expBoost: ["percent"],
     fearResist: ["percent"],
+    partyFearResist: ["percent"],
+    easeFear: ["amount"],
+    helpedOutput: ["percent"],
     cooldownReduction: ["turns"],
-    alwaysHit: ["chance"],
+    alwaysHit: ["chance", "watched"],
     debuffResist: ["percent"],
+    directDamage: ["percent"],
+    countedStrike: ["percent", "every"],
+    output: ["percent", "paidSkillOnly", "after"],
+    statusTurns: ["turns", "after", "watched"],
+    watchedExposure: ["statusEffectId", "percent", "limit", "durationTurns"],
+    basicAttackMp: ["percent"],
+    skillDiscount: ["percent", "after"],
+    statusOnHitTaken: ["statusEffectId", "durationTurns"],
+    turnStartHeal: ["percent"],
+    healingBonus: ["percent"],
+    missingHp: ["benefit", "percent"],
+    counter: ["counter", "on", "amount", "limit", "limitOf"],
+    counterOutput: ["counter", "percent", "atFull"],
+    seenSkillMitigation: ["percent"],
+    shareCounterOutput: ["counter", "percent"],
+    counterImmunity: ["counter"],
+    counterHeal: ["counter"],
+    counterBlast: ["counter", "percent", "reach", "needsFull", "spends", "damageType", "animation"],
+    counterBlastToAll: ["counter"],
+    blastStatus: ["statusEffectId", "durationTurns", "guardStatusEffectId", "guardDurationTurns"],
+    counterDamage: ["counter", "percent"],
+    counterShieldAllies: ["counter", "percent"],
+    counterMitigation: ["counter", "percent"],
+    counterMp: ["counter"],
+    counterMpShare: ["percent"],
+    fullCounterOutput: ["counter", "percent"],
+    counterDodge: ["counter", "chance"],
+    actFirst: ["after"],
+    sureCrit: ["after"],
+    extraStrike: ["percent"],
+    repeatAction: ["every", "percent"],
+    repeatKeepsReady: [],
+    afterimage: ["chance"],
+    afterimageRepeat: ["percent"],
+    afterimageForAllies: ["chance"],
+    stoneShell: ["percent", "regrowRounds", "outputPercent"],
+    shellShards: ["percent"],
+    shellRelease: ["percent"],
+    counterStrikes: ["counter"],
+    strikeStatus: ["statusEffectId", "durationTurns"],
+    statusOnStrike: ["statusEffectId", "durationTurns", "percent"],
+    tearStatus: ["statusEffectId"],
+    roundHeal: ["percent", "when"],
+    roundHealShare: ["percent"],
+    packHunt: ["percent", "summonsToo"],
+    packHuntEach: ["percent"],
+    packCall: ["percent"],
+    spread: ["percent", "durationTurns"],
+    spreadToAll: [],
+    spreadHarmful: ["durationTurns"],
+    answer: ["percent"],
+    answerAimed: ["percent"],
+    answerStatus: ["statusEffectId", "durationTurns"],
+    afflict: ["statusEffectIds", "durationTurns", "percent"],
+    afflictedDamage: ["percent"],
+    afflictedExposure: ["count", "percent"],
+    targetMissingHp: ["percent"],
+    brokenEnemyMp: ["percent"],
+    brokenEnemyStatus: ["statusEffectId", "durationTurns"],
+    drillStep: ["drill", "percent"],
+    drag: ["percent", "statusEffectId"],
+    dragMitigation: ["percent"],
+    dragMore: ["count", "percent"],
+    bearStatuses: [],
+    dragPerHarm: ["percent"],
+    seal: ["percent"],
+    sealWard: [],
+    sealBreakStatus: ["statusEffectId", "durationTurns"],
+    sealCarries: ["percent"],
+    web: ["count", "percent", "statusEffectId", "durationTurns", "guardStatusEffectId", "guardDurationTurns"],
+    webFromAllies: [],
+    webExposure: ["percent"],
+    opponent: ["limit"],
+    opponentDamage: ["percent"],
+    opponentMitigation: ["percent"],
+    opponentCooldown: ["turns"],
+    opponentKeeps: ["cost"],
+    opponentShare: ["percent"],
+    drillShare: ["percent"],
+    drillFinale: [],
+    orderToAll: ["every"],
+    orderEasesFear: ["amount"],
+    order: ["percent"],
+    ignoreFearPenalty: [],
+    counterFills: ["counter", "count"],
+    freeNextAlly: [],
+    fullCounterFree: ["counter", "percent"],
+    blastBurst: ["statusEffectId"],
+    blastAllyStatus: ["statusEffectId", "durationTurns"],
+    blastCleanse: ["count"],
+    counterSave: ["counter", "amount", "step"],
+    blastHealShare: ["percent"],
+    blastHeal: ["percent"],
+    blastKeeps: ["percent"],
+    blastShield: ["percent"],
+    reflectForAllies: ["percent"],
+    counterReflect: ["counter", "percent"],
     curseAggroBoost: ["amount"],
   };
   const STAT_BOOST_STATS = ["attack", "defense", "maxHp", "maxMp", "magicPower", "speed"];
@@ -3452,7 +3558,7 @@ boot();
     return row;
   }
 
-  // --- ArtifactEffect row (Artifact.effects only — a 12-way tagged union) ---
+  // --- ArtifactEffect row (Artifact.effects only — a tagged union) ---
 
   function artifactEffectRow(effect) {
     effect = effect || {};
@@ -3462,12 +3568,39 @@ boot();
     const amount = numberInput(effect.amount, "any");
     const percent = numberInput(effect.percent, "any");
     const chance = numberInput(effect.chance, "0.01");
-    const turns = numberInput(effect.turns, "1");
+    const turns = numberInput(effect.turns ?? 1, "1");
     const statusEffectId = textInput(effect.statusEffectId || "");
+    const statusEffectIds = textInput((effect.statusEffectIds || []).join(", "));
+    const guardStatusEffectId = textInput(effect.guardStatusEffectId || "");
+    const guardDurationTurns = numberInput(effect.guardDurationTurns, "1");
+    const count = numberInput(effect.count, "1");
     const durationTurns = numberInput(effect.durationTurns, "1");
     const minPercent = numberInput(effect.minPercent, "1");
     const offenseMultiplierPercent = numberInput(effect.offenseMultiplierPercent, "1");
     const isMagic = checkboxField("Is magic", effect.isMagic);
+    const capPercent = numberInput(effect.capPercent ?? 10, "any");
+    const every = numberInput(effect.every, "1");
+    const regrowRounds = numberInput(effect.regrowRounds, "1");
+    const outputPercent = numberInput(effect.outputPercent, "any");
+    const paidSkillOnly = checkboxField("Paid skills only", effect.paidSkillOnly);
+    const after = selectInput(["", "basicAttack", "dodge"], effect.after || "");
+    const benefit = selectInput(["mitigation", "output", "debuffResist"], effect.benefit || "mitigation");
+    const when = selectInput(["", "dealtNoDamage"], effect.when || "");
+    const counter = selectInput(["stance", "footing", "strikes", "wellspring", "marrow", "blood", "insight", "charge", "thorns", "souls", "heat", "font"], effect.counter || "stance");
+    const on = selectInput(["hitTaken", "allyHitTaken", "skillUsed", "mpPaid", "partyHitOrAfflicted", "overheal", "newAction", "partyAction"], effect.on || "hitTaken");
+    // A new row gets a limit, which one effect of each counter must give; a loaded one keeps what it has.
+    const limit = numberInput(effect.limit ?? (effect.amount === undefined && effect.on === undefined ? 5 : undefined), "1");
+    const watched = selectInput(["", "watched"], effect.on || "");
+    const reach = selectInput(["target", "all"], effect.reach || "all");
+    const atFull = checkboxField("Share of the limit", effect.atFull);
+    const summonsToo = checkboxField("Summons too", effect.summonsToo);
+    const needsFull = checkboxField("Only when full", effect.needsFull);
+    const spends = numberInput(effect.spends);
+    const step = numberInput(effect.step);
+    const cost = numberInput(effect.cost);
+    const drill = selectInput(["strike", "guard", "mend"], effect.step || "strike");
+    const damageType = selectInput(["", "physical", "magic", "fire", "ice", "lightning", "poison", "bleed", "holy"], effect.damageType || "");
+    const limitOf = selectInput(["", "maxMp", "maxHp"], effect.limitOf || "");
 
     const row = el("div", { class: "effect-row" });
     const removeBtn = el("button", { class: "action", type: "button", text: "Remove" });
@@ -3481,31 +3614,93 @@ boot();
       field("Chance (0-1)", chance, "chance"),
       field("Turns", turns, "turns"),
       field("Status effect id", statusEffectId, "statusEffectId"),
+      field("Status ids, in order (comma-separated)", statusEffectIds, "statusEffectIds"),
+      field("Harmful statuses needed", count, "count"),
       field("Duration (turns)", durationTurns, "durationTurns"),
+      field("Elite or Boss status id", guardStatusEffectId, "guardStatusEffectId"),
+      field("Elite or Boss duration (turns)", guardDurationTurns, "guardDurationTurns"),
       field("Min % (floor)", minPercent, "minPercent"),
       field("Offense mult %", offenseMultiplierPercent, "offenseMultiplierPercent"),
       field("", isMagic, "isMagic"),
+      field("Cap % of base max HP", capPercent, "capPercent"),
+      field("Every nth", every, "every"),
+      field("Grows back after rounds", regrowRounds, "regrowRounds"),
+      field("Output % while broken", outputPercent, "outputPercent"),
+      field("", paidSkillOnly, "paidSkillOnly"),
+      field("After", after, "after"),
+      field("Benefit", benefit, "benefit"),
+      field("Only when", when, "when"),
+      field("Counter", counter, "counter"),
+      field("Filled on", on, "on"),
+      field("Limit", limit, "limit"),
+      field("Limit counted in", limitOf, "limitOf"),
+      field("Only on", watched, "watched"),
+      field("Reaches", reach, "reach"),
+      field("", atFull, "atFull"),
+      field("", needsFull, "needsFull"),
+      field("", summonsToo, "summonsToo"),
+      field("Spends", spends, "spends"),
+      field("Price rises by", step, "step"),
+      field("Position", drill, "drill"),
+      field("Form it costs", cost, "cost"),
+      field("Damage type", damageType, "damageType"),
     ]);
     row.appendChild(body);
 
-    const refresh = () => applyFieldVisibility(row, ARTIFACT_EFFECT_FIELDS[kind.value] || []);
+    const refresh = () => {
+      if (kind.value === "skillDiscount" && !after.value) after.value = "basicAttack";
+      if (kind.value === "actFirst" || kind.value === "sureCrit") after.value = "dodge";
+      applyFieldVisibility(row, ARTIFACT_EFFECT_FIELDS[kind.value] || []);
+    };
     kind.addEventListener("change", refresh);
     refresh();
 
     row._collect = () => {
       const out = { kind: kind.value };
       if (kind.value === "autoDamage") setOrDelete(out, "animation", readReactionAnimation(animation));
+      if (kind.value === "counterBlast") out.animation = readReactionAnimation(animation) ?? null;
       const visible = ARTIFACT_EFFECT_FIELDS[kind.value] || [];
       if (visible.includes("stat")) out.stat = stat.value;
-      if (visible.includes("amount")) out.amount = numOrUndefined(amount) ?? 0;
-      if (visible.includes("percent")) out.percent = numOrUndefined(percent) ?? 0;
+      if (visible.includes("amount")) out.amount = numOrUndefined(amount) ?? (["counter", "counterSave", "orderEasesFear"].includes(kind.value) ? 1 : 0);
+      if (visible.includes("percent")) out.percent = numOrUndefined(percent) ?? (["watchedExposure", "spread", "blastKeeps"].includes(kind.value) ? 1 : kind.value === "afflict" ? 100 : 0);
       if (visible.includes("chance")) out.chance = numOrUndefined(chance) ?? 0;
       if (visible.includes("turns")) out.turns = numOrUndefined(turns) ?? 0;
-      if (visible.includes("statusEffectId")) out.statusEffectId = statusEffectId.value.trim();
+      // Left empty on `statusLifesteal`, it means every status.
+      if (visible.includes("statusEffectId") && (statusEffectId.value.trim() || kind.value !== "statusLifesteal")) out.statusEffectId = statusEffectId.value.trim();
+      if (visible.includes("statusEffectIds")) out.statusEffectIds = statusEffectIds.value.split(",").map((id) => id.trim()).filter(Boolean);
+      if (visible.includes("count")) out.count = numOrUndefined(count) ?? 1;
       if (visible.includes("durationTurns")) out.durationTurns = numOrUndefined(durationTurns) ?? 1;
+      if (visible.includes("guardStatusEffectId")) out.guardStatusEffectId = guardStatusEffectId.value.trim();
+      if (visible.includes("guardDurationTurns")) out.guardDurationTurns = numOrUndefined(guardDurationTurns) ?? 1;
       if (visible.includes("minPercent")) { const v = numOrUndefined(minPercent); if (v !== undefined) out.minPercent = v; }
       if (visible.includes("offenseMultiplierPercent")) { const v = numOrUndefined(offenseMultiplierPercent); if (v !== undefined) out.offenseMultiplierPercent = v; }
       if (visible.includes("isMagic") && isMagic._checkbox.checked) out.isMagic = true;
+      if (visible.includes("spends")) { const v = numOrUndefined(spends); if (v !== undefined) out.spends = v; }
+      if (visible.includes("damageType")) setOrDelete(out, "damageType", damageType.value || undefined);
+      if (visible.includes("step")) out.step = numOrUndefined(step) ?? 1;
+      if (visible.includes("cost")) out.cost = numOrUndefined(cost) ?? 1;
+      if (visible.includes("drill")) out.step = drill.value || "strike";
+      if (visible.includes("capPercent")) out.capPercent = numOrUndefined(capPercent) ?? 0;
+      // Left empty on `countedStrike`, only the first action counts.
+      if (visible.includes("every")) { const v = numOrUndefined(every) ?? (["repeatAction", "orderToAll"].includes(kind.value) ? 1 : undefined); if (v !== undefined) out.every = v; }
+      if (visible.includes("regrowRounds")) out.regrowRounds = numOrUndefined(regrowRounds) ?? 1;
+      if (visible.includes("outputPercent")) out.outputPercent = numOrUndefined(outputPercent) ?? 0;
+      if (visible.includes("paidSkillOnly") && paidSkillOnly._checkbox.checked) out.paidSkillOnly = true;
+      if (visible.includes("after")) {
+        const chosen = after.value || (kind.value === "skillDiscount" ? "basicAttack" : "");
+        if (chosen) out.after = chosen;
+      }
+      if (visible.includes("benefit")) out.benefit = benefit.value;
+      if (visible.includes("when") && when.value) out.when = when.value;
+      if (visible.includes("counter")) out.counter = counter.value;
+      if (visible.includes("on")) out.on = on.value;
+      if (visible.includes("watched") && watched.value) out.on = watched.value;
+      if (visible.includes("reach")) out.reach = reach.value;
+      if (visible.includes("atFull") && atFull._checkbox.checked) out.atFull = true;
+      if (visible.includes("needsFull") && needsFull._checkbox.checked) out.needsFull = true;
+      if (visible.includes("summonsToo") && summonsToo._checkbox.checked) out.summonsToo = true;
+      if (visible.includes("limit")) { const v = numOrUndefined(limit); if (v !== undefined) out.limit = v; }
+      if (visible.includes("limitOf") && limitOf.value) out.limitOf = limitOf.value;
       return out;
     };
     return row;
@@ -3581,6 +3776,7 @@ boot();
     const aiPattern = selectInput(Object.keys(META.balance.targeting.profiles), entry.aiPattern || "aggressive");
     const powerTier = selectInput(POWER_TIERS, entry.powerTier || "");
     const attackRange = selectInput(ATTACK_RANGES, entry.attackRange || "melee");
+    const strength = numberInput(entry.strength, "1");
     const roles = checkboxGroup(MONSTER_ROLES, entry.roles || ["normal"]);
     const finalBoss = checkboxField("Final boss (never rolled at random)", entry.finalBoss);
     minFloor.disabled = !!entry.finalBoss;
@@ -3649,7 +3845,7 @@ boot();
       field("Description", description),
       el("div", { class: "row" }, [field("Base HP", baseHp), field("Base Attack", baseAttack), field("Base Defense", baseDefense), field("Base Speed", baseSpeed), field("Base Accuracy", baseAccuracy), field("EXP reward", expReward), field("Min floor", minFloor)]),
       minFloorHint,
-      el("div", { class: "row" }, [field("Monster type", monsterType), field("AI pattern", aiPattern), field("Attack range", attackRange), field("Power tier", powerTier)]),
+      el("div", { class: "row" }, [field("Monster type", monsterType), field("AI pattern", aiPattern), field("Attack range", attackRange), field("Power tier", powerTier), field("Strength (guards only)", strength)]),
       el("div", { class: "row" }, [field("Race", race), field("Sub-race", subRace)]),
       el("fieldset", {}, [el("legend", { text: "Roles" }), roles, finalBoss]),
       el("fieldset", {}, [el("legend", { text: "Traits" }), traitIds]),
@@ -3674,6 +3870,7 @@ boot();
         if (subRace.value) optional.subRace = subRace.value;
         if (traitIds._values().length) optional.traitIds = traitIds._values();
         if (powerTier.value) optional.powerTier = powerTier.value;
+        if (strength.value !== "") optional.strength = Number(strength.value);
         if (finalBoss._checkbox.checked) {
           optional.finalBoss = true;
           if (minFloor.value !== "") throw new Error("Final boss archetypes must not set Min floor.");
@@ -3686,7 +3883,7 @@ boot();
         }
         if (Object.keys(actionWeightsState).length) optional.actionWeights = actionWeightsState;
         const ai = aiBox._read();
-        for (const k of ["subRace", "traitIds", "powerTier", "finalBoss", "minFloor", "actionWeights"]) setOrDelete(out, k, optional[k]);
+        for (const k of ["subRace", "traitIds", "powerTier", "strength", "finalBoss", "minFloor", "actionWeights"]) setOrDelete(out, k, optional[k]);
         for (const k of AI_MONSTER_KEYS) setOrDelete(out, k, ai[k]);
         return out;
       },
