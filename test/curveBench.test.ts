@@ -1,13 +1,13 @@
 import { describe, test, expect } from "bun:test";
 import { CONFIGURED_TEMPLE_CHANCE, withConfiguredAccuracy, withTempleChance } from "./setup";
-import { benchRow, rowKey, FOUNDER_WIN_RATE_SLACK, BOSS_HP_LOST_TOLERANCE, findCurveIssues, findCurveWarnings, guardCases, BOSS_WIN_RATE, bossWinRateAt, MIN_GUARD_WIN_RATE, type BenchRow } from "../tools/curve/bench";
+import { benchRow, rowKey, FOUNDER_WIN_RATE_SLACK, BOSS_HP_LOST_TOLERANCE, findCurveIssues, findCurveWarnings, guardCases, BOSS_WIN_RATE, bossWinRateAt, MIN_GUARD_WIN_RATE, findVeteranWarnings, VETERAN_EDGE, guardFight, pairCases, pairSummary, PAIR_DEPTHS, type BenchRow } from "../tools/curve/bench";
 import { sampleIndices } from "../tools/curve/benchmark";
 import { curveComment } from "../tools/curve/comment";
 import { runRows, workerCount } from "../tools/curve/pool";
 import { actionOutput, TEAMS } from "../tools/random-play/team";
 import { spawnMonster, FINAL_BOSS_ARCHETYPE, GUARD_ROOM_ARCHETYPES } from "../src/data/monsters";
 import { ENDING_CHECKPOINT_FLOOR_DEPTH, FOUNDER_FLOOR_DEPTH } from "../src/data/endings";
-import { makeCtx } from "./helpers";
+import { makeCtx, withFixture } from "./helpers";
 
 describe("curve benchmark & workers", () => {
   test("the next release values only the king's own live soldiers without spending them", () => {
@@ -120,10 +120,73 @@ describe("curve check rules", () => {
     expect(comment).toMatch(/Outside the expected win rate[\s\S]*hardest guard/);
   });
 
+  test("warns when a veteran has it too easy", () => {
+    const first = row("a", "elite", 11, { winRate: 0.6, hpLost: 0.5 });
+    const veteran = (fields: Partial<BenchRow>) => findVeteranWarnings([first], [{ ...first, ...fields }]);
+    expect(veteran({ winRate: first.winRate + VETERAN_EDGE, hpLost: first.hpLost - VETERAN_EDGE })).toEqual([]);
+    expect(veteran({ winRate: first.winRate + VETERAN_EDGE + 0.01 })).toEqual([expect.stringContaining("a elite 11 wins")]);
+    expect(veteran({ hpLost: first.hpLost - VETERAN_EDGE - 0.01 })).toEqual([expect.stringContaining("a elite 11 takes")]);
+  });
+
+  test("the pull request comment lists veteran warnings, and takes a run without a veteran party", () => {
+    const rows = [row("a", "elite", 11, { winRate: 0.6, hpLost: 0.5 })];
+    const veteran = [{ ...rows[0]!, winRate: rows[0]!.winRate + VETERAN_EDGE + 0.01 }];
+    const [warning] = findVeteranWarnings(rows, veteran);
+    expect(curveComment({ label: "head", rows, veteran }, null, [])).toContain(`**Too easy for a veteran party (1, not a failure)**\n\n- ${warning}`);
+    expect(curveComment({ label: "head", rows }, { label: "base", rows }, [])).not.toContain("veteran party");
+  });
+
   test("boss HP loss may fall below the preceding elite only within tolerance", () => {
     const elite = row("a", "elite", 14);
     const limit = elite.hpLost - BOSS_HP_LOST_TOLERANCE;
     expect(findCurveIssues([elite, row("a", "boss", 15, { hpLost: limit })])).toEqual([]);
     expect(findCurveIssues([elite, row("a", "boss", 15, { hpLost: limit - 0.01 })])).toEqual([expect.stringContaining("less than its elite")]);
+  });
+});
+
+describe("guard pairs", () => {
+  const guard = { id: GUARD_ROOM_ARCHETYPES[0]!.id, tier: "elite" as const, depth: 1 };
+
+  test("a pair fight is won only when both guards fall", () => {
+    const other = GUARD_ROOM_ARCHETYPES[1]!.id;
+    const fight = (id: string, withId?: string) => guardFight({ ...guard, id, withId }, TEAMS[0]!, 1, 100).won;
+    expect(fight(guard.id, other)).toBe(true);
+    withFixture([], { baseHp: 1e12, baseAttack: 1e9, baseSpeed: 1e6 }, () => {
+      expect(fight(guard.id)).toBe(true);
+      expect(fight(guard.id, "fixture-boss")).toBe(false);
+      expect(fight("fixture-boss", guard.id)).toBe(false);
+    });
+  }, 20000);
+
+  test("a pair fight reads the HP lost before any level-up heals it", () => {
+    withFixture([], { expReward: 1e9 }, () => {
+      const result = guardFight({ ...guard, withId: "fixture-boss" }, TEAMS[0]!, 1, 10);
+      expect(result.won).toBe(true);
+      expect(result.hpLost).toBeGreaterThan(0);
+    });
+  });
+
+  test("every two guards are paired once on each floor, whatever their minFloor", () => {
+    const cases = pairCases();
+    const count = GUARD_ROOM_ARCHETYPES.length;
+    expect(cases).toHaveLength((PAIR_DEPTHS.length * count * (count - 1)) / 2);
+    expect(new Set(cases.map((c) => `${c.depth} ${[c.id, c.withId].sort()}`)).size).toBe(cases.length);
+    expect(cases.every((c) => c.tier === "elite" && c.id !== c.withId)).toBe(true);
+    expect(new Set(cases.map(rowKey)).size).toBe(cases.length);
+  });
+
+  test("strength runs in a straight line from the least HP lost to the most", () => {
+    const row = (id: string, withId: string, depth: number, hpLost: number, winRate: number) =>
+      ({ id, withId, depth, tier: "elite", hpLost, winRate }) as BenchRow;
+    // Guard averages: a 0.2, b 0.35, c 0.45 on the first floor, and 0.2 more on the second.
+    const rows = [0, 0.2].flatMap((more, i) => [
+      row("a", "b", i, 0.1 + more, 1), row("a", "c", i, 0.3 + more, 0.5), row("b", "c", i, 0.6 + more, i),
+    ]);
+    const { guards, winRates } = pairSummary(rows);
+    expect(guards.map((g) => [g.id, g.strength])).toEqual([["a", 1], ["b", 6], ["c", 10]]);
+    expect(guards[0]!.floors.map((f) => f.hpLost)).toEqual([expect.closeTo(0.2), expect.closeTo(0.4)]);
+    expect(guards[0]!.hpLost).toBeCloseTo(0.3);
+    expect(guards[0]!.floors.map((f) => f.winRate)).toEqual([0.75, 0.75]);
+    expect(winRates).toEqual([{ depth: 0, winRate: 0.5 }, { depth: 1, winRate: expect.closeTo(2.5 / 3) }]);
   });
 });

@@ -19,6 +19,7 @@ import { getJournalEcho, getJournalFragment, getJournalLine } from "../data/jour
 import { diceHandOf } from "./dice";
 import { applyShellState } from "./monsterShell";
 import { MAX_LEVEL } from "../data/levelGrowth";
+import { continueAfterPostBossCamp } from "./postBoss";
 
 export function isVersion(version: string): boolean {
   return /^\d+\.\d+\.\d+$/.test(version);
@@ -282,6 +283,7 @@ export function migrateGameState(raw: unknown, saveVersion?: string): GameState 
       ? { floorDepth: state.floor.depth, roomId: room.id, stage: committedCombat ? "rewards" : "advance", forgeEligible: false }
       : null;
   }
+  if (state.postBoss && (state.postBoss.stage as string) === "merge") continueAfterPostBossCamp(state.postBoss);
   if (typeof state.coins !== "number") state.coins = 0;
   if (typeof state.satiety !== "number") state.satiety = BALANCE.survival.initialSatiety;
   migrateArtifactInventory(state);
@@ -341,6 +343,7 @@ export function migrateGameState(raw: unknown, saveVersion?: string): GameState 
   if (typeof state.pendingFounderDialogue !== "boolean") state.pendingFounderDialogue = false;
   if (typeof state.pendingGatekeeper !== "boolean") state.pendingGatekeeper = false;
   if (state.gatekeeperAnswer === undefined) state.gatekeeperAnswer = null;
+  if (typeof state.pendingEntry !== "boolean") state.pendingEntry = false;
   if (typeof state.blessingRoomsLeft !== "number") state.blessingRoomsLeft = 0;
   if (state.blessedRoomId === undefined) state.blessedRoomId = null;
   if (state.retiredCharacterClassId === undefined) state.retiredCharacterClassId = null;
@@ -348,9 +351,10 @@ export function migrateGameState(raw: unknown, saveVersion?: string): GameState 
   if (!state.retiredCharacterClassId) {
     for (const id of RETIRED_CHARACTER_EVENT_IDS) if (!state.firedOnceEventIds.includes(id)) state.firedOnceEventIds.push(id);
   }
-  if (typeof state.runStardust !== "number") state.runStardust = 0;
-  if (state.pendingAbilityBuyback === undefined) state.pendingAbilityBuyback = null;
-  if (state.abilityDeathResults === undefined) state.abilityDeathResults = null;
+  const lossFlow = state as { runStardust?: unknown; pendingAbilityBuyback?: unknown; abilityDeathResults?: unknown };
+  delete lossFlow.runStardust;
+  delete lossFlow.pendingAbilityBuyback;
+  delete lossFlow.abilityDeathResults;
   // Saving is allowed from `combatOver`, and the reward screen reads `abilityIds` unguarded.
   if (state.lastRoomDrops && !Array.isArray(state.lastRoomDrops.abilityIds)) state.lastRoomDrops.abilityIds = [];
   for (const character of state.party) {

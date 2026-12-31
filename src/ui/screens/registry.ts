@@ -5,9 +5,9 @@ import { getActorByRef } from "../../engine/combat";
 import { getEffectiveSkill, getSkill } from "../../data/classes";
 import { t } from "../../data/strings";
 import { combatInventoryEntries, inventoryEntries, ownedArtifactEntries, type UiState } from "../state";
-import { ITEM_PAGE_SIZE, PAGE_SIZE } from "../pagination";
+import { ITEM_PAGE_SIZE, MEMORY_FULL_PAGE_SIZE, PAGE_SIZE } from "../pagination";
 import type { ScreenContext } from "./context";
-import * as abilityBuyback from "./abilityBuyback";
+import * as abilityStore from "./abilityStore";
 import * as artifactDecision from "./artifactDecision";
 import * as artifacts from "./artifacts";
 import * as camp from "./camp";
@@ -26,7 +26,9 @@ import * as gatekeeper from "./gatekeeper";
 import * as inventory from "./inventory";
 import * as journal from "./journal";
 import * as memory from "./memory";
+import * as memoryFull from "./memoryFull";
 import * as monsterInfo from "./monsterInfo";
+import * as restStop from "./restStop";
 import * as rewards from "./rewards";
 import * as room from "./room";
 import * as runner from "./runner";
@@ -66,17 +68,41 @@ const eventScreen: Screen<events.EventUiState> = events;
 const ownedArtifactCount = (_ui: unknown, game: Game) => ownedArtifactEntries(game.state.party).length;
 const toPrevious = (ui: { previous: UiState; previousPage: number }): BackTarget => ({ ui: ui.previous, page: ui.previousPage });
 
-/** One entry per `UiState` kind; leaving one out is a type error. */
 const forgeScreen: Screen<Parameters<typeof forge.handleKey>[1]> = {
   ...forge,
   renderFooter: (ui, game, page) => forge.renderFooter(game, ui, page),
   listCount: (ui, game) => forge.listCount(game, ui),
 };
+const restStopScreen: Screen<Parameters<typeof restStop.handleKey>[1]> = {
+  ...restStop,
+  renderFooter: (ui, game, page) => restStop.renderFooter(game, ui, page),
+  listCount: (ui, game) => restStop.listCount(game, ui),
+};
+const abilityStoreScreen: Screen<Parameters<typeof abilityStore.handleKey>[1]> = {
+  ...abilityStore,
+  renderFooter: (ui, game, page) => abilityStore.renderFooter(game, ui, page),
+  listCount: (ui, game) => abilityStore.listCount(game, ui),
+};
+/** One entry per `UiState` kind; leaving one out is a type error. */
 const SCREENS: Screens = {
   forgeTarget: forgeScreen,
   forgePayment: forgeScreen,
   forgePreview: forgeScreen,
   forgeResult: forgeScreen,
+  memoryFull: {
+    handleKey: (ctx, _ui, key, digit) => memoryFull.handleKey(ctx, key, digit),
+    renderMain: (game, _ui, page) => memoryFull.renderMain(game, page),
+    renderFooter: (_ui, game, page) => memoryFull.renderFooter(game, page),
+    listCount: (_ui, game) => memoryFull.listCount(game),
+    pageSize: MEMORY_FULL_PAGE_SIZE,
+  },
+  restStop: restStopScreen,
+  exchangeArtifact: restStopScreen,
+  exchangeHero: restStopScreen,
+  exchangeReturn: restStopScreen,
+  abilityStore: abilityStoreScreen,
+  abilityDetail: { ...abilityStoreScreen, pageSize: 1 },
+  abilityHero: abilityStoreScreen,
   room: roomScreen,
   rest: roomScreen,
   temple: {
@@ -139,7 +165,7 @@ const SCREENS: Screens = {
     handleKey: rewards.handleKey,
     renderMain: rewards.renderMain,
     renderFooter: (ui, _game, page) => rewards.renderFooter(ui, page),
-    back: (ui) => (ui.viewing ? { ui: { kind: "roomReward", entries: ui.entries, viewing: null } } : null),
+    back: (ui) => (ui.viewing ? { ui: { ...ui, viewing: null } } : null),
     listCount: (ui) => (ui.viewing ? null : ui.entries.length),
   },
   campPrompt: camp,
@@ -155,6 +181,7 @@ const SCREENS: Screens = {
   eventFortuneExchange: eventScreen,
   eventFortuneExchangePickArtifact: { ...eventScreen, listCount: ownedArtifactCount },
   eventCombatReward: eventScreen,
+  eventGuardPair: eventScreen,
   eventExit: eventScreen,
   choiceNarration: {
     handleKey: (ctx, _ui, key) => choiceNarration.handleKey(ctx, key),
@@ -167,11 +194,6 @@ const SCREENS: Screens = {
   founderDialogue,
   gatekeeper,
   endingCheckpoint: ending,
-  abilityBuyback: {
-    handleKey: abilityBuyback.handleKey,
-    renderMain: (game) => abilityBuyback.renderMain(game),
-    renderFooter: (_ui, game) => abilityBuyback.renderFooter(game),
-  },
   gameover: {
     handleKey: (ctx, _ui, key) => gameover.handleKey(ctx, key),
     renderMain: (game) => gameover.renderMain(game),
@@ -181,7 +203,7 @@ const SCREENS: Screens = {
   memoryIntro: { handleKey: (ctx, _ui, key) => memory.handleIntroKey(ctx, key), renderMain: () => memory.renderIntro(), renderFooter: () => memory.renderIntroFooter() },
   // A memory or journal page is built by row budget when the screen opens, so each list "entry" is a whole page.
   memory: {
-    renderMain: (_game, ui, page) => memory.renderMain(ui, page),
+    renderMain: (game, ui, page) => memory.renderMain(game.memory, ui, page),
     renderFooter: () => memory.renderFooter(),
     back: toPrevious,
     listCount: (ui) => ui.pages.length,

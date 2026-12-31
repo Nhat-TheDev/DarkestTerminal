@@ -12,7 +12,7 @@ export const confirmKeyLabel = (key: string): string => KEY_LABELS[key] ?? key;
 function pendingOptions(ui: UiState, game: Game, key: string): string[] {
   const s = game.state;
   if (key === "return" && ui.kind === "templeDonors") return s.party.flatMap((member, index) => (ui.selectedIds.includes(member.id) ? [String(index + 1)] : []));
-  if (key === "escape" && ui.kind === "eventCombatReward") return ["2"];
+  if (key === "escape" && (ui.kind === "eventCombatReward" || ui.kind === "eventGuardPair")) return ["2"];
   if (key === "escape" && ui.kind === "eventArtifactShop") return [String((s.activeEvent?.offerArtifactIds.length ?? 0) + 1)];
   return [confirmKeyLabel(key).toLowerCase()];
 }

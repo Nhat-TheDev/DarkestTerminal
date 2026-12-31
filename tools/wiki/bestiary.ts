@@ -1,3 +1,4 @@
+import { ABILITIES, deeperRares } from "../../src/data/abilities";
 import { MONSTER_ARCHETYPES, MONSTER_SKILLS, getArchetype, getMonsterSkill, spawnMonster, getBossTelegraph } from "../../src/data/monsters";
 import { getRace, getSubRace, getTrait, RACES, TRAITS, resolveRaceProfile } from "../../src/data/monsterRaces";
 import { FOUNDER_FLOOR_DEPTH } from "../../src/data/endings";
@@ -61,6 +62,20 @@ const publicSkills = new Set(MONSTER_ARCHETYPES.flatMap(m =>
 
 export const bossOnly = (id: string) => !publicSkills.has(id);
 
+/** A guard that no ability names drops from the whole catalog. */
+function abilityDrops(m: MonsterArchetype): string {
+  const tiers = m.roles.filter(t => t !== "normal").map(label);
+  if (!tiers.length) return "";
+  const own = ABILITIES.filter(a => a.archetypeIds?.includes(m.id)).map(a => entry("abilities", a));
+  // The depth the guard first appears at, where the most Rares are still out of reach.
+  const lent = deeperRares(Math.max(1, m.minFloor ?? 0)).length > 0;
+  const catalogLink = "[Abilities and Memory](./abilities.md)";
+  return `**Ability drops as ${tiers[0] === "Elite" ? "an" : "a"} ${tiers.join(" or ")}** · ` +
+    (own.length
+      ? [...own, "any Common from " + catalogLink, ...lent ? ["or a [Rare lent from deeper floors](./abilities.md#drops)"] : []].join(" · ")
+      : "Any ability from " + catalogLink);
+}
+
 function monsterPage(m: MonsterArchetype, files: Map<string, string>): string {
   const race = resolveRaceProfile(m.race, m.subRace, m.traitIds ?? []);
   const trophies = ITEMS.filter(i => i.archetypeIds?.includes(m.id));
@@ -100,6 +115,7 @@ function monsterPage(m: MonsterArchetype, files: Map<string, string>): string {
     `**Resists** · ${profile(race.resistPercent)}  \n**Weak to** · ${profile(race.weakPercent)}`,
     `Base HP ${m.baseHp} · Attack ${m.baseAttack} · Defense ${m.baseDefense} · Speed ${m.baseSpeed} · Accuracy ${m.baseAccuracy}`,
     trophies.length ? "**Trophies** · " + trophies.map(i => entry("items", i)).join(" · ") : "",
+    abilityDrops(m),
     "Stats show how this enemy scales with depth. Its appearance also depends on the room and the encounter roll.", ...tiers]);
   return m.finalBoss ? "---\nsearch: false\noutline: false\n---\n\n# Final boss\n\n" + spoiler("**" + literal(m.name) + "**\n\n" + body) : "# " + literal(m.name) + "\n\n" + body;
 }

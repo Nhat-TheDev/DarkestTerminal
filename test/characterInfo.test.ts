@@ -10,7 +10,9 @@ import { SUMMON_ARCHETYPES, getSummonSkill } from "../src/data/summons";
 import { t } from "../src/data/strings";
 import type { ScreenContext } from "../src/ui/screens/context";
 import { ARTIFACTS, getArtifact } from "../src/data/artifacts";
-import { ABILITIES } from "../src/data/abilities";
+import { ABILITIES, MAX_ABILITY_LEVEL } from "../src/data/abilities";
+import { createTestRenderer } from "@opentui/core/testing";
+import { App } from "../src/ui/app";
 import { BALANCE } from "../src/data/balanceConfig";
 import { spawnMonster } from "../src/data/monsters";
 import { queueAction, startCombat } from "../src/engine/combat";
@@ -256,5 +258,37 @@ describe("party resource passive text", () => {
     expect(text).toContain(`${resource.absorbedFearPercent}%`);
     expect(text).toContain(`${resource.fearPerPoint}`);
     expect(text).toContain(`${rank3.partyResourcePowerPercentPerPoint}%`);
+  });
+});
+
+describe("a carried ability at 150x45", () => {
+  const cases = ABILITIES.filter((a) => a.rarity !== "epic").flatMap(({ id }) => [[id, 0], [id, MAX_ABILITY_LEVEL]] as const);
+  test.each(cases)("%s +%i is read whole at the foot of the panel", async (id, level) => {
+    const game = new Game(1, ["knight", "mage", "rogue", "acolyte"], undefined, [id]);
+    game.state.combat = null;
+    game.memory = { ...game.memory, held: { [id]: { level, spares: 0 } } };
+    game.syncCarriedAbilities();
+    const setup = await createTestRenderer({ width: 150, height: 45, kittyKeyboard: true });
+    try {
+      new App(setup.renderer, game);
+      setup.mockInput.pressKey("b");
+      await setup.renderOnce();
+      let frame = setup.captureCharFrame();
+      let shown = frame;
+      while (frame.includes(t("ui.panelMainMoreBelow"))) {
+        setup.mockInput.pressArrow("down", { shift: true });
+        await setup.renderOnce();
+        frame = setup.captureCharFrame();
+        shown += frame;
+      }
+      const out = renderMain(game, { kind: "characterInfo", characterIndex: 0, previousUi: { kind: "room" } as UiState });
+      const lines = (typeof out === "string" ? out : out.chunks.map((c) => c.text).join("")).split("\n");
+      const heading = lines.indexOf(t("ui.characterInfoAbilityLabel"));
+      const block = lines.slice(heading, lines.indexOf("", heading) === -1 ? lines.length : lines.indexOf("", heading));
+      expect(block.length, id).toBeGreaterThan(2);
+      for (const line of block.filter((line) => line !== "")) expect(shown, `${id} +${level}`).toContain(line);
+    } finally {
+      setup.renderer.destroy();
+    }
   });
 });

@@ -15,6 +15,8 @@
 
 Tier 4 (Broken) is the maximum — it does not get worse as fear climbs further.
 
+An ability with `ignoreFearPenalty` (`11-abilities.md` §11.1.3) keeps its bearer's accuracy, damage and ultimates whole at every tier. A Broken bearer can still lose control of a turn.
+
 ### 4.1 Per-target accuracy rolls (AoE) + ultimates that always hit but scale down with fear
 
 The table above is the **default rule for ordinary skills** (single-target or AoE), applied in 2 cases:

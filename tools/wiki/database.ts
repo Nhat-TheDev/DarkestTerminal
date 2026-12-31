@@ -1,3 +1,4 @@
+import { ABILITIES } from "../../src/data/abilities";
 import { ARTIFACTS, formatArtifactEffect, getArtifact, getArtifactAtGrade } from "../../src/data/artifacts";
 import { ITEMS, formatItemEffect, getItem } from "../../src/data/items";
 import { getBarterEntry } from "../../src/data/barter";
@@ -12,6 +13,7 @@ import { STATUS_EFFECTS, getStatusEffect, statusDisplayName, formatStatusEffectM
 import { spriteForEvent, spriteForForm, spriteForSummon, spriteForTemple } from "../../src/ui/sprites";
 import type { CharacterClass, SkillEffect } from "../../src/types";
 import { burst, formula } from "../docs-sync/generators/minions";
+import { abilityEntries, abilityStatuses } from "./abilities";
 import { bossOnly, bestiary, monsterLink, skillText } from "./bestiary";
 import { entry, heading, join, label, literal, spoiler, spriteSvg } from "./format";
 import { guides } from "./guides";
@@ -24,7 +26,7 @@ const groups = {
   "How to play": { guide: "Getting started", combat: "Combat and growth", dungeon: "Dungeon and survival", economy: "Economy and drops" },
   "Equipment": { items: "Items and barter", artifacts: "Artifacts and forging" },
   "Bestiary": { monsters: "Monsters by tier", "monster-skills": "Monster skills", races: "Races and traits" },
-  "Party and effects": { statuses: "Status effects", summons: "Summons", forms: "Forms", personalities: "Personalities" },
+  "Party and effects": { abilities: "Abilities and Memory", statuses: "Status effects", summons: "Summons", forms: "Forms", personalities: "Personalities" },
   "Exploration": { events: "Events", temples: "Temples and faith", lore: "Journal and endings" },
 };
 
@@ -78,6 +80,9 @@ function statuses(heroes: CharacterClass[]) {
       if ("statusEffectId" in op && op.statusEffectId) record(op.statusEffectId, "Related artifact · " + entry("artifacts", a));
     }
   }
+  for (const a of ABILITIES) {
+    for (const [id, level] of abilityStatuses(a)) record(id, "Applied by · " + entry("abilities", a) + (level ? ` · from +${level}` : ""));
+  }
   const exclusive = STATUS_EFFECTS.filter(s => secret.has(s.id) && !sources.has(s.id));
   const publicStatuses = STATUS_EFFECTS.filter(s => !exclusive.includes(s));
   function section(s: typeof STATUS_EFFECTS[number], concealed: boolean) {
@@ -115,11 +120,14 @@ export function database(files: Map<string, string>, heroes: CharacterClass[]) {
     fortuneExchange: "Pay coins to exchange an equipped artifact, even a cursed one, for a roll of at least its rarity.",
     rescueGamble: `Pay ${BALANCE.events.collapsedFloorHpPercent}% of maximum HP to attempt a rescue. Success grants an artifact. Chance of success · ${BALANCE.events.collapsedFloorSuccessChance * 100}%.`,
     coinGamble: "Wager coins at the gambling den.",
+    guardPair: "Fight two elites for a chest of Stardust, or leave.",
     scripted: "Decide whether to pay the toll before entering the dungeon.",
   };
   const effects = statuses(heroes);
+  const guidePages = guides();
   const pages: Record<string, string[]> = {
-    ...guides(), ...bestiary(files),
+    ...guidePages, ...bestiary(files),
+    abilities: abilityEntries(heroes),
     statuses: effects.pages,
     items: ITEMS.map(i => {
       const trophy = i.archetypeIds?.length;
@@ -166,6 +174,7 @@ export function database(files: Map<string, string>, heroes: CharacterClass[]) {
     }),
   };
   const catalogs: Record<string, { id: string; name: string; group?: string }[]> = {
+    abilities: ABILITIES.map(a => ({ id: a.id, name: a.name, group: label(a.rarity) })),
     items: ITEMS.map(i => ({ id: i.id, name: i.name, group: label(i.tier) })),
     artifacts: ARTIFACTS.map(a => ({ id: a.id, name: a.name, group: label(a.rarity) })),
     statuses: effects.publicStatuses.map(s => ({ id: s.id, name: statusDisplayName(s), group: s.stackable ? "Stackable" : "Non-stacking" })),
@@ -177,10 +186,10 @@ export function database(files: Map<string, string>, heroes: CharacterClass[]) {
     const path = link.slice(1) + ".md";
     if (files.has(path)) throw new Error("Duplicate wiki route " + path);
     const hidden = ["lore"].includes(key);
-    const meta = hidden ? "---\nsearch: false\n---\n\n" : "";
+    const meta = hidden ? "---\nsearch: false\n---\n\n" : key === "abilities" ? "---\noutline: [2, 3]\n---\n\n" : "";
     const rows = catalogs[key];
     const lookup = rows ? `<Catalog :entries='${JSON.stringify(rows).replaceAll("&", "&amp;").replaceAll("'", "&#39;").replaceAll("<", "&lt;")}' />` : "";
-    files.set(path, meta + join(["# " + text, lookup, ...pages[key]!]) + "\n");
+    files.set(path, meta + join(["# " + text, ...(key === "abilities" ? [...guidePages.abilities, "## Find an ability"] : []), lookup, ...pages[key]!]) + "\n");
   }
   validate(files);
 }

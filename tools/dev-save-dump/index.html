@@ -240,7 +240,7 @@ let events = [];
 let effects = { abilities: {}, artifacts: {} };
 let partySize = 4;
 let maxEquippedArtifacts = 3;
-let members = []; // { classId, abilityId: string|null, artifactIds: string[] }
+let members = []; // { classId, abilityId: string|null, abilityLevel: number|null, artifactIds: string[] }
 let itemCounts = {}; // itemId -> 0..100
 const NARRATIVE_COUNTER_KEYS = ["guardianFightsSkipped", "artifactsSacrificed", "altarPaymentsCount", "guardianGrudgeFiredCount", "freeRewardsTakenCount"];
 let eventFiredIds = []; // once-lifetime event ids already fired
@@ -353,6 +353,25 @@ function renderMember(index) {
     });
   }
 
+  const levelSelect = memberEl.querySelector(".ability-level");
+  if (levelSelect.children.length === 0) {
+    const fromMemory = document.createElement("option");
+    fromMemory.value = "";
+    fromMemory.textContent = "As in Memory";
+    levelSelect.appendChild(fromMemory);
+    for (let level = 0; level <= (abilities[0]?.levels.length ?? 0); level++) {
+      const opt = document.createElement("option");
+      opt.value = String(level);
+      opt.textContent = "+" + level;
+      levelSelect.appendChild(opt);
+    }
+    levelSelect.addEventListener("change", () => {
+      member.abilityLevel = levelSelect.value === "" ? null : Number(levelSelect.value);
+    });
+  }
+  levelSelect.value = String(member.abilityLevel ?? "");
+  levelSelect.disabled = !member.abilityId;
+
   const abilityContainer = memberEl.querySelector(".ability-picker");
   // Picker works on an array; for this single-value field, sync the result back to member.abilityId.
   const abilitySelectedProxy = member.abilityId ? [member.abilityId] : [];
@@ -383,7 +402,7 @@ function buildPartyGrid() {
   partyGridEl.innerHTML = "";
   members = [];
   for (let i = 0; i < partySize; i++) {
-    members.push({ classId: classes[i % classes.length]?.id, abilityId: null, artifactIds: [] });
+    members.push({ classId: classes[i % classes.length]?.id, abilityId: null, abilityLevel: null, artifactIds: [] });
     const memberEl = document.createElement("div");
     memberEl.className = "member";
     memberEl.setAttribute("data-member", String(i));
@@ -391,6 +410,7 @@ function buildPartyGrid() {
       '<h3>Party slot ' + (i + 1) + '</h3>' +
       '<div class="field"><label>Class</label><select class="class-select"></select></div>' +
       '<div class="picker"><label>Ability (optional)</label><div class="ability-picker"></div></div>' +
+      '<div class="field"><label>Ability level</label><select class="ability-level"></select></div>' +
       '<div class="picker"><label>Artifacts (max ' + maxEquippedArtifacts + ')</label><div class="artifact-picker"></div></div>';
     partyGridEl.appendChild(memberEl);
     renderMember(i);
@@ -617,7 +637,7 @@ async function generate() {
       faith: document.getElementById("faith").value ? Number(document.getElementById("faith").value) : undefined,
       seed: document.getElementById("seed").value ? Number(document.getElementById("seed").value) : undefined,
       id: document.getElementById("saveId").value || undefined,
-      party: members.map((m) => ({ classId: m.classId, abilityId: m.abilityId, artifactIds: m.artifactIds })),
+      party: members.map((m) => ({ classId: m.classId, abilityId: m.abilityId, abilityLevel: m.abilityId ? m.abilityLevel : null, artifactIds: m.artifactIds })),
       items: Object.fromEntries(Object.entries(itemCounts).filter(([, n]) => n > 0)),
     };
     if (document.getElementById("room").value === "event") {

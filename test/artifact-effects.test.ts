@@ -24,18 +24,20 @@ import {
 import { fearGainForRound, fearGainForHit, applyRoundFear, applyHitFear, adjustFear, formatFear, applyVictoryFearRelief, drainSatiety, SATIETY_DRAIN_COMBAT, SATIETY_DRAIN_EVENT, isPartyExhausted, isPartyDying, roundFear } from "../src/engine/survival";
 import { Game } from "../src/engine/game";
 import type { Character, CombatantRef, SkillDefinition } from "../src/types";
-import { artifactFixtureId, artifactFixtures, makeCtx, spawnInto, pickAnyAction, NEUTRAL_FAITH, pinData } from "./helpers";
+import { artifactFixtureId, artifactFixtures, makeCtx, spawnInto, pickAnyAction, NEUTRAL_FAITH, pinAbility, pinData, withAbility, AUTO_STRIKE } from "./helpers";
 import { getAbility } from "../src/data/abilities";
+
+pinAbility("lodestone", AUTO_STRIKE);
+
+const MADE_BOLT = { kind: "autoDamage" as const, amount: 20, offenseMultiplierPercent: 40, isMagic: true };
+
+pinAbility("unerring-will", [{ kind: "alwaysHit", chance: 20 }, { kind: "fearResist", percent: 12 }]);
+pinAbility("grandmasters-focus", [{ kind: "cooldownReduction", turns: 1 }, { kind: "expBoost", percent: 20 }]);
+pinAbility("reapers-instinct", [{ kind: "healOnKill", amount: 25, minPercent: 5 }, { kind: "lifesteal", percent: 8 }]);
 
 pinData(
   [getAbility("warded-flesh"), { effects: { 0: { percent: 16 } } }],
-  [getAbility("thunderous-aura"), { effects: { 0: { amount: 20 } } }],
-  [getAbility("phantom-reflexes"), { effects: { 0: { chance: 12 } } }],
-  [getAbility("battle-scholar"), { effects: { 0: { percent: 15 } } }],
-  [getAbility("thornhide"), { effects: { 0: { percent: 15 } } }],
-  [getAbility("reapers-instinct"), { effects: { 0: { amount: 25 }, 1: { percent: 8 } } }],
-  [getAbility("grandmasters-focus"), { effects: { 0: { turns: 1 }, 1: { percent: 20 } } }],
-  [getAbility("unerring-will"), { effects: { 0: { chance: 20 }, 1: { percent: 12 } } }],
+  [getAbility("thornhide"), { effects: { 1: { percent: 15 } } }],
   [getArtifact("iron-gauntlet"), { statPackage: { attack: { flat: 8, percent: 20 } } }],
   [getArtifact("cracked-scrying-glass"), { statPackage: { magicPower: { flat: 8, percent: 20 } } }],
   [getArtifact("runners-ankle-cord"), { statPackage: { speed: 2 } }],
@@ -168,23 +170,27 @@ describe("artifacts", () => {
   test("rollDodge fires close to the equipped Ability’s chance", () => {
     const { ctx } = makeCtx();
     const c = ctx.party[0]!;
-    c.equippedAbilityId = "phantom-reflexes";
-    const rng = new Rng(9);
-    let dodges = 0;
-    const total = 6000;
-    for (let i = 0; i < total; i++) if (rollDodge(c, rng)) dodges++;
-    expect(dodges / total).toBeGreaterThan(0.1);
-    expect(dodges / total).toBeLessThan(0.14);
+    withAbility([{ kind: "dodgeChance", chance: 12 }], (id) => {
+      c.equippedAbilityId = id;
+      const combat = startCombat("r1", [ctx.monsters[0]!.id], ctx, false);
+      const rng = new Rng(9);
+      let dodges = 0;
+      const total = 6000;
+      for (let i = 0; i < total; i++) if (rollDodge(c, rng, combat)) dodges++;
+      expect(dodges / total).toBeGreaterThan(0.1);
+      expect(dodges / total).toBeLessThan(0.14);
+    });
   });
 
   test("rollDodge sums the Ninja passive's dodge% alongside equipped artifact dodgeChance sources", () => {
     const { ctx } = makeCtx();
     const ninja = ctx.party.find((p) => p.classId === "ninja")!;
     ninja.level = 35; // rank 3: +15% dodge
+    const combat = startCombat("r1", [ctx.monsters[0]!.id], ctx, false);
     const rng = new Rng(9);
     let dodges = 0;
     const total = 6000;
-    for (let i = 0; i < total; i++) if (rollDodge(ninja, rng)) dodges++;
+    for (let i = 0; i < total; i++) if (rollDodge(ninja, rng, combat)) dodges++;
     expect(dodges / total).toBeGreaterThan(0.1);
     expect(dodges / total).toBeLessThan(0.2);
   });
@@ -208,42 +214,41 @@ describe("artifacts", () => {
     expect(totalHealOnKill(c, c.maxHp)).toBe(25);
     expect(totalLifestealPercent(c)).toBe(8);
 
-    c.equippedAbilityId = "thunderous-aura";
+    c.equippedAbilityId = "lodestone";
     expect(autoDamageEntries(c).map((e) => e.effect.amount)).toEqual([20]);
   });
 
   test("totalExpBoostPercent is party-wide; fearResist/cooldownReduction are per-character", () => {
     const { ctx } = makeCtx();
-    ctx.party[0]!.equippedAbilityId = "battle-scholar";
     ctx.party[1]!.equippedAbilityId = "grandmasters-focus";
-    expect(totalExpBoostPercent(ctx.party)).toBe(35);
+    expect(totalExpBoostPercent(ctx.party)).toBe(20);
     expect(totalCooldownReduction(ctx.party[1]!)).toBe(1);
     expect(totalCooldownReduction(ctx.party[0]!)).toBe(0);
 
     ctx.party[0]!.equippedAbilityId = "unerring-will";
-    expect(fearResistMultiplier(ctx.party[0]!)).toBeCloseTo(0.88);
+    expect(fearResistMultiplier(ctx.party[0]!, ctx.party)).toBeCloseTo(0.88);
   });
 
   test("fearGainForRound: base amount at depth 1, no fearResist", () => {
     const { ctx } = makeCtx();
     const c = ctx.party[0]!;
-    expect(fearGainForRound(c, 1, NEUTRAL_FAITH)).toBe(SURVIVAL.fearPerRoundBase);
+    expect(fearGainForRound(c, 1, NEUTRAL_FAITH, ctx.party)).toBe(SURVIVAL.fearPerRoundBase);
   });
 
   test("fearGainForRound: low-HP amount replaces (not adds to) the base amount", () => {
     const { ctx } = makeCtx();
     const c = ctx.party[0]!;
     c.hp = belowFearLine(c);
-    expect(fearGainForRound(c, 1, NEUTRAL_FAITH)).toBe(SURVIVAL.fearPerRoundLowHp);
+    expect(fearGainForRound(c, 1, NEUTRAL_FAITH, ctx.party)).toBe(SURVIVAL.fearPerRoundLowHp);
   });
 
   test("fearGainForRound: scales with floor depth, capped separately for base vs low-HP", () => {
     const { ctx } = makeCtx();
     const c = ctx.party[0]!;
-    expect(fearGainForRound(c, 3, NEUTRAL_FAITH)).toBe(roundFear(SURVIVAL.fearPerRoundBase * (1 + 2 * SURVIVAL.fearPerRoundDepthGrowth)));
-    expect(fearGainForRound(c, 1000, NEUTRAL_FAITH)).toBe(SURVIVAL.fearPerRoundBaseCap);
+    expect(fearGainForRound(c, 3, NEUTRAL_FAITH, ctx.party)).toBe(roundFear(SURVIVAL.fearPerRoundBase * (1 + 2 * SURVIVAL.fearPerRoundDepthGrowth)));
+    expect(fearGainForRound(c, 1000, NEUTRAL_FAITH, ctx.party)).toBe(SURVIVAL.fearPerRoundBaseCap);
     c.hp = belowFearLine(c);
-    expect(fearGainForRound(c, 1000, NEUTRAL_FAITH)).toBe(SURVIVAL.fearPerRoundLowHpCap);
+    expect(fearGainForRound(c, 1000, NEUTRAL_FAITH, ctx.party)).toBe(SURVIVAL.fearPerRoundLowHpCap);
   });
 
   test("fearGainForRound: reduced by fearResist artifacts", () => {
@@ -251,30 +256,30 @@ describe("artifacts", () => {
     const c = ctx.party[0]!;
     c.hp = belowFearLine(c);
     c.equippedAbilityId = "unerring-will";
-    expect(fearGainForRound(c, 1, NEUTRAL_FAITH)).toBe(roundFear(SURVIVAL.fearPerRoundLowHp * FEAR_KEPT));
+    expect(fearGainForRound(c, 1, NEUTRAL_FAITH, ctx.party)).toBe(roundFear(SURVIVAL.fearPerRoundLowHp * FEAR_KEPT));
   });
 
   test("applyRoundFear adds the gain and skips dead characters", () => {
     const { ctx } = makeCtx();
     const c = ctx.party[0]!;
     c.survival.fear = 10;
-    expect(applyRoundFear(c, 1, NEUTRAL_FAITH)).toBe(SURVIVAL.fearPerRoundBase);
+    expect(applyRoundFear(c, 1, NEUTRAL_FAITH, ctx.party)).toBe(SURVIVAL.fearPerRoundBase);
     expect(c.survival.fear).toBe(10 + SURVIVAL.fearPerRoundBase);
 
     c.isAlive = false;
-    expect(applyRoundFear(c, 1, NEUTRAL_FAITH)).toBe(0);
+    expect(applyRoundFear(c, 1, NEUTRAL_FAITH, ctx.party)).toBe(0);
     expect(c.survival.fear).toBe(10 + SURVIVAL.fearPerRoundBase);
   });
 
   test("fearGainForHit: a base amount per hit at depth 1, scaled by depth up to its cap, reduced by fearResist", () => {
     const { ctx } = makeCtx();
     const c = ctx.party[0]!;
-    expect(fearGainForHit(c, 1, NEUTRAL_FAITH)).toBe(SURVIVAL.fearPerHitTaken);
-    expect(fearGainForHit(c, 3, NEUTRAL_FAITH)).toBe(roundFear(SURVIVAL.fearPerHitTaken * (1 + 2 * SURVIVAL.fearPerRoundDepthGrowth)));
-    expect(fearGainForHit(c, 1000, NEUTRAL_FAITH)).toBe(SURVIVAL.fearPerHitTakenCap);
+    expect(fearGainForHit(c, 1, NEUTRAL_FAITH, ctx.party)).toBe(SURVIVAL.fearPerHitTaken);
+    expect(fearGainForHit(c, 3, NEUTRAL_FAITH, ctx.party)).toBe(roundFear(SURVIVAL.fearPerHitTaken * (1 + 2 * SURVIVAL.fearPerRoundDepthGrowth)));
+    expect(fearGainForHit(c, 1000, NEUTRAL_FAITH, ctx.party)).toBe(SURVIVAL.fearPerHitTakenCap);
     c.equippedAbilityId = "unerring-will";
-    expect(fearGainForHit(c, 1, NEUTRAL_FAITH)).toBe(roundFear(SURVIVAL.fearPerHitTaken * FEAR_KEPT));
-    expect(fearGainForHit(c, 1000, NEUTRAL_FAITH)).toBe(roundFear(SURVIVAL.fearPerHitTakenCap * FEAR_KEPT));
+    expect(fearGainForHit(c, 1, NEUTRAL_FAITH, ctx.party)).toBe(roundFear(SURVIVAL.fearPerHitTaken * FEAR_KEPT));
+    expect(fearGainForHit(c, 1000, NEUTRAL_FAITH, ctx.party)).toBe(roundFear(SURVIVAL.fearPerHitTakenCap * FEAR_KEPT));
   });
 
   test("adjustFear keeps one decimal place with no float drift, clamps to 0-100 and returns the real change", () => {
@@ -316,12 +321,12 @@ describe("artifacts", () => {
     const { ctx } = makeCtx();
     const c = ctx.party[0]!;
     c.survival.fear = 99;
-    expect(applyHitFear(c, 100, NEUTRAL_FAITH)).toBe(1);
+    expect(applyHitFear(c, 100, NEUTRAL_FAITH, ctx.party)).toBe(1);
     expect(c.survival.fear).toBe(100);
-    expect(applyHitFear(c, 1, NEUTRAL_FAITH)).toBe(0);
+    expect(applyHitFear(c, 1, NEUTRAL_FAITH, ctx.party)).toBe(0);
     c.survival.fear = 10;
     c.isAlive = false;
-    expect(applyHitFear(c, 1, NEUTRAL_FAITH)).toBe(0);
+    expect(applyHitFear(c, 1, NEUTRAL_FAITH, ctx.party)).toBe(0);
     expect(c.survival.fear).toBe(10);
   });
 
@@ -431,7 +436,8 @@ describe("artifacts", () => {
     queueAction(combat, { kind: "character", id: knight.id }, attackSkill.id, [enemyRef], ctx);
     resolveRound(combat, ctx);
     expect(combat.log.some((l) => l.text.includes("from an artifact after a kill"))).toBe(true);
-    expect(combat.log.some((l) => l.text.includes("recovers") && l.text.includes("thanks to an artifact") && !l.text.includes("after a kill"))).toBe(true);
+    const [before, after] = t("combat.lifesteal", { bearer: knight.name, amount: "|" }).split("|");
+    expect(combat.log.some((l) => l.text.startsWith(before!) && l.text.endsWith(after!))).toBe(true);
   });
 
   test("lifesteal rounds separately for each hit of a multi-hit skill", () => {
@@ -460,41 +466,45 @@ describe("artifacts", () => {
   });
 
   test("autoDamage fires at the start of the round, independent of turn order", () => {
-    const { ctx } = makeCtx();
-    const mage = ctx.party.find((p) => p.classId === "mage")!;
-    mage.equippedAbilityId = "thunderous-aura";
-    const rat = spawnInto(ctx, "dungeon-rat");
-    const combat = startCombat("r1", [rat.id], ctx, false);
-    const self: CombatantRef = { kind: "character", id: mage.id };
-    queueAction(combat, self, "arcane-bolt", [{ kind: "monster", id: rat.id }], ctx);
-    resolveRound(combat, ctx);
-    const firstAutoHit = combat.log.findIndex((l) => l.text.includes("Thunderous Aura"));
-    const firstAction = combat.log.findIndex((l) => l.text.includes("Arcane Bolt"));
-    expect(firstAutoHit).toBeGreaterThanOrEqual(0);
-    expect(firstAction).toBeGreaterThanOrEqual(0);
-    expect(firstAutoHit).toBeLessThan(firstAction);
+    withAbility([MADE_BOLT], (id) => {
+      const { ctx } = makeCtx();
+      const mage = ctx.party.find((p) => p.classId === "mage")!;
+      mage.equippedAbilityId = id;
+      const rat = spawnInto(ctx, "dungeon-rat");
+      const combat = startCombat("r1", [rat.id], ctx, false);
+      const self: CombatantRef = { kind: "character", id: mage.id };
+      queueAction(combat, self, "arcane-bolt", [{ kind: "monster", id: rat.id }], ctx);
+      resolveRound(combat, ctx);
+      const firstAutoHit = combat.log.findIndex((l) => l.text.includes("Fixture Ability"));
+      const firstAction = combat.log.findIndex((l) => l.text.includes("Arcane Bolt"));
+      expect(firstAutoHit).toBeGreaterThanOrEqual(0);
+      expect(firstAction).toBeGreaterThanOrEqual(0);
+      expect(firstAutoHit).toBeLessThan(firstAction);
+    });
   });
 
   test("autoDamage Abilities hit one target and scale off base magicPower or base attack", () => {
-    const taken = (abilityId: string, classId: string, liveStat: number | null) => {
-      const { ctx } = makeCtx();
-      const c = ctx.party.find((p) => p.classId === classId)!;
-      c.level = 60;
-      c.equippedAbilityId = abilityId;
-      const rats = [spawnInto(ctx, "dungeon-rat"), spawnInto(ctx, "dungeon-rat")];
-      for (const r of rats) r.maxHp = r.hp = 50000;
-      const combat = startCombat("r1", rats.map((r) => r.id), ctx, false);
-      if (liveStat !== null) c.attack = c.magicPower = liveStat;
-      resolveRound(combat, ctx);
-      const hits = rats.map((r) => 50000 - r.hp).filter((d) => d > 0);
-      expect(hits).toHaveLength(1);
-      return hits[0]!;
-    };
-    expect(taken("thunderous-aura", "mage", null)).toBeGreaterThan(taken("thunderous-aura", "rogue", null));
-    expect(taken("lodestone", "rogue", null)).toBeGreaterThan(taken("lodestone", "mage", null));
-    // live stats (buffs, equipment) never feed the tick
-    expect(taken("thunderous-aura", "mage", 9999)).toBe(taken("thunderous-aura", "mage", null));
-    expect(taken("lodestone", "rogue", 1)).toBe(taken("lodestone", "rogue", null));
+    withAbility([MADE_BOLT], (made) => {
+      const taken = (abilityId: string, classId: string, liveStat: number | null) => {
+        const { ctx } = makeCtx();
+        const c = ctx.party.find((p) => p.classId === classId)!;
+        c.level = 60;
+        c.equippedAbilityId = abilityId;
+        const rats = [spawnInto(ctx, "dungeon-rat"), spawnInto(ctx, "dungeon-rat")];
+        for (const r of rats) r.maxHp = r.hp = 50000;
+        const combat = startCombat("r1", rats.map((r) => r.id), ctx, false);
+        if (liveStat !== null) c.attack = c.magicPower = liveStat;
+        resolveRound(combat, ctx);
+        const hits = rats.map((r) => 50000 - r.hp).filter((d) => d > 0);
+        expect(hits).toHaveLength(1);
+        return hits[0]!;
+      };
+      expect(taken(made, "mage", null)).toBeGreaterThan(taken(made, "rogue", null));
+      expect(taken("lodestone", "rogue", null)).toBeGreaterThan(taken("lodestone", "mage", null));
+      // live stats (buffs, equipment) never feed the tick
+      expect(taken(made, "mage", 9999)).toBe(taken(made, "mage", null));
+      expect(taken("lodestone", "rogue", 1)).toBe(taken("lodestone", "rogue", null));
+    });
   });
 
   test("cooldownReduction shortens a skill's cooldown at resolution", () => {
@@ -511,25 +521,27 @@ describe("artifacts", () => {
   });
 
   test("expBoost from an Ability increases EXP gained on victory", () => {
-    const game = new Game(3);
-    const knight = game.state.party[0]!;
-    knight.equippedAbilityId = "battle-scholar";
+    withAbility([{ kind: "expBoost", percent: 15 }], (id) => {
+      const game = new Game(3);
+      const knight = game.state.party[0]!;
+      knight.equippedAbilityId = id;
 
-    const rat = spawnMonster("dungeon-rat", 1);
-    rat.hp = 1;
-    game.ctx.monsters.push(rat);
-    const room = getRoom(game.state.floor, game.state.currentRoomId);
-    room.monsterIds = [rat.id];
-    room.cleared = false;
-    game.state.combat = startCombat(room.id, [rat.id], game.ctx, false);
+      const rat = spawnMonster("dungeon-rat", 1);
+      rat.hp = 1;
+      game.ctx.monsters.push(rat);
+      const room = getRoom(game.state.floor, game.state.currentRoomId);
+      room.monsterIds = [rat.id];
+      room.cleared = false;
+      game.state.combat = startCombat(room.id, [rat.id], game.ctx, false);
 
-    const attackSkill = knight.unlockedSkillIds.map(getSkill).find((s) => s.target === "singleEnemy")!;
-    const enemyRef: CombatantRef = { kind: "monster", id: rat.id };
-    expect(game.queue({ kind: "character", id: knight.id }, attackSkill.id, [enemyRef])).toBeNull();
-    game.resolve();
+      const attackSkill = knight.unlockedSkillIds.map(getSkill).find((s) => s.target === "singleEnemy")!;
+      const enemyRef: CombatantRef = { kind: "monster", id: rat.id };
+      expect(game.queue({ kind: "character", id: knight.id }, attackSkill.id, [enemyRef])).toBeNull();
+      game.resolve();
 
-    const expectedExp = Math.round(rat.expReward * 1.15);
-    expect(game.state.combat!.log.some((l) => l.text.includes(`gains ${expectedExp} EXP`))).toBe(true);
+      const expectedExp = Math.round(rat.expReward * 1.15);
+      expect(game.state.combat!.log.some((l) => l.text.includes(`gains ${expectedExp} EXP`))).toBe(true);
+    });
   });
 
   test("magicPower and speed statBoosts apply to the bearer and survive Exhausted", () => {

@@ -10,6 +10,8 @@ import { getRoom } from "../../src/engine/dungeon";
 import { saveRun, loadSave, gameFromSave } from "../../src/engine/save";
 import { SAVE_DIR } from "../../src/engine/paths";
 import { ABILITIES } from "../../src/data/abilities";
+import { addCopy, emptyMemory, isFull } from "../../src/engine/memory";
+import { loadProfile, saveProfile } from "../../src/engine/profile";
 import { getArtifact } from "../../src/data/artifacts";
 import { BALANCE } from "../../src/data/balanceConfig";
 import { BOSS_FLOOR_INTERVAL } from "../../src/data/levelGrowth";
@@ -17,7 +19,7 @@ import { t } from "../../src/data/strings";
 import { summonCastUnavailable, type EngineContext } from "../../src/engine/combat";
 import { upgradedSkill } from "../../src/data/classes";
 import { canUpgradeSkill, rankTokenStacks } from "../../src/ui/state";
-import type { ArtifactInstance, ForgeReceipt, Character, Id, SkillDefinition } from "../../src/types";
+import type { AbilityMemory, ArtifactInstance, ForgeReceipt, Character, Id, SkillDefinition } from "../../src/types";
 import { forgePaymentOptions } from "../../src/ui/screens/forge";
 import { ownedArtifactEntries, skillEntries } from "../../src/ui/state";
 import { applyDump } from "../dev-save-dump/applyDump";
@@ -59,6 +61,8 @@ export const MIN_SIZE: Size = { width: 150, height: 45 };
 export const GUARD_FLOORS = Array.from({ length: 10 }, (_, i) => [i * 10 + 1, i * 10 + 5]).flat();
 /** Fresh runs keep the opening scenes in play; the rest start on a guard floor at that floor's average level. */
 const FRESH_RUN_CHANCE = 0.25;
+/** Runs that start with a full Memory, so the next drop asks what to merge or let go and the rest stop has spares. */
+const FULL_MEMORY_CHANCE = 0.25;
 const ABILITY_SLOTS = 4;
 const SAVE_SLOT = "slot1";
 const RECENT_STEPS = 50;
@@ -66,8 +70,12 @@ const SOFT_LOCK_STEPS = 300;
 const LOOP_BREAK_STEPS = 30;
 /** How often the bot plays the team's choice rather than a random footer key: high in a fight so guards get beaten, lower elsewhere so menus get mashed. */
 const SENSIBLE_CHANCE = { combat: 0.95, other: 0.7 };
-/** While looping: chance to back out of a screen that offers Esc, and how much likelier a digit or Enter is than any other footer key. */
+/**
+ * While looping: chance to back out of a screen that offers Esc, else chance to press an end of the digit list (Enter
+ * where there is none), else how much likelier the draw makes a digit or Enter than any other footer key.
+ */
 const LOOP_ESCAPE_CHANCE = 0.5;
+const LOOP_FORWARD_CHANCE = 0.5;
 const LOOP_PROGRESS_WEIGHT = 8;
 const HIDDEN_KEY_PROBE_CHANCE = 0.1;
 const SAVE_ROUND_TRIP_CHANCE = { combat: 0.05, other: 0.02 };
@@ -95,6 +103,7 @@ export interface Scenario {
   forceEventId?: Id;
   fresh?: boolean;
   forgePayment?: "artifact" | "coins";
+  fullMemory?: boolean;
   economy?: { throughDepth: number; payment: "artifact" | "coins" | "skip"; maxCombatRounds: number };
   /** Ends the run once the party leaves the room it started in. */
   stopOnLeavingRoom?: boolean;
@@ -225,6 +234,18 @@ function shuffled<T>(rng: Rng, items: readonly T[]): T[] {
   return copy;
 }
 
+/** Every slot taken, the carried abilities among them, at least one spare, and Stardust for a first merge. */
+function fullMemory(rng: Rng, carriedIds: Id[]): AbilityMemory {
+  const stardust = Math.max(...Object.values(BALANCE.abilities.mergeCost).map((costs) => costs[0]!));
+  const memory: AbilityMemory = { ...emptyMemory(), startersChosen: true, stardust };
+  for (const id of carriedIds) addCopy(memory, id);
+  const spare = pick(rng, ABILITIES).id;
+  addCopy(memory, spare);
+  addCopy(memory, spare);
+  while (!isFull(memory)) addCopy(memory, pick(rng, ABILITIES).id);
+  return memory;
+}
+
 function layoutRequirement(uiKind: string, atMinSize: boolean): LayoutRequirement {
   const main = t("ui.panelMain");
   if (uiKind === "fullLog") return { panelTitles: [], mainPanelTitle: main, minMainRows: 0 };
@@ -268,6 +289,13 @@ function watchRun(game: Game, stats: RunStats, watch: { room: string; guard: num
 export function loopBreakKey(rng: Rng, footer: FooterInfo): string {
   if (footer.keys.length === 0) return pick(rng, ["RETURN", "ESCAPE", "1"]);
   if (footer.keys.includes("ESCAPE") && rng.next() < LOOP_ESCAPE_CHANCE) return "ESCAPE";
+  // The only key that acts is often the first row (a basic attack) or the last (a "Leave"), too rare in the draw below.
+  const digits = [...footer.digits];
+  const hasForward = digits.length > 0 || footer.keys.includes("RETURN");
+  if (hasForward && rng.next() < LOOP_FORWARD_CHANCE) {
+    if (digits.length === 0) return "RETURN";
+    return String(rng.next() < 0.5 ? digits[0] : digits.at(-1));
+  }
   const weight = (key: string) => (/^\d$/.test(key) || key === "RETURN" ? LOOP_PROGRESS_WEIGHT : 1);
   let roll = rng.next() * footer.keys.reduce((sum, key) => sum + weight(key), 0);
   for (const key of footer.keys) {
@@ -283,7 +311,7 @@ function saveFileStamp(): number {
 }
 
 export function stateSignature(game: Game): string {
-  return JSON.stringify([game.state, game.ctx.monsters, game.ctx.summons], (key, value) => key === "log" ? undefined : value);
+  return JSON.stringify([game.state, game.memory, game.ctx.monsters, game.ctx.summons], (key, value) => key === "log" ? undefined : value);
 }
 
 export async function playRun(options: RunOptions): Promise<RunResult> {
@@ -321,7 +349,14 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
     }
   }
   game.currentSaveSlot = SAVE_SLOT;
-  const start = scenario ? `${scenario.name}, floor ${floorDepth}, level ${level}` : fresh ? "fresh run" : `floor ${floorDepth}, level ${level}`;
+  const full = scenario ? !!scenario.fullMemory : rng.next() < FULL_MEMORY_CHANCE;
+  if (full) {
+    game.memory = fullMemory(rng, game.carriedAbilityIds());
+    saveProfile(SAVE_SLOT, { ...loadProfile(SAVE_SLOT), memory: game.memory });
+  }
+  game.syncCarriedAbilities();
+  const at = scenario ? `${scenario.name}, floor ${floorDepth}, level ${level}` : fresh ? "fresh run" : `floor ${floorDepth}, level ${level}`;
+  const start = full ? `${at}, full Memory` : at;
   const startRoomId = game.state.currentRoomId;
 
   const payment = economy?.payment === "skip" ? undefined : economy?.payment;
@@ -430,7 +465,7 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
 
       const frameFindings = [...findTextLeaks(frameBefore), ...findLongDecimals(frameBefore), ...findFooterIssues(footer)];
       const layout = findLayoutIssues(frameBefore, layoutRequirement(kind, false));
-      const stateFindings = findInvariantViolations(game.state, game.ctx);
+      const stateFindings = findInvariantViolations(game.state, game.ctx, game.memory);
       const needsEvidence = frameFindings.length + layout.failures.length + layout.warnings.length + stateFindings.length > 0;
       const evidence = needsEvidence ? capture() : null;
       record(failures, [...frameFindings, ...layout.failures, ...stateFindings], evidence, size, kind);
@@ -454,7 +489,7 @@ export async function playRun(options: RunOptions): Promise<RunResult> {
         break;
       }
 
-      const saveAllowed = game.state.gameOver === null && kind !== "abilityBuyback" && kind !== "gameover";
+      const saveAllowed = game.state.gameOver === null && kind !== "gameover";
       if (saveAllowed && !scenario && rng.next() < (game.state.combat ? SAVE_ROUND_TRIP_CHANCE.combat : SAVE_ROUND_TRIP_CHANCE.other)) {
         recent.push(`[${kind}] save + reload${game.state.combat ? " (mid-combat)" : ""}`);
         saveRun(game);

@@ -23,15 +23,15 @@ export function activeForgeRoomId(state: GameState): Id | undefined {
 }
 
 export function continueAfterPostBossCamp(postBoss: PostBossState): void {
-  postBoss.stage = postBoss.forgeEligible ? "forge" : "advance";
+  postBoss.stage = postBoss.forgeEligible ? "forge" : "rest";
   if (postBoss.forgeEligible) postBoss.forgeRoomId = `forge:${postBoss.floorDepth}:${postBoss.roomId}`;
 }
 
-export function nextPostBossStage(state: GameState, extraNarrativePending = false): void {
+export function nextPostBossStage(state: GameState, scenePending: boolean): void {
   const postBoss = activePostBoss(state);
   if (!postBoss) return;
   if (postBoss.stage === "rewards" && !state.lastRoomDrops) postBoss.stage = "narrative";
-  if (postBoss.stage === "narrative" && !extraNarrativePending
+  if (postBoss.stage === "narrative" && !scenePending
     && !state.pendingArtifactDecision && !state.pendingChoiceNarration && !state.pendingEventExit
     && !state.pendingJournalFind && !state.pendingJournal && !state.pendingFloorMilestoneOmenId
     && state.pendingCampReflectionTier == null) {

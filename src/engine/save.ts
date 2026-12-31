@@ -1,19 +1,22 @@
+import { drillTurns } from "./abilityDrill";
+import { areThreadsValid } from "./abilityWeb";
+import { opponentLimit } from "./abilityFight";
 import { existsSync, readFileSync, renameSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import type { ActiveStatusEffect, ArtifactInstance, ArtifactRarity, ArtifactShieldContribution, CharacterClass, CharacterForm, CombatantRef, CombatStat, FormDefinition, GameState, Id, Monster, Summon, WornForm } from "../types";
+import type { AbilityFightState, ActiveStatusEffect, ArtifactInstance, ArtifactRarity, ArtifactShieldContribution, Character, CharacterClass, CharacterForm, CombatantRef, CombatStat, FormDefinition, GameState, Id, Monster, Summon, WornForm } from "../types";
 import { Game } from "./game";
 import { compareVersions, isVersion, migrateGameState, migrateMonsters, migrateSummons } from "./migration";
 import { recomputeAllPartyStats, MAX_EQUIPPED_ARTIFACTS } from "./party";
 import { ARTIFACT_INVENTORY_REVISION } from "./artifactInstances";
 import { CLASSES } from "../data/classes";
 import { ARTIFACTS } from "../data/artifacts";
-import { ABILITIES } from "../data/abilities";
-import { MONSTER_ARCHETYPES } from "../data/monsters";
+import { ABILITIES, COUNTER_IDS, MAX_ABILITY_LEVEL } from "../data/abilities";
+import { GUARD_ROOM_ARCHETYPES, MONSTER_ARCHETYPES, MONSTER_SKILLS } from "../data/monsters";
 import { SUMMON_CASTS } from "../data/summons";
 import { FORMS } from "../data/forms";
 import { MAX_LEVEL } from "../data/levelGrowth";
 import { BALANCE } from "../data/balanceConfig";
-import { getStatusEffect } from "../data/statusEffects";
+import { getStatusEffect, STATUS_EFFECTS } from "../data/statusEffects";
 import { SAVE_DIR, writeFileAtomic } from "./paths";
 import { DEV_MODE } from "./devMode";
 import { LEGACY_PROFILE_FILENAME, deleteProfile, hasProfile, loadProfile, parseProfile, saveProfile } from "./profile";
@@ -179,7 +182,8 @@ function areArtifactShieldsValid(shields: ArtifactShieldContribution[] | undefin
       && (shield.originalAmount === undefined || shield.amount <= shield.originalAmount)
       && (shield.turnsRemaining === undefined || shield.originalTurnsRemaining === undefined || shield.turnsRemaining <= shield.originalTurnsRemaining)
       && (shield.capacityPercent === undefined || Number.isFinite(shield.capacityPercent) && shield.capacityPercent > 0)
-      && (shield.repairable === undefined || shield.repairable === false)));
+      && (shield.repairable === undefined || shield.repairable === false)
+      && (shield.ofAbility === undefined || shield.ofAbility === true)));
 }
 
 function areArtifactStatusesValid(statuses: ActiveStatusEffect[] | undefined): boolean {
@@ -243,7 +247,7 @@ function isArtifactContinuationValid(state: GameState): boolean {
   if (postBoss == null) return true;
   if (!isRecord(postBoss) || postBoss.floorDepth !== state.floor.depth || !state.floor.rooms.some((room) => room.id === postBoss.roomId && room.type === "boss")
     || typeof postBoss.forgeEligible !== "boolean"
-    || !["rewards", "narrative", "camp", "forge", "advance", "complete"].includes(postBoss.stage)
+    || !["rewards", "narrative", "camp", "forge", "rest", "advance", "complete"].includes(postBoss.stage)
     || (postBoss.stage === "forge" && !postBoss.forgeEligible)) return false;
   const receipt = postBoss.forgeReceipt;
   if (receipt === undefined) return true;
@@ -262,7 +266,7 @@ function isArtifactContinuationValid(state: GameState): boolean {
 function areStatusNumbersValid(statuses: ActiveStatusEffect[], cls?: CharacterClass, untimedIds: readonly (Id | undefined)[] = []): boolean {
   return Array.isArray(statuses) && statuses.every((status) => {
     if (!isRecord(status) || typeof status.statusEffectId !== "string") return false;
-    const { durationTurns, turnsRemaining, stacks, onHitDurationTurns, countersStruck, potencyPercent, shieldRemaining, shieldMax } = status;
+    const { durationTurns, turnsRemaining, stacks, onHitDurationTurns, countersStruck, potencyPercent, healingGivenPercent, shieldRemaining, shieldMax, castOutputPercent } = status;
     if (turnsRemaining === undefined) {
       const tokens = cls?.passiveSkill.rankTokens;
       const persistentToken = tokens?.persistsBetweenCombats === true && tokens.statusEffectId === status.statusEffectId;
@@ -270,7 +274,7 @@ function areStatusNumbersValid(statuses: ActiveStatusEffect[], cls?: CharacterCl
     } else if (!isCount(turnsRemaining)) return false;
     if ([durationTurns, stacks, onHitDurationTurns, countersStruck].some((value) => value !== undefined && !isCount(value))) return false;
     if ([status.sourceOffense, status.sourceMagicPower].some((value) => value !== undefined && !Number.isFinite(value))) return false;
-    if ([potencyPercent, shieldRemaining, shieldMax].some((value) => value !== undefined && (!Number.isFinite(value) || value < 0))) return false;
+    if ([potencyPercent, healingGivenPercent, shieldRemaining, shieldMax, castOutputPercent].some((value) => value !== undefined && (!Number.isFinite(value) || value < 0))) return false;
     if (shieldRemaining !== undefined && shieldMax !== undefined && shieldRemaining > shieldMax) return false;
     return status.appliedAmounts === undefined || areStatAmountsValid(status.appliedAmounts);
   });
@@ -296,6 +300,7 @@ function areSaveSummonsValid(summons: Summon[]): boolean {
     const burst = summon.deathBurst;
     return burst === undefined || (isRecord(burst) &&
       [burst.amount, burst.offenseMultiplierPercent, burst.offensiveStatOverride, burst.statusEffectChance].every(Number.isFinite) &&
+      (burst.outputPercent === undefined || Number.isFinite(burst.outputPercent)) &&
       (burst.durationTurns === undefined || isCount(burst.durationTurns)));
   });
 }
@@ -310,13 +315,15 @@ export function isSaveMonstersValid(monsters: Monster[]): boolean {
     if (!areStatusNumbersValid(m.activeStatusEffects, undefined, [shellId, m.tier === "boss" ? BALANCE.combat.bossRage.statusEffectId : undefined])) return false;
     if (m.pendingKillSourceId !== undefined && typeof m.pendingKillSourceId !== "string") return false;
     if (!areArtifactShieldsValid(m.artifactShields)) return false;
-    if (m.activeStatusEffects?.some(({ artifactDirectExposurePercent, artifactFaithRefund }) =>
+    if (m.activeStatusEffects?.some(({ artifactDirectExposurePercent, exposesToAll, artifactFaithRefund }) =>
       (artifactDirectExposurePercent !== undefined && !isPercent(artifactDirectExposurePercent))
+      || (exposesToAll !== undefined && exposesToAll !== true)
       || (artifactFaithRefund !== undefined && !isPositive(artifactFaithRefund)))) return false;
     if (!areArtifactStatusesValid(m.activeStatusEffects)) return false;
     if (!areCounts(m.skillCooldowns) || !areCounts(m.skillUses)) return false;
     if (m.enteredPhaseIndexes !== undefined && !(Array.isArray(m.enteredPhaseIndexes) && m.enteredPhaseIndexes.every(isCount))) return false;
     if (m.telegraphMeter !== undefined && !isCount(m.telegraphMeter)) return false;
+    if (m.quartersLost !== undefined && !isCount(m.quartersLost)) return false;
     if (m.toxicity !== undefined && !(isRecord(m.toxicity) && isCount(m.toxicity.value) && isCount(m.toxicity.idleTurns))) return false;
     if (m.barIndex !== undefined || m.barBaseHp !== undefined || m.barEntryPending !== undefined) {
       const bars = m.tier === "boss" ? MONSTER_ARCHETYPES.find((a) => a.id === m.archetypeId)?.bars : undefined;
@@ -341,10 +348,16 @@ export function isSaveMonstersValid(monsters: Monster[]): boolean {
   });
 }
 
+function isGuardPairValid(pair: unknown): boolean {
+  return pair === undefined || (Array.isArray(pair) && pair.length === 2 && pair[0] !== pair[1]
+    && pair.every((id) => GUARD_ROOM_ARCHETYPES.some((a) => a.id === id)));
+}
+
 // Inventory item ids aren't checked: migrateGameState prunes unknown ones.
 export function isSaveStateValid(state: GameState): boolean {
   if (state.party.length !== BALANCE.party.size || state.floor.rooms.some((room) =>
     room.pendingCompletionSatietyDrain !== undefined && !isCount(room.pendingCompletionSatietyDrain))) return false;
+  if (!state.floor.rooms.every((room) => isGuardPairValid(room.guardPair))) return false;
   if (state.artifactInventoryRevision !== ARTIFACT_INVENTORY_REVISION
     || !Number.isSafeInteger(state.artifactInstanceSequence) || state.artifactInstanceSequence < 0) return false;
   const instanceIds = new Set<string>();
@@ -385,12 +398,13 @@ export function isSaveStateValid(state: GameState): boolean {
     if (!areArtifactShieldsValid(c.artifactShields)) return false;
     if (!areArtifactStatusesValid(c.activeStatusEffects)) return false;
     if (c.equippedAbilityId != null && !existsInCatalog(ABILITIES, c.equippedAbilityId)) return false;
+    const abilityLevel = c.equippedAbilityLevel;
+    if (abilityLevel !== undefined && (!isCount(abilityLevel) || abilityLevel > MAX_ABILITY_LEVEL)) return false;
   }
   if (state.gameOver !== "victory" && state.gameOver !== "defeat" && state.gameOver !== null) return false;
   if (!Number.isInteger(state.floor.depth) || state.floor.depth < 1) return false;
   if (!isArtifactContinuationValid(state)) return false;
   if (!Number.isInteger(state.coins) || state.coins < 0) return false;
-  if (!Number.isInteger(state.runStardust) || state.runStardust < 0) return false;
   if (!Number.isFinite(state.satiety) || state.satiety < 0 || state.satiety > 100) return false;
   for (const count of Object.values(state.inventory)) {
     if (!Number.isInteger(count) || count < 0) return false;
@@ -405,6 +419,8 @@ export function isSaveStateValid(state: GameState): boolean {
       const { ownerId, value } = combat.partyResource;
       if (!Number.isFinite(value) || value < 0 || !state.party.some((c) => c.id === ownerId)) return false;
     }
+    if (combat.abilityFight !== undefined && !isAbilityFightValid(combat.abilityFight, state.party, new Set(combat.combatants.filter((c) => c.ref.kind === "monster").map((c) => c.ref.id)))) return false;
+    if (combat.brokenQuarters !== undefined && !areBrokenQuartersValid(combat)) return false;
     if (combat.field !== undefined && !areStatusNumbersValid(combat.field)) return false;
     if (combat.rolledSummonCasts !== undefined) {
       if (!isRecord(combat.rolledSummonCasts)) return false;
@@ -425,6 +441,57 @@ export function isSaveStateValid(state: GameState): boolean {
     if (!combat.queuedActions.every((a) => a.formId === undefined || FORMS.some((form) => form.id === a.formId && form.kind === "shape"))) return false;
   }
   return true;
+}
+
+function isAbilityFightValid(fight: Record<Id, AbilityFightState>, party: Character[], enemies: ReadonlySet<Id>): boolean {
+  return isRecord(fight) && Object.entries(fight).every(([heroId, state]) => party.some((c) => c.id === heroId) && isRecord(state)
+    && (state.lastDamagingSkillId === undefined || CLASSES.find((def) => def.id === party.find((c) => c.id === heroId)!.classId)!.skills.some((skill) => skill.id === state.lastDamagingSkillId))
+    && (state.usedActions === undefined || (Array.isArray(state.usedActions) && state.usedActions.every((id) => CLASSES.find((def) => def.id === party.find((c) => c.id === heroId)!.classId)!.skills.some((skill) => skill.id === id))))
+    && (state.seenSkills === undefined || (Array.isArray(state.seenSkills) && state.seenSkills.every((id) => existsInCatalog(MONSTER_SKILLS, id))))
+    && isCount(state.damagingActions)
+    && [state.afterBasic, state.afterDodge, state.actsFirst, state.critReady, state.afterimage].every((flag) => flag === undefined || flag === true)
+    && (state.shell === undefined || (isRecord(state.shell) && isCount(state.shell.max) && state.shell.max > 0 && (state.shell.brokenRound === undefined || isCount(state.shell.brokenRound))))
+    && (state.answeredRound === undefined || isCount(state.answeredRound))
+    && (state.saves === undefined || isCount(state.saves))
+    && (state.ordersCarried === undefined || isCount(state.ordersCarried))
+    && (state.dragged === undefined || (isRecord(state.dragged) && Object.entries(state.dragged).every(([id, round]) => enemies.has(id) && isCount(round) && round > 0)))
+    && (state.seals === undefined || (isRecord(state.seals) && Object.entries(state.seals).every(([id, seal]) => party.some((c) => c.id === id) && isRecord(seal) && isCount(seal.max) && seal.max > 0
+      && [seal.warded, seal.broken].every((flag) => flag === undefined || flag === true))))
+    && (state.threads === undefined || (isRecord(state.threads) && areThreadsValid(state.threads, party.find((c) => c.id === heroId)!, enemies)))
+    && (state.opponent === undefined || (isRecord(state.opponent) && isCount(state.opponent.form) && state.opponent.form <= opponentLimit(party.find((c) => c.id === heroId)!)
+      && (state.opponent.targetId === undefined || typeof state.opponent.targetId === "string")))
+    && (state.drillTurn === undefined || (isCount(state.drillTurn) && state.drillTurn < drillTurns(party.find((c) => c.id === heroId)!)))
+    && (state.guarding === undefined || (Array.isArray(state.guarding) && state.guarding.every((id) => party.some((c) => c.id === id))))
+    && (state.order === undefined || state.order === "nextAlly" || (Array.isArray(state.order) && state.order.every((id) => party.some((c) => c.id === id))))
+    && (state.freeSkills === undefined || state.freeSkills === "nextAlly" || (Array.isArray(state.freeSkills) && state.freeSkills.every((id) => party.some((c) => c.id === id))))
+    && (state.struckBy === undefined || (isRecord(state.struckBy) && isCount(state.struckBy.round) && Array.isArray(state.struckBy.heroIds) && state.struckBy.heroIds.every((id) => party.some((c) => c.id === id))))
+    && (state.actionsTaken === undefined || isCount(state.actionsTaken))
+    && [state.readyOutput, state.readySkillOutput].every((output) => output === undefined || (Number.isFinite(output) && output >= 0))
+    && (state.watched === undefined || (isRecord(state.watched) && typeof state.watched.targetId === "string" && isCount(state.watched.streak) && state.watched.streak > 0))
+    && (state.hitByOthers === undefined || isMarks(state.hitByOthers, (ids) => Array.isArray(ids) && ids.every((id) => typeof id === "string")))
+    && (state.called === undefined || isMarks(state.called, (reach) => reach === "allyAndSummons" || reach === "summons"))
+    && (state.counters === undefined || (isRecord(state.counters) && !Array.isArray(state.counters)
+      && Object.entries(state.counters).every(([counter, value]) => (COUNTER_IDS as readonly string[]).includes(counter) && isCount(value))))
+    && (state.heldStatuses === undefined || (Array.isArray(state.heldStatuses)
+      && state.heldStatuses.every((entry) => isRecord(entry) && existsInCatalog(STATUS_EFFECTS, entry.statusEffectId) && Number.isInteger(entry.durationTurns) && entry.durationTurns > 0)
+      && new Set(state.heldStatuses.map((entry) => entry.statusEffectId)).size === state.heldStatuses.length)));
+}
+
+function areBrokenQuartersValid(combat: NonNullable<GameState["combat"]>): boolean {
+  const enemies = new Set(combat.combatants.filter((c) => c.ref.kind === "monster").map((c) => c.ref.id));
+  return isMarks(combat.brokenQuarters, isQuarterMark)
+    && Object.keys(combat.brokenQuarters!).every((id) => enemies.has(id));
+}
+
+function isQuarterMark(mark: unknown): boolean {
+  if (!isRecord(mark)) return false;
+  const { bar, quarters } = mark as { bar?: unknown; quarters?: unknown };
+  return isCount(bar) && isCount(quarters) && (quarters as number) <= 4;
+}
+
+/** What a fight holds against enemy ids, which may name one that is gone. */
+function isMarks(marks: unknown, isMark: (mark: unknown) => boolean): boolean {
+  return isRecord(marks) && !Array.isArray(marks) && Object.values(marks as Record<string, unknown>).every(isMark);
 }
 
 /** A slot that can't be loaded has no `meta`; its file stays on disk. */

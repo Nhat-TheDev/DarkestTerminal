@@ -4,11 +4,12 @@ import type { SkillEffect, CombatStat, LogEntry, DamageType, Id, Character } fro
 import { getArchetype } from "../data/monsters";
 import { t } from "../data/strings";
 import { COMBAT_FX } from "../data/combatFx";
-import { getStatusEffect, statusSatisfiesRequirement } from "../data/statusEffects";
+import { getStatusEffect, isInert, statusFamilyOf, statusSatisfiesRequirement } from "../data/statusEffects";
 import { BALANCE } from "../data/balanceConfig";
 import { resolveRaceProfile } from "../data/monsterRaces";
 import { isPlayerSide, type Actor, isCharacter, isSummon, isMonster, getFearAccuracyPenalty, getFearDamagePenalty, getFearTier, type ResolveContext, clamp } from "./actors";
 import { isHelpfulStatusEffect } from "./statusRoles";
+import { healingBonusPercent, legacyCombatEffects } from "./artifacts";
 
 function statusAccuracyPenaltyPercent(source: Actor): number {
   let total = 0;
@@ -41,8 +42,12 @@ export function attackAccuracy(source: Actor, party: readonly Character[]): numb
   return getArchetype(source.archetypeId).baseAccuracy;
 }
 
+export function ignoresFearPenalty(hero: Character): boolean {
+  return legacyCombatEffects(hero).some((effect) => effect.kind === "ignoreFearPenalty");
+}
+
 function fearAccuracyPenaltyOf(source: Actor): number {
-  return isCharacter(source) ? getFearAccuracyPenalty(getFearTier(source.survival.fear)) : 0;
+  return isCharacter(source) && !ignoresFearPenalty(source) ? getFearAccuracyPenalty(getFearTier(source.survival.fear)) : 0;
 }
 
 export function rollHits(source: Actor, target: Actor, party: readonly Character[], roll: () => number): boolean {
@@ -55,7 +60,7 @@ export function missText(source: Actor, target: Actor): string {
 }
 
 export function damageMultiplierFor(source: Actor): number {
-  if (!isCharacter(source)) return 1;
+  if (!isCharacter(source) || ignoresFearPenalty(source)) return 1;
   return 1 - getFearDamagePenalty(getFearTier(source.survival.fear));
 }
 
@@ -151,10 +156,11 @@ export function raceMultiplierFor(target: Actor, damageType: DamageType, ignoreR
   return (1 - effectiveResistPercent(target, damageType, ignoreResistance) / 100) * (1 + weak / 100) * taken;
 }
 
-/** What statuses leave of any healing `actor` receives. Revival and a new HP bar are not healing. */
+/** What statuses and the bearer's own bonus make of any healing `actor` receives. Revival and a new HP bar are not healing. */
 export function healingReceivedMultiplier(actor: Actor): number {
   const cut = actor.activeStatusEffects.reduce((sum, s) => sum + (getStatusEffect(s.statusEffectId).healingReceivedReductionPercent ?? 0), 0);
-  return 1 - Math.min(100, cut) / 100;
+  const bonus = isCharacter(actor) ? healingBonusPercent(actor) : 0;
+  return (1 - Math.min(100, cut) / 100) * (1 + bonus / 100);
 }
 
 export function outcome(actor: Actor, kind: keyof typeof COMBAT_FX.outcomes, sourceId?: Id, visual: string | null = COMBAT_FX.outcomes[kind]): Pick<LogEntry, "effect"> {
@@ -166,9 +172,10 @@ export function damageReaction(actor: Actor, damage: number, visual: string | nu
   return damage > 0 && visual ? { effect: { targetId: actor.id, ...(sourceId ? { sourceId } : {}), visual, damage } } : {};
 }
 
-export function artifactDirectDamageExposure(source: Actor, target: Actor, ownNativeDirect = false): number {
+/** `strike`: a direct hit that an exposure open to all also reaches. */
+export function artifactDirectDamageExposure(source: Actor, target: Actor, ownNativeDirect = false, strike = false): number {
   if (!isPlayerSide(source) || !isMonster(target)) return 0;
-  return target.activeStatusEffects.reduce((sum, active) => ownNativeDirect || active.artifactMark
+  return target.activeStatusEffects.reduce((sum, active) => active.artifactMark || (active.exposesToAll ? strike : ownNativeDirect)
     ? sum + (active.artifactDirectExposurePercent ?? getStatusEffect(active.statusEffectId).artifactDirectExposurePercent ?? 0)
     : sum,
   ownNativeDirect && isCharacter(source) ? artifactWearerDirectDamageBonus(source, target) : 0);
@@ -184,6 +191,37 @@ export function placedOffense(statusEffectId: string, source: Actor, effect: Ski
 /** Harmful statuses on `actor`, each counted once however many stacks it has. */
 export function harmfulStatusCount(actor: Actor): number {
   return actor.activeStatusEffects.filter((s) => !isHelpfulStatusEffect(getStatusEffect(s.statusEffectId))).length;
+}
+
+/** As `harmfulStatusCount`, with every instance and rank of one status counted together. */
+export function harmfulStatusKinds(actor: Actor): number {
+  const harmful = actor.activeStatusEffects.map((s) => getStatusEffect(s.statusEffectId)).filter((def) => !isHelpfulStatusEffect(def));
+  return new Set(harmful.map(statusFamilyOf)).size;
+}
+
+/** What the standing heroes' effects add to every direct hit on an enemy that carries enough harmful statuses. */
+export function afflictedExposurePercent(target: Actor, party: readonly Character[]): number {
+  if (!isMonster(target)) return 0;
+  const kinds = harmfulStatusKinds(target);
+  let percent = 0;
+  for (const bearer of party) {
+    if (!bearer.isAlive || isInert(bearer)) continue;
+    for (const effect of legacyCombatEffects(bearer)) if (effect.kind === "afflictedExposure" && kinds >= effect.count) percent += effect.percent;
+  }
+  return percent;
+}
+
+/** What the standing heroes' webs add to every direct hit on an enemy they hold. */
+export function webExposurePercent(target: Actor, party: readonly Character[]): number {
+  if (!isMonster(target)) return 0;
+  let percent = 0;
+  for (const bearer of party) {
+    if (!bearer.isAlive || isInert(bearer)) continue;
+    const effects = legacyCombatEffects(bearer);
+    const held = effects.some((effect) => effect.kind === "web" && target.activeStatusEffects.some((s) => s.statusEffectId === effect.statusEffectId || s.statusEffectId === effect.guardStatusEffectId));
+    if (held) for (const effect of effects) if (effect.kind === "webExposure") percent += effect.percent;
+  }
+  return percent;
 }
 
 /** `lowHpHealBonus`'s share for this recipient: 0 at full HP, rising evenly to `maxBonusPercent` at `fullBonusBelowHpPercent` of max HP and below. */

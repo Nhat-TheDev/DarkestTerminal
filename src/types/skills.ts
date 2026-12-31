@@ -300,8 +300,12 @@ export interface SkillDefinition {
 
 export interface StatusEffectDefinition {
   artifactDirectExposurePercent?: number;
+  /** More direct damage of the hero who carries it. */
+  directDamagePercent?: number;
   dotCategory?: "hex";
   ignoreStatusResistance?: true;
+  /** Also satisfies a call for this status, and counts as one stack of it. */
+  countsAs?: Id;
   trackStackSources?: true;
   durationGroup?: Id;
   id: Id;
@@ -403,10 +407,16 @@ export interface StatusEffectDefinition {
   silences?: boolean;
   /** On an elite or boss, no application of this status lasts longer than this many turns. */
   eliteBossMaxTurns?: number;
+  /** The bearer acts after everyone else in a round. A boss whose telegraph comes due keeps its place. */
+  actsLast?: true;
   /** The bearer's single-target attacks all go to whoever applied the status, while that one can be targeted. */
   forcesTargetOnSource?: boolean;
+  /** The forced target yields to a telegraphed attack and to a duel. */
+  forcesLoosely?: true;
   /** A monster's single-target damaging attack aimed at the bearer goes to the actor that applied the status, while that actor is alive and not stunned. */
   interceptsForSource?: boolean;
+  /** Answers for one hero alone, so no ability carries it to another. */
+  standsForOne?: true;
   /** When the bearer's own action lands a damaging hit, the actor that applied this status gets `statusEffectId`. */
   onLandedHitSourceStatus?: { statusEffectId: Id; durationTurns: number };
   /** Each attack the bearer makes has this chance (0–1) to go to its own side instead: another monster, or itself when it stands alone. */
@@ -456,6 +466,8 @@ export interface ActiveStatusEffect {
   statusEffectId: Id;
   /** 100 = unchanged. */
   potencyPercent?: number;
+  /** The caster's healing bonus, for the heals of a status put on another. */
+  healingGivenPercent?: number;
   /** Absent for a persistent rank token. */
   turnsRemaining?: number;
   /** The caster's attack or magic power when a detonating or stepping status was placed. */
@@ -472,6 +484,7 @@ export interface ActiveStatusEffect {
   stackSources?: (Id | null)[];
   stackRemainingTurns?: number[];
   artifactStackOrigins?: (Id | null)[];
+  /** Percent added to each stack's damage ticks, by the Artifact or ability that applied it. */
   artifactStackDamageBonuses?: number[];
   /** Deltas actually applied by `modifyCombatStat`, undone exactly on expiry since the stat may have moved in between. */
   appliedAmounts?: Partial<Record<CombatStat, number>>;
@@ -483,8 +496,11 @@ export interface ActiveStatusEffect {
   fromConsumable?: true;
   fromSkillRecovery?: true;
   artifactOriginInstanceId?: string;
+  /** Percent added to damage ticks, by the Artifact or ability that applied it. */
   artifactStatusDamageBonus?: number;
   artifactDirectExposurePercent?: number;
+  /** A summon's direct hits take that exposure too. */
+  exposesToAll?: true;
   artifactFaithRefund?: number;
   artifactFirstTickBonus?: { damage?: number; heal?: number };
   requiresArtifactId?: Id;
@@ -494,6 +510,8 @@ export interface ActiveStatusEffect {
   onHitDurationTurns?: number;
   /** For a status with `counterAttack`: how many counters it has struck so far. */
   countersStruck?: number;
+  /** For a channel status: the output the channel was cast with, which every pulse of it keeps. */
+  castOutputPercent?: number;
   /** The id of the actor that applied it, kept for any status `statusKeepsSource` (`src/engine/statuses.ts`) accepts: a forced target, an intercept, a landed-hit or channel status, or a damage-over-time tick. */
   sourceId?: Id;
 }

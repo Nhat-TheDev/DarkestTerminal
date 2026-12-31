@@ -48,6 +48,7 @@ function blastTarget(source: Actor, target: Actor, hit: { amount: number; offens
     bonusDamagePercent: blast.potencyPercent === undefined ? undefined : blast.potencyPercent - 100,
     floorDepth: ctx.floorDepth, party: ctx.party, rollDamage: () => ctx.rng.next(),
     noReflect: true,
+    fromDevice: true,
   });
 }
 
@@ -80,7 +81,7 @@ export function detonateStatus(bearer: Actor, active: ActiveStatusEffect, combat
           const reach = target === bearer ? 1 : detonation.splashPercent / 100;
           blastTarget(source, target, detonation, blast, combat, ctx, log, share * reach);
           if (detonation.statusEffectId && isActorAlive(target) && (detonation.statusChance === undefined || ctx.rng.chance(detonation.statusChance))) {
-            resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: detonation.statusEffectId, durationTurns: detonation.statusDurationTurns }, source, target, { log, rollDamage: () => ctx.rng.next(), potencyPercent: bomb.potencyPercent });
+            resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: detonation.statusEffectId, durationTurns: detonation.statusDurationTurns }, source, target, { log, rollDamage: () => ctx.rng.next(), potencyPercent: bomb.potencyPercent, abilityOutputPercent: bomb.artifactStatusDamageBonus });
           }
         }
       });
@@ -90,7 +91,7 @@ export function detonateStatus(bearer: Actor, active: ActiveStatusEffect, combat
 }
 
 /** Lays a status on the battlefield: its own entry, with its own turns, strength frozen as for a bomb. */
-export function placeFieldStatus(effect: SkillEffect, source: Actor, combat: CombatState, ctx: EngineContext, log: LogEntry[], potencyPercent: number): void {
+export function placeFieldStatus(effect: SkillEffect, source: Actor, combat: CombatState, ctx: EngineContext, log: LogEntry[], potencyPercent: number, outputPercent = 0): void {
   if (!effect.statusEffectId) return;
   const def = getStatusEffect(effect.statusEffectId);
   const turns = resolveDuration(source, def.durationGroup, effect.durationTurns ?? 1, ctx);
@@ -102,6 +103,7 @@ export function placeFieldStatus(effect: SkillEffect, source: Actor, combat: Com
     sourceId: source.id,
     sourceOffense: placedOffense(def.id, source, effect, { log }),
     ...(potencyPercent !== 100 ? { potencyPercent } : {}),
+    ...(outputPercent ? { artifactStatusDamageBonus: outputPercent } : {}),
   };
   (combat.field ??= []).push(entry);
   log.push({ text: t("combat.fieldPlaced", { actor: source.name, status: statusDisplayName(def) }), kind: "info", ...(effect.animation ? { effect: { targetId: source.id, sourceId: source.id, visual: effect.animation } } : {}) });
@@ -130,7 +132,7 @@ export function rollMineStep(monster: Monster, combat: CombatState, ctx: EngineC
     runInSession(combat, unitId(source), () => {
       log.push({ text: t("combat.mineDetonation", { actor: monster.name }), kind: "attack" });
       blastTarget(source, monster, trigger.primary, { ...trigger, statusDisplayName: getStatusEffect(single.statusEffectId).name, offense: single.sourceOffense ?? 0, potencyPercent: single.potencyPercent }, combat, ctx, log);
-      if (trigger.statusEffectId && isActorAlive(monster)) resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: trigger.statusEffectId, durationTurns: trigger.statusDurationTurns }, source, monster, { log, rollDamage: () => ctx.rng.next() });
+      if (trigger.statusEffectId && isActorAlive(monster)) resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: trigger.statusEffectId, durationTurns: trigger.statusDurationTurns }, source, monster, { log, rollDamage: () => ctx.rng.next(), abilityOutputPercent: single.artifactStatusDamageBonus });
     }, { snapshot: sessionSnapshot(combat, ctx) });
   }
   if (!damaging || !isActorAlive(monster)) return;

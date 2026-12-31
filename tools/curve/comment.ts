@@ -5,12 +5,13 @@ import { resolve } from "node:path";
 import { parseArgs } from "../dev-save-dump/args";
 import { getClass } from "../../src/data/classes";
 import { TEAMS, type Team } from "../random-play/team";
-import { compareToBaseline, findCurveIssues, findCurveWarnings, mean, pct, rowKey, type BenchRow } from "./bench";
+import { compareToBaseline, findCurveIssues, findCurveWarnings, findVeteranWarnings, mean, pct, rowKey, type BenchRow } from "./bench";
 
 export interface CurveRun {
   label: string;
   options?: { loadout?: string };
   rows: BenchRow[];
+  veteran?: BenchRow[];
 }
 
 const HARDEST_SHOWN = 5;
@@ -110,6 +111,9 @@ export function curveComment(head: CurveRun, base: CurveRun | null, findings: st
   const warnings = findCurveWarnings(head.rows);
   if (warnings.length > 0) out.push("", `**Outside the expected win rate (${warnings.length}, not a failure)**`, "", ...warnings.map((w) => `- ${w}`));
 
+  const veteranWarnings = findVeteranWarnings(head.rows, head.veteran ?? []);
+  if (veteranWarnings.length > 0) out.push("", `**Too easy for a veteran party (${veteranWarnings.length}, not a failure)**`, "", ...veteranWarnings.map((w) => `- ${w}`));
+
   if (!base) out.push("", unsupported
     ? "The base commit has no `bun run curve`, so there is nothing to compare against."
     : "The base curve is unavailable. Only the head results are shown.");
@@ -146,7 +150,7 @@ export function curveComment(head: CurveRun, base: CurveRun | null, findings: st
 
 if (import.meta.main) {
   const args = parseArgs(process.argv.slice(2));
-  const read = (path: string) => JSON.parse(readFileSync(resolve(path), "utf8")) as Pick<CurveRun, "rows" | "options">;
+  const read = (path: string) => JSON.parse(readFileSync(resolve(path), "utf8")) as Pick<CurveRun, "rows" | "veteran" | "options">;
   if (!args.head || !args.out) throw new Error("usage: --head curve.json [--base curve.json] [--head-label X] [--base-label Y] --out comment.md");
   const head: CurveRun = { label: args["head-label"] ?? "", ...read(args.head) };
   const base: CurveRun | null = args.base && existsSync(resolve(args.base)) ? { label: args["base-label"] ?? "", ...read(args.base) } : null;

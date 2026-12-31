@@ -24,6 +24,7 @@ describe("unknown rooms", () => {
     const game = new Game(1, PARTY, undefined, undefined, true);
     game.answerGatekeeper("paid");
     game.enterDungeon();
+    game.dismissMemoryIntro();
     game.state.combat = null;
     const next = game.connectedRoomChoices()[0]!;
     next.hidden = true;

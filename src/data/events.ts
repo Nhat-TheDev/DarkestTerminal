@@ -91,6 +91,7 @@ export function eventTexts(event: EventDefinition): string[] {
 const NARRATION_CASES: Record<Exclude<EventKind, "scripted">, readonly string[]> = {
   instantReward: [],
   combatReward: ["fight", "leave"],
+  guardPair: ["fight", "leave"],
   artifactShop: ["purchase", "refresh", "leave"],
   hpGamble: ["pay", "leave"],
   cursedOffer: ["accept", "decline"],
@@ -166,6 +167,7 @@ export function assertEventDataConsistent(events: EventDefinition[]): void {
     if (event.freeTake && (event.kind !== "instantReward" || event.noArtifactReward)) {
       throw new Error(`data/events.json: "${event.id}" sets freeTake but is not an instantReward that grants an artifact`);
     }
+    if (event.kind === "guardPair" && event.reflection) throw new Error(`data/events.json: "${event.id}" is a guardPair event so it must not have a reflection`);
     if (event.reflection) {
       const { options } = event.reflection;
       if (!Array.isArray(options)) throw new Error(`data/events.json: "${event.id}" reflection options must be a list`);

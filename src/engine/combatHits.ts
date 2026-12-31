@@ -4,9 +4,12 @@ import type { Character, CombatState, Id, LogEntry, Monster, SkillDefinition, Sk
 import { diceCap, diceHandOf, gambleCannotLose, rollDie } from "./dice";
 import { getClass, passiveFormBonus, passiveRankDef } from "../data/classes";
 import { getStatusEffect, isInert, statusAtRankLevel, statusDisplayName, statusSatisfiesRequirement } from "../data/statusEffects";
-import { alwaysHitChance } from "./artifacts";
+import { alwaysHitChance, combinePercents, legacyCombatEffects, raisedHealing } from "./artifacts";
+import { fillCounter, shutsOutHarm } from "./abilityCounters";
+import { sealWards } from "./abilitySeals";
+import { certainOnWatched, noteDamageDealt, noteStatusRoll, sharedDebuffResistPercent, takeEnemyHit, takeAffliction, noteAffliction, ownDamagePercentOn } from "./abilityFight";
 import { t } from "../data/strings";
-import { attackAccuracy, raisedDebuffChance } from "./damageMath";
+import { attackAccuracy, ignoresFearPenalty, raisedDebuffChance } from "./damageMath";
 import { BALANCE } from "../data/balanceConfig";
 import { fearGainForHit, applyHitFear } from "./survival";
 import { combatHooks } from "./combatHooks";
@@ -42,14 +45,47 @@ export function gainRankTokens(actor: Character, points: number, log: LogEntry[]
   }
 }
 
+/**
+ * A monster's action is over: each hero it hit takes their `statusOnHitTaken` statuses and fills their counters,
+ * once however many hits landed. The rest of the party fills what waits on a blow to an ally, and a hero it only
+ * tried to afflict what waits on that. Returns those hit.
+ */
+export function answerEnemyHits(party: Character[], combat: CombatState): Character[] {
+  const hit = party.filter(takeEnemyHit);
+  const afflicted = party.filter(takeAffliction);
+  if (hit.length > 0) {
+    for (const c of party) fillCounter(c, hit.includes(c) ? "hitTaken" : "allyHitTaken", combat);
+  }
+  for (const c of party) {
+    if (hit.length > 0 || afflicted.includes(c)) fillCounter(c, "partyHitOrAfflicted", combat);
+  }
+  for (const c of hit) {
+    if (!isActorAlive(c) || isInert(c)) continue;
+    for (const effect of legacyCombatEffects(c)) {
+      if (effect.kind !== "statusOnHitTaken") continue;
+      noteAffected(combat, c);
+      applyStatusEffectToActor(c, effect.statusEffectId, effect.durationTurns, { log: combat.log });
+    }
+  }
+  return hit;
+}
+
 /** A direct hit landed on `target`: its `debuffsAttackerOnHit` statuses mark whoever struck it. */
-export function markAttacker(target: Actor, attacker: Actor, log: LogEntry[]): void {
+export function markAttacker(target: Actor, attacker: Actor, combat: CombatState, ctx: EngineContext): void {
   if (!isActorAlive(target)) return;
   for (const active of target.activeStatusEffects) {
     const mark = getStatusEffect(active.statusEffectId).debuffsAttackerOnHit;
     if (!mark) continue;
     for (const statusEffectId of mark.statusEffectIds) {
-      if (isActorAlive(attacker)) resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId, durationTurns: mark.durationTurns }, target, attacker, { log });
+      if (!isActorAlive(attacker)) continue;
+      const effect: SkillEffect = { kind: "applyStatusEffect", statusEffectId, durationTurns: mark.durationTurns };
+      if (isCharacter(attacker) && shutOut(effect, attacker, ctx.party, combat, combat.log)) {
+        noteStatusRoll(attacker, effect, "resisted", ctx.party, combat);
+        continue;
+      }
+      const landed = new Set<Id>();
+      resolveSkillEffect(effect, target, attacker, { log: combat.log, onStatusLanded: (id) => landed.add(id) });
+      if (isCharacter(attacker)) noteStatusRoll(attacker, effect, landed, ctx.party, combat);
     }
   }
 }
@@ -57,7 +93,7 @@ export function markAttacker(target: Actor, attacker: Actor, log: LogEntry[]): v
 /** A monster's direct hit landed on `target`: it marks the attacker, then a `counterAttack` status answers. */
 export function onStruckByMonster(target: Actor, attacker: Monster, combat: CombatState, ctx: EngineContext): void {
   if (!isActorAlive(target)) return;
-  markAttacker(target, attacker, combat.log);
+  markAttacker(target, attacker, combat, ctx);
   triggerCounterAttack(target, attacker, combat, ctx);
 }
 
@@ -89,8 +125,11 @@ function triggerCounterAttack(bearer: Actor, attacker: Monster, combat: CombatSt
         resolveSkillEffect({ kind: "damage", animation: getReactionVisual("counterAttack", counter.animation), amount: counter.amount, offenseMultiplierPercent: counter.offenseMultiplierPercent }, bearer, enemy, {
           log: combat.log,
           skillName: statusDisplayName(def),
-          floorDepth: ctx.floorDepth, party: ctx.party, rollDamage: () => ctx.rng.next(),
+          floorDepth: ctx.floorDepth, party: ctx.party, rollDamage: () => ctx.rng.next(), ownStrike: true,
+          shutsOutContact: (hero, touch) => shutOut(touch, hero, ctx.party, combat, combat.log),
+          castDamagePercent: (foe) => ownDamagePercentOn(bearer, foe, combat),
         });
+        noteDamageDealt(bearer);
       }
     },
     { snapshot: sessionSnapshot(combat, ctx) }
@@ -99,7 +138,8 @@ function triggerCounterAttack(bearer: Actor, attacker: Monster, combat: CombatSt
 }
 
 function ultimateEffectivenessMultiplier(source: Character): number {
-  return BALANCE.combat.ultimateMultiplierByFearTier[getFearTier(source.survival.fear) - 1]!;
+  const tier = ignoresFearPenalty(source) ? 1 : getFearTier(source.survival.fear);
+  return BALANCE.combat.ultimateMultiplierByFearTier[tier - 1]!;
 }
 
 export function scaleEffectForUltimate(effect: SkillEffect, source: Actor): SkillEffect {
@@ -135,7 +175,7 @@ export function applyOnHitAoeDamage(source: Character, combat: CombatState, ctx:
         },
         source,
         enemy,
-        { log, isMagic: def.onHitAoeDamage.isMagic, skillName: statusDisplayName(def).replace(/-/g, " "), floorDepth: ctx.floorDepth, party: ctx.party, rollDamage: () => ctx.rng.next() }
+        { log, isMagic: def.onHitAoeDamage.isMagic, skillName: statusDisplayName(def).replace(/-/g, " "), floorDepth: ctx.floorDepth, party: ctx.party, rollDamage: () => ctx.rng.next(), ownStrike: true, castDamagePercent: (foe) => ownDamagePercentOn(source, foe, combat), shutsOutContact: (hero, touch) => shutOut(touch, hero, ctx.party, combat, log) }
       );
     }
   }
@@ -160,9 +200,13 @@ export function consumeConditionalBonusStatus(skill: SkillDefinition, source: Ac
   source.activeStatusEffects = source.activeStatusEffects.filter((a) => !statusSatisfiesRequirement(a.statusEffectId, requiredId));
 }
 
-/** Enemy-facing only. A success skips the roll it guards; a failure falls through to that roll. */
-export function rollsAlwaysHit(source: Actor, isEnemyFacing: boolean, ctx: EngineContext): boolean {
+/**
+ * Enemy-facing only. A success skips the roll it guards; a failure falls through to that roll. `ownAction` marks the
+ * hero's own action, which alone needs no roll against the enemy they watch.
+ */
+export function rollsAlwaysHit(source: Actor, target: Actor, isEnemyFacing: boolean, combat: CombatState, ctx: EngineContext, ownAction: boolean): boolean {
   if (!isEnemyFacing || !isCharacter(source)) return false;
+  if (ownAction && certainOnWatched(source, target, combat)) return true;
   // `Rng.chance` draws even at p = 0; skipping it keeps seeded streams unchanged without alwaysHit.
   const chance = alwaysHitChance(source);
   return chance > 0 && ctx.rng.chance(chance / 100);
@@ -182,16 +226,26 @@ export function withAccuracyBonus(effect: SkillEffect, source: Actor, target: Ac
 
 export { passiveDebuffResistPercent } from "./resolver";
 
+/** True when `target` holds off every harmful status of an enemy and `effect` carries one, which is then logged as thrown off. */
+export function shutOut(effect: SkillEffect, target: Character, party: readonly Character[], combat: CombatState, log: LogEntry[]): boolean {
+  const harmfulStatus = harmfulStatusOf(effect);
+  if (!harmfulStatus || !(shutsOutHarm(target, combat) || sealWards(target, party, combat))) return false;
+  log.push({ text: t("combat.debuffResisted", { target: target.name, status: statusDisplayName(harmfulStatus) }), kind: "info" });
+  return true;
+}
+
 /**
  * `debuffResist` scales the effect's land chance down (an absent `chance` counts as 1). One draw serves both the roll
  * and the "threw it off" log, and none is spent at 0% so seeded streams stay put. Null means nothing resists it.
  */
-export function rollDebuffResist(effect: SkillEffect, target: Actor, isEnemyFacing: boolean, ctx: EngineContext, log: LogEntry[]): "landed" | "failed" | "resisted" | null {
+export function rollDebuffResist(effect: SkillEffect, target: Actor, isEnemyFacing: boolean, ctx: EngineContext, log: LogEntry[], combat: CombatState): "landed" | "failed" | "resisted" | null {
   if (!isEnemyFacing || !isCharacter(target)) return null;
   // `debuffResist` reduces only a harmful status.
   const harmfulStatus = harmfulStatusOf(effect);
   if (!harmfulStatus) return null;
-  const resistPercent = totalDebuffResistPercent(target);
+  noteAffliction(target);
+  if (shutOut(effect, target, ctx.party, combat, log)) return "resisted";
+  const resistPercent = combinePercents(totalDebuffResistPercent(target), sharedDebuffResistPercent(target, ctx.party));
   if (resistPercent <= 0) return null;
   const baseChance = effect.chance ?? 1;
   const roll = ctx.rng.next();
@@ -231,21 +285,21 @@ export function withRecoveryVisual(source: Actor, log: LogEntry[], apply: () => 
  * `throwDice`: every die in the caster's hand is thrown, each at a random enemy that has taken fewer
  * than the hand's `maxPerTarget` this cast, and each rolls one of the effect's `damageRollFaces` to
  * scale the effect's own damage; with `alternatesWithMagic`, every second die scales off magic power.
- * Dice with no enemy left to take them are lost with the rest; the hand is empty afterwards. An ultimate's fear scaling applies to every die. Returns whether any die landed.
+ * Dice with no enemy left to take them are lost with the rest; the hand is empty afterwards. An ultimate's fear scaling applies to every die. Returns the enemy of each die that landed.
  */
-export function throwDice(effect: SkillEffect, skill: SkillDefinition, source: Character, combat: CombatState, ctx: EngineContext, log: LogEntry[], observation?: ArtifactResolution, roll: { face?: FaceStat; command?: DiceCommand } = {}): boolean {
+export function throwDice(effect: SkillEffect, skill: SkillDefinition, source: Character, combat: CombatState, ctx: EngineContext, log: LogEntry[], observation?: ArtifactResolution, roll: { face?: FaceStat; command?: DiceCommand; critOn?: (target: Actor) => boolean } = {}, outputPercent = 0): Monster[] {
   const hand = getClass(source.classId).dice;
   const count = source.dice ?? 0;
   if (!hand || count === 0) {
     log.push({ text: t("combat.diceHandEmpty", { actor: source.name }), kind: "info" });
-    return false;
+    return [];
   }
   source.dice = 0;
   log.push({ text: t("combat.diceThrown", { actor: source.name, count }), kind: "attack" });
   const faces = effect.damageRollFaces?.length ? effect.damageRollFaces : [100];
   const base = skill.isUltimate ? scaleEffectForUltimate(effect, source) : effect;
   const landedOn = new Map<Id, number>();
-  let landed = false;
+  const hitTargets: Monster[] = [];
   for (let die = 0; die < count; die++) {
     const open = livingTargetableMonsterRefs(combat, ctx).filter((r) => (landedOn.get(r.id) ?? 0) < hand.maxPerTarget);
     if (open.length === 0 || !isActorAlive(source)) break;
@@ -260,18 +314,18 @@ export function throwDice(effect: SkillEffect, skill: SkillDefinition, source: C
       amount: base.amount,
       offenseMultiplierPercent: base.offenseMultiplierPercent ?? 100,
       damageType: magic ? "magic" : base.damageType,
-    }, percent / 100);
+    }, (percent / 100) * (1 + outputPercent / 100));
     noteSkillTarget(combat, source, target, [hit], true);
     const wasAlive = isActorAlive(target);
     const absorbed = { total: 0 };
-    const dealt = resolveOneDamageEffect(hit, { ...skill, isMagic: magic || (!effect.alternatesWithMagic && skill.isMagic) }, source, target, ctx, log, { guaranteedCrit: false, damageBonusPercent: 0 }, { absorbed, observation });
-    landed = true;
+    const dealt = resolveOneDamageEffect(hit, { ...skill, isMagic: magic || (!effect.alternatesWithMagic && skill.isMagic) }, source, target, ctx, log, { guaranteedCrit: roll.critOn?.(target) ?? false, damageBonusPercent: 0 }, { absorbed, observation, combat, ability: { abilityOutputPercent: outputPercent } });
+    hitTargets.push(target as Monster);
     if (dealt > 0) {
-      for (const hook of combatHooks) withRecoveryVisual(source, log, () => hook.onDamageDealt?.(source, target, dealt - absorbed.total, ctx, log));
+      for (const hook of combatHooks) withRecoveryVisual(source, log, () => hook.onDamageDealt?.(source, target, dealt - absorbed.total, ctx, log, combat));
       if (wasAlive && !isActorAlive(target)) for (const hook of combatHooks) withRecoveryVisual(source, log, () => hook.onKill?.(source, target, log));
     }
   }
-  return landed;
+  return hitTargets;
 }
 
 /** Puts `count` dice in the caster's hand, up to its limit — a no-op for a class without one. */
@@ -292,7 +346,7 @@ export function findBreakBonusStatus(source: Actor) {
   return source.activeStatusEffects.find((s) => getStatusEffect(s.statusEffectId).breakBonus);
 }
 
-export type ArtifactResolution = Pick<ResolveContext, "ignoreFearDamagePenalty" | "splitIncomingHit" | "artifactEventToken" | "effectSource" | "onArtifactObservation" | "reduceIncomingArtifactHit" | "evadeIncomingArtifactHit" | "artifactDirectDamageBonusPercent" | "artifactNoncriticalHealHp" | "artifactOffense" | "artifactRecovery" | "nativeSummonMultiplier">;
+export type ArtifactResolution = Pick<ResolveContext, "ignoreFearDamagePenalty" | "splitIncomingHit" | "artifactEventToken" | "effectSource" | "onArtifactObservation" | "reduceIncomingArtifactHit" | "evadeIncomingArtifactHit" | "artifactDirectDamageBonusPercent" | "artifactNoncriticalHealHp" | "artifactOffense" | "artifactRecovery" | "nativeSummonMultiplier" | "strengthPercent" | "keepsLostTurn" | "ownStrike" | "commanded" | "castDamagePercent">;
 
 export function periodicSkillOutputBonus(skill: SkillDefinition, target: Actor, bonus?: number): ResolveContext["artifactFirstTickBonus"] {
   if (!bonus) return undefined;
@@ -302,8 +356,14 @@ export function periodicSkillOutputBonus(skill: SkillDefinition, target: Actor, 
   return damage === undefined && heal === undefined ? undefined : { damage, heal };
 }
 
+function strengthenedExecute(bonus: SkillDefinition["executeBonus"], outputPercent = 0): SkillDefinition["executeBonus"] {
+  if (!outputPercent || !bonus?.bonusDamageFlat) return bonus;
+  return { ...bonus, bonusDamageFlat: bonus.bonusDamageFlat * (1 + outputPercent / 100) };
+}
+
 interface OneHitOptions {
   potencyPercent?: number;
+  ability?: Pick<ResolveContext, "abilityOutputPercent" | "abilityStatusTurns" | "abilityPotencyShare">;
   observation?: ArtifactResolution;
   linkedSummonId?: Id;
   unapplied?: boolean;
@@ -311,6 +371,8 @@ interface OneHitOptions {
   combat?: CombatState;
   absorbed?: { total: number };
   onEvadedHit?: () => void;
+  onStatusLanded?: ResolveContext["onStatusLanded"];
+  onRolled?: ResolveContext["onRolled"];
   focus?: FocusDraw;
   share?: ResolveContext["shareIncomingHit"];
 }
@@ -340,6 +402,7 @@ export function resolveOneDamageEffect(
     target,
     {
       log,
+      ownStrike: !skill.fromItem,
       ...options.observation,
       shareIncomingHit: options.share,
       faith: ctx.faith,
@@ -349,7 +412,7 @@ export function resolveOneDamageEffect(
         ? getBasicAttackVisual("classes", source.classId)
         : getDamageAttackVisual(effect.damageType ?? (skill.isMagic ? "magic" : "physical")),
       isCrit,
-      executeBonus: skill.executeBonus,
+      executeBonus: strengthenedExecute(skill.executeBonus, options.ability?.abilityOutputPercent),
       bonusDamagePercent: stealthBreak.damageBonusPercent + (focus?.damagePercent ?? 0) || undefined,
       castByOwnClassSkill,
       evadeIncomingArtifactHit: skill.alwaysHits ? undefined : options.observation?.evadeIncomingArtifactHit,
@@ -363,8 +426,12 @@ export function resolveOneDamageEffect(
       applyOrdinaryFear: ctx.ordinaryFear && ((target, amount, hostile) => ctx.ordinaryFear!(target, amount, hostile, log)),
       artifactIncomingReaction: ctx.artifactIncomingReaction,
       cancelHostileStatus: ctx.cancelHostileStatus && ((target) => ctx.cancelHostileStatus!(target, log)),
+      shutsOutContact: options.combat && ((hero, touch) => shutOut(touch, hero, ctx.party, options.combat!, log)),
+      onStatusLanded: options.onStatusLanded,
+      onRolled: options.onRolled,
       linkedSummonId: options.linkedSummonId,
       potencyPercent: options.potencyPercent,
+      ...(effect.kind === "applyStatusEffect" ? options.ability : {}),
       shieldAbsorbed: options.absorbed,
       absorbFearGain: options.combat && ((character, gain) => absorbFearGain(character, gain, options.combat!, ctx)),
       floorDepth: ctx.floorDepth, party: ctx.party, rollDamage: () => ctx.rng.next(),
@@ -397,7 +464,7 @@ export function applyMonsterHitFear(source: Actor, target: Actor, combat: Combat
   if (!isCharacter(target) || !isMonster(source)) return;
   const depth = ctx.floorDepth ?? 1;
   const faith = ctx.faith ?? BALANCE.faith.initial;
-  const change = ctx.ordinaryFear ? ctx.ordinaryFear(target, absorbFearGain(target, fearGainForHit(target, depth, faith), combat, ctx), true, combat.log) : applyHitFear(target, depth, faith, (c, gain) => absorbFearGain(c, gain, combat, ctx));
+  const change = ctx.ordinaryFear ? ctx.ordinaryFear(target, absorbFearGain(target, fearGainForHit(target, depth, faith, ctx.party), combat, ctx), true, combat.log) : applyHitFear(target, depth, faith, ctx.party, (c, gain) => absorbFearGain(c, gain, combat, ctx));
   if (change) noteFearChange(combat, target);
 }
 
@@ -411,15 +478,17 @@ export function rollStatusLevel(effect: SkillEffect, ctx: EngineContext): SkillE
 }
 
 /** Every other living party member heals `percent` of the lifesteal `drawn` by the caster's hit. */
-export function shareLifesteal(caster: Character, drawn: number, percent: number, combat: CombatState, ctx: EngineContext, log: LogEntry[]): void {
+export function shareLifesteal(caster: Character, drawn: number, percent: number, combat: CombatState, ctx: EngineContext, log: LogEntry[]): Character[] {
   const amount = Math.round((drawn * percent) / 100);
-  if (amount <= 0) return;
-  for (const ally of ctx.party) {
-    if (ally === caster || !ally.isAlive || isInert(ally)) continue;
+  if (amount <= 0) return [];
+  const reached = ctx.party.filter((ally) => ally !== caster && ally.isAlive && !isInert(ally));
+  for (const ally of reached) {
     const before = ally.hp;
-    ally.hp = Math.min(ally.maxHp, ally.hp + amount);
+    // Given and received: the drawn HP is what the caster's own skill hands this ally.
+    ally.hp = Math.min(ally.maxHp, ally.hp + raisedHealing(caster, raisedHealing(ally, amount)));
     if (ally.hp === before) continue;
     log.push({ text: t("combat.lifestealShared", { target: ally.name, amount: ally.hp - before, caster: caster.name }), kind: "heal", effect: { targetId: ally.id, sourceId: caster.id, visual: COMBAT_FX.outcomes.heal } });
     noteAffected(combat, ally);
   }
+  return reached;
 }

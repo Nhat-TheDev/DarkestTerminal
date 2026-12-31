@@ -44,7 +44,7 @@ export interface AccuracyConfig {
   debuffPercentPerPoint: number;
 }
 
-interface BalanceConfig {
+export interface BalanceConfig {
   temple: {
     /** Chance a floor opens with a temple room in front of its entrance fight; 0 disables and draws nothing from the rng. */
     chance: number;
@@ -255,6 +255,8 @@ interface BalanceConfig {
     cursedArtifactChance: number;
     /** Inclusive. */
     eventGuardianCount: { min: number; max: number };
+    /** The elite pair's chest: Stardust by size, and each size's weight at the weakest and at the strongest pair. */
+    stardustChest: { sizes: number[]; weightsAtWeakest: number[]; weightsAtStrongest: number[] };
   };
   endings: {
     checkpointFloorDepth: number;
@@ -341,10 +343,19 @@ interface BalanceConfig {
   };
   abilities: {
     dropChance: Record<"elite" | "boss", number>;
-    dropMinDepth: Record<"elite" | "boss", number>;
+    /** How often a Rare drop is the guard's own and not a deeper guard's. */
+    ownRareShare: number;
     depthCap: number;
     rarityWeightsByDepth: Record<"elite" | "boss", { atDepth1: Record<ArtifactRarity, number>; atDepthCap: Record<ArtifactRarity, number> }>;
-    stardustCostByRarity: Record<Exclude<ArtifactRarity, "common">, number>;
+    /** Copies Memory holds, main copies and spares alike. */
+    capacity: number;
+    /** Inclusive; every value between is as likely. */
+    stardustPerGuard: Record<"elite" | "boss", { min: number; max: number }>;
+    /** Entry n is the price of going from level n to n + 1. */
+    mergeCost: Record<ArtifactRarity, number[]>;
+    letGoStardust: Record<ArtifactRarity, { copy: number; perLevel: number }>;
+    /** The price of changing to an ability is the last step at or below its level. */
+    changeCost: Record<ArtifactRarity, { fromLevel: number; cost: number }[]>;
   };
   floorGeneration: {
     minRouteRooms: number;
@@ -431,6 +442,26 @@ if (!Number.isFinite(BALANCE.barter.defenseBonusBase) || BALANCE.barter.defenseB
 
 const resistanceError = resistanceConfigError(BALANCE.combat.resistance);
 if (resistanceError) throw new Error(`balance-config ${resistanceError}`);
+
+/** Why `config` is not a usable `events.stardustChest` section, or `null` when it is. */
+export function stardustChestConfigError(config: BalanceConfig["events"]["stardustChest"], bossStardust: number): string | null {
+  const { sizes, weightsAtWeakest, weightsAtStrongest } = config ?? {};
+  if (![sizes, weightsAtWeakest, weightsAtStrongest].every((list) => Array.isArray(list) && list.length > 0 && list.length === sizes.length)) {
+    return "events.stardustChest needs three lists of the same length";
+  }
+  if (!sizes.every((size, i) => Number.isInteger(size) && size > (sizes[i - 1] ?? bossStardust))) {
+    return "events.stardustChest.sizes must be rising whole numbers above abilities.stardustPerGuard.boss.max";
+  }
+  for (const weights of [weightsAtWeakest, weightsAtStrongest]) {
+    if (!weights.every((w) => Number.isFinite(w) && w >= 0) || !weights.some((w) => w > 0)) {
+      return "events.stardustChest weights must not be negative, with at least one above 0";
+    }
+  }
+  return null;
+}
+
+const chestError = stardustChestConfigError(BALANCE.events.stardustChest, BALANCE.abilities.stardustPerGuard.boss.max);
+if (chestError) throw new Error(`balance-config ${chestError}`);
 
 /** Why `config` is not a usable `combat.accuracy` section, or `null` when it is. */
 export function accuracyConfigError(config: AccuracyConfig): string | null {

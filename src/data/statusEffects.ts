@@ -35,6 +35,9 @@ export function validateStatusEffect(def: StatusEffectDefinition): void {
   if (def.durationGroup !== undefined && (typeof def.durationGroup !== "string" || !def.durationGroup.trim())) throw new Error(`${def.id} needs a non-empty durationGroup`);
   const where = `data/status-effects.json: status "${def.id}"`;
   if (def.inert !== undefined && typeof def.inert !== "boolean") throw new Error(`${where} inert must be a boolean`);
+  if (def.forcesLoosely !== undefined && (def.forcesLoosely !== true || !def.forcesTargetOnSource)) throw new Error(`${where} forcesLoosely must be true, beside forcesTargetOnSource`);
+  if (def.actsLast !== undefined && def.actsLast !== true) throw new Error(`${where} actsLast must be true or left out`);
+  if (def.standsForOne !== undefined && def.standsForOne !== true) throw new Error(`${where} standsForOne is true or left out`);
   const knownStat = (stat: string) => COMBAT_STATS.includes(stat as CombatStat);
   if (def.shield) {
     const { amount, percent, stat } = def.shield;
@@ -43,6 +46,10 @@ export function validateStatusEffect(def: StatusEffectDefinition): void {
     if (def.stackable) throw new Error(`${where} cannot be both a shield and stackable`);
     const blast = def.shield.onAbsorb;
     if (blast && ![blast.amount, blast.offenseMultiplierPercent].every((n) => Number.isFinite(n) && n >= 0)) throw new Error(`${where} shield blast needs non-negative damage and scaling`);
+  }
+  if (def.countsAs !== undefined) {
+    if (def.countsAs === def.id) throw new Error(`${where} cannot count as itself`);
+    getStatusEffect(def.countsAs);
   }
   if (def.blocksStatusId) getStatusEffect(def.blocksStatusId);
   for (const key of ["onTimeout", "onEnd"] as const) {
@@ -54,6 +61,7 @@ export function validateStatusEffect(def: StatusEffectDefinition): void {
     }
   }
   if (def.critChancePercent !== undefined && !Number.isFinite(def.critChancePercent)) throw new Error(`${where} critChancePercent must be a finite number (has ${def.critChancePercent})`);
+  if (def.directDamagePercent !== undefined && !(def.directDamagePercent >= 0)) throw new Error(`${where} directDamagePercent must be a number from 0 up (has ${def.directDamagePercent})`);
   if (def.stepTrigger && !(def.stepTrigger.chance >= 0 && def.stepTrigger.chance <= 1)) {
     throw new Error(`${where} needs a stepTrigger "chance" between 0 and 1 (has ${def.stepTrigger.chance})`);
   }
@@ -124,7 +132,14 @@ export function assertRankWeights(where: string, effect: SkillEffect, statuses: 
 
 export function statusSatisfiesRequirement(activeId: string, requiredId: string): boolean {
   if (activeId === requiredId) return true;
-  return getStatusEffect(activeId).rankOf === requiredId;
+  const active = getStatusEffect(activeId);
+  return active.rankOf === requiredId || active.countsAs === requiredId;
+}
+
+/** The stacks of a status on `actor` (none when it carries no stack count), plus one for each status there that `countsAs` it. */
+export function heldStacks(actor: { activeStatusEffects: { statusEffectId: Id; stacks?: number }[] }, statusEffectId: Id): number {
+  const own = actor.activeStatusEffects.find((s) => s.statusEffectId === statusEffectId)?.stacks ?? 0;
+  return own + actor.activeStatusEffects.filter((s) => getStatusEffect(s.statusEffectId).countsAs === statusEffectId).length;
 }
 
 export const COMBAT_STAT_LABEL: Record<CombatStat, string> = {
@@ -228,6 +243,7 @@ export function statusMechanicsParts(def: StatusEffectDefinition, magnitude?: St
   if (def.silences) parts.push(t("item.effectSilences"));
   if (def.eliteBossMaxTurns !== undefined) parts.push(t("item.effectEliteBossMaxTurns", { turns: def.eliteBossMaxTurns }));
   if (def.forcesTargetOnSource) parts.push(t("item.effectForcesTarget"));
+  if (def.actsLast) parts.push(t("item.effectActsLast"));
   if (def.interceptsForSource) parts.push(t("item.effectIntercepts"));
   if (def.onLandedHitSourceStatus) parts.push(t(def.onLandedHitSourceStatus.durationTurns === 1 ? "item.effectLandedHitSourceStatusOne" : "item.effectLandedHitSourceStatus", { status: getStatusEffect(def.onLandedHitSourceStatus.statusEffectId).name, turns: def.onLandedHitSourceStatus.durationTurns }));
   if (def.redirectToAlliesChance) parts.push(t("item.effectRedirectToAllies", { percent: Math.round(def.redirectToAlliesChance * 100) }));
@@ -235,6 +251,7 @@ export function statusMechanicsParts(def: StatusEffectDefinition, magnitude?: St
   if (def.coinFlipAlwaysWins) parts.push(t("item.effectCoinFlipWin"));
   const exposure = magnitude?.artifactDirectExposurePercent ?? def.artifactDirectExposurePercent;
   if (exposure) parts.push(t("item.artifactDirectExposure", { percent: exposure }));
+  if (def.directDamagePercent) parts.push(t("ability.effectDirectDamage", { percent: def.directDamagePercent }));
   if (def.damageTakenPercent) parts.push(t("item.effectDamageTaken", { percent: def.damageTakenPercent }));
   if (def.resistsOutsiders) parts.push(t("item.effectResistsOutsiders", { percent: def.resistsOutsiders.percent, status: getStatusEffect(def.resistsOutsiders.statusEffectId).name }));
   if (def.woundOnHit) {

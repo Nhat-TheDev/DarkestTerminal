@@ -22,7 +22,7 @@ bun test        # unit tests for the engine (resolver, combat, aggro, level, flo
                  # headless smoke tests for the UI (simulated keyboard input via @opentui/core/testing)
 bun run typecheck
 bun run game-editor  # dev tool: sprite and backdrop editing, stat/balance rebalancing, damage/skill preview, and CRUD for monsters/artifacts/items/status effects/monster skills (tools/game-editor/)
-bun run dump-save    # dev tool: web UI that writes a save at any level/floor/room (a temple included)/Faith/event (tools/dev-save-dump/, dev mode only)
+bun run dump-save    # dev tool: web UI that writes a save at any level/floor/room (a temple included)/Faith/event, with each hero's Ability level (tools/dev-save-dump/, dev mode only)
 bun run docs:sync    # rewrite the doc tables and numbers that mirror data/*.json (--check only verifies, --coverage lists unprotected numbers; bun test runs the check)
 bun run random-play  # dev tool: a bot plays seeded runs through the headless UI and writes report.html (tools/random-play/); --evidence captures every screen as PNG
 bun run curve        # dev tool: elite/boss fights on the engine, win rate per guard and team (tools/curve/); --check gates on the curve rules
@@ -37,7 +37,11 @@ seeds. It plays `--runs` runs (5 by default) for each team in `tools/random-play
 the one `--team` names; `--max-steps` defaults to 5000. A run ends once its party leaves the floor
 it started on, so it covers one guard and the screens after it, or on defeat. A quarter of the runs
 start fresh; the rest start, via `applyDump`, on a guard floor ending in 1 or 5 below the ending
-checkpoint, at that floor's average level. In a fight nearly every key comes from the team's policy;
+checkpoint, at that floor's average level. A quarter of all runs, fresh or not, also start with a
+full Memory (`FULL_MEMORY_CHANCE`), written to the slot's profile: the next drop asks what to merge or
+let go, and the rest stop has spares. On the full-Memory choice the bot takes a random row. At the rest
+stop it merges while it can pay, and about one visit in four it also moves an Artifact or changes an
+ability it can pay for (`ERRAND_CHANCE`, `tools/random-play/team.ts`). In a fight nearly every key comes from the team's policy;
 outside one, close to a third come from the footer at random, so stray menus still get opened.
 
 The policy works from what each member's roles and skills allow. A member holds one or more roles: a
@@ -84,7 +88,19 @@ Any other support is cast once it is not already up; only an attack or magic buf
 When only one enemy remains, the
 policy prefers the lowest-MP attack whose minimum direct damage reliably finishes it, after urgent
 healing and recovery. Miss chance, shield HP, revival statuses and remaining boss bars prevent a
-false cheap finisher; multi-enemy fights retain normal attack ranking. In guard fights the policy also calls
+false cheap finisher; multi-enemy fights retain normal attack ranking. A hero whose ability watches an
+enemy stays on it, and looks for a finisher only among the others.
+
+A carried ability weighs on the same forecast: what the cast would be made with (`castPower`), the pack's
+bonus, the certain hit on a watched enemy and the strikes a basic attack adds. The policy attacks with the
+basic attack to draw a full counter, or any part of one when its strongest attack costs more MP than is left.
+It reads a waiting order and a web's extra damage as well. It gives a full Font to its dearest attack that beats a
+basic one, holding the first of two fills while no ally is in danger, and keeps Souls for a save while an ally is low.
+Between enemies alike it stays on its opponent, then on one a Thread short. A drill's Strike takes its strongest
+attack, and only an ally in danger draws a heal from it. A bearer of orders takes no item while unhurt and a stronger
+ally is still to act.
+
+In guard fights the policy also calls
 an offensive minion when the caster has no living summon. After checking for a reliable finisher,
 a character below 30% MP conserves: outside a guard fight it
 spends MP only on heals and fear relief, and otherwise reaches for a recovery item, a damage item
@@ -108,7 +124,7 @@ reloads (more often mid-combat) and occasionally resizes. It skips the combat an
 error that only shows partway through one is left to the UI tests. It reports:
 
 - **crash** — an exception, including one OpenTUI's key handler catches and only logs;
-- **invariant** — state that must never happen (a NaN stat, HP outside 0..max, two summons with one id, an open combat after the run ended, two characters carrying one Ability, Faith outside 0..100, a shown answer on the event exit scene whose requirements fail — Camp Reflection's shown answers are not checked…), see `findInvariantViolations` in `tools/random-play/checks.ts`;
+- **invariant** — state that must never happen (a NaN stat, HP outside 0..max, two summons with one id, an open combat after the run ended, two characters carrying one Ability, a Memory level outside 0 to 5, negative spares or Stardust, a hero carrying an Ability Memory does not hold or at another level than Memory's, Faith outside 0..100, a shown answer on the event exit scene whose requirements fail — Camp Reflection's shown answers are not checked…), see `findInvariantViolations` in `tools/random-play/checks.ts`;
 - **textLeak / longDecimal** — `undefined`, `NaN`, `{{template}}` or raw ANSI on screen, and numbers with three or more decimals;
 - **deadKey / hiddenKey** — a footer key that does nothing, or an unadvertised digit that changes the run;
 - **missingFooter / footerTruncated / panelMissing** — layout broken at the play sizes or at 150×45;
@@ -142,7 +158,7 @@ are unaffected.
 `bun run random-play --evidence` plays fixed scenarios instead, to capture every screen rather than
 find crashes: a fresh run with its opening scenes, a rest room, every room event (each forced into an
 event room with `applyDump`'s `forceEventId`, the run ending once the party leaves the room, covering its resolution and continuation), a temple, an elite
-and a boss guard room, and a defeat. These scenarios capture the narration passages they reach and then continue through the normal route; they do not prove every branch was visited. Directed engine and headless UI tests cover rare outcomes and scene variants. A scenario's seed and team come from its name, so adding an event
+and a boss guard room, a boss guard room on a full Memory (the Memory choice, then the rest stop), and a defeat. These scenarios capture the narration passages they reach and then continue through the normal route; they do not prove every branch was visited. Directed engine and headless UI tests cover rare outcomes and scene variants. A scenario's seed and team come from its name, so adding an event
 leaves every other scenario's screens as they were, and a scenario plays at
 180×70 with no save round trips, resizes or hidden-key probes, so the same code captures the same
 screens. It still reports failures as above. Into `--out` it writes `screens/*.png` (each screen at
@@ -188,6 +204,8 @@ share of party HP lost, deaths, the share of MP spent and items used, on the con
 points, which separates the effect of a data change from noise. The numbers describe that policy,
 not a skilled player: it never uses Command and always holds a channel, and each fight starts fresh without attrition from earlier rooms.
 
+`bun run curve --pairs` measures guards two at a time instead: every pair as elites on floors 5, 12 and 20, ignoring `minFloor`, with `--max-fights` (20 per team) fights for each pair and floor. It prints each guard's share of party HP lost and win rate over its pairs, and the `strength` that HP lost gives it, from 1 for the least to 10 for the most; the party earns no EXP from these fights, so a level-up cannot heal the damage away.
+
 #### Curve equipment
 
 Each character draws from a pool suited to their class and team before every simulated fight.
@@ -197,17 +215,26 @@ restricted drop sources. The first ten floors use Common Artifacts. From floor 2
 for the current band. From floor 61 the other two slots are both random. A character cannot draw
 their core or draw the same Artifact twice. Different characters can carry separate copies.
 
-| Floors | Core per character | Draws per character | Pool size | Abilities per team | Tempered copies per team |
+| Floors | Core per character | Draws per character | Pool size | Ability level | Tempered copies per team |
 |---|---:|---:|---:|---:|---:|
 | 1–4 | 0 | 1 | 3 | 0 | 0 |
-| 5–10 | 0 | 1 | 4 | 1 | 0 |
-| 11–20 | 0 | 1 | 5 | 2 | 0 |
-| 21–40 | 1 | 1 | 5 | 3 | 1 |
-| 41–60 | 1 | 1 | 6 | 4 | 3 |
-| 61–80 | 1 | 2 | 6 | 4 | 4 |
-| 81–120 | 1 | 2 | 6 | 4 | 6 |
+| 5–10 | 0 | 1 | 4 | 0 | 0 |
+| 11–20 | 0 | 1 | 5 | 1 | 0 |
+| 21–40 | 1 | 1 | 5 | 1 | 1 |
+| 41–60 | 1 | 1 | 6 | 2 | 3 |
+| 61–80 | 1 | 2 | 6 | 3 | 4 |
+| 81–120 | 1 | 2 | 6 | 3 | 6 |
 
-These are benchmark assumptions. The simulation assigns Abilities in party order and spends
+Every character carries an Ability, four different ones per team, and two parties are measured
+(`CurveParty` in `tools/curve/loadouts.ts`). The first-run party carries commons at the level above:
+in party order, each class takes its first `recommendedAbilityIds` common no earlier member took,
+else the first free common. The veteran party carries each class's recommended Rare, and from floor
+`VETERAN_UNIQUE_FROM` its recommended Epic, or its Unique where it has no Epic, or the next of these once an earlier
+member took it, at the highest level, with the same Artifacts, and is measured on guards up to `VETERAN_MAX_DEPTH`; its
+rows are `veteran` in `curve.json`, beside `rows`, and a table in `report.html`. A veteran party stands for a slot of many runs,
+whose abilities come from Memory; `VETERAN_UNIQUE_FROM` only keeps the early floors on the Rare.
+
+These are benchmark assumptions. The simulation spends
 the tempering budget on eligible cores first, then on draws in slot and party order. It does
 not simulate loot drops or Forge attempts.
 
@@ -248,7 +275,9 @@ run without filters.
 on floor 100 and stays there until the Founder. The full checkpoint pool must average 7–13%
 party wins and the Founder must stay below 5%. A boss must also cost at least as much HP as
 its preceding elite within `BOSS_HP_LOST_TOLERANCE`. Intervals entirely outside the target
-by more than ten percentage points trigger warnings.
+by more than ten percentage points trigger warnings. A veteran party whose win rate is more than `VETERAN_EDGE`
+above the first-run party's on a guard, or that loses that much less HP, is a warning too (`findVeteranWarnings`),
+printed and listed the same way.
 A move from the base branch is reported, not failed: whether it is intended is the reviewer's call. The `curve` job of `.github/workflows/random-play.yml` runs the check
 on eligible pull requests and on every push to `main` or a `release/**` branch, and keeps `curve.json`
 and `report.html` as the `guard-curve` artifact for 90 days. For same-repository PRs,
@@ -269,7 +298,9 @@ policy and bench, so a change to either shows in the comparison as well as a bal
 
 - **Multiple dungeon floors, with real floor descents** — each floor is generated by a runtime algorithm (see "Floor structure" below), always with 1 entrance and 1 guard room (elite/boss) at the end, no dead ends, and routes that split into lanes of different lengths and join again. While choosing a path, the Battlefield shows a map of the whole floor. Defeating the monster guarding the final room of a floor → immediately generates the next floor — there's no fixed "you win the game" state, you just play as far as you can get — `src/data/floor.ts`, `src/data/floorPatterns.ts`, `src/engine/floorGraph.ts`, `src/ui/floorMap.ts`, `src/engine/game.ts`
 - **15 classes** with their own stats + a basic attack (slot 0, free) + 5 class-specific skills in slots 1-5 + a dedicated ultimate in slot 6 (the Druid fills slots 2-4 once per form instead, see Forms below) (Knight, Mage, Rogue, Acolyte, Viking, Plague Doctor, Archer, Ninja, Summoner, Jester, Paladin, Warlock, Bard, Clockmaker, Druid) — `src/data/classes.ts`
-- **Party selection at game start + save/load** — a party of 4 different classes chosen from the 15 on the party select screen, which browses one class at a time (stats, passive, opening skills; a class with forms previews its default form's skills, `previewSkills`) and takes each recruit's Ability right after the pick; 5 fixed save slots — New Game picks a slot (one holding a run, a run that ended or a save that can't be loaded asks before it is overwritten, and overwriting starts the slot over), every save (`[q]`, `[s]`, and the autosave after any key that changed the run, `App.autosave`) writes to the run's slot, Continue lists the slots holding a run plus those whose run ended (a slot with a profile but no run picks up at party select for its next run), and any ending other than `victory` clears the run but keeps the slot. Each slot has its own profile (`slotN.profile.json`: unlocked abilities, retired characters, run count, the last ended run's play time and end time) that survives permadeath; the game over screen's `[n] New Run` starts the next run in the same slot (overwriting a slot only clears it once the new party is picked; `Esc` with nobody picked leaves party select for the slot list, or for the main menu on New Run), and the slot list shows which run a slot is on. The slot's first boss-tier kill unlocks Memory (`memoryUnlocked` in the profile): a one-time intro (`memoryIntroShown`, also in the profile), then `[m]` opens a read-only list of the slot's non-common abilities from any dungeon screen — `src/ui/screens/memory.ts`. Playtime is stored per save in `meta.playTime`, and a wipe copies it to the profile's `lastRun` for the slot list's ended line — `src/ui/partySelect.ts`, `src/ui/saveSelect.ts`, `src/engine/save.ts`, `src/engine/profile.ts`, `src/main.ts`
+- **Party selection at game start + save/load** — a party of 4 different classes chosen from the 15 on the party select screen, which browses one class at a time (stats, passive, opening skills; a class with forms previews its default form's skills, `previewSkills`) and takes each recruit's Ability right after the pick; 5 fixed save slots — New Game picks a slot (one holding a run, a run that ended or a save that can't be loaded asks before it is overwritten, and overwriting starts the slot over), every save (`[q]`, `[s]`, and the autosave after any key that changed the run, `App.autosave`) writes to the run's slot, Continue lists the slots holding a run plus those whose run ended (a slot with a profile but no run picks up at party select for its next run), and any ending other than `victory` clears the run but keeps the slot. Each slot has its own profile (`slotN.profile.json`: ability Memory, retired characters, run count, the last ended run's play time and end time) that survives permadeath; the game over screen's `[n] New Run` starts the next run in the same slot (overwriting a slot only clears it once the new party is picked; `Esc` with nobody picked leaves party select for the slot list, or for the main menu on New Run), and the slot list shows which run a slot is on. `[m]` opens Memory, a read-only list of every ability the slot holds, from floor 1 of the first run; a one-time intro (`memoryIntroShown` in the profile) shows after the Gatekeeper and holds floor 1's journal pickup and entry ambush (`GameState.pendingEntry`) until it is read — `src/ui/screens/memory.ts`. A drop that finds Memory full waits (`memory.waitingId`): the Memory choice (merge or let go of one copy) opens as soon as no fight is on, after the reward screen and ahead of the other post-fight scenes, and holds the floor and floor 1's entry until made — `src/ui/screens/memoryFull.ts`. Playtime is stored per save in `meta.playTime`, and a wipe copies it to the profile's `lastRun` for the slot list's ended line — `src/ui/partySelect.ts`, `src/ui/saveSelect.ts`, `src/engine/save.ts`, `src/engine/profile.ts`, `src/main.ts`
+- **Rest stop** — after every guard, elite or boss, the floor ends rewards → Memory choice (only if a drop found no room) → story scenes → camp → Ashen Forge → rest stop → next floor (`postBoss.stage` `rest`, `src/engine/postBoss.ts`); on the ending checkpoint floor it comes before the ending choice. Living heroes exchange Artifacts for free, Cursed ones excepted (`exchangeArtifact`, `src/engine/party.ts`), and the ability list merges, lets go of and changes abilities, a change costing Stardust (`src/ui/screens/restStop.ts`, `src/ui/screens/abilityStore.ts`). A change writes the run save before the profile and is undone if either write fails (`Game.changeAbility`). A run closed at the stop opens there again — details in [`gameplay-decisions/11-abilities.md`](./gameplay-decisions/11-abilities.md)
+- **Elite pair** — a rare event room (`kind: "guardPair"`, `src/engine/events/guardPair.ts`): two different guards as elites, drawn on first entry and saved with the room, over a chest of Stardust whose size odds follow the pair's summed `strength`. Neither elite pays as a guard, and a room pays its chest once per run (`paidChests`, `src/engine/memory.ts`) — details in [`gameplay-decisions/08-events.md`](./gameplay-decisions/08-events.md) §8.25a
 - **Journal** — a per-slot record of what the dungeon showed and what the party made of it (`data/journal.json`: pages of lines, each line with at least 2 directions, plus the fragments that open them and where each fragment comes from: an event resolution or a floor-milestone omen). A room clear or omen that turns up a fragment holds it as a find (`GameState.pendingJournalFind`, in place of that visit's event reflection) only when looking would open a scene: a living member who would argue one of its readings has stopped to look at something, and the party looks or moves on. A fragment that would open no scene is copied straight into the slot with no choice: a short notice shows who noticed it, its text and that it matches nothing yet, behind any find or scene still open, and `[Enter]` closes it and logs the text (`Game.journalNoticeView`/`dismissJournalNotice`; held on `Game`, not saved). Moving on writes nothing; either way the fragment isn't found again that run. Looking copies it into the slot and opens a deduction scene under the line's subject (no page title): the fragment's text shows with the first scene it opens and never again that run (a fragment in the same find that opens no scene goes to that notice), each reading offered as a living party member's line (an unmatched reading shows as a margin note with its default `speech`). A reading a scene has offered (`GameState.journalOffered`) isn't offered again that run, so a line reopens only with a reading it hasn't shown yet; a blank line that already had a scene reopens on one new reading. A new run starts with nothing offered. Every class carries a hidden personality (`personalityId`, `data/personalities.json`): what it notices, and `badWhen`, the conditions under which it speaks its bad side, a virtue pushed too far. A direction holds a `good` and a `bad` line per personality that would argue it; who speaks and in which face is fixed when the scene opens (`pendingJournal.voices`), and each bad-side line costs every other living member `journal.badFaceFearCost` fear, and the choice to write one, leave the line unwritten, or strike what was written. Fragments are picked in authoring order, never from the run's rng. A line that opens behind another scene waits in `GameState.journalQueue` for the next floor clear; a line left unwritten comes back only with a new fragment. A written reading whose own `requires` stops holding is struck. The journal lives in the slot profile (`journal`) and is written back on every change; a wipe moves the party's readings into `droppedJournal` at the death depth and keeps the fragments, and the game-over screen says which floor it lies on. A later run in the slot that arrives at that floor reads it before the entry room's ambush check (`startJournalPickup`, from `advanceToNextFloor`, `enterDungeon` and the floor-1 constructor path; never on the founder floor): their readings on lines this party left blank are offered a page at a time, each line read differently is offered as keep ours / take theirs / leave both, which writes a `split` line that counts for no condition until its next scene picks one, and a reading whose own gate fails for this party is shown but can't be taken; past `journal.maxMergeScreensPerFind` the rest merges silently. When the bundle holds several hands the newest wins each line. A run that dies without reaching it moves it up `journal.driftFloorsPerMissedRun`, never above `journal.driftMinDepth`, and adds its own readings as another hand. Echoes (`echoes` in `data/journal.json`) show only while the journal holds the reading they name: an event visit shows the first eligible one under its own text, once per run (`Room.journalEchoId`, picked in `Game.move`); an ending shows up to `journal.maxEndingEchoes`, one-sided lines first and at most one mirrored line, on a Last page the game-over screen opens with `[Enter]`. The loader rejects a line with echoes on some but not all of its readings, and a page where every line is one-sided. Every echo seen is kept and shown under its reading in the viewer as a `Since:` line. `[j]` opens a read-only viewer once the slot holds a written line; a line goes onto its page only once a reading is written there (or it is split), with the fragments that name it — `src/data/journal.ts`, `src/engine/journal.ts`, `src/ui/screens/journal.ts`
 - **33 regular monster types** (`COMBAT_ROOM_ARCHETYPES`) + **10 guard-room archetypes** (`GUARD_ROOM_ARCHETYPES`, one of which can also spawn as a regular monster) guarding the boss room of every floor, with 1 of the 10 picked at random each time, plus 1 scripted final boss (`FINAL_BOSS_ARCHETYPE`) excluded from that random pool — `src/data/monsters.ts`
 - **2-phase combat** (command all 4 characters → execute in speed order, monsters decide on the spot), weighted-random targeting mixed per `aiPattern` from aggro, low HP, fear and damage taken (`src/engine/monsterAI.ts`, `02-monster.md`), retarget/cancel rule when a target dies before its turn — `src/engine/combatTurns.ts`
@@ -278,11 +309,11 @@ policy and bench, so a change to either shows in the comparison as well as a bal
 - **Faith, religions and temples** — `GameState.faith` (0-100, party-wide) starts full, decays on the first entry into each room (the entry room of floor 1 excepted) and lowers every fear gain the higher it stands. It is drawn as a torch between the party and the enemy in every room and shown, rounded down, in the header beside Coins and Satiety. Every class carries a fixed `religionId` (`data/religions.json`: four religions, each with a boon shape). Most floors open on a temple, the floor's entry room, where the party gives blood to raise Faith or pays Faith for a boon that lasts the floor. Pray and Talk at a rest room also raise it, and reflection answers can move it — `src/engine/survival.ts`, `src/engine/temple.ts`, `src/engine/party.ts` (the boon's stats), `src/data/religions.ts`, `src/ui/screens/temple.ts`, details in [`gameplay-decisions/13-faith-and-religion.md`](./gameplay-decisions/13-faith-and-religion.md)
 - **Fear + Satiety survival stats**, HP=0 → true permadeath, fear affects combat back through 4 tiers — `src/engine/survival.ts`, `src/engine/actors.ts`. Satiety is party-wide, draining once per room resolved (amount depends on room type); low satiety escalates through **Exhausted** (stats reduced) and **Dying** (a recurring HP tick on top of Exhausted). The rest room offers Eat and drink, Talk (which also raises Faith for each religion with two or more living members) and Pray; one of the three can be taken per room, then Leave clears it (Trade is also offered when the Merchant's Runner is there and stays open after resting — `src/ui/screens/room.ts`), and **Camp** — a post-victory option paid for with an Exploration Kit item — restores satiety outside the rest room. Details in [`gameplay-decisions/03-survival-stats.md`](./gameplay-decisions/03-survival-stats.md)
 - **Level 1-100 system**: `attack`/`defense`/`maxHp`/`maxMp` grow through tapered tiers via `growthBonus()`, shared between characters (by `level`) and monsters (by `floorDepth`). Characters additionally apply their own class-specific `growthWeights` so the 12 classes don't converge to look the same at high levels. Character level (shared across the party, capped at 100, gained through EXP from killing monsters) is completely separate from dungeon floor level (`Floor.depth`, uncapped) — details in [`gameplay-decisions/06-level-system.md`](./gameplay-decisions/06-level-system.md)
-- **Consumable items + permanent, one-shot-decision Artifacts** — items dropped by monsters, usable only in combat (view-only outside it; `combatUsable: false` keeps one out of combat too, e.g. the Camp kit); artifacts are equipped on one specific character (max 3 per character) the instant they're picked up — the player decides equip-or-discard right then, with no free reassignment afterward (3 narrow exceptions) — effects only counting for whoever has it equipped — `src/data/items.ts`, `src/data/artifacts.ts`, `src/engine/artifacts.ts`, `src/engine/party.ts`, details in [`gameplay-decisions/07-items-artifacts.md`](./gameplay-decisions/07-items-artifacts.md)
+- **Consumable items + permanent, one-shot-decision Artifacts** — items dropped by monsters, usable only in combat (view-only outside it; `combatUsable: false` keeps one out of combat too, e.g. the Camp kit); artifacts are equipped on one specific character (max 3 per character) the instant they're picked up — the player decides equip-or-discard right then, and a worn one leaves the party only by 3 narrow exceptions, though the rest stop moves it between heroes — effects only counting for whoever has it equipped — `src/data/items.ts`, `src/data/artifacts.ts`, `src/engine/artifacts.ts`, `src/engine/party.ts`, details in [`gameplay-decisions/07-items-artifacts.md`](./gameplay-decisions/07-items-artifacts.md)
 - **Cursed Coins** — a party-wide currency dropped by every monster kill (amount by monster power tier), spent in the Merchant (coin prices + a paid Refresh), the Wandering Gambling Den (a 4-round escalating coin gamble), the Wandering Hermit's Exchange Fortune service, and the Merchant's Runner's shop (selling items back to him is a small coin source) — `src/data/currency.ts`, `src/engine/events/`, details in [`gameplay-decisions/09-currency.md`](./gameplay-decisions/09-currency.md)
 - **Merchant's Runner** — a 50% chance on entering a Rest room: a notice screen, then a fourth **Trade** option that sits beside the rest action: trading leaves the rest open, and resting leaves Trade open until the party leaves. He runs a coin shop of consumables (5 rotating offers, singly or as lots of 3, refreshable, with tier odds that climb with floor depth), buys consumables and trophies back at a fifth of the single price, and takes a number of one effect-less monster trophy kind for a buff that waits for the floor's elite/boss fight — `src/engine/events/runner.ts`, `src/engine/events/barter.ts`, `src/data/shopStock.ts`, `src/ui/screens/runner.ts`, details in [`gameplay-decisions/03-survival-stats.md`](./gameplay-decisions/03-survival-stats.md) (flow, shop odds, barter), [`09-currency.md`](./gameplay-decisions/09-currency.md) and [`07-items-artifacts.md`](./gameplay-decisions/07-items-artifacts.md) (tiers, trophies)
 - **Event room** — a random event room rolling 1 of several event types when entered, split into 2 rarity tiers. Every event room ends on an exit scene (`eventExit`): a reflection whose answers carry visible effects, with `[Enter] Leave without a word`, or plain `[Enter] Leave` when the event has no reflection — `src/data/events.ts`, `src/engine/reflection.ts`, `src/ui/effectLine.ts`, details in [`gameplay-decisions/08-events.md`](./gameplay-decisions/08-events.md)
-- **The Gatekeeper** — every new run opens at the cave mouth with the one `kind: "scripted"` event, before floor 1's entry room (whose ambush waits for `Game.enterDungeon`). Paying `gatekeeper.tollCoins` (50) coins blesses the next `gatekeeper.blessingRooms` (5) rooms the party enters, rest rooms not counted: a fight in one opens with the `gatekeeper.blessingStatusId` status on every living member, and the guard room ends the blessing. Refusing costs nothing. The party then takes the map and moves in — `src/engine/events/gatekeeper.ts`, `src/ui/screens/gatekeeper.ts`, details in [`gameplay-decisions/08-events.md`](./gameplay-decisions/08-events.md) §8.7
+- **The Gatekeeper** — every new run opens at the cave mouth with the one `kind: "scripted"` event, before floor 1's entry room (whose ambush waits for `Game.enterDungeon`, then for the Memory intro until the slot has read it and for any full-Memory choice). Paying `gatekeeper.tollCoins` (50) coins blesses the next `gatekeeper.blessingRooms` (5) rooms the party enters, rest rooms not counted: a fight in one opens with the `gatekeeper.blessingStatusId` status on every living member, and the guard room ends the blessing. Refusing costs nothing. The party then takes the map and moves in — `src/engine/events/gatekeeper.ts`, `src/ui/screens/gatekeeper.ts`, details in [`gameplay-decisions/08-events.md`](./gameplay-decisions/08-events.md) §8.7
 - **Camp Reflection + lore exposure** — each resolved event that counts as lore (not `noLoreExposure`, not the scripted one; `LORE_EXPOSURE_EVENT_IDS`) raises `GameState.loreExposureCount`. Entering an uncleared rest room once the count reaches a tier above the highest one answered (`survival.campReflectionTier1Threshold` up to `survival.campReflectionTier4Threshold`) opens a reflection (`campReflection`) whose answers carry visible effects, a fourth one showing for a religion in the party; the choices are kept in `campReflectionChoices` — `src/data/loreExposure.ts`, `src/engine/dungeon.ts`, `src/ui/screens/campReflection.ts`
 - **Floor-milestone omens** — winning the guard room on a floor that is a multiple of the `interval` in `data/floor-milestones.json` shows one omen line (`floorMilestone`), never repeated in a run and due by its `maxFloor`; an omen can also grant a journal fragment — `src/data/floorMilestones.ts` (`pickFloorMilestoneOmen`), `Game.clearFinishedCombat`, `src/ui/screens/floorMilestone.ts`
 - **Endings** — clearing floor `endings.checkpointFloorDepth` (100) opens the ending checkpoint (`endingCheckpoint`). `endingCheckpointMode` picks its options: Leave alone when the run's event history triggers it (ambushed, or escaped with an `escapesLeaveAmbush` artifact equipped), Stay or Let go otherwise, plus Continue once Camp Reflection has reached tier 4. Stay retires a living character into the slot profile. Continue carries on to floor `endings.founderFloorDepth` (120), where the founder dialogue leads into the final boss fight — `src/data/endings.ts`, `Game.pickEndingChoice`, `src/ui/screens/ending.ts`, `src/ui/screens/founderDialogue.ts`
@@ -307,7 +338,7 @@ of the code doesn't need to know the data comes from JSON.
 | File | Contents | Loader |
 |---|---|---|
 | `data/classes.json` | 15 classes (Knight/Mage/Rogue/Acolyte/Viking/Plague Doctor/Archer/Ninja/Summoner/Jester/Paladin/Warlock/Bard/Clockmaker/Druid): stats + the 7 skill slots per class (a class with forms has one skill per slot per form) + the passive, and `recommendedAbilityIds` (the abilities party select marks with `*`) | `src/data/classes.ts` |
-| `data/monsters.json` | 43 monster archetypes (32 trash + 1 triple-role + 9 guard-only + 1 final boss): base stats + AI pattern + `roles` | `src/data/monsters.ts` |
+| `data/monsters.json` | 43 monster archetypes (32 trash + 1 triple-role + 9 guard-only + 1 final boss): base stats + AI pattern + `roles` + each guard's `strength` as one of an elite pair | `src/data/monsters.ts` |
 | `data/monster-skills.json` | Elite/Boss skill kits (strike/cleave/execute/debuff × 10 guard-room archetypes) + regular-monster skills (per-archetype, e.g. Acid Spit, Web Spit, Blood Drain) | `src/data/monsters.ts` |
 | `data/status-effects.json` | Buffs/debuffs (`guard`, `taunt`, `rallied`, `poison-coated`, `poisoned`, `burning`, `stunned`, `weakened`, ...) | `src/data/statusEffects.ts` |
 | `data/forms.json` | Forms a class shifts between (the Druid's own shape, Bear, Lynx and Feral; the Clockmaker on foot and in Brass Shell). Every form declares every field | `src/data/forms.ts` |
@@ -326,7 +357,7 @@ of the code doesn't need to know the data comes from JSON.
 | `data/balance-config.json` | Shared balancing constants (drop rates, weights, thresholds, Cursed Coin amounts, Faith, temples, the rest room, reflection effect sizes...) | `src/data/balanceConfig.ts` |
 | `data/sprites.json` | Pixel art (character grid and palette) for each class, player summon (`summons`), form (`forms`), and monster role (normal→`monsters`, elite→`elites`, boss→`bosses`; guard-only ships elite+boss only, final boss ships boss only) | `src/ui/sprites.ts` |
 | `data/strings.json` | All text displayed in the UI. `{{name}}` inserts a value; `{{name\|one\|many}}` writes `one` when that value is 1 and `many` otherwise, so a count reads "1 turn" / "2 turns" | `src/data/strings.ts` |
-| `data/abilities.json` | Player-purchasable abilities (ability-buyback screen) | `src/data/abilities.ts` |
+| `data/abilities.json` | Abilities: the base effects, plus one `levels` entry per level (1-5) naming the numbers that level changes and, at +3 and +5, any effect it `adds`; level n is entries 1 to n applied over the base (`getAbilityAtLevel`) | `src/data/abilities.ts` |
 | `data/growth-weights.json` | Per-class `growthWeights` multipliers layered on top of the shared level-growth curve, plus the share of the total that `speed` and `accuracy` take without growing; the same for monsters, by type | `src/data/growthWeights.ts` |
 | `data/monster-races.json` | Race/subRace resist/weak profiles referenced by monster archetypes | `src/data/monsterRaces.ts` |
 | `data/monster-traits.json` | Trait-level resist/weak modifiers composed into a monster's resolved race profile | `src/data/monsterRaces.ts` |
@@ -353,13 +384,14 @@ of the code doesn't need to know the data comes from JSON.
 - `resistReductionPercent` and `damageTakenByTypePercent` (Poison Vulnerable): the first lowers the bearer's resistance to the named damage types, the second raises damage of those types. Both are read by `raceMultiplierFor` (`src/engine/damageMath.ts`), so direct hits and ticks share them; the limits are `combat.resistance` in `data/balance-config.json`.
 - `healingReceivedReductionPercent` (Systemic Collapse): the share of every heal, heal-over-time tick, lifesteal and heal-on-hit the bearer loses (`healingReceivedMultiplier`, `src/engine/damageMath.ts`). Revival, a boss's new HP bar and the Clockmaker's Emergency Repair ignore it.
 - Debuffs from Experimental Formula and vial reactions count as inflicted by the cast, so artifacts that watch applied debuffs see them.
-- `woundOnHit` (Viking's `deep-wound`): each direct hit the bearer survives deals `amount` + a percent of its max HP more, of `damageType`, on its own log line (`openWounds`, `src/engine/statuses.ts`). The percent climbs from `minMaxHpPercent` at full HP to `maxMaxHpPercent` at `fullAtHpPercent` HP or below. Crits and `damageTakenPercent` do not touch it; a monster's defense blunts it at its tier's share (`combat.statusDamageDefensePercentByTier`, `statusDamageAfterDefense`) as it does a DoT tick, less the triggering hit's own `ignoreDefensePercent` (the Viking's `storm-empowered` bonus included), resistance and weakness for `damageType` apply, it never drops below 1 unless effective resistance is 100, an intact shell blocks it like a tick, and a target at 100 resistance to `damageType` never takes the status. A killing hit, a status tick, an `autoDamage` or a reflect opens nothing.
+- `woundOnHit` (Viking's `deep-wound`): each direct hit the bearer survives deals `amount` + a percent of its max HP more, of `damageType`, on its own log line (`openWounds`, `src/engine/statuses.ts`). The percent climbs from `minMaxHpPercent` at full HP to `maxMaxHpPercent` at `fullAtHpPercent` HP or below. An ability's `output` on the action that opened the wound raises it as it raises a DoT tick. Crits and `damageTakenPercent` do not touch it; a monster's defense blunts it at its tier's share (`combat.statusDamageDefensePercentByTier`, `statusDamageAfterDefense`) as it does a DoT tick, less the triggering hit's own `ignoreDefensePercent` (the Viking's `storm-empowered` bonus included), resistance and weakness for `damageType` apply, it never drops below 1 unless effective resistance is 100, an intact shell blocks it like a tick, and a target at 100 resistance to `damageType` never takes the status. A killing hit, a status tick, an `autoDamage` or a reflect opens nothing.
 - `buffsAttackerOnHit` (Breach's `breached`): each party member's skill cast that lands a damaging hit on the bearer rolls `chance` once, however many damage effects it carries, to give that attacker the named status. Items, summons and artifacts/abilities never roll it, and the one who applied it never gains it (`applyAttackerBuffsOnHit`, `src/engine/combatHits.ts`).
 - `counterAttack.target` (Engage's `engaged`): `"attacker"` makes the counter strike only the monster that landed the blow; absent or `"allEnemies"` strikes every targetable enemy.
 - `removeOnDirectHit`: a direct hit removes the status at once, even one a shield absorbed whole (the `damage` case of `resolveSkillEffect`, `src/engine/resolver.ts`). A status tick, an `autoDamage` with no `offenseMultiplierPercent` (it takes HP without going through `resolveSkillEffect`) or a hit that deals nothing does not remove it; an `autoDamage` with `offenseMultiplierPercent` resolves as a normal hit and does.
 - `outlastsChannelBreak`: breaking a channel (`breakChannel`, `src/engine/combatTurns.ts`) skips this status when it takes the channeled skill's other statuses off the party; it ends by its own duration. A status without the flag, the channel's own and an `endsWithChannel` one still come off.
 - `selfHarmOnAct` (`{ chance, amount, maxHpPercent }`): each time the bearer, a party character or a monster, takes an action (for a character: an attack, a buff or the basic attack; an item and a channel pulse do not count) it rolls the highest `chance` among its statuses, only when it carries one. On success the action is lost like one lost to fear (`runCharacterTurn`, `src/engine/combatTurns.ts`): no MP, cooldown or use is spent, no effect lands and no party resource is gained. The bearer takes `amount` plus `maxHpPercent` of its max HP as an over-time-style hit on itself, with no defense and no crit, and can die of it. A monster rolls at the start of its own turn after the stun check (`takeMonsterTurn`, `src/engine/monsterAI.ts`): it neither acts nor releases a telegraph, though a boss's meter still fills as on any lost turn. Without stat effects the status counts as `special`: it ticks after the bearer's own turn, never on the turn that applied it, so one applied after the bearer has acted lasts into its next action.
 - `ActiveStatusEffect.potencyPercent`: the percent a status was scaled by when it was applied (absent means unscaled). The stat deltas it applied and a heal-over-time's amount follow it; `ResolveContext.potencyPercent` carries the scale into `applyStatusEffectToActor`.
+- `ActiveStatusEffect.healingGivenPercent`: the caster's healing bonus, frozen when a status is put on another; the status's heals are raised by it (absent means none).
 - `detonation` (`{ amount, offenseMultiplierPercent, splashPercent, damageType?, isMagic?, statusEffectId?, statusChance?, statusDurationTurns? }`): a bomb. When the status runs out (`resolver.ts`), its bearer falls (the death sweep in `combatCast.ts`) or it is set off, `detonateStatus` takes it and every other `detonation` status of the same caster on that bearer off first (one volley), then hits every living, targetable actor on the bearer's side with each, in the order they were placed. The bearer takes `amount` plus `offenseMultiplierPercent` of the offense frozen when the bomb was placed, scaled by the placed `potencyPercent`; every other actor takes `splashPercent` of that, the flat amount and the offense alike. Each bomb after the first deals `volleyFalloffPercent` less than the one before. It may apply `statusEffectId` at `statusChance` to each target. Because the statuses are gone before the blast, a blast that fells another bearer cannot set the same status off twice, and bearers that fall together each blow once. With `separateInstances` on the status, every cast adds an entry of its own instead of refreshing the one already there, whatever its rank, so a bearer can carry several bombs with their own turns, ranks, offense and potency. A bomb is `uncleansable`: a cleanse (a `removeStatusEffect` that names no status) skips it, so it can only run out, fall with its bearer or be set off. One still out when the fight ends is removed without blowing; a summoned monster that is dismissed counts as fallen, so its bomb blows. A blast is never reflected back onto its source (riposte and the like answer direct hits only), and the same goes for a summon's death burst.
 - `stepTrigger` (`{ chance, primary, splashPercent, damageType?, isMagic? }`, `chance` in 0..1, `primary` a hit `{ amount, offenseMultiplierPercent }`): a mine. It is laid on the battlefield, not on an actor: the `placeFieldStatus` skill effect (`statusEffectId`, `durationTurns`; the loader rejects a status without a `stepTrigger`) pushes one `ActiveStatusEffect` per cast onto `CombatState.field` (optional, saved with the combat), with the caster as `sourceId` and the offense and potency frozen. `tickField` counts every entry down once at the end of each round, like a status on an actor, and drops it at zero without a blast. A `singleOnAnyAction` mine such as Ember Mine checks its chance once per enemy action, including non-damaging skills. Success consumes one mine and hits only the acting enemy. A failed roll leaves the mine in place. Underfoot Mines follow a separate rule. After a monster's damaging action (a skill or the basic attack, also against a summon; `rollMineStep`, called from `monsterAI.ts`) each Underfoot Mine rolls `chance`, in the order they were placed, so more mines make a hit likelier; a monster that loses its turn to stun or Frenzied, or acts without damage, never rolls, and with no mine out nothing is drawn from the rng. On the first hit `detonateMine` takes every mine of that caster off the field; the monster that acted takes them as one volley, each after the first `volleyFalloffPercent` weaker than the one before, and every other monster takes `splashPercent` of each. If the primary target dies between blasts, a random surviving targetable monster takes the next primary hit, without resetting falloff. A mine's blast is not reflected onto its caster either. Every combat snapshot carries the field as an entry with the id `FIELD_SNAPSHOT_ID`, so the reveal draws the mines as they stood at each step (`src/ui/fieldRow.ts` builds the row above the monsters' labels).
 - `ActiveStatusEffect.sourceOffense`: the caster's attack, or magic power when the effect `isMagic`, frozen when a `detonation` or `stepTrigger` status is placed (absent on any other status), so raising the caster's stats afterwards does not change the blast.
@@ -1008,20 +1040,21 @@ is a key hint and belongs in the footer.
 4. paging      [←/→] Page
 5. back        [Esc] Back
    │
-6. globals     [b] Party   [m] Memory   [j] Journal   [p] Map   [v] Monsters   [l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit   ([m] only once the slot has unlocked Memory, [j] once its journal holds a written line, [v] only with a fight or a bestiary entry to show)
+6. globals     [b] Party   [m] Memory   [j] Journal   [p] Map   [v] Monsters   [l] Log   [q] Save   [s] Quicksave   [Ctrl+C] Quit   ([j] once its journal holds a written line, [v] only with a fight or a bestiary entry to show)
 ```
 
 **R5 — Global hints are derived, never hand-written per screen.** `[q]`, `[s]`,
 `[b]`, `[m]`, `[j]`, `[l]` and `[Ctrl+C]` are handled centrally in `App.handleKey` (`src/ui/app.ts`),
-including where they are suppressed — `[q]` is off on `gameover`/`journalLastPage`/`abilityBuyback`/
-`saveMenu`/`gatekeeper`, `[s]` is off on `gameover`/`journalLastPage`/`abilityBuyback`/`gatekeeper`,
-`[b]` only opens party info from a fixed list of screen kinds, `[m]` exists only once the
-slot has unlocked Memory and read its intro and is off on `fullLog`/`gameover`/`abilityBuyback`/
-`gatekeeper`/`memoryIntro`/`memory` (`canOpenMemory`, `src/ui/keyHints.ts`), `[j]` exists once the slot's journal
-holds a written line and is off on those same screens and on its own (`canOpenJournal`); it opens mid-combat too. `[p]` (`canOpenMap`)
+including where they are suppressed — `[q]` is off on `gameover`/`journalLastPage`/
+`saveMenu`/`gatekeeper`, `[s]` is off on `gameover`/`journalLastPage`/`gatekeeper`,
+`[b]` only opens party info from a fixed list of screen kinds, `[m]` is off only on
+`skillDetail` (where its footer would not fit) and on
+`fullLog`/`gameover`/`gatekeeper`/`memoryIntro`/`memory`/`abilityStore`/`abilityDetail`/`abilityHero` (`canOpenMemory`, `src/ui/keyHints.ts`), `[j]` exists once the slot's journal
+holds a written line and is off on the `fullLog` to `abilityHero` screens just listed and on its own (`canOpenJournal`), but
+works on `skillDetail`; it opens mid-combat too. `[p]` (`canOpenMap`)
 and `[v]` (`canOpenMonsters`) each come from a fixed list of screen kinds in `src/ui/keyHints.ts`, and `[v]` also needs a fight or a
 bestiary entry to show. Both lists leave out every screen whose fullest footer would then overflow the 150-column minimum:
-`roomReward` for both, `room` and `pickItemInCombat` for `[v]`; `test/keyHints.test.ts` measures each screen that offers them. The footer's global group must be
+`roomReward` for both, and `room` and `pickItemInCombat` for `[v]`; `test/keyHints.test.ts` measures each screen that offers them. The footer's global group must be
 computed from those same conditions rather than typed into individual strings,
 otherwise the two drift apart and the hint outlives the binding. On the log screen itself
 only `[Ctrl+C]` remains in the global group: `App.handleKey` swallows every other key there,
@@ -1098,7 +1131,7 @@ screen contributes.
 | `artifactDecision` | `[1-2] Choose` — `[1]` alone when the artifact is forced-equip |
 | `artifactDecisionPickCharacter` | `[1-n] Character` — n = party size |
 | `artifactDecisionPickReplace` | `[1-n] Artifact` — n = the character's non-cursed artifacts |
-| `roomReward` | `[1-n] Details   [Enter] Continue` — n = entries on this page |
+| `roomReward` | `[1-n] Details   [Enter] Continue` — n = entries on this page; `[Enter] Continue` alone when only Stardust is listed |
 | `campPrompt` | `[1] Camp   [Enter] Skip` |
 | `eventArtifactShop` | `[1-9] Choose   [r] Refresh` (the `[r]` drops once the visit is out of refreshes; the offer detail shows `[1-2] Choose   [Esc] Back`) |
 | `eventHpGamblePickPayer` | `[1-n] Character` — n = party size |
@@ -1113,19 +1146,26 @@ screen contributes.
 | `floorMap` | `[Esc] Back` |
 | `monsterInfo` | `[1-n] Monster   [Esc] Back` — n = monsters in the fight, fallen ones included |
 | `bestiary` | `[1-n] Details   [Esc] Back` (+ `[←/→] Page`) — n = entries on this page; `[Esc] Back` alone on an entry |
-| `abilityBuyback` | `[1-2] Choose` — `[2] Let it go` alone when the run can't afford the reclaim |
 | `saveMenu` | `[1-3] Choose   [Esc] Cancel` |
 | `gameover` | `[n] New Run   [Esc] Main Menu` — `[Enter] Last page   [n] New Run   [Esc] Main Menu` when the ending showed journal echoes |
 | `journalLastPage` | `[Esc] Back` |
 | `journalPickup` | `[Enter] Read it` on the first screen, `[1-2] Choose` (their page) or `[1-3] Choose` (a line read differently), `[Enter] Continue` on a reading that can't be taken |
 | `memoryIntro` | `[Enter] Continue` |
 | `memory` | `[←/→] Page   [Esc] Back` (`[←/→]` only with more than one page) |
+| `memoryFull` | `[1-n] Choose` (+ `[←/→] Page`) — n = rows on this page |
+| `restStop` | `[1-2] Choose   [Enter] Go on` |
+| `exchangeArtifact` | `[1-n] Choose   [Enter] Back` (+ `[←/→] Page`) — n = Artifacts on this page; `[Enter] Back` alone when no one wears one |
+| `exchangeHero` | `[1-n] Choose   [Enter] Back` — n = living heroes other than the wearer |
+| `exchangeReturn` | `[1-n] Choose   [Enter] Back` — n = the taker's non-Cursed Artifacts, plus Nothing with an empty slot |
+| `abilityStore` | `[1-n] Choose   [Enter] Back` (+ `[←/→] Page`) — n = abilities on this page |
+| `abilityDetail` | `[1-3] Choose   [Enter] Back` |
+| `abilityHero` | `[1-n] Choose   [Enter] Back` — n = living heroes |
 | `journalDeduction` | `[1-2] Choose` on a find (look / move on); `[Enter] Continue` on a notice of fragments that open no scene; `[1-n] Write` on a scene — n = the readings offered plus leave-unwritten, or keep/strike on a line already written |
 | `journal` | `[←/→] Page   [Esc] Back` (`[←/→]` only with more than one page) |
 | main menu, waiting for a key | `[Any] Continue` |
 | main menu, choosing | `[1] Start   [2] Continue` (`[2]` only when a slot holds a run or an ended one) |
 | party select, browsing | `[Enter] Pick   [←/→] Browse   [Esc] Back` (`[Esc] Main Menu` on New Run, `[Esc] Undo` once a recruit is in the party) |
-| party select, choosing the recruit's ability | `[1-n] Choose   [0] Skip   [Esc] Back` (+ `[←/→] Page`); `[0] Skip   [Esc] Back` when the page is empty |
+| party select, choosing the recruit's ability | `[1-n] Choose   [0] Skip   [Esc] Back` (+ `[←/→] Page`); `[0] Skip   [Esc] Back` when the page is empty; `[1-n] Choose   [Esc] Back` (+ `[←/→] Page`) until the slot's starters are chosen |
 | slot select | `[1-n] Choose   [Esc] Back` — New Game lists all 5 slots, Continue only the ones holding a run or an ended one |
 | slot select, overwrite confirm | `[1] Overwrite   [Esc] Cancel` |
 
@@ -1234,13 +1274,13 @@ src/
     events.ts            # data/events.json loader — getEvent, rollEvent
     religions.ts         # data/religions.json loader — getReligion, religionOf(character); refuses a class naming an unknown religion
     reflectionCatalog.ts # the reflection catalog rules (catalogRuleErrors, stanceSpreadErrors) and effectAmount; the event and Camp Reflection loaders run them
-    floor.ts             # createFloor(rng, depth) — builds a Floor from a generated layout + spawns rooms/monsters
+    floor.ts             # createFloor(rng, depth) — builds a Floor from a generated layout + spawns rooms/monsters; rollGuardPair draws the elite pair
     floorPatterns.ts     # generateFloorLayout(rng, depth) — floor shape, room types and unknown rooms; validateFloorLayout checks every rule
     levelGrowth.ts        # growthBonus(stat, level)/growthBonusForDepth by tier + elite/boss coefficients + expTiers
     balanceConfig.ts      # shared balancing constants, read from data/balance-config.json
     currency.ts            # rollCoinDrop(monster, rng) — Cursed Coin amounts by monster power tier
     strings.ts            # UI text loader from data/strings.json
-    abilities.ts          # data/abilities.json loader — getAbility, rollAbility (elite/boss drops, skipping abilities the slot has already unlocked), effect text
+    abilities.ts          # data/abilities.json loader — getAbility, getAbilityAtLevel, abilityPool/rollAbility (elite/boss drops from the guard's pool, with deeper guards' Rares lent to lower floors, skipping abilities that can take no more copies), effect text
     backdrops.ts          # data/backdrops.json loader — parseBackdrops validates bases/props/scenes against the room names and events; sceneForRoomName, sceneById
     roomNames.ts          # data/room-names.json loader — roomNamePool, backdropIdForRoomName
     summons.ts            # data/summons.json loader — getSummonArchetype, getSummonSkill, getSummonCast, assertSummonDataConsistent
@@ -1257,14 +1297,14 @@ src/
     reflection.ts         # reflection answers: conditions, shown answers, rolling an outcome, applying effects (the catalog rules are re-exported from data/reflectionCatalog.ts)
     journal.ts            # journal rules: conditions, fragment grants (no rng), the deduction queue, auto-strike, tear-out on a wipe
     migration.ts           # upgrades a GameState loaded from an older save to the current shape (see save.ts). A save loads if its version is an x.y.z version from `OLDEST_LOADABLE_SAVE_VERSION` (`save.ts`) up to the current app version. `VERSION_MIGRATIONS` holds one step per release that changed what a saved value means, oldest first; a save runs every step newer than its own version, in order, before the shape backfills (1.1.1 and 1.2.0 each rescale `partyExp` to that release's EXP curve, keeping the level and the share of the way to the next one, so a release that changes `expTiers[]` freezes its curve in `migration.ts` and adds a step, and `test/save.test.ts` fails until it does; 1.2.0 also remaps the class id `vanguard` to `knight`, renaming a character still carrying the old class name and the retired-character class; 1.2.1 renames two rooms on the saved floor, whose backdrop is found by name). A release that changes a saved value's meaning adds its step there; a release that changes nothing needs no step. Renamed ids are not remapped by default: whatever a loaded save still holds under an id that has left the catalog (inventory counts, statuses on units and in log snapshots, summons of an unknown archetype, queued actions, cooldown/use counters) is dropped, not carried over, so a release that renames an id an allowed version can hold remaps it in its step
-    events/               # 1 file per event room (merchant, bloodAltar, cursedShrine, twinAltars, sacrifice, gamblingDen, hermit, collapsedFloor, guardianFight, openChest) + shared.ts (helpers shared across event rooms)
+    events/               # 1 file per event room (merchant, bloodAltar, cursedShrine, twinAltars, sacrifice, gamblingDen, hermit, collapsedFloor, guardianFight, guardPair, openChest) + shared.ts (helpers shared across event rooms)
     events/gatekeeper.ts  # the opening Gatekeeper (not an event room): the toll answer and the blessing's room count
     events/runner.ts      # the Rest-room Merchant's Runner (not an event room): rollRestRunner, shop purchase/refresh, buyback
     events/barter.ts      # his trophy-for-buff barter: runnerBarter, and applyPendingBarterBuffs when the floor's elite/boss fight begins
-    game.ts               # the Game class: every action the UI can take, floor changes, endings and the journal's writes to the profile
+    game.ts               # the Game class: every action the UI can take, floor changes, endings and the writes of the journal and ability Memory to the profile
     newRun.ts             # createRun: the party, floor 1 and the starting GameState
     victoryRewards.ts     # grantVictoryRewards: satiety, EXP, drops, coins and the event outcome after a won fight
-    abilityLoss.ts        # Abilities lost on a wipe and the Stardust buyback
+    memory.ts             # the rules of ability Memory: held copies and capacity, merging, the price of a change, letting go, paying a guard or an elite pair's chest once, settling a drop that found no room; pure, changes only the memory it is given
     resolver.ts           # resolveSkillEffect, reflect and revive on a hit, the end-of-round ticks; re-exports the public functions of the 4 modules below
     actors.ts             # what a character, monster or summon is, fear tiers and their penalties, ResolveContext
     damageMath.ts         # hit, crit, mitigation, race and status multipliers
@@ -1276,6 +1316,19 @@ src/
     combatQueue.ts        # the command phase: which skills, items and orders are usable, and queueing them
     combatTurns.ts        # a character's or summon's turn, channels
     combatCast.ts         # applySkillEffects step by step, stacks, what follows a death
+    abilityFight.ts       # what a hero's ability does in a fight: cast power, MP prices, lifesteal, held and shared statuses, the afterimage, the quarters of HP enemies lose, and the fight's memory of earlier actions, dodges and pack hits
+    abilityFollowUp.ts    # what a hero's ability adds to an action of theirs once it is over
+    abilityCounters.ts    # a hero's ability counters: filling, limits, spending, what is shown
+    abilityStrikes.ts     # hits and blasts an ability deals by itself, and an action done again
+    abilityAnswers.ts     # what a hero's ability does once an enemy's action is over
+    abilityShell.ts       # a hero's stone shell: forming, breaking into shards, growing back
+    abilityEffects.ts     # the effects a hero's ability and Artifacts declare, and the stat boosts among them
+    abilitySaves.ts       # holding a falling hero at 1 HP for a counter
+    abilityWeb.ts         # Threads on enemies and the web that closes on them
+    abilityDrill.ts       # the drill's positions, its Guard and Mend
+    abilityOrders.ts      # the order one hero's action leaves for the next
+    abilitySeals.ts       # the shields set as a round begins, their ward and their breaking
+    abilityPull.ts        # the enemy pulled in as a round starts, and statuses drawn from allies
     combatHits.ts         # one hit: damage, dice, resist rolls, counters
     combatSummons.ts      # summons from cast to departure, for the party and for monsters
     combatDevices.ts      # bombs on a bearer and mines on the field
@@ -1313,11 +1366,12 @@ src/
   ui/confirmPrompt.ts   # highlights the choice waiting for a second press
   ui/uiSync.ts          # nextUiState: the screen the game's state calls for, most urgent pending scene first
   ui/combatReveal.ts    # CombatReveal: replays a fight's new log lines beat by beat, with the HP, statuses and party stats each beat shows
-  ui/screens/           # 1 module per screen (room, combat, artifacts, artifactDecision, camp, events, rewards, inventory, save, log, gameover, abilityBuyback, campReflection, temple, choiceNarration, runner, characterInfo, context, ending, floorMilestone, founderDialogue, memory, floorMapView, monsterInfo, gatekeeper, journal) — handleKey/renderMain/renderFooter; registry.ts maps each UiState kind to its screen
+  ui/screens/           # 1 module per screen (room, combat, artifacts, artifactDecision, camp, events, rewards, inventory, save, log, gameover, campReflection, temple, choiceNarration, runner, characterInfo, context, ending, floorMilestone, founderDialogue, memory, memoryFull, restStop (the stop and the Artifact exchange), abilityStore (merge, let go and change abilities), floorMapView, monsterInfo, gatekeeper, journal) — handleKey/renderMain/renderFooter; registry.ts maps each UiState kind to its screen
   main.ts              # actual entry point (createCliRenderer → mainMenu → partySelect/saveSelect → App)
 tools/
   game-editor/          # dev tool: sprites, backdrops, stat/balance rebalancing, damage/skill preview, and CRUD for monsters/artifacts/items/status effects/monster skills (bun run game-editor)
   wiki/                 # Generates the player wiki, reference links and sprites for VitePress from game data.
+                        # abilities.ts: the wiki entry of each ability, with the numbers of every level, its guards, classes and statuses
   docs-sync/            # dev tool (bun run docs:sync): keeps the docs in step with data/*.json — pairs (checked against data/balance-config.json), generated blocks, the reference check and the --coverage check
   dev-save-dump/        # dev tool (bun run dump-save, dev mode only): server.ts + index.html write a devDump save at any level/floor/room (the Room list takes `temple`, which rolls the floor with the temple chance raised to certain)/Faith/event; applyDump.ts (also used by random-play to start runs mid-dungeon)
   curve/                # dev tool (bun run curve): bench.ts (guard cases, real engine fights, statistics, comparison with another run, the check's rules), run.ts (CLI, --check), comment.ts (the pull request comment)
@@ -1354,6 +1408,9 @@ test/
   temple.test.ts       # the temple room: placement, actions, the boon's stats and recovery
   reflection.test.ts   # reflection effects, conditions, rolls, shown answers and the catalog rules over every event
   campReflection.test.ts # Camp Reflection tiers, answers and effects
+  abilityStrikes.test.ts # hits and blasts an ability deals by itself, and actions done again
+  abilityAnswers.test.ts # what abilities do once an enemy's action is over
+  abilityShell.test.ts # the stone shell: forming, breaking, shards, growing back
   docsSyncTool.test.ts # the docs-sync tool itself (pairs, blocks, references, the shop-odds and religions generators) on made-up data
 ```
 

@@ -1,7 +1,7 @@
 // Real guard fights run straight on the engine: the party starts at full HP with its starting items and
 // plays each round through a team's policy, so heals, items, fear and telegraphs all count. Seeds are fixed,
 // so two runs on the same data give the same numbers and a run after a data change differs only by that change.
-import { drawLoadout, progression, type Progression } from "./loadouts";
+import { drawLoadout, progression, type CurveParty, type Progression } from "./loadouts";
 import { Game } from "../../src/engine/game";
 import { enterRoom } from "../../src/engine/dungeon";
 import { createArtifactInstance } from "../../src/engine/artifactInstances";
@@ -24,6 +24,8 @@ export interface GuardCase {
   id: Id;
   tier: GuardTier;
   depth: number;
+  /** A second guard of the same tier in the same room. */
+  withId?: Id;
 }
 
 /** A fight still going after this many rounds counts as lost and is reported apart. */
@@ -48,6 +50,17 @@ export function guardCases(): GuardCase[] {
   }
   add(FINAL_BOSS_ARCHETYPE.id, "boss", FOUNDER_FLOOR_DEPTH);
   return [...cases.values()].sort((a, b) => a.depth - b.depth || a.id.localeCompare(b.id) || a.tier.localeCompare(b.tier));
+}
+
+export const PAIR_DEPTHS = [5, 12, 20];
+
+/** Every two guards as elites on each pair floor, whatever their `minFloor`. */
+export function pairCases(): GuardCase[] {
+  return PAIR_DEPTHS.flatMap((depth) =>
+    GUARD_ROOM_ARCHETYPES.flatMap(({ id }, i) =>
+      GUARD_ROOM_ARCHETYPES.slice(i + 1).map((other): GuardCase => ({ id, withId: other.id, tier: "elite", depth }))
+    )
+  );
 }
 
 export function levelFor(depth: number, pick: LevelPick): number {
@@ -75,12 +88,14 @@ const itemCount = (inventory: Record<Id, number>) => Object.values(inventory).re
 export interface ArtifactFightSetup {
   loadout: readonly { member: number; artifactId: Id; grade: 0 | 1 }[];
   abilities?: (Id | null)[];
+  /** By party seat, like `abilities`; 0 where omitted. */
+  abilityLevels?: number[];
   startingHpShare: number;
   startingMpShare: number;
 }
 
-export function teamEquipment(team: Team, depth: number) {
-  const plan = progression(team, depth);
+export function teamEquipment(team: Team, depth: number, party?: CurveParty) {
+  const plan = progression(team, depth, party);
   return {
     ...plan,
     members: plan.members.map(member => ({
@@ -95,13 +110,18 @@ function progressionSetup(team: Team, depth: number, seed: number, plan: Progres
   return {
     loadout: drawLoadout(plan, team.name, depth, seed),
     abilities: plan.members.map(m => m.ability),
+    abilityLevels: plan.members.map(m => m.abilityLevel),
     startingHpShare: 1,
     startingMpShare: 1,
   };
 }
 
 export function guardFight(guard: GuardCase, team: Team, seed: number, level: number, faith = BALANCE.faith.typicalLevel, setup: ArtifactFightSetup = progressionSetup(team, guard.depth, seed), trace?: BenchOptions["trace"]): FightResult {
-  const game = new Game(seed, team.members.map((m) => m.classId), undefined, setup.abilities ?? team.members.map(() => null), false);
+  const abilities = setup.abilities ?? team.members.map(() => null);
+  const game = new Game(seed, team.members.map((m) => m.classId), undefined, abilities, false);
+  // Memory must hold them too: a drop during the fight would otherwise store a carried ability at level 0.
+  for (const [i, id] of abilities.entries()) if (id) game.memory.held[id] = { level: setup.abilityLevels?.[i] ?? 0, spares: 0 };
+  game.syncCarriedAbilities();
   applyDump(game, { level, floorDepth: guard.depth, roomArg: "entry", faith });
   game.state.combat = null;
   for (const { member, artifactId, grade } of setup.loadout) {
@@ -115,9 +135,12 @@ export function guardFight(guard: GuardCase, team: Team, seed: number, level: nu
     member.mp = Math.round(member.maxMp * setup.startingMpShare);
   }
   const room = game.state.floor.rooms.find((r) => r.type === "boss")!;
-  const monster = spawnMonster(guard.id, guard.depth, { tier: guard.tier });
-  game.ctx.monsters.push(monster);
-  room.monsterIds = [monster.id];
+  const ids = guard.withId ? [guard.id, guard.withId] : [guard.id];
+  const monsters = ids.map((id) => spawnMonster(id, guard.depth, { tier: guard.tier }));
+  // Two elites' EXP often levels the party, and the full heal would hide the HP the pair took.
+  if (guard.withId) for (const monster of monsters) monster.expReward = 0;
+  game.ctx.monsters.push(...monsters);
+  room.monsterIds = monsters.map((m) => m.id);
   game.state.currentRoomId = room.id;
   game.state.roomPath = [game.state.floor.entryRoomId, room.id];
   enterRoom(game.state, room, game.ctx);
@@ -239,13 +262,15 @@ export interface BenchOptions {
   batchPerTeam?: number;
   /** The Faith every fight starts at; the configured typical level when omitted. */
   faith?: number;
+  /** A first-run party when omitted. */
+  party?: CurveParty;
 }
 
 export function benchRow(guard: GuardCase, options: BenchOptions): BenchRow {
   const batchPerTeam = options.batchPerTeam ?? BATCH_PER_TEAM;
   if (!Number.isSafeInteger(batchPerTeam) || batchPerTeam < 1) throw new Error("batchPerTeam must be a positive integer");
   const level = levelFor(guard.depth, options.level);
-  const equipment = new Map(options.teams.map(team => [team.name, teamEquipment(team, guard.depth)]));
+  const equipment = new Map(options.teams.map(team => [team.name, teamEquipment(team, guard.depth, options.party)]));
   const results = new Map<string, FightResult[]>(options.teams.map((t) => [t.name, []]));
   let fights = 0;
   let wins = 0;
@@ -310,7 +335,7 @@ export interface RowChange {
   notable: boolean;
 }
 
-export const rowKey = (row: GuardCase) => `${row.id} ${row.tier} ${row.depth}`;
+export const rowKey = (row: GuardCase) => `${row.withId ? `${row.id}+${row.withId}` : row.id} ${row.tier} ${row.depth}`;
 
 /** Each case of either run against the other; a case only one run holds is notable. */
 export function compareToBaseline(now: BenchRow[], before: BenchRow[]): RowChange[] {
@@ -377,6 +402,27 @@ export function findCurveIssues(rows: BenchRow[]): string[] {
   return found;
 }
 
+/** How much higher a veteran's win rate, or lower its HP loss, may be than a first run's on the same guard. */
+export const VETERAN_EDGE = 0.3;
+/** The veteran party is measured on guards up to this floor. */
+export const VETERAN_MAX_DEPTH = 20;
+
+/** Guards a veteran party finds too much easier than a first run does. A warning, never a failure. */
+export function findVeteranWarnings(firstRun: BenchRow[], veteran: BenchRow[]): string[] {
+  const found: string[] = [];
+  for (const row of veteran) {
+    const first = firstRun.find((r) => rowKey(r) === rowKey(row));
+    if (!first) continue;
+    if (row.winRate > first.winRate + VETERAN_EDGE) {
+      found.push(`${rowKey(row)} wins ${pct(row.winRate)} with a veteran party, more than ${pct(VETERAN_EDGE)} above a first run (${pct(first.winRate)})`);
+    }
+    if (row.hpLost < first.hpLost - VETERAN_EDGE) {
+      found.push(`${rowKey(row)} takes ${pct(row.hpLost)} of a veteran party's HP, more than ${pct(VETERAN_EDGE)} below a first run (${pct(first.hpLost)})`);
+    }
+  }
+  return found;
+}
+
 /** Report boss win rate deviations without failing the curve check. */
 export function findCurveWarnings(rows: BenchRow[]): string[] {
   const found: string[] = [];
@@ -394,4 +440,33 @@ export function findCurveWarnings(rows: BenchRow[]): string[] {
     else if (row.winLow > target + BOSS_WIN_RATE.tolerance) found.push(`${rowKey(row)} wins ${pct(row.winRate)}, its interval above ${expected}`);
   }
   return found;
+}
+
+export interface PairGuard {
+  id: Id;
+  /** Over the guard's pairs on each floor. */
+  floors: { depth: number; hpLost: number; winRate: number }[];
+  /** The mean of the floors. */
+  hpLost: number;
+  /** From 1 for the least HP lost to 10 for the most. */
+  strength: number;
+}
+
+/** What `pairCases` rows say about each guard, and the win rate on each floor over all pairs. */
+export function pairSummary(rows: BenchRow[]): { guards: PairGuard[]; winRates: { depth: number; winRate: number }[] } {
+  const depths = [...new Set(rows.map((r) => r.depth))];
+  const ids = [...new Set(rows.flatMap((r) => [r.id, r.withId!]))];
+  const measured = ids.map((id) => {
+    const floors = depths.map((depth) => {
+      const pairs = rows.filter((r) => r.depth === depth && (r.id === id || r.withId === id));
+      return { depth, hpLost: mean(pairs.map((r) => r.hpLost)), winRate: mean(pairs.map((r) => r.winRate)) };
+    });
+    return { id, floors, hpLost: mean(floors.map((f) => f.hpLost)) };
+  });
+  const least = Math.min(...measured.map((g) => g.hpLost));
+  const spread = Math.max(...measured.map((g) => g.hpLost)) - least;
+  return {
+    guards: measured.map((g) => ({ ...g, strength: spread > 0 ? Math.round(1 + (9 * (g.hpLost - least)) / spread) : 1 })),
+    winRates: depths.map((depth) => ({ depth, winRate: mean(rows.filter((r) => r.depth === depth).map((r) => r.winRate)) })),
+  };
 }

@@ -43,6 +43,8 @@ export interface ArtifactShieldContribution {
   originalTurnsRemaining?: number;
   capacityPercent?: number;
   repairable?: false;
+  /** An ability's shield: it takes damage and counts toward the ceiling, and no Artifact rule sees it. */
+  ofAbility?: true;
 }
 
 export type ArtifactActivationLimit =
@@ -201,6 +203,8 @@ export interface ArtifactDamageTarget extends ArtifactHostileTarget {
   shieldBefore?: number;
   hpLost: number;
   shieldAbsorbed: number;
+  /** An Artifact's or ability's shield took a whole blow: still a hit, though both amounts read 0 for an ability's. A status shield does not count. */
+  absorbedWhole?: boolean;
   brokenArtifactShieldInstanceIds?: string[];
   guardRecovery?: ArtifactGuardRecovery;
   afflicted?: boolean;
@@ -420,6 +424,11 @@ export interface ArtifactRuntimeState {
   rooms: Record<Id, ArtifactRoomClock>;
 }
 
+/** Something a hero's ability stores during a fight and later spends or holds. */
+export type CounterId = "stance" | "footing" | "strikes" | "wellspring" | "marrow" | "blood" | "insight" | "charge" | "thorns" | "souls" | "heat" | "font";
+
+export type CounterTrigger = "hitTaken" | "allyHitTaken" | "skillUsed" | "mpPaid" | "partyHitOrAfflicted" | "overheal" | "newAction" | "partyAction" | "heroStruck" | "action" | "partyMpPaid";
+
 export type LegacyEquipmentEffect =
   /** `minPercent`: boost is the larger of `amount` or `base * minPercent / 100`, `base` being the class-plus-level stat before any modifier. */
   | { kind: "statBoost"; stat: "attack" | "defense" | "maxHp" | "maxMp" | "magicPower" | "speed"; amount: number; minPercent?: number }
@@ -427,6 +436,12 @@ export type LegacyEquipmentEffect =
   /** `chance` is a percent per damaging hit. */
   | { kind: "poisonOnHit"; chance: number; statusEffectId: Id; durationTurns: number }
   | { kind: "lifesteal"; percent: number }
+  /** `lifesteal` for the damage over time the bearer inflicted. */
+  | { kind: "statusLifesteal"; percent: number; statusEffectId?: Id }
+  /** `lifesteal` for the damage of the bearer's summons and devices. */
+  | { kind: "summonLifesteal"; percent: number }
+  /** `percent` of the lifesteal full HP turns away becomes a shield, up to `capPercent` of base max HP held at once. */
+  | { kind: "overhealShield"; percent: number; capPercent: number }
   | { kind: "dodgeChance"; chance: number }
   /** `minPercent` floors the heal at `baseMaxHp * minPercent / 100` (class-plus-level max HP, not the live one). */
   | { kind: "healOnKill"; amount: number; minPercent?: number }
@@ -434,11 +449,216 @@ export type LegacyEquipmentEffect =
   | { kind: "autoDamage"; animation?: string | null; amount: number; offenseMultiplierPercent?: number; isMagic?: boolean }
   | { kind: "expBoost"; percent: number }
   | { kind: "fearResist"; percent: number }
+  /** `fearResist` for every living hero, while the bearer lives. */
+  | { kind: "partyFearResist"; percent: number }
+  /** Fear taken off each ally the bearer's own skill helped. */
+  | { kind: "easeFear"; amount: number }
+  /** Output percent for the next action of each ally the bearer's own skill helped; several do not add up. */
+  | { kind: "helpedOutput"; percent: number }
   | { kind: "cooldownReduction"; turns: number }
   /** Percent chance the bearer's hit and debuff rolls succeed outright; independent chances across sources. */
-  | { kind: "alwaysHit"; chance: number }
+  | { kind: "alwaysHit"; chance: number; on?: "watched" }
   /** Relative cut to enemy debuff land chance (60% at 30 becomes 42%; no `chance` counts as 100%); stacks multiplicatively. */
-  | { kind: "debuffResist"; percent: number };
+  | { kind: "debuffResist"; percent: number }
+  | { kind: "directDamage"; percent: number }
+  /** The first damaging action of a fight, or with `every` each nth one after it. */
+  | { kind: "countedStrike"; percent: number; every?: number }
+  /** Stronger damage, healing and shields, statuses left behind, summons and devices. `after` waits for what came before. */
+  | { kind: "output"; percent: number; paidSkillOnly?: true; after?: "basicAttack" | "dodge" }
+  /** With `on: "watched"`, for any action, not paid skills alone. */
+  | { kind: "statusTurns"; turns: number; after?: "basicAttack" | "dodge"; on?: "watched" }
+  /** Each attack in a row on the watched enemy leaves it exposed: `percent` per attack, up to `limit`. */
+  | { kind: "watchedExposure"; statusEffectId: Id; percent: number; limit: number; durationTurns: number }
+  /** Relative raise of the MP a basic attack recovers. */
+  | { kind: "basicAttackMp"; percent: number }
+  /** MP off the next paid skill once `after` has happened, on top of any Artifact discount. */
+  | { kind: "skillDiscount"; percent: number; after: "basicAttack" | "dodge" }
+  /** A status the bearer takes once for each enemy action that hits them. */
+  | { kind: "statusOnHitTaken"; statusEffectId: Id; durationTurns: number }
+  /** `percent` of base max HP. */
+  | { kind: "turnStartHeal"; percent: number }
+  /** Heals the bearer receives, and those their own skills give others. */
+  | { kind: "healingBonus"; percent: number }
+  /** Nothing at full HP, `percent` at 0 HP, a straight line between. */
+  | { kind: "missingHp"; benefit: "mitigation" | "output" | "debuffResist"; percent: number }
+  /**
+   * Fills `counter`: `amount` for each `on`, or that percent of the MP paid for "mpPaid". One effect of a counter
+   * names its `limit`, a percent of that base stat with `limitOf`.
+   */
+  | { kind: "counter"; counter: CounterId; on: CounterTrigger; amount: number; limit?: number; limitOf?: "maxMp" | "maxHp" }
+  /** Stronger actions for each point held; with `atFull`, `percent` at the limit and a share of it below. */
+  | { kind: "counterOutput"; counter: CounterId; percent: number; atFull?: true }
+  /** Less direct damage for the party from an enemy skill already used in this fight. */
+  | { kind: "seenSkillMitigation"; percent: number }
+  /** The other heroes gain `percent` of the output `counter` gives the bearer. */
+  | { kind: "shareCounterOutput"; counter: CounterId; percent: number }
+  /** At the limit, no new harmful status from an enemy lands on the bearer. */
+  | { kind: "counterImmunity"; counter: CounterId }
+  /** A landed basic attack gives the counter to the most wounded ally as HP. */
+  | { kind: "counterHeal"; counter: CounterId }
+  /** A basic attack that lands spends `counter`: `percent` of the higher offense for each point; `needsFull` waits for the limit. */
+  | { kind: "counterBlast"; counter: CounterId; percent: number; reach: "target" | "all"; needsFull?: true; spends?: number; damageType?: DamageType; animation: string | null }
+  /** `counterBlast` strikes every enemy when the counter was full. */
+  | { kind: "counterBlastToAll"; counter: CounterId }
+  /** Put on whoever a blast strikes; an Elite or Boss gets the guard pair instead. */
+  | { kind: "blastStatus"; statusEffectId: Id; durationTurns: number; guardStatusEffectId: Id; guardDurationTurns: number }
+  /** Raises what `reflectDamage` sends back by `percent` for each point held. */
+  | { kind: "counterReflect"; counter: CounterId; percent: number }
+  /** A hit on another hero sends back `percent` of what the bearer's own reflection would. */
+  | { kind: "reflectForAllies"; percent: number }
+  /** A blast shields the bearer for `percent` of base max HP. */
+  | { kind: "blastShield"; percent: number }
+  /** A blast leaves `percent` of what it spent in the counter, rounded down. */
+  | { kind: "blastKeeps"; percent: number }
+  /** A blast heals the bearer for `percent` of the HP it took. */
+  | { kind: "blastHeal"; percent: number }
+  /** Every other hero recovers `percent` of that heal. */
+  | { kind: "blastHealShare"; percent: number }
+  /** A blast takes `count` harmful statuses off each other hero. */
+  | { kind: "blastCleanse"; count: number }
+  /** A blast puts the status on each other hero. */
+  | { kind: "blastAllyStatus"; statusEffectId: Id; durationTurns: number }
+  /** While `counter` holds a fill, the bearer's next skill with an MP cost is free and has that much more output. */
+  | { kind: "fullCounterFree"; counter: CounterId; percent: number }
+  /** After that free skill, the next ally's costs no MP either. */
+  | { kind: "freeNextAlly" }
+  /** `counter` holds this many fills; a use at two or more frees every ally's next skill. */
+  | { kind: "counterFills"; counter: CounterId; count: number }
+  /** As each round starts, the enemy longest left alone is struck and takes the status. */
+  | { kind: "drag"; percent: number; statusEffectId: Id }
+  /** Less direct damage to the bearer from an enemy pulled this round. */
+  | { kind: "dragMitigation"; percent: number }
+  /** More enemies are pulled, and a lone one takes `percent` more from the pull. */
+  | { kind: "dragMore"; count: number; percent: number }
+  /** Harmful statuses enemies aim at allies land on the bearer. */
+  | { kind: "bearStatuses" }
+  /** The pull is this much stronger for each harmful status on the bearer. */
+  | { kind: "dragPerHarm"; percent: number }
+  /** As each round begins, a shield on the bearer and the most wounded other hero, a share of the bearer's base max HP. */
+  | { kind: "seal"; percent: number }
+  /** A hero under a Seal throws off one harmful status a round. */
+  | { kind: "sealWard" }
+  /** On the enemy that broke a Seal. */
+  | { kind: "sealBreakStatus"; statusEffectId: Id; durationTurns: number }
+  /** What is left of a Seal joins the next, up to this share of the bearer's base max HP. */
+  | { kind: "sealCarries"; percent: number }
+  /** Each damaging action leaves a Thread on each enemy hit; at `count` the web closes, and that enemy needs one more. */
+  | { kind: "web"; count: number; percent: number; statusEffectId: Id; durationTurns: number; guardStatusEffectId: Id; guardDurationTurns: number }
+  /** The first other hero to hit an enemy each round leaves a Thread too. */
+  | { kind: "webFromAllies" }
+  /** Extra direct damage from everyone on an enemy the web holds. */
+  | { kind: "webExposure"; percent: number }
+  /** The last enemy the hero hit; `limit` is the most Form it builds. */
+  | { kind: "opponent"; limit: number }
+  /** For each Form. */
+  | { kind: "opponentDamage"; percent: number }
+  | { kind: "opponentMitigation"; percent: number }
+  /** At full Form, at each round's end. */
+  | { kind: "opponentCooldown"; turns: number }
+  /** A new opponent costs this much Form, instead of all of it. */
+  | { kind: "opponentKeeps"; cost: number }
+  /** The share of `opponentDamage` the other heroes gain. */
+  | { kind: "opponentShare"; percent: number }
+  /** The steps of a drill follow each other in the order they are listed. */
+  | { kind: "drillStep"; step: DrillStep; percent: number }
+  /** Guard and mend, for the most wounded other hero. */
+  | { kind: "drillShare"; percent: number }
+  /** One more turn that holds every step. */
+  | { kind: "drillFinale" }
+  /** Fear lowers neither the bearer's accuracy nor their damage. */
+  | { kind: "ignoreFearPenalty" }
+  /** Each of the bearer's actions orders the next ally's: it cannot miss and has `percent` more output. */
+  | { kind: "order"; percent: number }
+  /** A hero who carries out an order loses `amount` Fear. */
+  | { kind: "orderEasesFear"; amount: number }
+  /** After `every` orders carried out, the next goes to every other hero. */
+  | { kind: "orderToAll"; every: number }
+  /** What the status still holds on an enemy is drained at once, before the blast strikes. */
+  | { kind: "blastBurst"; statusEffectId: Id }
+  /** Another hero who would fall stays at 1 HP for `amount` of `counter`, `step` more with each save of the fight. */
+  | { kind: "counterSave"; counter: CounterId; amount: number; step: number }
+  /** More direct damage for each point held, on the next damaging action, which spends them all. */
+  | { kind: "counterDamage"; counter: CounterId; percent: number }
+  /** Spending the counter through `counterDamage` also shields every other hero for `percent` of base max HP for each point. */
+  | { kind: "counterShieldAllies"; counter: CounterId; percent: number }
+  /** Less direct damage taken for each point held. */
+  | { kind: "counterMitigation"; counter: CounterId; percent: number }
+  /** A basic attack that lands turns what `counter` holds into MP, as far as it fits. */
+  | { kind: "counterMp"; counter: CounterId }
+  /** The ally with the smallest share of MP recovers `percent` of what the bearer drew. */
+  | { kind: "counterMpShare"; percent: number }
+  /** Drawing a full `counter` makes the next skill stronger. */
+  | { kind: "fullCounterOutput"; counter: CounterId; percent: number }
+  /** Each point held raises the `dodgeChance` declared beside it; a dodge empties the counter. */
+  | { kind: "counterDodge"; counter: CounterId; chance: number }
+  /** After a dodge: first in the next round's turn order. */
+  | { kind: "actFirst"; after: "dodge" }
+  /** After a dodge: the next direct hit of the bearer's own action that lands is critical. */
+  | { kind: "sureCrit"; after: "dodge" }
+  /** A basic attack that lands strikes once more, at `percent` strength. */
+  | { kind: "extraStrike"; percent: number }
+  /** Every `every`th action happens twice, the second time at `percent` strength. */
+  | { kind: "repeatAction"; every: number; percent: number }
+  /** The action that happens twice starts no cooldown. */
+  | { kind: "repeatKeepsReady" }
+  /** Each action leaves an afterimage, one at a time; an enemy action that would hit the bearer may strike it instead. */
+  | { kind: "afterimage"; chance: number }
+  /** A struck afterimage repeats the bearer's last damaging action on the attacker, at `percent` strength. */
+  | { kind: "afterimageRepeat"; percent: number }
+  /** The afterimage can take a hit meant for an ally, with a chance of its own. */
+  | { kind: "afterimageForAllies"; chance: number }
+  /** A shield of `percent` of base max HP the fight begins with; broken, it grows back `regrowRounds` rounds later and until then output is `outputPercent` higher. */
+  | { kind: "stoneShell"; percent: number; regrowRounds: number; outputPercent: number }
+  /** A breaking shell strikes every enemy for `percent` of the bearer's higher offense. */
+  | { kind: "shellShards"; percent: number }
+  /** A landed basic attack breaks the shell and adds `percent` of what was left to each shard. */
+  | { kind: "shellRelease"; percent: number }
+  /** One more strike for each point of `counter`, all spent by that basic attack. */
+  | { kind: "counterStrikes"; counter: CounterId }
+  /** Each added strike puts the status on the enemy it hits. */
+  | { kind: "strikeStatus"; statusEffectId: Id; durationTurns: number }
+  /** A damaging action puts the status on each enemy it hits, its ticks at `percent` strength. */
+  | { kind: "statusOnStrike"; statusEffectId: Id; durationTurns: number; percent: number }
+  /** A damaging action first drains at once what the status still holds on each enemy it hits. */
+  | { kind: "tearStatus"; statusEffectId: Id }
+  /** Keeps the statuses `on` names for the next damaging action; one effect of a kit names the `limit`. */
+  | { kind: "holdStatus"; on: "thrownOff" | "landed" | "allyThrownOff"; limit?: number }
+  /** Allies gain this share of the bearer's own ability `debuffResist`. */
+  | { kind: "shareDebuffResist"; percent: number }
+  /** At each round's end, heals the share of the HP lost to damage in it. */
+  | { kind: "roundHeal"; percent: number; when?: "dealtNoDamage" }
+  /** The most wounded ally heals this percent of what `roundHeal` gave the bearer. */
+  | { kind: "roundHealShare"; percent: number }
+  /** More direct damage to an enemy an ally or summon has hit since the bearer's last action; with `summonsToo`, the bearer's summons deal it as well. */
+  | { kind: "packHunt"; percent: number; summonsToo?: true }
+  /** More of `packHunt` for each hitter after the first. */
+  | { kind: "packHuntEach"; percent: number }
+  /** More direct damage of the bearer's summons and of the next ally to hit an enemy the bearer's last action hit. */
+  | { kind: "packCall"; percent: number }
+  /** A share of what a single-target action did reaches the most wounded other target on that side, helpful statuses included. */
+  | { kind: "spread"; percent: number; durationTurns: number }
+  /** `spread` reaches every other target. */
+  | { kind: "spreadToAll" }
+  /** `spread` takes harmful statuses along too. */
+  | { kind: "spreadHarmful"; durationTurns: number }
+  /** The first enemy action of a round that hits a hero is answered: the attacker takes this share of the bearer's higher offense. */
+  | { kind: "answer"; percent: number }
+  /** Added to the answer when the bearer's order this round names that enemy. */
+  | { kind: "answerAimed"; percent: number }
+  /** Put on whoever is answered. */
+  | { kind: "answerStatus"; statusEffectId: Id; durationTurns: number }
+  /** A damaging action puts on each enemy it hits the first of these it does not carry, at `percent` strength. */
+  | { kind: "afflict"; statusEffectIds: Id[]; durationTurns: number; percent: number }
+  /** More direct damage of the bearer for each harmful status on the target. */
+  | { kind: "afflictedDamage"; percent: number }
+  /** From `count` harmful statuses up, the enemy takes more direct damage from everyone. */
+  | { kind: "afflictedExposure"; count: number; percent: number }
+  /** More direct damage the less HP the target has, up to `percent` at none. */
+  | { kind: "targetMissingHp"; percent: number }
+  /** A share of base max MP each time an enemy falls, or an Elite or Boss loses a quarter of its HP. */
+  | { kind: "brokenEnemyMp"; percent: number }
+  /** Put on every living hero at those moments. */
+  | { kind: "brokenEnemyStatus"; statusEffectId: Id; durationTurns: number };
 
 export type ArtifactEffect = LegacyEquipmentEffect | { kind: "curseAggroBoost"; amount: number };
 
@@ -473,18 +693,44 @@ export type ArtifactRestrictedSource = "boss" | "hpGamble";
 /** An `aggro` statBoost, which `ArtifactEffect` reserves for the cursed `curseAggroBoost`. */
 export type AbilityOnlyEffect = { kind: "statBoost"; stat: "aggro"; amount: number; minPercent?: number };
 
+export type DrillStep = "strike" | "guard" | "mend";
+
 export type AbilityEffect = LegacyEquipmentEffect | AbilityOnlyEffect;
+
+export type AbilityEffectOverride = Partial<Record<"amount" | "minPercent" | "percent" | "chance" | "offenseMultiplierPercent" | "turns" | "every" | "durationTurns" | "limit", number>>;
+
+/** What one level changes; keys of `effects` are indexes into the ability's `effects`. */
+export interface AbilityLevelEntry {
+  effects?: Record<string, AbilityEffectOverride>;
+  /** Joined to the ability's effects from this level on; later entries reach them by index like any other. */
+  adds?: AbilityEffect[];
+}
 
 export interface AbilityDefinition {
   id: Id;
   name: string;
   description: string;
   rarity: ArtifactRarity;
+  /** The guards that drop it; a common names none and drops from every guard. */
+  archetypeIds?: Id[];
   effects: AbilityEffect[];
+  /** Entry n - 1 is level n, applied over the entries before it. */
+  levels: AbilityLevelEntry[];
 }
 
-/** Persisted outside any run's `SaveFile`; survives permadeath's `deleteSlot`. */
-export interface AbilityProfile {
-  version: number;
-  unlockedAbilityIds: Id[];
+export interface HeldAbility {
+  level: number;
+  spares: number;
+}
+
+export interface AbilityMemory {
+  held: Record<Id, HeldAbility>;
+  stardust: number;
+  /** Dropped while Memory was full; the player still has to choose what goes. */
+  waitingId: Id | null;
+  /** The last guard that paid, so a restored run save cannot be paid twice. */
+  lastPaid: { runId: Id; depth: number } | null;
+  /** The elite-pair rooms of one run that have paid their chest, for the same reason. */
+  paidChests: { runId: Id; rooms: string[] } | null;
+  startersChosen: boolean;
 }

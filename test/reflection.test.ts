@@ -180,7 +180,7 @@ describe("applying reflection effects", () => {
     c.survival.fear = 10;
     game.state.faith = 100;
     applyReflectionEffects(game.state, [eff("fear", "medium", 1, "x")]);
-    expect(c.survival.fear).toBe(10 + resistedFearGain(c, 10, 100));
+    expect(c.survival.fear).toBe(10 + resistedFearGain(c, 10, 100, game.state.party));
     c.survival.fear = 30;
     applyReflectionEffects(game.state, [eff("fear", "small", -1, "x")]);
     expect(c.survival.fear).toBe(25);
@@ -400,7 +400,7 @@ describe("the effect line", () => {
     c.survival.fear = 0;
     expect(formatEffectLine(game.state, [gain])).toBe("Fear +10");
     applyReflectionEffects(game.state, gain.effects);
-    expect(c.survival.fear).toBe(resistedFearGain(c, 10, 100));
+    expect(c.survival.fear).toBe(resistedFearGain(c, 10, 100, game.state.party));
     expect(c.survival.fear).toBe(5);
   });
 });

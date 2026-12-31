@@ -52,8 +52,8 @@ describe("Faith", () => {
   test("fear gain scales with faith", () => {
     const c = makeCtx().ctx.party[0]!;
     c.activeStatusEffects = [];
-    expect(resistedFearGain(c, 10, 0)).toBe(12);
-    expect(resistedFearGain(c, 10, 100)).toBe(5);
+    expect(resistedFearGain(c, 10, 0, [c])).toBe(12);
+    expect(resistedFearGain(c, 10, 100, [c])).toBe(5);
   });
 
   test("drain only on first entry, never in a temple", () => {

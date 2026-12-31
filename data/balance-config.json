@@ -356,6 +356,11 @@
       "epic": 5
     },
     "cursedArtifactChance": 0.3,
+    "stardustChest": {
+      "sizes": [9, 14, 20],
+      "weightsAtWeakest": [70, 25, 5],
+      "weightsAtStrongest": [20, 35, 45]
+    },
     "eventGuardianCount": {
       "min": 1,
       "max": 2
@@ -507,48 +512,63 @@
   },
   "abilities": {
     "dropChance": {
-      "elite": 0.35,
+      "elite": 0.2,
       "boss": 1
     },
-    "dropMinDepth": {
-      "elite": 5,
-      "boss": 1
-    },
+    "ownRareShare": 0.7,
     "depthCap": 30,
     "rarityWeightsByDepth": {
       "elite": {
         "atDepth1": {
-          "common": 60,
-          "rare": 30,
-          "unique": 10,
+          "common": 70,
+          "rare": 25,
+          "unique": 5,
           "epic": 0
         },
         "atDepthCap": {
-          "common": 20,
+          "common": 30,
           "rare": 35,
-          "unique": 35,
+          "unique": 25,
           "epic": 10
         }
       },
       "boss": {
         "atDepth1": {
-          "common": 0,
-          "rare": 30,
-          "unique": 55,
-          "epic": 15
+          "common": 40,
+          "rare": 40,
+          "unique": 15,
+          "epic": 5
         },
         "atDepthCap": {
-          "common": 0,
-          "rare": 5,
-          "unique": 45,
-          "epic": 50
+          "common": 15,
+          "rare": 25,
+          "unique": 35,
+          "epic": 25
         }
       }
     },
-    "stardustCostByRarity": {
-      "rare": 2,
-      "unique": 3,
-      "epic": 4
+    "capacity": 20,
+    "stardustPerGuard": {
+      "elite": { "min": 1, "max": 2 },
+      "boss": { "min": 5, "max": 7 }
+    },
+    "mergeCost": {
+      "common": [4, 10, 20, 34, 54],
+      "rare": [5, 13, 25, 43, 68],
+      "unique": [6, 15, 30, 51, 81],
+      "epic": [7, 18, 35, 60, 95]
+    },
+    "changeCost": {
+      "common": [{ "fromLevel": 0, "cost": 2 }, { "fromLevel": 3, "cost": 4 }, { "fromLevel": 5, "cost": 7 }],
+      "rare": [{ "fromLevel": 0, "cost": 3 }, { "fromLevel": 3, "cost": 6 }, { "fromLevel": 5, "cost": 10 }],
+      "unique": [{ "fromLevel": 0, "cost": 4 }, { "fromLevel": 3, "cost": 8 }, { "fromLevel": 5, "cost": 14 }],
+      "epic": [{ "fromLevel": 0, "cost": 5 }, { "fromLevel": 3, "cost": 10 }, { "fromLevel": 5, "cost": 18 }]
+    },
+    "letGoStardust": {
+      "common": { "copy": 2, "perLevel": 2 },
+      "rare": { "copy": 3, "perLevel": 3 },
+      "unique": { "copy": 4, "perLevel": 4 },
+      "epic": { "copy": 5, "perLevel": 5 }
     }
   },
   "floorGeneration": {

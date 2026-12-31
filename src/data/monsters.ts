@@ -52,6 +52,11 @@ export function getMonsterSkill(id: string): SkillDefinition {
   return found;
 }
 
+/** Can hold a floor's guard room. */
+function isGuard(a: MonsterArchetype): boolean {
+  return a.roles.includes("elite") && a.roles.includes("boss") && !a.finalBoss;
+}
+
 /** An action-weight key nothing resolves would silently leave the monster on basic attacks, so it must name a declared skill. */
 export function assertMonsterDataConsistent(archetypes: MonsterArchetype[]): void {
   const validTiers: MonsterTier[] = ["normal", "elite", "boss"];
@@ -96,6 +101,14 @@ export function assertMonsterDataConsistent(archetypes: MonsterArchetype[]): voi
       if (archetype.minFloor === undefined || archetype.minFloor < 0 || archetype.minFloor % 10 !== 0) {
         throw new Error(`data/monsters.json: "${archetype.id}" needs a "minFloor" that is a non-negative multiple of 10`);
       }
+    }
+    const { strength } = archetype;
+    if (isGuard(archetype)) {
+      if (!(Number.isInteger(strength) && strength! >= 1 && strength! <= 10)) {
+        throw new Error(`data/monsters.json: "${archetype.id}" is a guard so it needs a "strength" that is a whole number from 1 to 10`);
+      }
+    } else if (strength !== undefined) {
+      throw new Error(`data/monsters.json: "${archetype.id}" is not a guard so it must not set "strength"`);
     }
     const weightTiers = new Set(Object.keys(archetype.actionWeights ?? {}));
     if (weightTiers.size !== roleSet.size || ![...roleSet].every((r) => weightTiers.has(r))) {
@@ -375,9 +388,7 @@ assertRaceDataConsistent(MONSTER_ARCHETYPES);
 
 export const COMBAT_ROOM_ARCHETYPES = MONSTER_ARCHETYPES.filter((a) => a.roles.includes("normal"));
 
-export const GUARD_ROOM_ARCHETYPES = MONSTER_ARCHETYPES.filter(
-  (a) => a.roles.includes("elite") && a.roles.includes("boss") && !a.finalBoss
-);
+export const GUARD_ROOM_ARCHETYPES = MONSTER_ARCHETYPES.filter(isGuard);
 
 export const FINAL_BOSS_ARCHETYPE = MONSTER_ARCHETYPES.find((a) => a.finalBoss)!;
 

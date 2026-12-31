@@ -7,6 +7,13 @@ import { syncBlocks } from "../tools/docs-sync/blocks";
 import { checkPairs } from "../tools/docs-sync/pairs";
 import { formatFinding, runDocsSync } from "../tools/docs-sync/index";
 import type { DocsData, GeneratorSpec } from "../tools/docs-sync/types";
+import { loadDocsData } from "../tools/docs-sync/data";
+import { abilities } from "../tools/docs-sync/generators/abilities";
+import { recommendedAbilities } from "../tools/docs-sync/generators/recommendedAbilities";
+import { guardStrength } from "../tools/docs-sync/generators/monsters";
+import { stardustChest } from "../tools/docs-sync/generators/stardustChest";
+import { ABILITIES, formatAbilityEffect, getAbilityAtLevel, MAX_ABILITY_LEVEL } from "../src/data/abilities";
+import { getArchetype } from "../src/data/monsters";
 
 const FENCE = "`".repeat(3);
 const lines = (...parts: string[]) => parts.join("\n");
@@ -95,5 +102,42 @@ describe("runDocsSync", () => {
 
     expect(run(true).findings).toEqual([]);
     expect(run(false).findings).toEqual([]);
+  });
+});
+
+describe("abilities table", () => {
+  test("names the guards that drop each ability and shows it at the highest level", () => {
+    const rowsOf = (rarity: string) => abilities.generate(loadDocsData(), { rarity }).rows;
+    for (const rarity of ["common", "epic"]) {
+      for (const ability of ABILITIES.filter((a) => a.rarity === rarity)) {
+        const row = rowsOf(rarity).find((r) => r[0] === `\`${ability.id}\``)!;
+        const guards = ability.archetypeIds?.map((id) => getArchetype(id).name).join(", ");
+        expect(row.slice(4)).toEqual([guards ?? "Any guard", formatAbilityEffect(getAbilityAtLevel(ability.id, MAX_ABILITY_LEVEL))]);
+      }
+    }
+  });
+});
+
+describe("recommended abilities table", () => {
+  test("names each class's Commons in order, its Rares, Uniques and Epics apart, a dash where it has none", () => {
+    const data = {
+      abilities: ["a", "b", "c", "d", "e", "f", "g", "h"].map((id) => ({ id, name: id.toUpperCase(), rarity: id > "g" ? "epic" : id > "e" ? "unique" : id > "c" ? "rare" : "common" })),
+      classes: [{ name: "Full", recommendedAbilityIds: ["c", "a", "b", "d", "e", "f", "g", "h"] }, { name: "Short", recommendedAbilityIds: ["b", "d"] }],
+    } as unknown as DocsData;
+    expect(recommendedAbilities.generate(data, {}).rows).toEqual([["Full", "C", "A", "B", "D, E", "F, G", "H"], ["Short", "B", "—", "—", "D", "—", "—"]]);
+  });
+});
+
+describe("elite pair tables", () => {
+  test("lists only the archetypes with a strength, weakest first", () => {
+    const archetypes = [{ name: "Heavy", strength: 9 }, { name: "Trash" }, { name: "Light", strength: 2 }];
+    const data = { monsters: { archetypes } } as unknown as DocsData;
+    expect(guardStrength.generate(data, {}).rows).toEqual([["Light", "2"], ["Heavy", "9"]]);
+  });
+
+  test("pairs each chest size with its weight for the weakest and the strongest pair", () => {
+    const chest = { sizes: [3, 5], weightsAtWeakest: [8, 1], weightsAtStrongest: [1, 6] };
+    const data = { balance: { events: { stardustChest: chest } } } as unknown as DocsData;
+    expect(stardustChest.generate(data, {}).rows).toEqual([["3", "8", "1"], ["5", "1", "6"]]);
   });
 });

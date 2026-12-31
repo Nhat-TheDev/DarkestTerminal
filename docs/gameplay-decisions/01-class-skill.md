@@ -702,9 +702,9 @@ How each skill works:
 | `condemned` | Condemned | tickCategory statMod; harmful; weakPercent holy 20 |
 | `condemned-ii` | Condemned | tickCategory statMod; harmful; weakPercent holy 25; rankOf condemned; rankLevel 2 |
 | `condemned-iii` | Condemned | tickCategory statMod; harmful; weakPercent holy 30; rankOf condemned; rankLevel 3 |
-| `guardian-angel` | Guardian Angel | tickCategory statMod; reviveHpPercent 30 |
-| `guardian-angel-ii` | Guardian Angel | tickCategory statMod; reviveHpPercent 40; rankOf guardian-angel; rankLevel 2 |
-| `guardian-angel-iii` | Guardian Angel | tickCategory statMod; reviveHpPercent 50; rankOf guardian-angel; rankLevel 3 |
+| `guardian-angel` | Guardian Angel | standsForOne; tickCategory statMod; reviveHpPercent 30 |
+| `guardian-angel-ii` | Guardian Angel | standsForOne; tickCategory statMod; reviveHpPercent 40; rankOf guardian-angel; rankLevel 2 |
+| `guardian-angel-iii` | Guardian Angel | standsForOne; tickCategory statMod; reviveHpPercent 50; rankOf guardian-angel; rankLevel 3 |
 | `vigil-channel` | Vigil | channelSkillId vigil; endsWithCombat |
 | `vigil-light` | Vigil's Light | fearResistPercent 80; endsWithCombat |
 | `searing-light` | Searing Light | defense -3 (min -5%); stackable; maxStacks 3; endsWithChannel |
@@ -1205,7 +1205,7 @@ The statuses used by the character skill kits in sections 1.3.1-1.3.6 (English i
 
 | id | Name | Mechanics |
 |---|---|---|
-| `interposed` | Interposed | tickCategory special; interceptsForSource |
+| `interposed` | Interposed | standsForOne; tickCategory special; interceptsForSource |
 | `breached` | Breached | tickCategory statMod; harmful; damageTakenPercent 8; buffsAttackerOnHit statusEffectId through-the-breach, chance 0.3, durationTurns 2 |
 | `through-the-breach` | Through the Breach | attack +8 (min 15%); magicPower +8 (min 15%) |
 | `engaged` | Engaged | tickCategory statMod; counterAttack maxCounters 2, amount 10, offenseMultiplierPercent 60, target attacker, animation counter |

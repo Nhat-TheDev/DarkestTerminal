@@ -66,7 +66,7 @@ export function applyReflectionEffects(state: GameState, effects: ReflectionEffe
     } else {
       for (const c of targetsOf(state, e)) {
         if (e.stat === "fear") {
-          adjustFear(c, e.sign === 1 ? resistedFearGain(c, amount, faithAtPick) : -amount);
+          adjustFear(c, e.sign === 1 ? resistedFearGain(c, amount, faithAtPick, state.party) : -amount);
           continue;
         }
         const points = effectAmount(e, c);

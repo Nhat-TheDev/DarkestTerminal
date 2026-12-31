@@ -6,10 +6,58 @@
     "rarity": "common",
     "effects": [
       {
-        "kind": "statBoost",
-        "stat": "attack",
-        "amount": 5,
-        "minPercent": 5
+        "kind": "directDamage",
+        "percent": 10
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "percent": 10.5
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 11
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 11.5
+          }
+        },
+        "adds": [
+          {
+            "kind": "countedStrike",
+            "percent": 40
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 12
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 12.5
+          }
+        },
+        "adds": [
+          {
+            "kind": "countedStrike",
+            "percent": 25,
+            "every": 4
+          }
+        ]
       }
     ]
   },
@@ -25,6 +73,58 @@
         "amount": 4,
         "minPercent": 5
       }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "amount": 5,
+            "minPercent": 5.5
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "amount": 6,
+            "minPercent": 6
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "amount": 7,
+            "minPercent": 6.5
+          }
+        },
+        "adds": [
+          {
+            "kind": "statusOnHitTaken",
+            "statusEffectId": "braced",
+            "durationTurns": 1
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "amount": 8,
+            "minPercent": 7
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "amount": 9,
+            "minPercent": 7.5
+          },
+          "1": {
+            "durationTurns": 99
+          }
+        }
+      }
     ]
   },
   {
@@ -38,6 +138,60 @@
         "stat": "maxHp",
         "amount": 20,
         "minPercent": 5
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "amount": 22,
+            "minPercent": 5.5
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "amount": 24,
+            "minPercent": 6
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "amount": 26,
+            "minPercent": 6.5
+          }
+        },
+        "adds": [
+          {
+            "kind": "turnStartHeal",
+            "percent": 2
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "amount": 28,
+            "minPercent": 7
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "amount": 30,
+            "minPercent": 7.5
+          }
+        },
+        "adds": [
+          {
+            "kind": "healingBonus",
+            "percent": 15
+          }
+        ]
       }
     ]
   },
@@ -53,17 +207,121 @@
         "amount": 10,
         "minPercent": 5
       }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "amount": 11,
+            "minPercent": 5.5
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "amount": 12,
+            "minPercent": 6
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "amount": 13,
+            "minPercent": 6.5
+          }
+        },
+        "adds": [
+          {
+            "kind": "basicAttackMp",
+            "percent": 100
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "amount": 14,
+            "minPercent": 7
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "amount": 15,
+            "minPercent": 7.5
+          }
+        },
+        "adds": [
+          {
+            "kind": "skillDiscount",
+            "percent": 20,
+            "after": "basicAttack"
+          }
+        ]
+      }
     ]
   },
   {
     "id": "unshaken-resolve",
     "name": "Unshaken Resolve",
-    "description": "A mind that has met the dark before and is no longer surprised by it.",
+    "description": "Stands where the others can see it. Their hands stop shaking first.",
     "rarity": "common",
     "effects": [
       {
-        "kind": "fearResist",
-        "percent": 10
+        "kind": "partyFearResist",
+        "percent": 12
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "percent": 13
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 14
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 15
+          }
+        },
+        "adds": [
+          {
+            "kind": "easeFear",
+            "amount": 3
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 16
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 17
+          }
+        },
+        "adds": [
+          {
+            "kind": "helpedOutput",
+            "percent": 10
+          }
+        ]
       }
     ]
   },
@@ -75,7 +333,58 @@
     "effects": [
       {
         "kind": "dodgeChance",
-        "chance": 2
+        "chance": 4
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "chance": 5
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "chance": 6
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "chance": 7
+          }
+        },
+        "adds": [
+          {
+            "kind": "output",
+            "percent": 20,
+            "after": "dodge"
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "chance": 8
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "chance": 9
+          }
+        },
+        "adds": [
+          {
+            "kind": "skillDiscount",
+            "percent": 50,
+            "after": "dodge"
+          }
+        ]
       }
     ]
   },
@@ -88,6 +397,75 @@
       {
         "kind": "lifesteal",
         "percent": 5
+      },
+      {
+        "kind": "statusLifesteal",
+        "percent": 5
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "percent": 5.5
+          },
+          "1": {
+            "percent": 5.5
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 6
+          },
+          "1": {
+            "percent": 6
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 6.5
+          },
+          "1": {
+            "percent": 6.5
+          }
+        },
+        "adds": [
+          {
+            "kind": "overhealShield",
+            "percent": 50,
+            "capPercent": 10
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 7
+          },
+          "1": {
+            "percent": 7
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 7.5
+          },
+          "1": {
+            "percent": 7.5
+          }
+        },
+        "adds": [
+          {
+            "kind": "summonLifesteal",
+            "percent": 5
+          }
+        ]
       }
     ]
   },
@@ -98,22 +476,125 @@
     "rarity": "common",
     "effects": [
       {
-        "kind": "statBoost",
-        "stat": "magicPower",
-        "amount": 5,
-        "minPercent": 5
+        "kind": "output",
+        "percent": 10,
+        "paidSkillOnly": true
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "percent": 10.5
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 11
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 11.5
+          }
+        },
+        "adds": [
+          {
+            "kind": "statusTurns",
+            "turns": 1,
+            "after": "basicAttack"
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 12
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 12.5
+          }
+        },
+        "adds": [
+          {
+            "kind": "output",
+            "percent": 10,
+            "paidSkillOnly": true,
+            "after": "basicAttack"
+          }
+        ]
       }
     ]
   },
   {
     "id": "stubborn-blood",
     "name": "Stubborn Blood",
-    "description": "Poison, hexes, whatever the dark drips into the wound — sometimes the body just refuses it.",
+    "description": "It slows as the wound opens. By the time it should run out, it barely moves.",
     "rarity": "common",
     "effects": [
       {
-        "kind": "debuffResist",
-        "percent": 10
+        "kind": "missingHp",
+        "benefit": "mitigation",
+        "percent": 25
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "percent": 27
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 29
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 31
+          }
+        },
+        "adds": [
+          {
+            "kind": "missingHp",
+            "benefit": "output",
+            "percent": 15
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 33
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 35
+          }
+        },
+        "adds": [
+          {
+            "kind": "missingHp",
+            "benefit": "debuffResist",
+            "percent": 30
+          }
+        ]
       }
     ]
   },
@@ -122,12 +603,61 @@
     "name": "Predator's Edge",
     "description": "Finds the gap in a guard before the enemy knows it's open.",
     "rarity": "rare",
+    "archetypeIds": ["orc-chieftain"],
     "effects": [
       {
-        "kind": "statBoost",
-        "stat": "attack",
-        "amount": 10,
-        "minPercent": 10
+        "kind": "packHunt",
+        "percent": 20,
+        "summonsToo": true
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "percent": 22
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 24
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 26
+          }
+        },
+        "adds": [
+          {
+            "kind": "packCall",
+            "percent": 15
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 28
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 30
+          }
+        },
+        "adds": [
+          {
+            "kind": "packHuntEach",
+            "percent": 5
+          }
+        ]
       }
     ]
   },
@@ -136,12 +666,76 @@
     "name": "Bulwark Stance",
     "description": "Feet set, weight behind the shield. Blows arrive at something already braced for them.",
     "rarity": "rare",
+    "archetypeIds": ["skeleton-guard"],
     "effects": [
       {
-        "kind": "statBoost",
-        "stat": "defense",
-        "amount": 8,
-        "minPercent": 10
+        "kind": "counter",
+        "counter": "stance",
+        "on": "hitTaken",
+        "amount": 1,
+        "limit": 4
+      },
+      {
+        "kind": "counterDamage",
+        "counter": "stance",
+        "percent": 20
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "1": {
+            "percent": 21
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 22
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 23
+          }
+        },
+        "adds": [
+          {
+            "kind": "counterMitigation",
+            "counter": "stance",
+            "percent": 5
+          }
+        ]
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 24
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 25
+          }
+        },
+        "adds": [
+          {
+            "kind": "counter",
+            "counter": "stance",
+            "on": "allyHitTaken",
+            "amount": 1
+          },
+          {
+            "kind": "counterShieldAllies",
+            "counter": "stance",
+            "percent": 2
+          }
+        ]
       }
     ]
   },
@@ -150,12 +744,61 @@
     "name": "Second Wind",
     "description": "Past the point where the body should have quit, there turns out to be a little more.",
     "rarity": "rare",
+    "archetypeIds": ["zombie-knight"],
     "effects": [
       {
-        "kind": "statBoost",
-        "stat": "maxHp",
-        "amount": 50,
-        "minPercent": 10
+        "kind": "roundHeal",
+        "percent": 18
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "percent": 20
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 22
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 24
+          }
+        },
+        "adds": [
+          {
+            "kind": "roundHeal",
+            "percent": 30,
+            "when": "dealtNoDamage"
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 26
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 28
+          }
+        },
+        "adds": [
+          {
+            "kind": "roundHealShare",
+            "percent": 50
+          }
+        ]
       }
     ]
   },
@@ -164,10 +807,63 @@
     "name": "Bloodletting",
     "description": "Every wound it opens gives a little back.",
     "rarity": "rare",
+    "archetypeIds": ["vampire-lord"],
     "effects": [
       {
-        "kind": "lifesteal",
-        "percent": 8
+        "kind": "statusOnStrike",
+        "statusEffectId": "wound",
+        "durationTurns": 3,
+        "percent": 50
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "percent": 53
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 56
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 59
+          }
+        },
+        "adds": [
+          {
+            "kind": "statusLifesteal",
+            "percent": 30,
+            "statusEffectId": "wound"
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 62
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 65
+          }
+        },
+        "adds": [
+          {
+            "kind": "tearStatus",
+            "statusEffectId": "wound"
+          }
+        ]
       }
     ]
   },
@@ -176,23 +872,147 @@
     "name": "Featherstep Training",
     "description": "Footwork most fighters never bother to learn: weight on the balls of the feet, never both heels down at once.",
     "rarity": "rare",
+    "archetypeIds": ["dark-knight"],
     "effects": [
       {
         "kind": "dodgeChance",
-        "chance": 6
+        "chance": 14
+      },
+      {
+        "kind": "counter",
+        "counter": "footing",
+        "on": "hitTaken",
+        "amount": 1,
+        "limit": 4
+      },
+      {
+        "kind": "counterDodge",
+        "counter": "footing",
+        "chance": 5
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "chance": 15
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "chance": 16
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "chance": 17
+          }
+        },
+        "adds": [
+          {
+            "kind": "actFirst",
+            "after": "dodge"
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "chance": 18
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "chance": 20
+          }
+        },
+        "adds": [
+          {
+            "kind": "sureCrit",
+            "after": "dodge"
+          }
+        ]
       }
     ]
   },
   {
     "id": "restless-vigor",
     "name": "Restless Vigor",
-    "description": "Never quite at rest, even in camp, and first to move whenever anything starts.",
+    "description": "The wrist turns over before the first cut is finished, and the blade comes back the short way.",
     "rarity": "rare",
+    "archetypeIds": ["void-amalgamation"],
     "effects": [
       {
         "kind": "statBoost",
         "stat": "speed",
-        "amount": 5
+        "amount": 4
+      },
+      {
+        "kind": "extraStrike",
+        "percent": 30
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "1": {
+            "percent": 32
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 34
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 36
+          }
+        },
+        "adds": [
+          {
+            "kind": "counter",
+            "counter": "strikes",
+            "on": "skillUsed",
+            "amount": 1,
+            "limit": 3
+          },
+          {
+            "kind": "counterStrikes",
+            "counter": "strikes"
+          }
+        ]
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 38
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 40
+          }
+        },
+        "adds": [
+          {
+            "kind": "strikeStatus",
+            "statusEffectId": "chipped-guard",
+            "durationTurns": 2
+          }
+        ]
       }
     ]
   },
@@ -201,26 +1021,131 @@
     "name": "Deepened Channel",
     "description": "The spell leaves with more behind it than the caster meant to give.",
     "rarity": "rare",
+    "archetypeIds": ["dragon"],
     "effects": [
       {
-        "kind": "statBoost",
-        "stat": "magicPower",
-        "amount": 10,
-        "minPercent": 10
+        "kind": "spread",
+        "percent": 15,
+        "durationTurns": 1
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "percent": 17
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 19
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 21
+          }
+        },
+        "adds": [
+          {
+            "kind": "spreadToAll"
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 23
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 25
+          }
+        },
+        "adds": [
+          {
+            "kind": "spreadHarmful",
+            "durationTurns": 1
+          }
+        ]
       }
     ]
   },
   {
     "id": "wellspring",
     "name": "Wellspring",
-    "description": "A deeper reserve than the caster remembers building.",
+    "description": "What gets spent collects under the tongue, cold, until the next plain blow shakes it loose.",
     "rarity": "rare",
+    "archetypeIds": ["lich"],
     "effects": [
       {
-        "kind": "statBoost",
-        "stat": "maxMp",
-        "amount": 20,
-        "minPercent": 10
+        "kind": "counter",
+        "counter": "wellspring",
+        "on": "mpPaid",
+        "amount": 45,
+        "limit": 25,
+        "limitOf": "maxMp"
+      },
+      {
+        "kind": "counterMp",
+        "counter": "wellspring"
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "amount": 47
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "amount": 49
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "amount": 51
+          }
+        },
+        "adds": [
+          {
+            "kind": "fullCounterOutput",
+            "counter": "wellspring",
+            "percent": 25
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "amount": 53
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "amount": 55
+          }
+        },
+        "adds": [
+          {
+            "kind": "counterMpShare",
+            "percent": 30
+          }
+        ]
       }
     ]
   },
@@ -229,10 +1154,69 @@
     "name": "Fixed Gaze",
     "description": "Doesn't blink until the curse has taken.",
     "rarity": "rare",
+    "archetypeIds": ["giant-spider"],
     "effects": [
       {
         "kind": "alwaysHit",
-        "chance": 10
+        "chance": 5
+      },
+      {
+        "kind": "alwaysHit",
+        "chance": 100,
+        "on": "watched"
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "chance": 8
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "chance": 11
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "chance": 14
+          }
+        },
+        "adds": [
+          {
+            "kind": "statusTurns",
+            "turns": 1,
+            "on": "watched"
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "chance": 17
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "chance": 20
+          }
+        },
+        "adds": [
+          {
+            "kind": "watchedExposure",
+            "statusEffectId": "in-sight",
+            "percent": 2,
+            "limit": 8,
+            "durationTurns": 2
+          }
+        ]
       }
     ]
   },
@@ -241,38 +1225,207 @@
     "name": "Warded Flesh",
     "description": "Old marks under the skin turn curses aside before they settle.",
     "rarity": "rare",
+    "archetypeIds": ["ancient-golem"],
     "effects": [
       {
         "kind": "debuffResist",
-        "percent": 16
+        "percent": 40
+      },
+      {
+        "kind": "holdStatus",
+        "on": "thrownOff",
+        "limit": 3
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "percent": 44
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 48
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 52
+          }
+        },
+        "adds": [
+          {
+            "kind": "holdStatus",
+            "on": "landed"
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 56
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 60
+          }
+        },
+        "adds": [
+          {
+            "kind": "shareDebuffResist",
+            "percent": 50
+          },
+          {
+            "kind": "holdStatus",
+            "on": "allyThrownOff"
+          }
+        ]
       }
     ]
   },
   {
     "id": "executioners-instinct",
     "name": "Executioner's Instinct",
-    "description": "Knows exactly where the killing blow lands, and how to recover from delivering it.",
+    "description": "The eyes go to the knee that is about to give, and stay there until it does.",
     "rarity": "unique",
+    "archetypeIds": ["orc-chieftain"],
     "effects": [
       {
-        "kind": "healOnKill",
-        "amount": 20,
-        "minPercent": 3
+        "kind": "targetMissingHp",
+        "percent": 75
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "percent": 79
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 83
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 87
+          }
+        },
+        "adds": [
+          {
+            "kind": "brokenEnemyMp",
+            "percent": 6
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 91
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 95
+          }
+        },
+        "adds": [
+          {
+            "kind": "brokenEnemyStatus",
+            "statusEffectId": "closing-in",
+            "durationTurns": 2
+          }
+        ]
       }
     ]
   },
   {
     "id": "thunderous-aura",
     "name": "Thunderous Aura",
-    "description": "The hair on their arms never lies flat, and something near them is always taking the spark, no weapon raised.",
+    "description": "The hair on their arms never lies flat. By the fourth blow the buckles hum, and the next plain swing takes the noise with it.",
     "rarity": "unique",
+    "archetypeIds": ["dragon"],
     "effects": [
       {
-        "kind": "autoDamage",
-        "animation": "storm",
-        "amount": 20,
-        "offenseMultiplierPercent": 40,
-        "isMagic": true
+        "kind": "counter",
+        "counter": "charge",
+        "on": "partyAction",
+        "amount": 1,
+        "limit": 8
+      },
+      {
+        "kind": "counterBlast",
+        "counter": "charge",
+        "percent": 18,
+        "reach": "target",
+        "animation": "storm"
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "1": {
+            "percent": 19
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 20
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 21
+          }
+        },
+        "adds": [
+          {
+            "kind": "counterBlastToAll",
+            "counter": "charge"
+          }
+        ]
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 22
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 23
+          }
+        },
+        "adds": [
+          {
+            "kind": "blastStatus",
+            "statusEffectId": "silenced",
+            "durationTurns": 1,
+            "guardStatusEffectId": "faltering",
+            "guardDurationTurns": 2
+          }
+        ]
       }
     ]
   },
@@ -281,10 +1434,70 @@
     "name": "Vampiric Discipline",
     "description": "Drinks deep from every wound it deals.",
     "rarity": "unique",
+    "archetypeIds": ["vampire-lord"],
     "effects": [
       {
         "kind": "lifesteal",
-        "percent": 12
+        "percent": 22
+      },
+      {
+        "kind": "counter",
+        "counter": "blood",
+        "on": "overheal",
+        "amount": 100,
+        "limit": 15,
+        "limitOf": "maxHp"
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "percent": 23
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 24
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 25
+          }
+        },
+        "adds": [
+          {
+            "kind": "counterOutput",
+            "counter": "blood",
+            "percent": 20,
+            "atFull": true
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 26
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 27
+          }
+        },
+        "adds": [
+          {
+            "kind": "counterHeal",
+            "counter": "blood"
+          }
+        ]
       }
     ]
   },
@@ -293,10 +1506,60 @@
     "name": "Phantom Reflexes",
     "description": "The body moves before the mind's finished deciding to.",
     "rarity": "unique",
+    "archetypeIds": ["dark-knight"],
     "effects": [
       {
-        "kind": "dodgeChance",
-        "chance": 12
+        "kind": "afterimage",
+        "chance": 30
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "chance": 32
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "chance": 34
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "chance": 36
+          }
+        },
+        "adds": [
+          {
+            "kind": "afterimageRepeat",
+            "percent": 30
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "chance": 38
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "chance": 40
+          }
+        },
+        "adds": [
+          {
+            "kind": "afterimageForAllies",
+            "chance": 10
+          }
+        ]
       }
     ]
   },
@@ -305,10 +1568,69 @@
     "name": "Battle Scholar",
     "description": "Writes down what nearly killed it after every fight, and reads it back before the next.",
     "rarity": "unique",
+    "archetypeIds": ["lich"],
     "effects": [
       {
-        "kind": "expBoost",
-        "percent": 15
+        "kind": "counter",
+        "counter": "insight",
+        "on": "newAction",
+        "amount": 1,
+        "limit": 6
+      },
+      {
+        "kind": "counterOutput",
+        "counter": "insight",
+        "percent": 6
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "1": {
+            "percent": 6.5
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 7
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 7.5
+          }
+        },
+        "adds": [
+          {
+            "kind": "seenSkillMitigation",
+            "percent": 10
+          }
+        ]
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 8
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 8.5
+          }
+        },
+        "adds": [
+          {
+            "kind": "shareCounterOutput",
+            "counter": "insight",
+            "percent": 25
+          }
+        ]
       }
     ]
   },
@@ -317,10 +1639,63 @@
     "name": "Hexbinder",
     "description": "Says the target's name aloud. The curse takes it as an order.",
     "rarity": "unique",
+    "archetypeIds": ["giant-spider"],
     "effects": [
       {
-        "kind": "alwaysHit",
-        "chance": 15
+        "kind": "afflict",
+        "statusEffectIds": ["slowed", "weakened", "enfeebled", "poisoned"],
+        "durationTurns": 3,
+        "percent": 130
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "percent": 138
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 146
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 154
+          }
+        },
+        "adds": [
+          {
+            "kind": "afflictedDamage",
+            "percent": 5
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 162
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 170
+          }
+        },
+        "adds": [
+          {
+            "kind": "afflictedExposure",
+            "count": 4,
+            "percent": 12
+          }
+        ]
       }
     ]
   },
@@ -329,11 +1704,60 @@
     "name": "Quickened Pulse",
     "description": "A pulse that runs a beat ahead of everyone else's, and the body follows it.",
     "rarity": "unique",
+    "archetypeIds": ["void-amalgamation"],
     "effects": [
       {
         "kind": "statBoost",
         "stat": "speed",
         "amount": 8
+      },
+      {
+        "kind": "repeatAction",
+        "every": 3,
+        "percent": 70
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "1": {
+            "percent": 74
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 78
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 82
+          }
+        },
+        "adds": [
+          {
+            "kind": "repeatKeepsReady"
+          }
+        ]
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 86
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 90,
+            "every": 2
+          }
+        }
       }
     ]
   },
@@ -342,10 +1766,199 @@
     "name": "Bitter Marrow",
     "description": "What the enemy tries to put in the blood fails to take more often than it should. Something in the bone won't have it.",
     "rarity": "unique",
+    "archetypeIds": ["zombie-knight"],
     "effects": [
       {
-        "kind": "debuffResist",
-        "percent": 24
+        "kind": "counter",
+        "counter": "marrow",
+        "on": "partyHitOrAfflicted",
+        "amount": 1,
+        "limit": 3
+      },
+      {
+        "kind": "counterOutput",
+        "counter": "marrow",
+        "percent": 10
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "1": {
+            "percent": 11
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 12
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 13
+          }
+        },
+        "adds": [
+          {
+            "kind": "counterImmunity",
+            "counter": "marrow"
+          }
+        ]
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 14
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 15
+          }
+        },
+        "adds": [
+          {
+            "kind": "counterBlast",
+            "counter": "marrow",
+            "percent": 50,
+            "reach": "all",
+            "needsFull": true,
+            "animation": "impact"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "answered-blow",
+    "name": "Answered Blow",
+    "description": "The arm comes back up before the bruise has a color.",
+    "rarity": "unique",
+    "archetypeIds": ["skeleton-guard"],
+    "effects": [
+      {
+        "kind": "answer",
+        "percent": 45
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "percent": 49
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 53
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 57
+          }
+        },
+        "adds": [
+          {
+            "kind": "answerAimed",
+            "percent": 30
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 61
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 65
+          }
+        },
+        "adds": [
+          {
+            "kind": "answerStatus",
+            "statusEffectId": "faltering",
+            "durationTurns": 2
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shed-stone",
+    "name": "Shed Stone",
+    "description": "The skin over the knuckles has thickened, split, and thickened again.",
+    "rarity": "unique",
+    "archetypeIds": ["ancient-golem"],
+    "effects": [
+      {
+        "kind": "stoneShell",
+        "percent": 13,
+        "regrowRounds": 2,
+        "outputPercent": 12
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "percent": 14
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 15
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 17
+          }
+        },
+        "adds": [
+          {
+            "kind": "shellShards",
+            "percent": 40
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 18
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 20
+          }
+        },
+        "adds": [
+          {
+            "kind": "shellRelease",
+            "percent": 50
+          }
+        ]
       }
     ]
   },
@@ -354,122 +1967,801 @@
     "name": "Thornhide",
     "description": "A share of every blow goes back to whoever dealt it, and there's more left in the body to take the next.",
     "rarity": "epic",
+    "archetypeIds": ["skeleton-guard"],
     "effects": [
-      {
-        "kind": "reflectDamage",
-        "percent": 15
-      },
       {
         "kind": "statBoost",
         "stat": "maxHp",
         "amount": 60,
         "minPercent": 10
+      },
+      {
+        "kind": "reflectDamage",
+        "percent": 15
+      },
+      {
+        "kind": "counter",
+        "counter": "thorns",
+        "on": "hitTaken",
+        "amount": 1,
+        "limit": 6
+      },
+      {
+        "kind": "counterReflect",
+        "counter": "thorns",
+        "percent": 3
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "amount": 66,
+            "minPercent": 11
+          },
+          "1": {
+            "percent": 16.5
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "amount": 72,
+            "minPercent": 12
+          },
+          "1": {
+            "percent": 18
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "amount": 78,
+            "minPercent": 13
+          },
+          "1": {
+            "percent": 19.5
+          }
+        },
+        "adds": [
+          {
+            "kind": "reflectForAllies",
+            "percent": 50
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "amount": 84,
+            "minPercent": 14
+          },
+          "1": {
+            "percent": 21
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "amount": 90,
+            "minPercent": 15
+          },
+          "1": {
+            "percent": 22.5
+          }
+        },
+        "adds": [
+          {
+            "kind": "counterBlast",
+            "counter": "thorns",
+            "percent": 20,
+            "reach": "all",
+            "needsFull": true,
+            "animation": "impact"
+          },
+          {
+            "kind": "blastShield",
+            "percent": 10
+          },
+          {
+            "kind": "blastKeeps",
+            "percent": 50
+          }
+        ]
       }
     ]
   },
   {
     "id": "reapers-instinct",
     "name": "Reaper's Instinct",
-    "description": "Every kill closes a little of what the fight opened, and every wound it deals feeds it a little more.",
+    "description": "The lips move with every wound the others open. At five they stop, and the blade comes round.",
     "rarity": "epic",
+    "archetypeIds": ["vampire-lord"],
     "effects": [
       {
-        "kind": "healOnKill",
-        "amount": 25,
-        "minPercent": 5
+        "kind": "counter",
+        "counter": "souls",
+        "on": "heroStruck",
+        "amount": 1,
+        "limit": 10
       },
       {
-        "kind": "lifesteal",
-        "percent": 8
+        "kind": "counterBlast",
+        "counter": "souls",
+        "percent": 36,
+        "reach": "all",
+        "spends": 4,
+        "animation": "impact"
+      },
+      {
+        "kind": "blastHeal",
+        "percent": 35
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "1": {
+            "percent": 37
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 38
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 39
+          }
+        },
+        "adds": [
+          {
+            "kind": "blastHealShare",
+            "percent": 50
+          }
+        ]
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 40
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 41
+          }
+        },
+        "adds": [
+          {
+            "kind": "counterSave",
+            "counter": "souls",
+            "amount": 5,
+            "step": 3
+          }
+        ]
       }
     ]
   },
   {
     "id": "lodestone",
     "name": "Lodestone",
-    "description": "Every enemy in the room keeps looking at it, and every round something near it takes a hit no one saw thrown.",
+    "description": "Buckles turn toward them in the dark. So does whatever is wearing the buckles.",
     "rarity": "epic",
+    "archetypeIds": ["void-amalgamation"],
     "effects": [
-      {
-        "kind": "autoDamage",
-        "animation": "impact",
-        "amount": 22,
-        "offenseMultiplierPercent": 50
-      },
       {
         "kind": "statBoost",
         "stat": "aggro",
         "amount": 15
+      },
+      {
+        "kind": "drag",
+        "percent": 40,
+        "statusEffectId": "dragged-in"
+      },
+      {
+        "kind": "dragMitigation",
+        "percent": 20
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "1": {
+            "percent": 44
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 48
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 52
+          }
+        },
+        "adds": [
+          {
+            "kind": "dragMore",
+            "count": 1,
+            "percent": 100
+          }
+        ]
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 56
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 60
+          }
+        },
+        "adds": [
+          {
+            "kind": "bearStatuses"
+          },
+          {
+            "kind": "dragPerHarm",
+            "percent": 15
+          }
+        ]
       }
     ]
   },
   {
     "id": "grandmasters-focus",
     "name": "Grandmaster's Focus",
-    "description": "Waits less between strikes and takes more from every fight.",
+    "description": "The feet have already matched the other's step. Someone else can shout a name and the head will not turn.",
     "rarity": "epic",
+    "archetypeIds": ["dark-knight"],
     "effects": [
       {
-        "kind": "cooldownReduction",
-        "turns": 1
+        "kind": "opponent",
+        "limit": 3
       },
       {
-        "kind": "expBoost",
-        "percent": 20
+        "kind": "opponentDamage",
+        "percent": 15
+      },
+      {
+        "kind": "opponentMitigation",
+        "percent": 6
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "1": {
+            "percent": 15.5
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 16
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 16.5
+          }
+        },
+        "adds": [
+          {
+            "kind": "opponentCooldown",
+            "turns": 1
+          }
+        ]
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 17
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 17.5
+          }
+        },
+        "adds": [
+          {
+            "kind": "opponentKeeps",
+            "cost": 1
+          },
+          {
+            "kind": "opponentShare",
+            "percent": 50
+          }
+        ]
       }
     ]
   },
   {
     "id": "unerring-will",
     "name": "Unerring Will",
-    "description": "Fear stays outside the hands. The arm finishes every swing it starts, and some strikes and curses land before a guard can close.",
+    "description": "Fear stays outside the hands. The others have started to swing on the same breath.",
     "rarity": "epic",
+    "archetypeIds": ["orc-chieftain"],
     "effects": [
       {
-        "kind": "alwaysHit",
-        "chance": 20
+        "kind": "ignoreFearPenalty"
       },
       {
-        "kind": "fearResist",
-        "percent": 12
+        "kind": "order",
+        "percent": 20
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "1": {
+            "percent": 24
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 28
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 32
+          }
+        },
+        "adds": [
+          {
+            "kind": "orderEasesFear",
+            "amount": 6
+          }
+        ]
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 36
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 40
+          }
+        },
+        "adds": [
+          {
+            "kind": "orderToAll",
+            "every": 3
+          }
+        ]
       }
     ]
   },
   {
     "id": "arcane-font",
     "name": "Arcane Font",
-    "description": "Somewhere past the hundredth cast the caster stopped counting what was left. The spells land harder, and the reserve is slow to thin.",
+    "description": "The fingertips stay wet. After enough spells in one room, by anyone, it runs down to the wrist.",
     "rarity": "epic",
+    "archetypeIds": ["lich"],
     "effects": [
       {
-        "kind": "statBoost",
-        "stat": "magicPower",
-        "amount": 14,
-        "minPercent": 10
+        "kind": "counter",
+        "counter": "font",
+        "on": "partyMpPaid",
+        "amount": 100,
+        "limit": 50,
+        "limitOf": "maxMp"
       },
       {
-        "kind": "statBoost",
-        "stat": "maxMp",
-        "amount": 28,
-        "minPercent": 10
+        "kind": "fullCounterFree",
+        "counter": "font",
+        "percent": 40
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "1": {
+            "percent": 46
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 52
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 58
+          }
+        },
+        "adds": [
+          {
+            "kind": "freeNextAlly"
+          }
+        ]
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 64
+          }
+        }
+      },
+      {
+        "effects": {
+          "1": {
+            "percent": 70
+          }
+        },
+        "adds": [
+          {
+            "kind": "counterFills",
+            "counter": "font",
+            "count": 2
+          }
+        ]
       }
     ]
   },
   {
     "id": "sealed-bulwark",
     "name": "Sealed Bulwark",
-    "description": "Plate and ward set into the same frame — blows slow to land, and curses slower to stay.",
+    "description": "Each morning they press a thumb to their own breastbone, then to someone else's. The print stays white until evening.",
     "rarity": "epic",
+    "archetypeIds": ["ancient-golem"],
     "effects": [
       {
-        "kind": "debuffResist",
-        "percent": 32
+        "kind": "seal",
+        "percent": 8
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "percent": 8.8
+          }
+        }
       },
       {
-        "kind": "statBoost",
-        "stat": "defense",
-        "amount": 12,
-        "minPercent": 10
+        "effects": {
+          "0": {
+            "percent": 9.6
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 10.4
+          }
+        },
+        "adds": [
+          {
+            "kind": "sealWard"
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 11.2
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 12
+          }
+        },
+        "adds": [
+          {
+            "kind": "sealBreakStatus",
+            "statusEffectId": "faltering",
+            "durationTurns": 2
+          },
+          {
+            "kind": "sealCarries",
+            "percent": 20
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "banked-fire",
+    "name": "Banked Fire",
+    "description": "A breath held long enough to dry the lips on its way out.",
+    "rarity": "epic",
+    "archetypeIds": ["dragon"],
+    "effects": [
+      {
+        "kind": "counter",
+        "counter": "heat",
+        "on": "action",
+        "amount": 1,
+        "limit": 4
+      },
+      {
+        "kind": "counter",
+        "counter": "heat",
+        "on": "hitTaken",
+        "amount": 1
+      },
+      {
+        "kind": "counterBlast",
+        "counter": "heat",
+        "percent": 10,
+        "reach": "all",
+        "needsFull": true,
+        "damageType": "fire",
+        "animation": "impact"
+      },
+      {
+        "kind": "blastStatus",
+        "statusEffectId": "burning",
+        "durationTurns": 2,
+        "guardStatusEffectId": "burning",
+        "guardDurationTurns": 2
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "2": {
+            "percent": 12
+          }
+        }
+      },
+      {
+        "effects": {
+          "2": {
+            "percent": 14
+          }
+        }
+      },
+      {
+        "effects": {
+          "2": {
+            "percent": 16
+          }
+        },
+        "adds": [
+          {
+            "kind": "blastCleanse",
+            "count": 1
+          },
+          {
+            "kind": "blastAllyStatus",
+            "statusEffectId": "kindled",
+            "durationTurns": 1
+          }
+        ]
+      },
+      {
+        "effects": {
+          "2": {
+            "percent": 18
+          }
+        }
+      },
+      {
+        "effects": {
+          "2": {
+            "percent": 20
+          }
+        },
+        "adds": [
+          {
+            "kind": "blastBurst",
+            "statusEffectId": "burning"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unbroken-drill",
+    "name": "Unbroken Drill",
+    "description": "Strike, guard, breathe. The feet still count it out in sleep.",
+    "rarity": "epic",
+    "archetypeIds": ["zombie-knight"],
+    "effects": [
+      {
+        "kind": "drillStep",
+        "step": "strike",
+        "percent": 35
+      },
+      {
+        "kind": "drillStep",
+        "step": "guard",
+        "percent": 20
+      },
+      {
+        "kind": "drillStep",
+        "step": "mend",
+        "percent": 6
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "percent": 40
+          },
+          "1": {
+            "percent": 23
+          },
+          "2": {
+            "percent": 7
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 45
+          },
+          "1": {
+            "percent": 26
+          },
+          "2": {
+            "percent": 8
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 50
+          },
+          "1": {
+            "percent": 29
+          },
+          "2": {
+            "percent": 9
+          }
+        },
+        "adds": [
+          {
+            "kind": "drillShare",
+            "percent": 50
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 55
+          },
+          "1": {
+            "percent": 32
+          },
+          "2": {
+            "percent": 10
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 60
+          },
+          "1": {
+            "percent": 35
+          },
+          "2": {
+            "percent": 11
+          }
+        },
+        "adds": [
+          {
+            "kind": "drillFinale"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "patient-web",
+    "name": "Patient Web",
+    "description": "Each cut is placed where the last one will pull.",
+    "rarity": "epic",
+    "archetypeIds": ["giant-spider"],
+    "effects": [
+      {
+        "kind": "web",
+        "count": 3,
+        "percent": 60,
+        "statusEffectId": "bound",
+        "durationTurns": 1,
+        "guardStatusEffectId": "tangled",
+        "guardDurationTurns": 2
+      }
+    ],
+    "levels": [
+      {
+        "effects": {
+          "0": {
+            "percent": 66
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 72
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 78
+          }
+        },
+        "adds": [
+          {
+            "kind": "webFromAllies"
+          }
+        ]
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 84
+          }
+        }
+      },
+      {
+        "effects": {
+          "0": {
+            "percent": 90
+          }
+        },
+        "adds": [
+          {
+            "kind": "webExposure",
+            "percent": 25
+          }
+        ]
       }
     ]
   }

@@ -35,3 +35,15 @@ export const monsterSkills: GeneratorSpec = {
     }),
   }),
 };
+
+export const guardStrength: GeneratorSpec = {
+  source: "`data/monsters.json` (`strength`)",
+  args: [],
+  generate: ({ monsters }) => ({
+    columns: ["Guard", "Strength"],
+    rows: monsters.archetypes
+      .filter((archetype) => archetype.strength !== undefined)
+      .sort((a, b) => a.strength! - b.strength!)
+      .map((archetype) => [archetype.name, formatNumber(archetype.strength!)]),
+  }),
+};

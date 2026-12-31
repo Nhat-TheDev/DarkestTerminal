@@ -1,7 +1,9 @@
-import type { ArtifactActivationLimit, ArtifactEvent, ArtifactEventToken, ArtifactInstance, ArtifactAttackProfile, ArtifactOffense, ArtifactOperation, ArtifactPreparedEffect, ArtifactRecovery, ArtifactSkillPayment, ArtifactRoomClock, Character, DamageType, GameState, Id, LogEntry, Monster, SkillDefinition, Summon } from "../types";
+import type { ArtifactActivationLimit, ArtifactDamageTarget, ArtifactEvent, ArtifactEventToken, ArtifactInstance, ArtifactAttackProfile, ArtifactOffense, ArtifactOperation, ArtifactPreparedEffect, ArtifactRecovery, ArtifactSkillPayment, ArtifactRoomClock, Character, DamageType, GameState, Id, LogEntry, Monster, SkillDefinition, Summon } from "../types";
 import { getArtifact, getArtifactAtGrade } from "../data/artifacts";
 import { BALANCE } from "../data/balanceConfig";
 import { outcome } from "./damageMath";
+import { freeCastOf, skillDiscountPercent } from "./abilityFight";
+import { raisedHealing } from "./artifacts";
 import { getDamageAttackVisual } from "../data/combatFx";
 import { getSkill } from "../data/classes";
 import { getStatusEffect, isInert, statusFamilyOf } from "../data/statusEffects";
@@ -177,6 +179,9 @@ export function previewArtifactPayment(
   hasHostileTarget = skill.target !== "singleAllyOrEnemy",
 ): ArtifactSkillPayment {
   const baseCost = skill.mpCost;
+  const free = state.combat ? freeCastOf(owner, skill, state.party, state.combat) : null;
+  // A hero choosing their action is not promised a free skill someone else may use first.
+  const freed = free === "own" || (free === "given" && !pendingOwnerTurn);
   const discounts: ArtifactActivation[] = [];
   const costs: ArtifactActivation[] = [];
   let discount = 0;
@@ -212,12 +217,15 @@ export function previewArtifactPayment(
     }
   }
   const raised = baseCost * (100 + surcharge);
-  const mp = baseCost > 0 ? Math.max(1, Math.ceil(raised * (100 - Math.min(discount, BALANCE.artifacts.mpDiscountCapPercent)) / 10000)) : 0;
+  const artifactMp = baseCost > 0 ? Math.max(1, Math.ceil(raised * (100 - Math.min(discount, BALANCE.artifacts.mpDiscountCapPercent)) / 10000)) : 0;
+  const abilityDiscount = skillDiscountPercent(owner, skill, state.combat);
+  const discounted = abilityDiscount > 0 ? Math.max(1, Math.ceil(artifactMp * (100 - abilityDiscount) / 100)) : artifactMp;
+  const mp = freed ? 0 : discounted;
   return {
     mp, hp, bonus,
     commit(token) {
       for (const activation of costs) reserveArtifactActivation(state, activation, token);
-      if (mp < Math.ceil(raised / 100)) {
+      if (!freed && artifactMp < Math.ceil(raised / 100)) {
         for (const activation of discounts) reserveArtifactActivation(state, activation, token);
       }
     },
@@ -687,7 +695,7 @@ function prepareCleanse(
 function healArtifactRecipient(target: Character, amount: number, log: LogEntry[] | undefined, visual: string | null | undefined, sourceId = target.id): (() => Character[]) | null {
   if (!target.isAlive || isInert(target) || target.hp <= 0 || target.hp >= target.maxHp || amount <= 0) return null;
   return () => {
-    const recovered = Math.min(target.maxHp - target.hp, amount);
+    const recovered = Math.min(target.maxHp - target.hp, raisedHealing(target, amount));
     if (!target.isAlive || isInert(target) || recovered <= 0) return [];
     target.hp += recovered;
     log?.push({ text: t("resolver.heal", { target: target.name, amount: recovered }), kind: "heal",
@@ -706,6 +714,11 @@ function prepareArtifactStatBoost(owner: Character, operation: Extract<ArtifactO
   };
 }
 
+/** Whether anything reached the target: HP, or an Artifact's or ability's shield. A status shield does not count. */
+function wasHit(damage: ArtifactDamageTarget): boolean {
+  return damage.hpLost > 0 || damage.shieldAbsorbed > 0 || !!damage.absorbedWhole;
+}
+
 function prepareHostileEffect(
   state: GameState,
   event: Extract<ArtifactEvent, { kind: "hostileDamage" | "hostileActionStarted" }>,
@@ -720,7 +733,7 @@ function prepareHostileEffect(
   const damage = event.kind === "hostileDamage" ? event.targets.find((entry) => entry.target === owner) : undefined;
   const incoming = event.kind === "hostileActionStarted" ? event.targets.find((entry) => entry.target === owner) : damage;
   const survivedInterception = event.kind === "hostileDamage" && event.direct && owner.hp > 0
-    && !!damage?.interceptedAlly && (damage.hpLost > 0 || damage.shieldAbsorbed > 0);
+    && !!damage?.interceptedAlly && wasHit(damage);
   switch (operation.kind) {
     case "shieldAndMitigateAtLowHp":
     case "mitigateInterception":
@@ -752,7 +765,7 @@ function prepareHostileEffect(
       amount = Math.round(baseHp * operation.shieldPercent / 100);
       break;
     case "repairPartialShield": {
-      if (!damage || damage.shieldAbsorbed <= 0 && damage.hpLost <= 0) return null;
+      if (!damage || !wasHit(damage)) return null;
       const shield = owner.artifactShields?.find((shield) => shield.repairable !== false && shield.amount > 0 && shield.amount < (shield.originalAmount ?? 0));
       if (!shield) return null;
       return () => {
@@ -763,7 +776,7 @@ function prepareHostileEffect(
       };
     }
     case "growShieldOnBreak": {
-      if (!damage || !damage.hpLost && !damage.shieldAbsorbed || event.kind !== "hostileDamage" || event.sourceKind === "selfCost"
+      if (!damage || !wasHit(damage) || event.kind !== "hostileDamage" || event.sourceKind === "selfCost"
         || owner.artifactShields?.some((shield) => shield.artifactInstanceId === instance.instanceId)) return null;
       const room = roomClock(state);
       const previous = room.shieldGrowth?.[instance.instanceId];
@@ -1225,7 +1238,7 @@ function prepareDirectActionResult(
       const bank = operation.storeExcessHeal ? room.overhealBank?.[bankKey] ?? 0 : 0;
       if (amount <= 0 || (!operation.storeExcessHeal && owner.hp >= owner.maxHp && bank <= 0 && Math.min(shieldCap, artifactShieldCapacity(owner, base.maxHp)) <= 0)) return null;
       return () => {
-        const unused = Math.max(0, amount - (owner.maxHp - owner.hp));
+        const unused = Math.max(0, raisedHealing(owner, amount) - (owner.maxHp - owner.hp));
         const affected = healArtifactRecipient(owner, amount, log, operation.healAnimation)?.() ?? [];
         const shieldBudget = Math.min(shieldCap, bank + unused);
         const added = grantArtifactShield(owner, { artifactInstanceId: instance.instanceId, amount: shieldBudget }, base.maxHp);
@@ -1991,7 +2004,7 @@ export function dispatchArtifactEvent(state: GameState, event: ArtifactEvent, lo
       continue;
     }
     const maximum = resource === "hp" ? owner.maxHp : owner.maxMp;
-    const recovered = Math.min(maximum - owner[resource], amount);
+    const recovered = Math.min(maximum - owner[resource], resource === "hp" ? raisedHealing(owner, amount) : amount);
     if (recovered <= 0) continue;
     owner[resource] += recovered;
     log?.push({ text: t(resource === "hp" ? "resolver.heal" : "resolver.restoreMp", { target: owner.name, amount: recovered }), kind: "heal",

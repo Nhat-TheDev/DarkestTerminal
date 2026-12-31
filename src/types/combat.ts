@@ -1,4 +1,4 @@
-import type { ArtifactShieldContribution } from "./items";
+import type { ArtifactShieldContribution, CounterId } from "./items";
 import type { Id } from "./base";
 import type { Character, CharacterForm, DiceCommand } from "./characters";
 import type { MonsterShellState, AttackRange } from "./monsters";
@@ -42,6 +42,8 @@ export interface Summon {
     statusEffectChance: number;
     durationTurns?: number;
     target?: "all" | "random";
+    /** The owner's ability output when summoned, for the status the burst leaves. */
+    outputPercent?: number;
   };
   /** Frozen from the casting skill's rank. Older summoned units use their normal weighted choice. */
   healTriage?: SummonHealTriage;
@@ -115,6 +117,10 @@ export interface CombatantSnapshot {
   activeStatusEffects?: ActiveStatusEffect[];
   /** Characters only. */
   form?: CharacterForm;
+  /** Characters only: what the ability's counter holds. */
+  counter?: number;
+  /** Monsters only: the Threads it holds, and how many close the web. */
+  threads?: { held: number; needed: number };
   /** Monsters only: the state of a shell bearer's shell. */
   shell?: MonsterShellState;
   /** Monsters only: filled icons of a boss's telegraph meter. */
@@ -216,6 +222,62 @@ export interface LogEntry {
   statusImmuneOf?: Id;
 }
 
+/** What a hero's ability makes of the actions before the next one. */
+export interface AbilityFightState {
+  damagingActions: number;
+  afterBasic?: true;
+  afterDodge?: true;
+  actsFirst?: true;
+  critReady?: true;
+  /** Output percent banked for the next action. */
+  readyOutput?: number;
+  /** Output percent banked for the next skill. */
+  readySkillOutput?: number;
+  counters?: Partial<Record<CounterId, number>>;
+  /** Statuses waiting for the next damaging action, the newest last. */
+  heldStatuses?: { statusEffectId: Id; durationTurns: number }[];
+  /** `streak`: the attacks in a row on it, the first one included. */
+  watched?: { targetId: Id; streak: number };
+  /** Per enemy, the other heroes and the summons that have hit it since the hero last acted. */
+  hitByOthers?: Record<Id, Id[]>;
+  /** The enemies the hero's last action hit, and who the call still reaches. */
+  called?: Record<Id, "allyAndSummons" | "summons">;
+  /** The last round in which the hero answered a blow. */
+  answeredRound?: number;
+  /** Actions carried out, counted for a hero whose every nth one happens twice. */
+  actionsTaken?: number;
+  afterimage?: true;
+  /** `max`: what the shield ceiling let the shell form at. */
+  shell?: { max: number; brokenRound?: number };
+  /** The last action of the hero's that landed a damaging hit, for the afterimage to repeat. */
+  lastDamagingSkillId?: Id;
+  /** The hero's skills already counted as a new action. */
+  usedActions?: Id[];
+  /** The heroes whose actions have hit an enemy in `round`. */
+  struckBy?: { round: number; heroIds: Id[] };
+  /** The allies whose next skill costs no MP: the first to use one, or each of these. */
+  freeSkills?: "nextAlly" | Id[];
+  /** Who has the bearer's order still to carry out: the first ally to act, or each of these. */
+  order?: "nextAlly" | Id[];
+  ordersCarried?: number;
+  /** Heroes held at 1 HP so far. */
+  saves?: number;
+  /** The round each enemy was last pulled in, by enemy id. */
+  dragged?: Record<Id, number>;
+  /** This round's Seals by hero id; `max` is what each was set at. */
+  seals?: Record<Id, { max: number; warded?: true; broken?: true }>;
+  /** By enemy id; `allyRound` is the last round another hero's hit left one there. */
+  threads?: Record<Id, { held: number; closed: number; allyRound?: number }>;
+  /** `targetId` is missing once the opponent has fallen, until the next is taken. */
+  opponent?: { targetId?: Id; form: number };
+  /** The turn of the drill the next action takes, the first being 0. */
+  drillTurn?: number;
+  /** Whom the Guard covers, the bearer first. */
+  guarding?: Id[];
+  /** The enemy skills used so far. */
+  seenSkills?: Id[];
+}
+
 export interface CombatState {
   roomId: Id;
   partyResource?: { ownerId: Id; value: number };
@@ -231,6 +293,9 @@ export interface CombatState {
   substitutions?: Record<Id, { round: number; uses: number }>;
   /** Blows shared by each sharer in its latest sharing round. */
   damageShares?: Record<Id, { round: number; uses: number }>;
+  abilityFight?: Record<Id, AbilityFightState>;
+  /** Quarters of HP each enemy has lost, on the bar it was at then. */
+  brokenQuarters?: Record<Id, { bar: number; quarters: number }>;
   phase: "command" | "resolution" | "over";
   queuedActions: QueuedAction[];
   turnQueue: CombatantRef[];

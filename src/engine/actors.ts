@@ -1,5 +1,5 @@
 import type { ArtifactEffectSource, ArtifactObservation } from "./artifactEffects";
-import type { ArtifactDamageTarget, ArtifactEventToken, ArtifactOffense, ArtifactRecovery, Character, Monster, Summon, ActiveStatusEffect, LogEntry, GameState, Id } from "../types";
+import type { ArtifactDamageTarget, ArtifactEventToken, ArtifactOffense, ArtifactRecovery, Character, Monster, Summon, ActiveStatusEffect, LogEntry, GameState, Id, SkillEffect } from "../types";
 import { BALANCE } from "../data/balanceConfig";
 
 export type Actor = Character | Monster | Summon;
@@ -56,10 +56,19 @@ export interface ResolveContext {
   effectSource?: ArtifactEffectSource;
   artifactEventToken?: ArtifactEventToken;
   artifactStatusDamageBonus?: number;
+  /** Set for a status applied by a hero's own action: what the ability adds to its damage ticks and its turns. */
+  abilityOutputPercent?: number;
+  abilityStatusTurns?: number;
+  /** How much of `potencyPercent` is the ability's, as a factor. */
+  abilityPotencyShare?: number;
   artifactFirstTickBonus?: ActiveStatusEffect["artifactFirstTickBonus"];
   periodicHealingBonus?: number;
   ignoreStatusResistance?: boolean;
   onArtifactObservation?: (observation: ArtifactObservation) => void;
+  /** A bomb or a mine of `source`: its damage counts for `summonLifesteal`. */
+  fromDevice?: boolean;
+  /** A damage-over-time tick healed this hero. */
+  onDrain?: (hero: Character) => void;
   attackVisual?: string | null;
   animation?: string | null;
   removalVisuals?: boolean;
@@ -93,20 +102,40 @@ export interface ResolveContext {
   fixedArtifactDamage?: number;
   /** Leaves the target's direct-damage exposure out: the amount was figured from a hit that already had it. */
   noDirectExposure?: true;
+  /** Damage that is no direct hit: it opens no wound and wakes no sleeper. */
+  indirect?: true;
+  /** A direct hit the source's hero deals, which takes their direct damage bonus. */
+  ownStrike?: boolean;
+  /** A hit of the minion a Command orders, cast by its owner. */
+  commanded?: true;
+  /** What the cast adds to its direct damage on one target. */
+  castDamagePercent?: (target: Actor) => number;
   transferred?: true;
   fromConsumable?: boolean;
   fromSkillRecovery?: boolean;
   artifactRecovery?: ArtifactRecovery;
   nativeSummonMultiplier?: number;
+  /** Percent of what a repeated cast's damage, healing, shields and restored MP come to. */
+  strengthPercent?: number;
+  /** A stack that would complete a status that costs actions stays behind. */
+  keepsLostTurn?: true;
   applyOrdinaryFear?: (target: Character, gain: number, hostile: boolean) => number;
   allowArtifactDispel?: boolean;
   cancelHostileStatus?: (target: Character) => boolean;
+  /** True when the hero holds off a harmful status an enemy's touch would leave; it is then logged. */
+  shutsOutContact?: (target: Character, effect: SkillEffect) => boolean;
+  /** Called for each status that goes on: not for one refused or cancelled. */
+  onStatusLanded?: (statusEffectId: Id) => void;
   stackSource?: Character;
+  /** Called with what a hit or a heal comes to before HP limits; a heal's leaves the target's own healing bonus out. */
+  onRolled?: (amount: number) => void;
   artifactNoncriticalHealHp?: (targetId: Id) => number | undefined;
   /** Replaces the source's live attack/magicPower as the stat `offenseMultiplierPercent` scales. */
   offensiveStatOverride?: number;
   /** The effect came from the source's own class skill; only these heals get the Acolyte passive boost. */
   castByOwnClassSkill?: boolean;
+  /** The healing bonus of whoever's skill gave this heal to another. */
+  healingGivenPercent?: number;
   /** A shield status placed with this context is this percent larger. */
   shieldBoostPercent?: number;
   /** For a `linksToCasterSummon` status: the summon whose departure expires it. */

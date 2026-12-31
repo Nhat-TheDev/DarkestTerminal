@@ -6,6 +6,7 @@ import { isCharacter, type Actor } from "./resolver";
 import { weakestAlly } from "./protection";
 import { hasStunningStatus, type EngineContext } from "./combat";
 import { mostSpentClone, ownedClones } from "./combatSummons";
+import { noteDodge } from "./abilityFight";
 
 /**
  * Who takes a monster's single-target hit aimed at `target`: the actor that applied an `interceptsForSource`
@@ -29,6 +30,7 @@ export function interceptTarget(attacker: Monster, target: Actor, alreadyTargete
     // Artifacts only guard and recover characters, and a hit is redirected once.
     if (guard && !isCharacter(guard)) {
       combat.log.push({ text: t("combat.interpose", { guardian: guard.name, ally: target.name }), kind: "info" });
+      noteDodge(target, combat);
       return guard;
     }
     assigned = guard;

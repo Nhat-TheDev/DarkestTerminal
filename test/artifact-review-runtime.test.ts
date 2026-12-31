@@ -13,7 +13,7 @@ import { applyStatusEffectToActor, tickDotEffects } from "../src/engine/resolver
 import { adjustFaith, adjustFear } from "../src/engine/survival";
 import type { ArtifactAttackProfile, ArtifactEvent, ArtifactEventToken, Character } from "../src/types";
 import { getArtifact } from "../src/data/artifacts";
-import { pinData } from "./helpers";
+import { pinData, withAbility } from "./helpers";
 
 pinData(
   [getArtifact("sharp-claw"), { rules: { 0: { operations: { 0: { chanceByExistingStacks: { 1: 90 }, turns: 2 } } }, 1: { limit: { turns: 3 } } }, upgradeProfile: { rules: { "bleeding-bonus": { percent: 12.5 } } } }],
@@ -599,6 +599,30 @@ test("Reaper's Covenant banks excess only from its own kill payout and clears it
   expect(clock.overhealBank).toBeDefined();
   artifactRoomCompletionDrain(state, 10);
   expect(clock.overhealBank).toBeUndefined();
+});
+
+test("Reaper's Covenant banks what a raised heal overflows", () => {
+  const { knight, equip, emit } = setup();
+  equip(knight, "reapers-covenant");
+  const operation = getArtifact("reapers-covenant").rules![0]!.operations[0]!;
+  if (operation.kind !== "healAndShieldOnKill") throw new Error("test setup: no kill payout");
+  const baseHp = characterBaseStats(knight).maxHp;
+  const cap = Math.round(baseHp * operation.maxPercent / 100);
+  withAbility([{ kind: "healingBonus", percent: 50 }], (id) => {
+    knight.equippedAbilityId = id;
+    knight.hp = knight.maxHp;
+    const kill = () => emit({
+      kind: "directActionResolved", ownerId: knight.id, basic: true, mpPaid: 0, magic: false,
+      killed: true, hpLost: 5, affected: ["fallen"], enemies: [],
+    });
+    kill();
+    expect(totalArtifactShield(knight)).toBe(cap);
+    absorbArtifactShield(knight, 999999);
+    const raised = Math.round(Math.round(baseHp * operation.percent / 100) * 1.5);
+    knight.hp -= raised;
+    kill();
+    expect(totalArtifactShield(knight)).toBe(Math.min(cap, raised - cap));
+  });
 });
 
 test("Clock Without Hands refunds actual paid MP even when no other regular cooldown can be shortened", () => {

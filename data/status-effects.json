@@ -56,6 +56,7 @@
     "name": "Interposed",
     "description": "The Knight takes the single-target blows aimed at the bearer.",
     "perTurnEffects": [],
+    "standsForOne": true,
     "tickCategory": "special",
     "interceptsForSource": true
   },
@@ -569,6 +570,13 @@
     },
     "rankOf": "venom-exposure",
     "rankLevel": 3
+  },
+  {
+    "id": "in-sight",
+    "name": "In Sight",
+    "description": "Takes more direct damage from everyone.",
+    "perTurnEffects": [],
+    "harmful": true
   },
   {
     "id": "burning-vulnerable",
@@ -1948,6 +1956,7 @@
     "name": "Guardian Angel",
     "description": "Death will be turned away once this turn.",
     "perTurnEffects": [],
+    "standsForOne": true,
     "tickCategory": "statMod",
     "reviveHpPercent": 30
   },
@@ -1956,6 +1965,7 @@
     "name": "Guardian Angel",
     "description": "Death will be turned away once this turn.",
     "perTurnEffects": [],
+    "standsForOne": true,
     "tickCategory": "statMod",
     "reviveHpPercent": 40,
     "rankOf": "guardian-angel",
@@ -1966,6 +1976,7 @@
     "name": "Guardian Angel",
     "description": "Death will be turned away once this turn.",
     "perTurnEffects": [],
+    "standsForOne": true,
     "tickCategory": "statMod",
     "reviveHpPercent": 50,
     "rankOf": "guardian-angel",
@@ -3326,6 +3337,22 @@
     "ignoreStatusResistance": true
   },
   {
+    "id": "wound",
+    "name": "Wound",
+    "description": "Drains HP each turn. Skills treat it as Bleeding. No immunity or resistance stops it.",
+    "perTurnEffects": [
+      {
+        "kind": "damage",
+        "amount": 4,
+        "maxHpPercent": 1,
+        "damageType": "bleed",
+        "animation": "bleed"
+      }
+    ],
+    "ignoreStatusResistance": true,
+    "countsAs": "bleeding"
+  },
+  {
     "id": "artifact-skill-seal",
     "name": "Skill-Sealed",
     "description": "Cannot use skills; only a basic attack is left.",
@@ -3506,6 +3533,101 @@
     ],
     "stackable": true,
     "maxStacks": 10
+  },
+  {
+    "id": "braced",
+    "name": "Braced",
+    "description": "Raises defense with every blow taken.",
+    "tickCategory": "special",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": 2,
+        "minPercent": 4
+      }
+    ],
+    "stackable": true,
+    "maxStacks": 5,
+    "endsWithCombat": true
+  },
+  {
+    "id": "chipped-guard",
+    "name": "Chipped Guard",
+    "description": "Lowers defense, more with each stack.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "defense",
+        "amount": -1,
+        "minPercent": -4
+      }
+    ],
+    "stackable": true,
+    "maxStacks": 4
+  },
+  {
+    "id": "faltering",
+    "name": "Faltering",
+    "description": "Deals less damage.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 0,
+        "minPercent": -20
+      }
+    ],
+    "tickCategory": "statMod"
+  },
+  {
+    "id": "closing-in",
+    "name": "Closing In",
+    "description": "Deals more direct damage.",
+    "perTurnEffects": [],
+    "directDamagePercent": 15,
+    "tickCategory": "statMod",
+    "endsWithCombat": true
+  },
+  {
+    "id": "kindled",
+    "name": "Kindled",
+    "description": "Deals more direct damage.",
+    "perTurnEffects": [],
+    "tickCategory": "special",
+    "directDamagePercent": 15
+  },
+  {
+    "id": "bound",
+    "name": "Bound",
+    "description": "Caught fast; loses its next turn.",
+    "perTurnEffects": [],
+    "stuns": true
+  },
+  {
+    "id": "tangled",
+    "name": "Tangled",
+    "description": "Deals less damage and acts last.",
+    "perTurnEffects": [
+      {
+        "kind": "modifyCombatStat",
+        "combatStat": "attack",
+        "amount": 0,
+        "minPercent": -20
+      }
+    ],
+    "tickCategory": "statMod",
+    "actsLast": true
+  },
+  {
+    "id": "dragged-in",
+    "name": "Dragged In",
+    "description": "Aims at whoever pulled it in.",
+    "perTurnEffects": [],
+    "harmful": true,
+    "forcesTargetOnSource": true,
+    "forcesLoosely": true,
+    "tickCategory": "statMod"
   },
   {
     "id": "live-coal",

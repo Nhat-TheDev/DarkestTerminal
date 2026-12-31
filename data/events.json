@@ -249,6 +249,18 @@
     "tier": "common"
   },
   {
+    "id": "two-at-the-chest",
+    "name": "Two at the Chest",
+    "description": "The room is cold enough to show your breath, and the floor has been swept clean to the walls. Grey dust glitters in the seams of [[a low iron chest]]. On either side of it [[two shapes stand facing each other]], close enough to touch. Neither has looked at the door.",
+    "narration": {
+      "fight": "The party steps in together. Both heads turn at the same moment.",
+      "leave": "You pull the door to. Through the gap, the two shapes have not moved."
+    },
+    "kind": "guardPair",
+    "minFloorDepth": 5,
+    "tier": "rare"
+  },
+  {
     "id": "blood-altar",
     "escalation": { "counter": "altarPaymentsCount", "thresholds": ["bloodDebtThreshold", "bloodDebtThreshold2", "bloodDebtThreshold3"] },
     "reflectionRequiresOutcome": "paid",

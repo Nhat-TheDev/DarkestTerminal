@@ -199,7 +199,7 @@ describe("Fervor, the party resource", () => {
     const scare = (amount: number) => ({ id: "fx-scare", name: "fx-scare", description: "x", mpCost: 0, target: "singleEnemy", effects: [{ kind: "modifyStat", stat: "fear", amount }], slot: 0, unlockLevel: 1 }) as SkillDefinition;
     ally.survival.fear = 50;
     applySkillEffects(scare(30), rat, [ally], combat, ctx, combat.log);
-    const gain = resistedFearGain(ally, 30, ctx.faith!);
+    const gain = resistedFearGain(ally, 30, ctx.faith!, ctx.party);
     expect(ally.survival.fear - 50).toBeCloseTo(gain - Math.min(gain / 2 / 3, 10) * 3, 0);
     expect(combat.partyResource!.value).toBeCloseTo(10 - Math.min(gain / 2 / 3, 10), 5);
     const value = combat.partyResource!.value;
@@ -212,7 +212,7 @@ describe("Fervor, the party resource", () => {
     const { ctx, rat, combat } = fight();
     applyStatusEffectToActor(rat, "stunned", 5, { log: [] });
     combat.partyResource!.value = 30;
-    const gains = ctx.party.map((c) => fearGainForRound(c, 1, BALANCE.faith.initial));
+    const gains = ctx.party.map((c) => fearGainForRound(c, 1, BALANCE.faith.initial, ctx.party));
     const before = ctx.party.map((c) => c.survival.fear);
     resolveRound(combat, ctx);
     ctx.party.forEach((c, i) => expect(roundFear(c.survival.fear - before[i]!)).toBe(roundFear(gains[i]! / 2)));
@@ -227,7 +227,7 @@ describe("Fervor, the party resource", () => {
     rat.attack = 50;
     ctx.rng.chance = () => false;
     ctx.rng.next = () => 0.5;
-    const gain = fearGainForHit(owner, 1, ctx.faith!);
+    const gain = fearGainForHit(owner, 1, ctx.faith!, ctx.party);
     const before = owner.survival.fear;
     runMonsterTurn({ kind: "monster", id: rat.id }, combat, ctx);
     expect(owner.hp).toBeLessThan(100000);

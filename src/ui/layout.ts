@@ -6,10 +6,13 @@ import { MAX_BOSS_HEIGHT, renderSpriteInSlot, spriteHeight, spriteSlotLayout, sp
 
 /** The smallest supported terminal width; panels are sized so their content fits at this width. */
 export const MIN_TERMINAL_WIDTH = 150;
+export const MIN_TERMINAL_HEIGHT = 45;
 /** Width of the Expedition Party panel, border included. */
 export const PARTY_PANEL_WIDTH = 34;
 /** Width of the Log and the Monsters panel below it, border included, so their edges line up. */
 export const SIDE_PANEL_WIDTH = 35;
+/** Columns of text the main panel holds at the smallest supported width. */
+export const MAIN_TEXT_WIDTH = MIN_TERMINAL_WIDTH - PARTY_PANEL_WIDTH - SIDE_PANEL_WIDTH - 2;
 
 /** Columns inside the Battlefield's border: what is left of the terminal after the Log column. */
 export function battlefieldInnerWidth(terminalWidth: number): number {

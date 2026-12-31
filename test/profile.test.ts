@@ -1,9 +1,16 @@
 import { describe, test, expect } from "bun:test";
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadProfile, addRetiredCharacter, markRetiredCharacterEventShown, profileFilename, corruptProfileFilename } from "../src/engine/profile";
+import { ABILITIES, MAX_ABILITY_LEVEL } from "../src/data/abilities";
+import { BALANCE } from "../src/data/balanceConfig";
+import { copiesHeld, emptyMemory } from "../src/engine/memory";
+import { beginRun, loadProfile, saveProfile, addRetiredCharacter, markRetiredCharacterEventShown, profileFilename, corruptProfileFilename } from "../src/engine/profile";
 
 const SLOT = "slot1";
+
+function writeProfile(data: object) {
+  writeFileSync(join(process.env.DARKEST_TERMINAL_SAVE_DIR!, profileFilename(SLOT)), JSON.stringify({ version: 1, ...data }));
+}
 
 function resetProfile() {
   const path = join(process.env.DARKEST_TERMINAL_SAVE_DIR!, profileFilename(SLOT));
@@ -69,5 +76,85 @@ describe("profile.ts — Part F.2's cross-run persistence layer", () => {
     resetProfile();
     addRetiredCharacter(SLOT, "knight");
     expect(readdirSync(process.env.DARKEST_TERMINAL_SAVE_DIR!).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+  });
+});
+
+describe("profile.ts — ability Memory", () => {
+  test("an old profile's unlocks become +0 copies", () => {
+    resetProfile();
+    writeProfile({ unlockedAbilityIds: ["bloodletting"] });
+    expect(loadProfile(SLOT).memory).toEqual({ held: { bloodletting: { level: 0, spares: 0 } }, stardust: 0, waitingId: null, lastPaid: null, paidChests: null, startersChosen: false });
+  });
+
+  test("a stored memory round-trips, and the old unlock list no longer counts beside it", () => {
+    resetProfile();
+    const memory = { held: { thornhide: { level: 2, spares: 1 } }, stardust: 7, waitingId: "bloodletting", lastPaid: { runId: "run-1", depth: 4 }, paidChests: { runId: "run-1", rooms: ["4:r2"] }, startersChosen: true };
+    writeProfile({ unlockedAbilityIds: ["predators-edge"], memory });
+    expect(loadProfile(SLOT).memory).toEqual(memory);
+    saveProfile(SLOT, loadProfile(SLOT));
+    expect(loadProfile(SLOT).memory).toEqual(memory);
+  });
+
+  test("a profile without paid chests loads as null, and a malformed record too", () => {
+    for (const paidChests of [undefined, null, "x", { runId: 4, rooms: [] }, { runId: "run-1" }, { runId: "run-1", rooms: [4] }]) {
+      resetProfile();
+      writeProfile({ memory: { held: {}, paidChests } });
+      expect(loadProfile(SLOT).memory.paidChests).toBeNull();
+    }
+  });
+
+  test("a damaged memory is repaired", () => {
+    resetProfile();
+    writeProfile({
+      memory: {
+        held: { bloodletting: { level: MAX_ABILITY_LEVEL + 4, spares: -2 }, thornhide: { level: -1, spares: 1.5 }, "no-such-ability": { level: 1, spares: 1 } },
+        stardust: "x",
+        waitingId: "no-such-ability",
+        lastPaid: { runId: 4, depth: "x" },
+        startersChosen: "yes",
+      },
+    });
+    expect(loadProfile(SLOT).memory).toEqual({
+      held: { bloodletting: { level: MAX_ABILITY_LEVEL, spares: 0 }, thornhide: { level: 0, spares: 0 } },
+      stardust: 0,
+      waitingId: null,
+      lastPaid: null,
+      paidChests: null,
+      startersChosen: false,
+    });
+  });
+});
+
+describe("beginRun: the run's picks and Memory", () => {
+  const commons = ABILITIES.filter((a) => a.rarity === "common").map((a) => a.id);
+  const picks = commons.slice(0, BALANCE.party.size);
+  const main = { level: 0, spares: 0 };
+
+  test("run 1 stores the four picks", () => {
+    resetProfile();
+    beginRun(SLOT, picks);
+    const { memory, runCount } = loadProfile(SLOT);
+    expect(memory.held).toEqual(Object.fromEntries(picks.map((id) => [id, main])));
+    expect(copiesHeld(memory)).toBe(BALANCE.party.size);
+    expect(memory.startersChosen).toBe(true);
+    expect(runCount).toBe(1);
+  });
+
+  test("a later run stores no pick", () => {
+    resetProfile();
+    const memory = { ...emptyMemory(), startersChosen: true };
+    saveProfile(SLOT, { ...loadProfile(SLOT), memory, runCount: 1 });
+    beginRun(SLOT, [picks[0]!, null]);
+    expect(loadProfile(SLOT).memory).toEqual(memory);
+    expect(loadProfile(SLOT).runCount).toBe(2);
+  });
+
+  test("an old slot keeps what it holds, gains no spare, and may go over capacity", () => {
+    resetProfile();
+    const [held, ...fresh] = picks;
+    const upgraded = { level: 2, spares: BALANCE.abilities.capacity };
+    saveProfile(SLOT, { ...loadProfile(SLOT), memory: { ...emptyMemory(), held: { [held!]: upgraded } } });
+    beginRun(SLOT, picks);
+    expect(loadProfile(SLOT).memory.held).toEqual({ [held!]: upgraded, ...Object.fromEntries(fresh.map((id) => [id, main])) });
   });
 });

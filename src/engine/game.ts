@@ -2,7 +2,7 @@ import { saveRun } from "./save";
 import { commitForge } from "./forge";
 import { advanceArtifactOwnerTurn, advanceArtifactRoomRound, applyArtifactFearGain, artifactFearFrozen, artifactRoomCompletionDrain, artifactSummonMultiplier, beginArtifactEvent, dispatchArtifactEvent, endArtifactLinkForCharacter, expireArtifactRallies, expirePreparedArtifacts, initializeArtifactRoom, prepareArtifactOffense, prepareArtifactRecovery, previewArtifactPayment, splitHostileDamage, takeArtifactRally } from "./artifactRuntime";
 import { activePostBoss, beginPostBoss, continueAfterPostBossCamp, nextPostBossStage } from "./postBoss";
-import type { ArtifactEvent, Character, ForgeRequest, CombatantRef, CommandOrder, DroppedJournal, GameState, SkillTarget, Id, Monster, Summon, SlotJournal, ReflectionOutcome, DiceCommand } from "../types";
+import type { ArtifactEvent, Character, ForgeRequest, CombatantRef, CommandOrder, AbilityMemory, DroppedJournal, GameState, SkillTarget, Id, Monster, Summon, SlotJournal, ReflectionOutcome, DiceCommand } from "../types";
 import { getClass } from "../data/classes";
 import { createFloor } from "../data/floor";
 import {
@@ -12,7 +12,7 @@ import {
   FOUNDER_FLOOR_DEPTH,
 } from "../data/endings";
 import { FINAL_BOSS_ARCHETYPE, spawnMonster } from "../data/monsters";
-import { resolveArtifactEquip, discardPendingArtifact, recomputeAllPartyStats, type PartyActionError } from "./party";
+import { resolveArtifactEquip, discardPendingArtifact, exchangeArtifact, recomputeAllPartyStats, recomputeCharacterStats, type PartyActionError } from "./party";
 import { restEatDrink, restEatDrinkSatiety, restChat, restPray, chatFaith, adjustFaith, campAction, drainFaithOnFirstEntry } from "./survival";
 import { Rng, derivedRng } from "./rng";
 import {
@@ -36,7 +36,7 @@ import {
 import { templeGiveBlood, templeAskBoon, templeLeave } from "./temple";
 import { captureChoiceNarration, resolveChoiceNarration } from "./choiceNarration";
 import { applyRoomCompletionSatiety, getRoom, moveToRoom, connectedRooms } from "./dungeon";
-import { ABILITIES } from "../data/abilities";
+import { changeCost, changeError, letGo, merge, settleWaiting, settleWaitingByMerge } from "./memory";
 import { loadProfile, saveProfile, addRetiredCharacter, markRetiredCharacterEventShown } from "./profile";
 import { getEvent } from "../data/events";
 import { t } from "../data/strings";
@@ -53,6 +53,7 @@ import { sacrifice, sacrificeLeave } from "./events/sacrifice";
 import { gamblingDenEnter, gamblingDenContinue, gamblingDenStop, gamblingDenLeave } from "./events/gamblingDen";
 import { hermitExchangeFortune, hermitLeave } from "./events/hermit";
 import { guardianFightEnter, guardianFightSkip } from "./events/guardianFight";
+import { guardPairEnter, guardPairLeave } from "./events/guardPair";
 import { collapsedFloorAttempt, collapsedFloorLeave, COLLAPSED_FLOOR_HP_PERCENT } from "./events/collapsedFloor";
 import { armEventExit } from "./events/shared";
 import { applyReflectionEffects, resolveOutcome, shownOptions } from "./reflection";
@@ -60,7 +61,6 @@ import { campReflectionContent } from "../data/loreExposure";
 import { applyMergeChoice, buildMergeSteps, drainAtFloorClear, driftDropped, endingEchoes, eventEcho, finishMerge, findOpensScene, grantFragments, type JournalTrigger, lookAtFind, mergedHands, passFind, recordEcho, resolveDeduction, showsBaseText, tearOut } from "./journal";
 import { createRun } from "./newRun";
 import { grantVictoryRewards, partySnapshot } from "./victoryRewards";
-import { resolveAbilityBuyback, runAbilityDeathFlow } from "./abilityLoss";
 
 export { MERCHANT_PRICE_COINS, BLOOD_ALTAR_HP_PERCENT, COLLAPSED_FLOOR_HP_PERCENT };
 
@@ -69,8 +69,9 @@ export class Game {
   readonly state: GameState;
 
   public currentSaveSlot: Id | null = null;
-  public memoryUnlocked = false;
   public memoryIntroShown = false;
+  /** The slot's ability Memory, kept here and written back to the profile on every change; a run with no slot keeps it only in memory. */
+  public memory: AbilityMemory;
   /** The slot's journal, kept here and written back to the profile on every change; a run with no slot keeps it only in memory. */
   public journal: SlotJournal;
   /** Fragments copied without opening a scene, with who noticed them; the UI shows them once. */
@@ -89,16 +90,16 @@ export class Game {
     classIds?: Id[],
     restore?: { state: GameState; monsters: Monster[]; summons: Summon[]; rngState: number; playTimeSec: number },
     abilityIds?: (Id | null)[],
-    /** Holds floor 1's entry ambush until `enterDungeon()`. */
+    /** Holds floor 1's entry ambush until `enterDungeon()`, the Memory intro and any waiting ability. */
     withGatekeeper = false,
     /** Read before the run starts: the slot's profile decides the opening event pool. */
     saveSlot: Id | null = null
   ) {
     this.currentSaveSlot = saveSlot;
     const profile = loadProfile(saveSlot);
-    this.memoryUnlocked = profile.memoryUnlocked;
     this.memoryIntroShown = profile.memoryIntroShown;
     this.journal = profile.journal;
+    this.memory = profile.memory;
     this.dropped = profile.droppedJournal;
     this.seenMonsterIds = profile.seenMonsterIds;
     this.runNumber = profile.runCount;
@@ -112,6 +113,9 @@ export class Game {
       this.ctx = { party: restore.state.party, monsters: restore.monsters, summons: restore.summons, rng, inventory: restore.state.inventory, artifactPayment, initializeCombatArtifacts, ignoreArtifactFearPenalty };
       this.state = restore.state;
       this.noteSeenMonsters();
+      this.syncCarriedAbilities();
+      // The profile may have moved past what held the entry while the run save still holds it.
+      if (this.state.pendingEntry) this.resumeEntry();
       return;
     }
     const { ctx, state } = createRun(seed, rng, profile, { classIds, abilityIds, withGatekeeper });
@@ -190,6 +194,39 @@ export class Game {
     const profile = loadProfile(this.currentSaveSlot);
     profile.journal = this.journal;
     saveProfile(this.currentSaveSlot, profile);
+  }
+
+  private saveMemory(): void {
+    if (this.currentSaveSlot) {
+      const profile = loadProfile(this.currentSaveSlot);
+      profile.memory = this.memory;
+      saveProfile(this.currentSaveSlot, profile);
+    }
+    this.syncCarriedAbilities();
+  }
+
+  carriedAbilityIds(): Id[] {
+    return this.state.party.map((c) => c.equippedAbilityId).filter((id): id is Id => !!id);
+  }
+
+  /** Every carried ability is in Memory, and each hero carries it at Memory's level. */
+  syncCarriedAbilities(): void {
+    let added = false;
+    let levelChanged = false;
+    for (const c of this.state.party) {
+      if (!c.equippedAbilityId) continue;
+      const level = c.equippedAbilityLevel ?? 0;
+      const held = this.memory.held[c.equippedAbilityId];
+      if (!held) {
+        this.memory.held[c.equippedAbilityId] = { level, spares: 0 };
+        added = true;
+      } else if (held.level !== level) {
+        c.equippedAbilityLevel = held.level;
+        levelChanged = true;
+      }
+    }
+    if (levelChanged) recomputeAllPartyStats(this.state);
+    if (added) this.saveMemory();
   }
 
   private tearOutJournal(): void {
@@ -273,6 +310,14 @@ export class Game {
     const entry = getRoom(this.state.floor, this.state.currentRoomId);
     countBlessedRoom(this.state, entry);
     this.state.message = t("game.enteredRoom", { room: entry.name });
+    this.state.pendingEntry = true;
+    this.resumeEntry();
+  }
+
+  /** Floor 1's journal pickup and entry ambush, once no Memory scene is left in front of them. */
+  private resumeEntry(): void {
+    if (this.memoryIntroPending || this.memory.waitingId) return;
+    this.state.pendingEntry = false;
     if (this.startJournalPickup()) return;
     this.checkEntryRoomAmbush();
   }
@@ -291,9 +336,10 @@ export class Game {
     const previousRoomId = this.state.currentRoomId;
     moveToRoom(this.state, targetRoomId, this.ctx);
     if (this.state.currentRoomId !== previousRoomId) {
+      // An ability's shield ends with its fight, and one on the party now was formed by the fight just entered.
       for (const member of this.state.party) {
-        if (!member.artifactShields?.some((shield) => shield.repairable === false)) continue;
-        member.artifactShields = member.artifactShields.filter((shield) => shield.repairable !== false);
+        if (!member.artifactShields?.some((shield) => shield.repairable === false && !shield.ofAbility)) continue;
+        member.artifactShields = member.artifactShields.filter((shield) => shield.repairable !== false || shield.ofAbility);
         if (!member.artifactShields.length) delete member.artifactShields;
       }
       if (this.state.combat?.roomId !== targetRoomId || this.state.combat.phase === "over") this.ctx.initializeCombatArtifacts?.([]);
@@ -370,12 +416,7 @@ export class Game {
     if (this.state.gameOver !== null) return;
     this.endCombat();
     this.state.gameOver = "defeat";
-    runAbilityDeathFlow(this.state, this.currentSaveSlot);
     this.tearOutJournal();
-  }
-
-  resolveAbilityBuyback(action: "reclaim" | "skip"): PartyActionError | null {
-    return resolveAbilityBuyback(this.state, this.currentSaveSlot, action);
   }
 
   restAction(choice: "eat" | "chat" | "pray" | "leave"): void {
@@ -606,6 +647,18 @@ export class Game {
     return this.choiceAction("leave", () => guardianFightSkip(this.state), this.choiceError(), {}, true);
   }
 
+  enterGuardPair(): PartyActionError | null {
+    return this.choiceAction("fight", () => {
+      const error = guardPairEnter(this.state, this.ctx);
+      this.noteSeenMonsters();
+      return error;
+    }, this.choiceError());
+  }
+
+  leaveGuardPair(): PartyActionError | null {
+    return this.choiceAction("leave", () => guardPairLeave(this.state), this.choiceError(), {}, true);
+  }
+
   /** `index` is into the answers `shownOptions` returns for the pending event's reflection; returns the outcome that was rolled. */
   pickReflectionAnswer(index: number): ReflectionOutcome | null {
     const pending = this.state.pendingEventExit;
@@ -746,7 +799,7 @@ export class Game {
     this.noteSeenMonsters();
     if (this.state.combat.phase === "over") {
       if (this.state.combat.outcome === "victory") {
-        grantVictoryRewards(this.state.combat, this.state, this.ctx, this.currentSaveSlot, () => this.unlockMemory());
+        if (grantVictoryRewards(this.state.combat, this.state, this.ctx, this.memory)) this.saveMemory();
         // A combat event's win path never calls closeEvent(), so this is its only reflection trigger.
         this.afterEventAction(getRoom(this.state.floor, this.state.currentRoomId).chainVariant === undefined);
       } else if (this.state.combat.outcome === "defeat") {
@@ -856,7 +909,7 @@ export class Game {
   }
 
   nextPostBossStage(): void {
-    nextPostBossStage(this.state, !!this.journalNoticeView() || this.memoryIntroPending);
+    nextPostBossStage(this.state, !!this.journalNoticeView() || !!this.memory.waitingId);
   }
 
   acknowledgePostBossRewards(): void {
@@ -869,6 +922,87 @@ export class Game {
     const error = useKit ? this.camp() : null;
     if (!error) continueAfterPostBossCamp(postBoss);
     return error;
+  }
+
+  exchangeArtifact(instanceId: string, toCharacterId: Id, returnInstanceId?: string): PartyActionError | null {
+    if (!this.atRestStop()) return { reason: t("errors.nothingToDecide") };
+    return exchangeArtifact(this.state, instanceId, toCharacterId, returnInstanceId);
+  }
+
+  changeAbility(characterId: Id, abilityId: Id): PartyActionError | null {
+    if (!this.atRestStop()) return { reason: t("errors.nothingToDecide") };
+    const character = this.state.party.find((c) => c.id === characterId);
+    if (!character) return { reason: t("errors.characterNotFound") };
+    if (!character.isAlive) return { reason: t("errors.needLivingCharacter") };
+    const reason = changeError(this.memory, abilityId, this.carriedAbilityIds());
+    if (reason) return { reason };
+
+    const { equippedAbilityId, equippedAbilityLevel, hp, mp } = character;
+    const { stardust } = this.memory;
+    this.memory.stardust -= changeCost(this.memory, abilityId);
+    character.equippedAbilityId = abilityId;
+    character.equippedAbilityLevel = this.memory.held[abilityId]!.level;
+    recomputeCharacterStats(character, this.state.satiety, this.state.boon);
+
+    // The run is written first: a kill between the two writes leaves the change unpaid, never paid and missing.
+    let runWritten = false;
+    try {
+      if (!saveRun(this)) throw new Error("Changing an ability requires an active save slot");
+      runWritten = true;
+      this.saveMemory();
+      return null;
+    } catch {
+      this.memory.stardust = stardust;
+      Object.assign(character, { equippedAbilityId, equippedAbilityLevel });
+      recomputeCharacterStats(character, this.state.satiety, this.state.boon);
+      Object.assign(character, { hp, mp });
+      if (runWritten) saveRun(this);
+      return { reason: t("errors.changeSaveFailed") };
+    }
+  }
+
+  mergeAbility(id: Id): PartyActionError | null {
+    return this.changeMemoryAtRestStop(() => merge(this.memory, id));
+  }
+
+  letGoAbility(id: Id): PartyActionError | null {
+    return this.changeMemoryAtRestStop(() => letGo(this.memory, id, this.carriedAbilityIds()));
+  }
+
+  /** Makes room for the waiting ability by letting go of `letGoId`, or of the waiting ability itself when null. */
+  settleWaitingAbility(letGoId: Id | null): PartyActionError | null {
+    return this.changeWaitingAbility(() => settleWaiting(this.memory, letGoId, this.carriedAbilityIds()));
+  }
+
+  /** Makes room for the waiting ability by merging `id`. */
+  mergeForWaiting(id: Id): PartyActionError | null {
+    return this.changeWaitingAbility(() => settleWaitingByMerge(this.memory, id));
+  }
+
+  leaveRestStop(): PartyActionError | null {
+    if (!this.atRestStop()) return { reason: t("errors.nothingToDecide") };
+    this.state.postBoss!.stage = "advance";
+    return null;
+  }
+
+  private atRestStop(): boolean {
+    return activePostBoss(this.state)?.stage === "rest";
+  }
+
+  private changeWaitingAbility(change: () => string | null): PartyActionError | null {
+    const reason = change();
+    if (reason) return { reason };
+    this.saveMemory();
+    if (this.state.pendingEntry) this.resumeEntry();
+    return null;
+  }
+
+  private changeMemoryAtRestStop(change: () => string | null): PartyActionError | null {
+    if (!this.atRestStop()) return { reason: t("errors.nothingToDecide") };
+    const reason = change();
+    if (reason) return { reason };
+    this.saveMemory();
+    return null;
   }
 
   advancePostBoss(): void {
@@ -902,7 +1036,7 @@ export class Game {
     const previousHp = this.state.party.map((member) => member.hp);
     try {
       artifactRoomCompletionDrain(this.state, 0);
-      forge.stage = "advance";
+      forge.stage = "rest";
       if (forge.forgeReceipt) forge.forgeReceipt.acknowledged = true;
       saveRun(this);
       return null;
@@ -919,17 +1053,9 @@ export class Game {
     this.state.pendingFloorMilestoneOmenId = null;
   }
 
-  private unlockMemory(): void {
-    if (this.memoryUnlocked) return;
-    this.memoryUnlocked = true;
-    const profile = loadProfile(this.currentSaveSlot);
-    profile.memoryUnlocked = true;
-    saveProfile(this.currentSaveSlot, profile);
-  }
-
   /** Kept in the slot profile, not the run, so quitting before it is read cannot skip it. */
   get memoryIntroPending(): boolean {
-    return this.memoryUnlocked && !this.memoryIntroShown;
+    return !!this.state.pendingEntry && !this.memoryIntroShown;
   }
 
   dismissMemoryIntro(): void {
@@ -938,12 +1064,7 @@ export class Game {
     const profile = loadProfile(this.currentSaveSlot);
     profile.memoryIntroShown = true;
     saveProfile(this.currentSaveSlot, profile);
-  }
-
-  /** Non-common abilities the slot holds, in catalog order. */
-  memoryAbilityIds(): Id[] {
-    const held = loadProfile(this.currentSaveSlot).unlockedAbilityIds;
-    return ABILITIES.filter((a) => a.rarity !== "common" && held.includes(a.id)).map((a) => a.id);
+    this.resumeEntry();
   }
 
   className(classId: string): string {

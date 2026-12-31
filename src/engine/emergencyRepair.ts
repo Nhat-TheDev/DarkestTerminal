@@ -3,6 +3,7 @@ import { getStatusEffect, isInert, statusDisplayName } from "../data/statusEffec
 import { t } from "../data/strings";
 import type { Character, CombatState } from "../types";
 import { outcome } from "./damageMath";
+import { raisedHealing } from "./artifacts";
 import { preserveRankTokens, removeStatusStacks } from "./statuses";
 
 // Transient: marked and read within one turn, never saved.
@@ -43,7 +44,7 @@ export function runEmergencyRepairs(party: Character[], combat: CombatState): vo
     preserveRankTokens(c);
     removeStatusStacks(c, tokens.statusEffectId, repair.tokenCost, { log: [] });
     c.emergencyRepair = { roomUses: roomUses + 1, round: combat.roundNumber, roundUses: roundUses + 1 };
-    const amount = Math.max(1, Math.floor((c.maxHp * repair.restorePercent) / 100));
+    const amount = raisedHealing(c, Math.max(1, Math.floor((c.maxHp * repair.restorePercent) / 100)));
     c.hp = Math.min(c.maxHp, c.hp + amount);
     const text = t("combat.emergencyRepair", { actor: c.name, amount, cost: repair.tokenCost, token: statusDisplayName(getStatusEffect(tokens.statusEffectId)), left: repair.perRoom - roomUses - 1 });
     combat.log.push({ text, kind: "heal", ...outcome(c, "heal") });

@@ -1,14 +1,17 @@
 import type { StyledText, TextChunk } from "@opentui/core";
 import type { ActiveStatusEffect, Character, Id, PartyStateSnapshot } from "../types";
+import { shownCounter } from "../engine/abilityCounters";
+import { drillPositionName } from "../engine/abilityDrill";
 import type { Game } from "../engine/game";
 import { diceCap } from "../engine/dice";
 import { getRoom } from "../engine/dungeon";
 import { GATEKEEPER_EVENT_ID } from "../engine/events/gatekeeper";
 import { toxicityCap } from "../engine/formula";
+import { threadsOn } from "../engine/abilityWeb";
 import { partyResourceOwner } from "../engine/partyResource";
 import { getFearTier, isHelpfulStatusEffect } from "../engine/resolver";
 import { isPartyDying, isPartyExhausted } from "../engine/survival";
-import { getAbility } from "../data/abilities";
+import { abilityName, getAbility } from "../data/abilities";
 import { artifactInstanceName } from "../data/artifacts";
 import { BALANCE } from "../data/balanceConfig";
 import { getClass, ownPassiveRank, passivePartyResource } from "../data/classes";
@@ -20,7 +23,7 @@ import { getStatusEffect, statusDisplayName } from "../data/statusEffects";
 import { getSummonArchetype } from "../data/summons";
 import { t } from "../data/strings";
 import { shownMonstersOf, type ShownFight } from "./combatReveal";
-import { monsterStyle } from "./layout";
+import { monsterStyle, PARTY_PANEL_WIDTH } from "./layout";
 import { statusLabel, statusTurnsSuffix } from "./screens/combat";
 import { ABILITY_ICON, ARTIFACT_ICON, SUMMON_ICON } from "./state";
 import { boldColorChunk, chip, colorChunk, fearColorFor, hpColorFor, joinLines, PALETTE, plainChunk, progressBar } from "./theme";
@@ -35,7 +38,8 @@ const FEAR_TIER_LABEL: Record<number, string> = {
 const STAT_BAR_WIDTH = 14;
 const EXP_BAR_WIDTH = 24;
 
-type SidebarGroup = { core: TextChunk[][]; notes: TextChunk[][] };
+/** `roomy` replaces one of the notes with more rows, where rows are left once everything else is shown. */
+type SidebarGroup = { core: TextChunk[][]; notes: TextChunk[][]; roomy?: { note: TextChunk[]; rows: TextChunk[][] } };
 
 function sidebarLines(groups: SidebarGroup[], height: number, separateGroups = false): TextChunk[][] {
   let spareRows = height - groups.reduce((rows, group) => rows + group.core.length, 0);
@@ -50,6 +54,13 @@ function sidebarLines(groups: SidebarGroup[], height: number, separateGroups = f
     }
   }
   const gap = separateGroups && spareRows >= groups.length - 1;
+  if (gap) spareRows -= groups.length - 1;
+  for (const [index, { roomy }] of groups.entries()) {
+    const at = roomy ? shownNotes[index]!.indexOf(roomy.note) : -1;
+    if (at < 0 || roomy!.rows.length - 1 > spareRows) continue;
+    shownNotes[index]!.splice(at, 1, ...roomy!.rows);
+    spareRows -= roomy!.rows.length - 1;
+  }
   return groups.flatMap(({ core }, index) => [...(gap && index > 0 ? [[]] : []), ...core, ...shownNotes[index]!]);
 }
 
@@ -97,7 +108,7 @@ export function headerContent(game: Game, fight: ShownFight, partySnapshot: Part
       plainChunk("  "),
       colorChunk(`${t("ui.faithLabel")} ${Math.floor(s.faith)}`, PALETTE.title),
       ...(resource ? [plainChunk("  "), colorChunk(t("ui.partyResourceStat", { name: resource.name, value: Math.floor(resourceValue), max: resource.max }), PALETTE.title)] : []),
-      ...(s.runStardust > 0 ? [plainChunk("  "), colorChunk(t("ui.stardustStat", { stardust: s.runStardust }), PALETTE.title)] : []),
+      ...(game.memory.stardust > 0 ? [plainChunk("  "), colorChunk(t("ui.stardustStat", { stardust: game.memory.stardust }), PALETTE.title)] : []),
     ],
     expLine,
   ]);
@@ -116,7 +127,19 @@ export function counterText(c: Character, statusEffectId: Id): string {
   return t("ui.partyResourceStat", { name: statusDisplayName(def), value: held ? held.stacks ?? 1 : 0, max: max ?? 1 });
 }
 
-function characterLines(game: Game, c: Character, satiety: number, snapshots: ShownFight["snapshots"]): SidebarGroup {
+/** The ability's name and count on one row, the name cut short to keep the count whole; the full name over the count where there is room. */
+function abilityNote(id: Id, level: number, count: string): { note: TextChunk[]; roomy?: SidebarGroup["roomy"] } {
+  const row = (indent: string, text: string) => [plainChunk(indent), colorChunk(text, PALETTE.title)];
+  const full = `${ABILITY_ICON} ${abilityName(id, level)}`;
+  const over = 2 + full.length + count.length - (PARTY_PANEL_WIDTH - 2);
+  if (over <= 0 || !count) return { note: row("  ", full + count) };
+  const name = `${ABILITY_ICON} ${getAbility(id).name}`;
+  const suffix = full.slice(name.length);
+  const note = row("  ", `${name.slice(0, name.length - over - 1).trimEnd()}…${suffix}${count}`);
+  return { note, roomy: { note, rows: [row("  ", full), row("    ", count.trimStart())] } };
+}
+
+function characterLines(game: Game, c: Character, satiety: number, fight: ShownFight): SidebarGroup {
   const style = getClass(c.classId).style;
   if (!c.isAlive) {
     return { core: [[chip(style.abbr, PALETTE.dead), plainChunk(t("ui.fallenSuffix", { name: c.name }))]], notes: [] };
@@ -150,7 +173,15 @@ function characterLines(game: Game, c: Character, satiety: number, snapshots: Sh
   const counted = countedStatusIds(c);
   for (const id of counted) fearLine.push(plainChunk("  "), colorChunk(counterText(c, id), PALETTE.title));
 
-  const abilityLines: TextChunk[][] = c.equippedAbilityId ? [[plainChunk("  "), colorChunk(`${ABILITY_ICON} ${getAbility(c.equippedAbilityId).name}`, PALETTE.title)]] : [];
+  const counter = shownCounter(c, fight.combat);
+  let counterSuffix = "";
+  if (counter) {
+    const value = fight.snapshots?.get(c.id)?.counter ?? counter.value;
+    // A drill's number says little without the position it stands for.
+    const position = drillPositionName(c, value);
+    counterSuffix = t("ui.abilityCounterSuffix", { value: position ? `${position} ${value}` : value, max: counter.max });
+  }
+  const ability = c.equippedAbilityId ? abilityNote(c.equippedAbilityId, c.equippedAbilityLevel ?? 0, counterSuffix) : undefined;
   const artifactLines: TextChunk[][] = c.equippedArtifacts.map((instance) => [plainChunk("  "), colorChunk(`${ARTIFACT_ICON} ${artifactInstanceName(instance)}`, PALETTE.title)]);
   const buffLines: TextChunk[][] = [];
   const debuffLines: TextChunk[][] = [];
@@ -164,7 +195,7 @@ function characterLines(game: Game, c: Character, satiety: number, snapshots: Sh
   const formLines: TextChunk[][] = shape
     ? [[plainChunk("  "), colorChunk([getForm(shape.formId).name, ...(overlay ? [`${getForm(overlay.formId).name}${statusTurnsSuffix(overlay.turnsRemaining)}`] : [])].join(", "), PALETTE.mp)]]
     : [];
-  const noteLines = [...abilityLines, ...artifactLines, ...formLines, ...buffLines, ...debuffLines];
+  const noteLines = [...(ability ? [ability.note] : []), ...artifactLines, ...formLines, ...buffLines, ...debuffLines];
 
   const summonLines: TextChunk[][] = game.ctx.summons
     .filter((s) => s.ownerId === c.id && s.hp > 0)
@@ -175,10 +206,10 @@ function characterLines(game: Game, c: Character, satiety: number, snapshots: Sh
         plainChunk(" "),
         colorChunk(t("ui.statValueSuffix", { cur: s.hp, max: s.maxHp }), hpColorFor(s.hp, s.maxHp)),
       ],
-      ...(getSummonArchetype(s.archetypeId).passive ? [] : [[plainChunk("    "), colorChunk(t("ui.summonActionsLeft", { left: snapshots?.get(s.id)?.actionsLeft ?? s.maxActions - s.actionsTaken }), PALETTE.dim)]]),
+      ...(getSummonArchetype(s.archetypeId).passive ? [] : [[plainChunk("    "), colorChunk(t("ui.summonActionsLeft", { left: fight.snapshots?.get(s.id)?.actionsLeft ?? s.maxActions - s.actionsTaken }), PALETTE.dim)]]),
     ]);
 
-  return { core: [line1, hpLine, mpLine, fearLine], notes: [...noteLines, ...summonLines] };
+  return { core: [line1, hpLine, mpLine, fearLine], notes: [...noteLines, ...summonLines], roomy: ability?.roomy };
 }
 
 export function partyPanelLines(game: Game, fight: ShownFight, satiety: number, height: number): TextChunk[][] {
@@ -190,7 +221,7 @@ export function partyPanelLines(game: Game, fight: ShownFight, satiety: number, 
         ? { ...c, hp: view.hp, maxHp: view.maxHp ?? c.maxHp, isAlive: view.isAlive, level: view.level ?? c.level, mp: view.mp ?? c.mp, maxMp: view.maxMp ?? c.maxMp, survival: { ...c.survival, fear: view.fear ?? c.survival.fear }, activeStatusEffects: view.activeStatusEffects ?? c.activeStatusEffects, form: view.form }
         : c,
       satiety,
-      fight.snapshots
+      fight
     );
   });
   return sidebarLines(groups, height, true);
@@ -260,6 +291,8 @@ export function monsterPanelLines(game: Game, fight: ShownFight, height: number)
         colorChunk(t("ui.telegraphMeterEmpty").repeat(telegraph.meterLength - filled), PALETTE.dim),
       ]);
     }
+    const threads = view ? view.threads : threadsOn(m, s.party, fight.combat!);
+    if (threads?.held) core.push([plainChunk("  "), colorChunk(t("ui.threadStat", threads), PALETTE.title)]);
     if (toxicityMax !== undefined) {
       const value = view ? view.toxicity ?? 0 : m.toxicity?.value ?? 0;
       core.push([plainChunk("  "), ...toxicityChunks(value, toxicityMax)]);

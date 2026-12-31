@@ -1,10 +1,14 @@
 import type { ArtifactGuardRecovery, ArtifactHostileTarget, AttackRange, Character, Monster, Summon, MonsterArchetype, CombatState, CombatantRef, SkillDefinition, Id } from "../types";
+import { settleBrokenSeals } from "./abilitySeals";
+import { answerEnemyAction } from "./abilityAnswers";
 import { getArchetype, getBossTelegraph, getMonsterSkill } from "../data/monsters";
 import { BALANCE, TARGETING_FACTORS, type TargetingFactor } from "../data/balanceConfig";
 import { rollDodge } from "./artifacts";
+import { mitigationPercent, noteDodge, strikeAfterimage, takeStruckAfterimages } from "./abilityFight";
 import { resolveSkillEffect, isHelpfulStatusEffect, rollHits, missText, isCharacter, isSummon, type Actor } from "./resolver";
 import { t } from "../data/strings";
 import { applyArtifactReflectDamage } from "./combatHooks";
+import { shutOut } from "./combatHits";
 import {
   getActorByRef,
   livingPlayerSideEnemyFacingRefs,
@@ -17,6 +21,7 @@ import {
   rollSelfHarmOnAct,
   rollMineStep,
   onStruckByMonster,
+  answerEnemyHits,
   recordHostileHpLoss,
   type ArtifactRoundHooks,
   type EngineContext,
@@ -189,14 +194,22 @@ export function fadeDamageMemory(actor: Monster): void {
   actor.damageTakenFrom = Object.fromEntries(Object.entries(actor.damageTakenFrom).map(([id, amount]) => [id, amount * decay]));
 }
 
-/** Whoever a `forcesTargetOnSource` status on the monster names, when they are in the targetable pool. */
-function provokedBy(actor: Monster, pool: Targetable[]): Targetable | undefined {
+/**
+ * Whoever a `forcesTargetOnSource` status on the monster names, when they are in the targetable pool. A loose one
+ * comes after the others, and not at all for a telegraphed attack or a monster in a duel.
+ */
+function provokedBy(actor: Monster, pool: Targetable[], telegraphed: boolean): Targetable | undefined {
+  const inDuel = actor.activeStatusEffects.some((active) => getStatusEffect(active.statusEffectId).resistsOutsiders);
+  let loose: Targetable | undefined;
   for (const active of actor.activeStatusEffects) {
-    if (!active.sourceId || !getStatusEffect(active.statusEffectId).forcesTargetOnSource) continue;
+    const def = getStatusEffect(active.statusEffectId);
+    if (!active.sourceId || !def.forcesTargetOnSource) continue;
     const source = pool.find((c) => c.id === active.sourceId);
-    if (source) return source;
+    if (!source) continue;
+    if (!def.forcesLoosely) return source;
+    if (!telegraphed && !inDuel) loose ??= source;
   }
-  return undefined;
+  return loose;
 }
 
 /**
@@ -231,7 +244,7 @@ function pickTargets(
   const base = targetingWeight(actor, living, skill?.attackRange ?? archetype.attackRange);
   const pool = [...living];
   const picked: Targetable[] = [];
-  const forced = provokedBy(actor, pool);
+  const forced = provokedBy(actor, pool, skill?.telegraph === true);
   if (forced && count > 0) {
     picked.push(forced);
     pool.splice(pool.indexOf(forced), 1);
@@ -303,9 +316,13 @@ function useMonsterSkill(skill: SkillDefinition, archetype: MonsterArchetype, ac
       const target = targets[i % targets.length]!;
       if (ally.hp <= 0 || target.hp <= 0 || hasStunningStatus(ally)) continue;
       noteAffected(combat, target);
+      ctx.monsterStrikes?.(ally);
       landBasicAttack(ally, target, skill.alliesStrikeFirst.offenseMultiplierPercent, combat, ctx);
+      settleBrokenSeals(ally, combat, ctx);
     }
+    ctx.monsterStrikes?.(actor);
   }
+  ctx.monsterSkillStarted?.(skill.id);
   applySkillEffects(skill, actor, targets, combat, { ...ctx, allowArtifactDispel: true }, combat.log);
   return dealsDamage(skill);
 }
@@ -317,10 +334,16 @@ function landBasicAttack(actor: Monster, target: Actor, offenseMultiplierPercent
     combat.log.push({ text: missText(actor, target), kind: "info" });
     return;
   }
-  if (isCharacter(target) && rollDodge(target, ctx.rng)) {
+  if (isCharacter(target) && rollDodge(target, ctx.rng, combat)) {
     ctx.artifactNaturalDodge?.(target.id, actor);
     noteMiss(combat, target);
     combat.log.push({ text: t("combat.dodge", { target: target.name, actor: actor.name }), kind: "info" });
+    noteDodge(target, combat);
+    return;
+  }
+  if (isCharacter(target) && strikeAfterimage(target, actor, combat, ctx)) {
+    ctx.artifactNaturalDodge?.(target.id, actor);
+    noteMiss(combat, target);
     return;
   }
   combat.log.push({ text: t("combat.basicAttack", { actor: actor.name, target: target.name }), kind: "attack" });
@@ -328,10 +351,11 @@ function landBasicAttack(actor: Monster, target: Actor, offenseMultiplierPercent
   const damageDealt = resolveSkillEffect({ kind: "damage", amount: 0, offenseMultiplierPercent }, actor, target, {
     log: combat.log, floorDepth: ctx.floorDepth, party: ctx.party, ...ctx.monsterArtifactObservation,
     cancelHostileStatus: ctx.cancelHostileStatus && (hero => ctx.cancelHostileStatus!(hero, combat.log)),
+    shutsOutContact: (hero, touch) => shutOut(touch, hero, ctx.party, combat, combat.log),
     shareIncomingHit: planDamageShare(actor, [target], ctx.party, combat, ctx.rng).share,
     rollDamage: () => ctx.rng.next(), shieldAbsorbed: absorbed,
   });
-  if (damageDealt > 0 && isCharacter(target)) applyArtifactReflectDamage(target, actor, damageDealt - absorbed.total, combat.log);
+  if (damageDealt > 0 && isCharacter(target)) applyArtifactReflectDamage(target, actor, damageDealt - absorbed.total, combat.log, ctx.party, combat);
   if (damageDealt > 0) applyMonsterHitFear(actor, target, combat, ctx);
   if (damageDealt > 0) onStruckByMonster(target, actor, combat, ctx);
 }
@@ -378,6 +402,7 @@ function releaseTelegraph(skill: SkillDefinition, archetype: MonsterArchetype, a
   }
   actor.telegraphMeter = 0;
   combat.log.push({ text: t("combat.telegraphRelease", { actor: actor.name, skill: skill.name }), kind: "attack" });
+  ctx.monsterSkillStarted?.(skill.id);
   applySkillEffects(skill, actor, targets, combat, ctx, combat.log);
   return dealsDamage(skill);
 }
@@ -385,13 +410,14 @@ function releaseTelegraph(skill: SkillDefinition, archetype: MonsterArchetype, a
 export function runMonsterTurn(ref: CombatantRef, combat: CombatState, ctx: EngineContext,
   hooks?: Pick<ArtifactRoundHooks, "beginAction" | "splitIncomingHit" | "onHostileStatus" | "onHostileActionStarted" | "onHostileDamage" | "onHostileHit" | "onInterceptionProposed" | "onOrdinaryFear" | "onEvadableHit">): void {
   const actor = getActorByRef(ref, ctx) as Monster;
-  const damage = new Map<Id, { hpLost: number; shieldAbsorbed: number }>();
+  const damage = new Map<Id, { hpLost: number; shieldAbsorbed: number; absorbedWhole: boolean }>();
   const interceptions = new Map<Id, Character>();
   const guardRecovery = new Map<Id, ArtifactGuardRecovery>();
   const highestAggroTargets = new Set<Id>();
   let mitigation: Map<Id, number> | undefined;
   let singleTarget = false;
   let attackId: number | undefined;
+  let striker = actor;
   const usedBlocks = new Set<string>();
   const evaded = new Set<Id>();
   const fearTransfers = new Set<Id>();
@@ -407,6 +433,7 @@ export function runMonsterTurn(ref: CombatantRef, combat: CombatState, ctx: Engi
       return selection.guardian;
     },
     monsterIntercepted: (target, guardian) => interceptions.set(guardian.id, target),
+    monsterStrikes: (monster) => (striker = monster),
     monsterActionStarted: (actors, aimedAtOne) => {
       attackId = hooks.beginAction().sequence;
       singleTarget = aimedAtOne;
@@ -426,6 +453,7 @@ export function runMonsterTurn(ref: CombatantRef, combat: CombatState, ctx: Engi
         if (!singleTarget || evaded.has(targetId) || !target) return false;
         if (!hooks.onEvadableHit(targetId, combat.log, actor)) return false;
         evaded.add(targetId);
+        noteDodge(target, combat);
         noteMiss(combat, target);
         return true;
       },
@@ -433,24 +461,28 @@ export function runMonsterTurn(ref: CombatantRef, combat: CombatState, ctx: Engi
         if (damage <= 0) return damage;
         const cap = Math.floor(damage * BALANCE.artifacts.mitigationCapPercent / 100);
         const multiplier = mitigation?.get(targetId) ?? 1;
-        const blocked = Math.min(cap, damage - Math.round(damage * multiplier));
-        if (!ctx.party.some((member) => member.id === targetId)) return damage - blocked;
+        let blocked = Math.min(cap, damage - Math.round(damage * multiplier));
+        const hero = ctx.party.find((member) => member.id === targetId);
+        if (!hero) return damage - blocked;
+        blocked = Math.min(cap, blocked + Math.round(((damage - blocked) * mitigationPercent(hero, combat, { party: ctx.party, skillId, attackerId: striker.id })) / 100));
         return damage - hooks.onHostileHit(targetId, singleTarget && !transferred, damage, blocked, usedBlocks);
       },
       onArtifactObservation: (observation) => {
-        if (observation.kind !== "damage" || !observation.hostile || (!observation.hpLost && !observation.shieldAbsorbed)) return;
+        if (observation.kind !== "damage" || !observation.hostile) return;
+        const absorbedWhole = observation.outcome === "absorbed";
+        if (!observation.hpLost && !absorbedWhole) return;
         if (observation.outcome === "killed" && ctx.monsters.some((monster) => monster.id === observation.targetId)) ctx.recordArtifactDeathSource?.(observation.targetId, "direct");
         const recipient = [...ctx.party, ...ctx.summons].find((member) => member.id === observation.targetId);
         if (recipient) {
           if (observation.transferred) noteAffected(combat, recipient);
           if (observation.outcome === "killed" && isSummon(recipient)) ctx.summonEndCauses?.set(recipient.id, "enemyAttack");
           hooks.onHostileDamage([{ target: recipient, hpBefore: observation.hpBefore, hpAfter: observation.hpAfter, hpLost: observation.hpLost,
-            shieldBefore: observation.shieldBefore, shieldAbsorbed: observation.shieldAbsorbed,
+            shieldBefore: observation.shieldBefore, shieldAbsorbed: observation.shieldAbsorbed, absorbedWhole,
             brokenArtifactShieldInstanceIds: observation.brokenArtifactShieldInstanceIds, transferred: observation.transferred,
             highestAggro: highestAggroTargets.has(recipient.id) }],
           true, combat.log, actor, undefined, { attackId, enemyHit: true, sourceKind: "enemy" });
         }
-        const total = damage.get(observation.targetId) ?? { hpLost: 0, shieldAbsorbed: 0 };
+        const total = damage.get(observation.targetId) ?? { hpLost: 0, shieldAbsorbed: 0, absorbedWhole: false };
         if (observation.hpLost > 0) {
           recordHostileHpLoss(ctx, observation.targetId, actor.id);
           const bearer = ctx.party.find((member) => member.id === observation.targetId);
@@ -458,10 +490,14 @@ export function runMonsterTurn(ref: CombatantRef, combat: CombatState, ctx: Engi
         }
         total.hpLost += observation.hpLost;
         total.shieldAbsorbed += observation.shieldAbsorbed;
+        total.absorbedWhole ||= absorbedWhole;
         damage.set(observation.targetId, total);
       },
     },
-  } : ctx;
+  } : { ...ctx };
+  let skillId: Id | undefined;
+  actionCtx.monsterSkillStarted = (id) => (skillId = id);
+  let completed = false;
   try {
     const action = takeMonsterTurn(actor, combat, actionCtx);
     if (action !== null) rollMineStep(actor, combat, ctx, combat.log, action);
@@ -470,13 +506,18 @@ export function runMonsterTurn(ref: CombatantRef, combat: CombatState, ctx: Engi
         const total = damage.get(target.id);
         const recovery = guardRecovery.get(target.id);
         return total || recovery ? [{
-          target, hpLost: total?.hpLost ?? 0, shieldAbsorbed: total?.shieldAbsorbed ?? 0,
+          target, hpLost: total?.hpLost ?? 0, shieldAbsorbed: total?.shieldAbsorbed ?? 0, absorbedWhole: total?.absorbedWhole,
           interceptedAlly: interceptions.get(target.id), highestAggro: highestAggroTargets.has(target.id), guardRecovery: recovery, afflicted: afflictedWearers.has(target.id),
         }] : [];
       });
       if (targets.length) hooks.onHostileDamage(targets, true, combat.log, actor, livingTargetableMonsterRefs(combat, ctx).map((ref) => getActorByRef(ref, ctx) as Monster));
     }
+    completed = true;
   } finally {
+    // Here so that a turn that throws leaves no hit mark behind.
+    const hit = answerEnemyHits(ctx.party, combat);
+    const afterimages = takeStruckAfterimages(combat);
+    if (completed) answerEnemyAction({ attacker: actor, hit, skillId, afterimages }, combat, ctx);
     finishMonsterTurn(actor, combat, ctx);
   }
 }

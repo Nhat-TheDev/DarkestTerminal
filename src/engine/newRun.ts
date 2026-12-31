@@ -24,14 +24,16 @@ export function createRun(
   const runSeed = seed >>> 0;
   const { floor, monsters } = createFloor(derivedRng(runSeed, "floor", 1));
   const classes = classIds ? classIds.map((id) => getClass(id)) : CLASSES;
-  // No two characters may share an Ability: the death flow relies on each one losing a distinct id.
-  // A later duplicate enters the run with nothing equipped.
+  // No two characters may share an Ability: a later duplicate enters the run with nothing equipped.
   const takenAbilityIds = new Set<Id>();
   const party = classes.map((cls, i) => {
     const character = createCharacter(`p${i + 1}`, cls.name, cls);
     const requested = abilityIds?.[i] ?? null;
     character.equippedAbilityId = requested !== null && !takenAbilityIds.has(requested) ? requested : null;
-    if (character.equippedAbilityId) takenAbilityIds.add(character.equippedAbilityId);
+    if (character.equippedAbilityId) {
+      takenAbilityIds.add(character.equippedAbilityId);
+      character.equippedAbilityLevel = profile.memory.held[character.equippedAbilityId]?.level ?? 0;
+    }
     return character;
   });
   const inventory: Record<Id, number> = { [CAMP_KIT_ITEM_ID]: BALANCE.party.startingExplorationKits, ...BALANCE.party.startingItems };
@@ -82,12 +84,10 @@ export function createRun(
     pendingFounderDialogue: false,
     pendingGatekeeper: withGatekeeper,
     gatekeeperAnswer: null,
+    pendingEntry: false,
     blessingRoomsLeft: 0,
     blessedRoomId: null,
     retiredCharacterClassId: retiredCharacterEventEligible ? retiredCharacter.classId : null,
-    runStardust: 0,
-    pendingAbilityBuyback: null,
-    abilityDeathResults: null,
     pendingJournal: null,
     pendingJournalFind: null,
     journalQueue: [],

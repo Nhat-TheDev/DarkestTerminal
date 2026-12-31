@@ -62,7 +62,7 @@ describe("the shape picker", () => {
     expect(frame()).toContain("  [1] Lynx — Light Feet");
     expect(frame()).toContain("  [2] Own shape — Clear Mind");
     expect(frame()).not.toContain("[3]");
-    expect(frame()).toContain("[1-2] Shape   [Esc] Back   │   [b] Party   [p] Map   [v] Monsters");
+    expect(frame()).toContain("[1-2] Shape   [Esc] Back   │   [b] Party   [m] Memory   [p] Map   [v] Monsters");
     await press("1");
     expect(game.state.combat!.queuedActions).toHaveLength(1);
     expect(game.state.combat!.queuedActions[0]!.formId).toBe("lynx");

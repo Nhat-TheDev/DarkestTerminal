@@ -6,7 +6,7 @@ import { getArtifact, getArtifactAtGrade } from "../data/artifacts";
 import { getStatusEffect, isInert } from "../data/statusEffects";
 import { artifactStatBoostSum, curseAggroBoostSum } from "./artifacts";
 import { abilityWidenedStatBoost } from "./abilityEffects";
-import { createArtifactInstance } from "./artifactInstances";
+import { createArtifactInstance, findEquippedArtifact } from "./artifactInstances";
 import { applyExhaustedMultiplier } from "./survival";
 import { t } from "../data/strings";
 import { BALANCE } from "../data/balanceConfig";
@@ -202,6 +202,39 @@ export function removeArtifactFromCharacter(state: GameState, characterId: Id, i
 
   character.equippedArtifacts.splice(idx, 1);
   recomputeCharacterStats(character, state.satiety, state.boon);
+  return null;
+}
+
+/** With `returnInstanceId` the two Artifacts trade places; without it the taker needs an empty slot. */
+export function exchangeArtifact(state: GameState, instanceId: string, toCharacterId: Id, returnInstanceId?: string): PartyActionError | null {
+  const equipped = findEquippedArtifact(state, instanceId);
+  if (!equipped) return { reason: t("errors.artifactNotOwned") };
+  const { owner: giver, instance: given } = equipped;
+  const taker = state.party.find((c) => c.id === toCharacterId);
+  if (!taker) return { reason: t("errors.characterNotFound") };
+  if (taker === giver) return { reason: t("errors.sameWearer") };
+  if (!giver.isAlive || !taker.isAlive) return { reason: t("errors.needLivingCharacter") };
+  if (getArtifact(given.artifactId).isCursed) return { reason: t("errors.cursedStays") };
+  const givenIndex = giver.equippedArtifacts.indexOf(given);
+
+  if (returnInstanceId) {
+    const returnIndex = taker.equippedArtifacts.findIndex((artifact) => artifact.instanceId === returnInstanceId);
+    const returned = taker.equippedArtifacts[returnIndex];
+    if (!returned) return { reason: t("errors.artifactNotEquippedOnCharacter") };
+    if (getArtifact(returned.artifactId).isCursed) return { reason: t("errors.cursedStays") };
+    giver.equippedArtifacts[givenIndex] = returned;
+    taker.equippedArtifacts[returnIndex] = given;
+  } else if (taker.equippedArtifacts.length >= MAX_EQUIPPED_ARTIFACTS) {
+    return taker.equippedArtifacts.every((artifact) => getArtifact(artifact.artifactId).isCursed)
+      ? { reason: t("errors.nothingToGiveBack", { hero: taker.name }) }
+      : { reason: t("errors.needUnequipFirst") };
+  } else {
+    giver.equippedArtifacts.splice(givenIndex, 1);
+    taker.equippedArtifacts.push(given);
+  }
+
+  recomputeCharacterStats(giver, state.satiety, state.boon);
+  recomputeCharacterStats(taker, state.satiety, state.boon);
   return null;
 }
 

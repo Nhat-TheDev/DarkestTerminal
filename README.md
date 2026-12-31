@@ -80,8 +80,9 @@ damage, some support) will serve you better than four of the same idea.
 ![Party select — browsing the 15-class roster one class at a time](./docs/images/party-select.svg)
 
 **Picking abilities.** Each recruit gets one ability pick right after you
-choose them, from the persistent pool you've unlocked so far (or skip) —
-these carry over between runs, unlike anything else tied to a save.
+choose them. A save slot's first run offers the common abilities; later runs
+offer what the slot has held on to, or you can skip. These carry over between
+runs, unlike anything else tied to a save.
 
 ![Ability select — choosing a permanent ability for a recruit right after picking the class](./docs/images/ability-select.svg)
 
@@ -98,7 +99,7 @@ happened one line at a time (press any key to skip straight to the end),
 then press any key again to move on. Use **↑/↓** to scroll back through the
 combat log and **l** to open the full run log. **b** shows your party,
 **p** the floor map, **v** the monsters you've met, **m** your Memory (the
-abilities you've unlocked) and **j** your Journal; the footer always lists
+abilities your slot holds) and **j** your Journal; the footer always lists
 the keys that work on the current screen. **q** opens the pause menu
 (save, or save and exit), **s** quicksaves, and **Ctrl+C** quits. The run
 also saves itself after every action, so quitting never loses progress.

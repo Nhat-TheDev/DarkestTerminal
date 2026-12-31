@@ -1,4 +1,4 @@
-import type { ArtifactInstance, ForgeRequest, Character, CombatantRef, SkillDefinition, ItemDefinition, Id, CommandOrder, DiceCommand } from "../types";
+import type { ArtifactInstance, ForgeRequest, Character, CombatantRef, SkillDefinition, ItemDefinition, Id, CommandOrder, DiceCommand, GameState } from "../types";
 import { getSkill, getEffectiveSkill, getClass, activeFormId, skillInForm, basicAttackUpgrade, rankTokenCost } from "../data/classes";
 import { getStatusEffect, statusDisplayName } from "../data/statusEffects";
 import { getItem } from "../data/items";
@@ -14,7 +14,7 @@ export type PickTargetSource =
 export type ItemDetailOrigin = { kind: "combat"; actorRef: CombatantRef } | { kind: "outOfCombat" };
 
 
-export type RewardEntry = { kind: "item"; id: Id; qty: number } | { kind: "artifact"; id: Id } | { kind: "ability"; id: Id };
+export type RewardEntry = { kind: "item"; id: Id; qty: number } | { kind: "artifact"; id: Id } | { kind: "ability"; id: Id; isNew?: boolean };
 
 /** The two HP-paid event kinds share one screen. */
 export type HpGambleKind = "hpGamble" | "rescueGamble";
@@ -47,12 +47,20 @@ export type UiState =
   | { kind: "artifactDecisionPickReplace"; characterId: Id }
   | { kind: "saveMenu"; previous: UiState }
   | { kind: "fullLog"; previous: UiState }
-  | { kind: "roomReward"; entries: RewardEntry[]; viewing: RewardEntry | null }
+  | { kind: "roomReward"; entries: RewardEntry[]; stardust: number; viewing: RewardEntry | null }
   | { kind: "campPrompt" }
   | { kind: "forgeTarget" }
   | { kind: "forgePayment"; targetInstanceId: string }
   | { kind: "forgePreview"; request: ForgeRequest }
   | { kind: "forgeResult" }
+  | { kind: "memoryFull" }
+  | { kind: "restStop" }
+  | { kind: "exchangeArtifact" }
+  | { kind: "exchangeHero"; instanceId: string }
+  | { kind: "exchangeReturn"; instanceId: string; characterId: Id }
+  | { kind: "abilityStore" }
+  | { kind: "abilityDetail"; abilityId: Id }
+  | { kind: "abilityHero"; abilityId: Id }
   | { kind: "eventInstantReward" }
   | { kind: "eventArtifactShop"; viewingOfferIndex: number | null }
   | { kind: "eventCursedOffer" }
@@ -64,6 +72,7 @@ export type UiState =
   | { kind: "eventFortuneExchange" }
   | { kind: "eventFortuneExchangePickArtifact" }
   | { kind: "eventCombatReward" }
+  | { kind: "eventGuardPair" }
   | { kind: "eventExit" }
   | { kind: "choiceNarration" }
   | { kind: "campReflection" }
@@ -77,7 +86,6 @@ export type UiState =
   | { kind: "endingCheckpoint" }
   | { kind: "founderDialogue" }
   | { kind: "gatekeeper"; mapTaken?: boolean }
-  | { kind: "abilityBuyback" }
   | { kind: "characterInfo"; characterIndex: number; previousUi: UiState }
   | { kind: "floorMap"; previous: UiState; previousPage: number }
   | { kind: "monsterInfo"; previous: UiState; previousPage: number; monsterIndex: number }
@@ -106,13 +114,13 @@ export function combatInventoryEntries(inventory: Record<Id, number>): { item: I
   return inventoryEntries(inventory).filter(({ item }) => item.combatUsable !== false);
 }
 
-export function buildRewardEntries(drops: { itemIds: Id[]; artifactIds: Id[]; abilityIds: Id[] }): RewardEntry[] {
+export function buildRewardEntries(drops: NonNullable<GameState["lastRoomDrops"]>): RewardEntry[] {
   const itemQty = new Map<Id, number>();
   for (const id of drops.itemIds) itemQty.set(id, (itemQty.get(id) ?? 0) + 1);
   const entries: RewardEntry[] = [];
   for (const [id, qty] of itemQty) entries.push({ kind: "item", id, qty });
   for (const id of drops.artifactIds) entries.push({ kind: "artifact", id });
-  for (const id of drops.abilityIds) entries.push({ kind: "ability", id });
+  for (const id of drops.abilityIds) entries.push({ kind: "ability", id, isNew: drops.newAbilityIds?.includes(id) });
   return entries;
 }
 
@@ -164,6 +172,8 @@ export function eventUiState(eventId: Id): UiState {
       return { kind: "eventCoinGamble" };
     case "combatReward":
       return { kind: "eventCombatReward" };
+    case "guardPair":
+      return { kind: "eventGuardPair" };
     default:
       return { kind: "room" };
   }

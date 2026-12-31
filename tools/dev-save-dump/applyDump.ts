@@ -8,6 +8,7 @@ import { statsForLevel, recomputeAllPartyStats } from "../../src/engine/party";
 import { expCostForLevel, MAX_LEVEL } from "../../src/data/levelGrowth";
 import { FOUNDER_FLOOR_DEPTH } from "../../src/data/endings";
 import { getEvent } from "../../src/data/events";
+import { loadProfile, saveProfile } from "../../src/engine/profile";
 import { resolveRoomId } from "./args";
 
 export interface DumpOptions {
@@ -81,4 +82,23 @@ export function applyDump(game: Game, opts: DumpOptions): Room {
   enterRoom(game.state, room, game.ctx);
   setFaith();
   return room;
+}
+
+/**
+ * Sets the levels, by party seat, on the heroes and in the slot's Memory: Memory wins over the run save on load.
+ * A null level takes the one Memory holds (+0 if it holds none) and leaves Memory alone.
+ */
+export function setAbilityLevels(game: Game, slotId: Id, levels: (number | null)[]): void {
+  const profile = loadProfile(slotId);
+  let changed = false;
+  game.state.party.forEach((c, i) => {
+    if (!c.equippedAbilityId) return;
+    const held = profile.memory.held[c.equippedAbilityId];
+    const level = levels[i] ?? null;
+    c.equippedAbilityLevel = level ?? held?.level ?? 0;
+    if (level === null) return;
+    profile.memory.held[c.equippedAbilityId] = { level, spares: held?.spares ?? 0 };
+    changed = true;
+  });
+  if (changed) saveProfile(slotId, profile);
 }

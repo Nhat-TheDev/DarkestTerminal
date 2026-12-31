@@ -413,12 +413,12 @@ describe("Acolyte heals and fear", () => {
 
   test("being healed leaves Consoled, which cuts fear gains and refreshes instead of stacking", () => {
     const { ctx, acolyte, ally, combat } = setup();
-    const before = resistedFearGain(ally, 10, NEUTRAL_FAITH);
+    const before = resistedFearGain(ally, 10, NEUTRAL_FAITH, ctx.party);
     const heal = getEffectiveSkill(getSkill("heal"), 1);
     applySkillEffects(heal, acolyte, [ally], combat, ctx, combat.log);
     applySkillEffects(heal, acolyte, [ally], combat, ctx, combat.log);
     expect(ally.activeStatusEffects.filter((s) => s.statusEffectId === "consoled")).toHaveLength(1);
-    expect(resistedFearGain(ally, 10, NEUTRAL_FAITH)).toBeCloseTo(before * (1 - getStatusEffect("consoled").fearResistPercent! / 100), 5);
+    expect(resistedFearGain(ally, 10, NEUTRAL_FAITH, ctx.party)).toBeCloseTo(before * (1 - getStatusEffect("consoled").fearResistPercent! / 100), 5);
     clearCombatResources(ctx);
     expect(ally.activeStatusEffects.some((s) => s.statusEffectId === "consoled")).toBe(false);
   });
@@ -436,9 +436,9 @@ describe("Sanctuary (Acolyte)", () => {
   test("Steadfast cuts fear gains by its fearResistPercent", () => {
     const { ctx } = makeCtx();
     const target = ctx.party[0]!;
-    const before = resistedFearGain(target, 10, NEUTRAL_FAITH);
+    const before = resistedFearGain(target, 10, NEUTRAL_FAITH, ctx.party);
     applyStatusEffectToActor(target, "steadfast", 2, { log: [] });
-    expect(resistedFearGain(target, 10, NEUTRAL_FAITH)).toBeCloseTo(before * (1 - getStatusEffect("steadfast").fearResistPercent! / 100), 5);
+    expect(resistedFearGain(target, 10, NEUTRAL_FAITH, ctx.party)).toBeCloseTo(before * (1 - getStatusEffect("steadfast").fearResistPercent! / 100), 5);
   });
 
   test("it puts a heal over time and Steadfast on the whole party", () => {

@@ -42,7 +42,7 @@ input, select { background: var(--vp-c-bg); padding: 6px 12px; border: 1px solid
 input { min-width: 0; flex: 1 1 170px; }
 select { cursor: pointer; appearance: auto; }
 :focus-visible { outline: 2px solid var(--vp-c-brand-1); }
-.matches { max-height: 10rem; overflow: auto; column-gap: 16px; }
+.matches { max-height: 17rem; overflow: auto; column-gap: 16px; }
 .matches a { font-size: 14px; }
 .lookup p { font-size: 13px; color: var(--vp-c-text-2); margin: 8px 0; }
 </style>

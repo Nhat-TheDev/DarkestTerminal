@@ -10,7 +10,7 @@ import { CLASSES, getClass, getSkill, passiveRankDef, rankTokenCostAtRank, passi
 import type { ActiveStatusEffect, Character, CharacterForm, CombatStat, Id, PassiveRankDefinition, PassiveSkillDefinition, Summon } from "../../types";
 import { artifactInstanceName, getArtifactAtGrade, formatEquippedArtifactEffect } from "../../data/artifacts";
 import { getStatusEffect, statusDisplayName, formatStatusEffectMechanics, COMBAT_STAT_LABEL } from "../../data/statusEffects";
-import { getAbility, formatAbilityEffect } from "../../data/abilities";
+import { abilityName, getAbilityAtLevel, formatAbilityEffect } from "../../data/abilities";
 import { wrapText } from "../layout";
 import { formatFormMechanics, getForm } from "../../data/forms";
 import { initiativeBonus } from "../../engine/combat";
@@ -414,9 +414,9 @@ export function renderMain(game: Game, ui: CharacterInfoUiState): StyledText | s
   lines.push([]);
   lines.push([colorChunk(t("ui.characterInfoAbilityLabel"), PALETTE.mp)]);
   if (character.equippedAbilityId) {
-    const ability = getAbility(character.equippedAbilityId);
-    lines.push([colorChunk(t("ui.characterInfoListItem", { name: ability.name }), PALETTE.text)]);
-    lines.push(...detailLines(formatAbilityEffect(ability)));
+    const level = character.equippedAbilityLevel ?? 0;
+    lines.push([colorChunk(t("ui.characterInfoListItem", { name: abilityName(character.equippedAbilityId, level) }), PALETTE.text)]);
+    lines.push(...detailLines(formatAbilityEffect(getAbilityAtLevel(character.equippedAbilityId, level))));
   } else {
     lines.push([colorChunk(t("ui.characterInfoNone"), PALETTE.dim)]);
   }

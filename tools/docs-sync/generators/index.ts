@@ -10,12 +10,14 @@ import { forms } from "./forms";
 import { gamblingRounds } from "./gamblingRounds";
 import { map } from "./map";
 import { deathBursts, minionSkills, minions } from "./minions";
-import { monsterSkills, monsterTypeWeights } from "./monsters";
+import { guardStrength, monsterSkills, monsterTypeWeights } from "./monsters";
 import { passives } from "./passives";
 import { rarityOdds } from "./rarityOdds";
+import { recommendedAbilities } from "./recommendedAbilities";
 import { religions } from "./religions";
 import { shopOdds } from "./shopOdds";
+import { stardustChest } from "./stardustChest";
 import { statusEffects } from "./statusEffects";
 import { targetingProfiles, targetingRankScores } from "./targeting";
 
-export const REGISTRY: Readonly<Record<string, GeneratorSpec>> = { abilities, artifacts, balancePoints, basicAttacks, classSkills, classStats, coinDropByTier, deathBursts, eventTiers, forms, gamblingRounds, map, minionSkills, minions, monsterSkills, monsterTypeWeights, passives, rarityOdds, religions, shopOdds, statusEffects, targetingProfiles, targetingRankScores };
+export const REGISTRY: Readonly<Record<string, GeneratorSpec>> = { abilities, artifacts, balancePoints, basicAttacks, classSkills, classStats, coinDropByTier, deathBursts, eventTiers, forms, gamblingRounds, guardStrength, map, minionSkills, minions, monsterSkills, monsterTypeWeights, passives, rarityOdds, recommendedAbilities, religions, shopOdds, stardustChest, statusEffects, targetingProfiles, targetingRankScores };

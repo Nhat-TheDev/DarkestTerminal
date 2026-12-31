@@ -1,14 +1,15 @@
-import type { Character, Id, LogEntry, SkillEffect } from "../types";
+import type { Character, CombatState, Id, LogEntry, SkillEffect } from "../types";
 import { type Actor, applyReflectedDamage, isActorAlive, isCharacter, isPlayerSide, resolveSkillEffect, type ResolveContext } from "./resolver";
 import { raceMultiplierFor } from "./damageMath";
 import { isImmuneToStatus } from "./statuses";
 import { getReactionVisual } from "../data/combatFx";
-import { rollPoisonOnHit, totalReflectDamagePercent, totalLifestealPercent, totalHealOnKill } from "./artifacts";
+import { rollPoisonOnHit, totalHealOnKill, raisedHealing } from "./artifacts";
 import { getStatusEffect, statusSatisfiesRequirement, isInert, rankLevelOf, statusFamilyOf } from "../data/statusEffects";
 import { t } from "../data/strings";
 import type { EngineContext } from "./combat";
 import { characterBaseStats } from "./party";
 import { getClass, passiveRankDef } from "../data/classes";
+import { drainLife, reflectPercentFor } from "./abilityFight";
 
 /** One cast, as far as its on-hit statuses care. */
 export interface HitCast {
@@ -17,6 +18,8 @@ export interface HitCast {
   /** The skill's own effects: a poison among them lands together with the on-hit ones. */
   effects: readonly SkillEffect[];
   applyContext: Omit<ResolveContext, "log">;
+  /** Added to `applyContext` when the application carries the skill's own status. */
+  ownContext?(target: Actor): Pick<ResolveContext, "abilityOutputPercent" | "abilityStatusTurns" | "abilityPotencyShare" | "potencyPercent"> | undefined;
   firstTickBonus(target: Actor): ResolveContext["artifactFirstTickBonus"];
   hit: Set<Actor>;
   /** The skill effects already applied to each target as part of its on-hit poison. */
@@ -27,7 +30,7 @@ export interface SkillEffectHooks {
   /** Fires per hit against a living target, even when it deals nothing. */
   onHit?(source: Actor, target: Actor, log: LogEntry[], cast: HitCast): void;
   /** Fires when a direct hit lands, with the damage that got through (0 when a shield took it all). */
-  onDamageDealt?(source: Actor, target: Actor, damage: number, ctx: EngineContext, log: LogEntry[]): void;
+  onDamageDealt?(source: Actor, target: Actor, damage: number, ctx: EngineContext, log: LogEntry[], combat?: CombatState): void;
   onKill?(source: Actor, target: Actor, log: LogEntry[]): void;
 }
 
@@ -91,26 +94,23 @@ function applyVenomOnHit(source: Character, target: Actor, log: LogEntry[], cast
   if (swiftLands && !isImmuneToStatus(target, getStatusEffect(strongest.statusEffectId))) {
     log.splice(lineAt, 0, { text: t("combat.swiftVenom", { actor: source.name, target: target.name }), kind: "debuff" });
   }
-  resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: strongest.statusEffectId, durationTurns }, source, target, { ...cast.applyContext, artifactFirstTickBonus: cast.firstTickBonus(target), log });
+  resolveSkillEffect({ kind: "applyStatusEffect", statusEffectId: strongest.statusEffectId, durationTurns }, source, target, { ...cast.applyContext, ...(own.length > 0 ? cast.ownContext?.(target) : {}), artifactFirstTickBonus: cast.firstTickBonus(target), log });
   cast.merged.set(target, new Set(own));
 }
 
-export function applyArtifactReflectDamage(bearer: Character, attacker: Actor, damageDealt: number, log: LogEntry[], party?: readonly Character[]): void {
-  applyReflectedDamage(bearer, attacker, damageDealt, totalReflectDamagePercent(bearer), { log, party }, "combat.reflectDamage");
+export function applyArtifactReflectDamage(target: Character, attacker: Actor, damageDealt: number, log: LogEntry[], party?: readonly Character[], combat?: CombatState): void {
+  for (const { bearer, percent } of reflectPercentFor(target, party ?? [target], combat)) {
+    applyReflectedDamage(bearer, attacker, damageDealt, percent, { log, party }, "combat.reflectDamage");
+  }
 }
 
-export function applyArtifactLifesteal(bearer: Character, damageDealt: number, log: LogEntry[]): void {
-  if (!bearer.isAlive || isInert(bearer)) return;
-  const healed = Math.round(damageDealt * (totalLifestealPercent(bearer) / 100));
-  if (healed <= 0) return;
-  const before = bearer.hp;
-  bearer.hp = Math.min(bearer.maxHp, bearer.hp + healed);
-  if (bearer.hp > before) log.push({ text: t("combat.lifesteal", { bearer: bearer.name, amount: bearer.hp - before }), kind: "heal" });
+export function applyArtifactLifesteal(bearer: Character, damageDealt: number, log: LogEntry[], combat?: CombatState): void {
+  drainLife(bearer, "lifesteal", damageDealt, log, undefined, combat);
 }
 
 export function applyArtifactHealOnKill(bearer: Character, log: LogEntry[]): void {
   if (isInert(bearer)) return;
-  const amount = totalHealOnKill(bearer, characterBaseStats(bearer).maxHp);
+  const amount = raisedHealing(bearer, totalHealOnKill(bearer, characterBaseStats(bearer).maxHp));
   if (amount <= 0) return;
   const before = bearer.hp;
   bearer.hp = Math.min(bearer.maxHp, bearer.hp + amount);
@@ -126,16 +126,16 @@ const onHitStatusRiderHook: SkillEffectHooks = {
 };
 
 const reflectDamageHook: SkillEffectHooks = {
-  onDamageDealt(source, target, damage, ctx, log) {
+  onDamageDealt(source, target, damage, ctx, log, combat) {
     if (isCharacter(target) && isCharacter(source) !== isCharacter(target)) {
-      applyArtifactReflectDamage(target, source, damage, log, ctx.party);
+      applyArtifactReflectDamage(target, source, damage, log, ctx.party, combat);
     }
   },
 };
 
 const lifestealHook: SkillEffectHooks = {
-  onDamageDealt(source, _target, damage, _ctx, log) {
-    if (isCharacter(source)) applyArtifactLifesteal(source, damage, log);
+  onDamageDealt(source, _target, damage, _ctx, log, combat) {
+    if (isCharacter(source)) applyArtifactLifesteal(source, damage, log, combat);
   },
 };
 
@@ -172,7 +172,8 @@ const targetStatusBonusHook: SkillEffectHooks = {
       { kind: "damage", animation: getReactionVisual("bonusDamage", passive.bonusDamageAnimation), damageType: passive.bonusDamageType },
       source,
       target,
-      { log, noDirectExposure: true, fixedArtifactDamage: multiplier === 0 ? 0 : Math.max(1, Math.round(bonusAmount * multiplier)) }
+      // The hit it rides on has already met what the enemy's touch leaves.
+      { log, noDirectExposure: true, shutsOutContact: () => true, fixedArtifactDamage: multiplier === 0 ? 0 : Math.max(1, Math.round(bonusAmount * multiplier)) }
     );
   },
 };

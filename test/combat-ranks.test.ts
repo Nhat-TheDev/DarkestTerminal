@@ -14,7 +14,7 @@ import {
   livingPlayerSideEnemyFacingRefs,
   isCombatOver,
 } from "../src/engine/combat";
-import type { CombatantRef, Summon } from "../src/types";
+import type { CombatantRef, CombatState, Summon } from "../src/types";
 import { makeCtx, spawnInto, pickAnyAction, pinData } from "./helpers";
 import { rollDodge } from "../src/engine/artifacts";
 import { resolveSkillEffect, expireStatusEffect } from "../src/engine/resolver";
@@ -566,10 +566,11 @@ describe("Ninja Smoke Bomb (stealth / untargetable)", () => {
     const { ctx } = makeCtx();
     const c = ctx.party.find((p) => p.classId !== "ninja")!;
     c.activeStatusEffects.push({ statusEffectId: "smoke-cover-iii", turnsRemaining: 2 });
+    const combat = startCombat("r1", [ctx.monsters[0]!.id], ctx, false);
     const rng = new Rng(9);
     let dodges = 0;
     const total = 6000;
-    for (let i = 0; i < total; i++) if (rollDodge(c, rng)) dodges++;
+    for (let i = 0; i < total; i++) if (rollDodge(c, rng, combat)) dodges++;
     expect(dodges / total).toBeGreaterThan(0.41);
     expect(dodges / total).toBeLessThan(0.49);
   });

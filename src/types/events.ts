@@ -6,6 +6,8 @@ export type EventTier = "common" | "rare";
 export type EventKind =
   | "instantReward"
   | "combatReward"
+  /** Two elites drawn from every guard stand by a chest of Stardust: fought together for the chest, or left for free. */
+  | "guardPair"
   /** Artifacts offered for coins, with paid refreshes. */
   | "artifactShop"
   | "hpGamble"

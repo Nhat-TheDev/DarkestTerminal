@@ -5,6 +5,7 @@ import type { Character, CombatState, LogEntry, Monster, SkillDefinition } from 
 import { isCharacter, type Actor, type ResolveContext } from "./actors";
 import { outcome } from "./damageMath";
 import { takeAttackLoss } from "./emergencyRepair";
+import { raisedHealing } from "./artifacts";
 import { applyStatusEffectToActor, applyTransferredDamage } from "./resolver";
 import type { Rng } from "./rng";
 import { adjustFear } from "./survival";
@@ -107,7 +108,8 @@ export function resolveWoundGrace(party: Character[], combat: CombatState): void
     const grace = active?.woundGrace;
     if (!active || !grace) continue;
     c.activeStatusEffects = c.activeStatusEffects.filter((s) => s !== active);
-    const amount = Math.min(Math.floor((lost * grace.restorePercent) / 100), Math.floor((c.maxHp * grace.capMaxHpPercent) / 100), c.maxHp - c.hp);
+    const restored = Math.min(Math.floor((lost * grace.restorePercent) / 100), Math.floor((c.maxHp * grace.capMaxHpPercent) / 100));
+    const amount = Math.min(raisedHealing(c, restored), c.maxHp - c.hp);
     c.hp += amount;
     if (grace.fearRelief > 0) adjustFear(c, -grace.fearRelief);
     combat.log.push({ text: t("combat.grace", { target: c.name, amount }), kind: "heal", ...outcome(c, "heal") });

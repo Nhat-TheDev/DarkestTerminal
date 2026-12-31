@@ -1206,6 +1206,7 @@
       "plated"
     ],
     "minFloor": 0,
+    "strength": 2,
     "bossTelegraph": {
       "skillId": "overhead-cut",
       "meterLength": 5
@@ -1292,6 +1293,7 @@
       "venomous"
     ],
     "minFloor": 20,
+    "strength": 7,
     "phases": [
       {
         "tier": "boss",
@@ -1404,6 +1406,7 @@
       "flying"
     ],
     "minFloor": 100,
+    "strength": 3,
     "phases": [
       {
         "tier": "boss",
@@ -1527,6 +1530,7 @@
       "plated"
     ],
     "minFloor": 30,
+    "strength": 1,
     "bossTelegraph": {
       "skillId": "rotting-embrace",
       "meterLength": 5
@@ -1607,6 +1611,7 @@
       "plated"
     ],
     "minFloor": 60,
+    "strength": 3,
     "phases": [
       {
         "tier": "boss",
@@ -1706,6 +1711,7 @@
       "massive"
     ],
     "minFloor": 40,
+    "strength": 6,
     "bars": [
       {
         "hpMultiplier": 1
@@ -1810,6 +1816,7 @@
     "race": "undead",
     "subRace": "vampiric",
     "minFloor": 50,
+    "strength": 5,
     "phases": [
       {
         "tier": "boss",
@@ -1907,6 +1914,7 @@
     "race": "shadow-creature",
     "subRace": "void",
     "minFloor": 70,
+    "strength": 10,
     "targeting": "random",
     "bossHp": {
       "percent": 215,
@@ -1962,6 +1970,7 @@
       "massive"
     ],
     "minFloor": 70,
+    "strength": 6,
     "phases": [
       {
         "tier": "boss",
@@ -2064,6 +2073,7 @@
     "race": "undead",
     "subRace": "skeletal",
     "minFloor": 80,
+    "strength": 2,
     "phases": [
       {
         "tier": "boss",

@@ -1,5 +1,5 @@
 import { beginArtifactEvent, dispatchArtifactEvent } from "./artifactRuntime";
-import type { ArtifactEvent, CombatState, GameState, PartyStateSnapshot, Id } from "../types";
+import type { AbilityMemory, ArtifactEvent, CombatState, GameState, PartyStateSnapshot, Id } from "../types";
 import { FOUNDER_VICTORY_REMOVED_EVENT_IDS } from "../data/endings";
 import { FINAL_BOSS_ARCHETYPE } from "../data/monsters";
 import { leaveForm } from "./forms";
@@ -10,10 +10,10 @@ import { type EngineContext, snapshotCombatants, tagLogRange, tagPartySnapshotRa
 import { applyRoomCompletionSatiety, getRoom } from "./dungeon";
 import { rollItemDrop } from "../data/items";
 import { rollArtifact } from "../data/artifacts";
-import { rollAbility } from "../data/abilities";
 import { rollCoinDrop } from "../data/currency";
 import { totalExpBoostPercent } from "./artifacts";
-import { loadProfile, saveProfile, unlockAbility } from "./profile";
+import { payChest, payGuard } from "./memory";
+import { rollStardustChest } from "./events/guardPair";
 import { expireStatusEffect, isHelpfulStatusEffect } from "./resolver";
 import { getClass } from "../data/classes";
 import { getStatusEffect } from "../data/statusEffects";
@@ -25,8 +25,11 @@ export function partySnapshot(state: GameState): PartyStateSnapshot {
   return { coins, partyExp, satiety, ...(combat?.partyResource ? { partyResource: combat.partyResource.value } : {}) };
 }
 
-/** A won fight's aftermath: buffs end, satiety drains, then EXP, drops, coins and the event outcome, all logged as one block. */
-export function grantVictoryRewards(combat: CombatState, state: GameState, ctx: EngineContext, saveSlot: Id | null, onBossFelled: () => void): void {
+/**
+ * A won fight's aftermath: buffs end, satiety drains, then EXP, drops, coins and the event outcome, all logged as one block.
+ * True when a guard or a chest paid into `memory`.
+ */
+export function grantVictoryRewards(combat: CombatState, state: GameState, ctx: EngineContext, memory: AbilityMemory): boolean {
   const room = getRoom(state.floor, combat.roomId);
   room.cleared = true;
   // Its own stream, so what a room drops does not depend on how its fight was played.
@@ -55,6 +58,9 @@ export function grantVictoryRewards(combat: CombatState, state: GameState, ctx: 
   const droppedItemIds: Id[] = [];
   const droppedArtifactIds: Id[] = [];
   const droppedAbilityIds: Id[] = [];
+  const newAbilityIds: Id[] = [];
+  let memoryPaid = false;
+  let stardustGained = 0;
   let coinsGained = 0;
   for (const id of room.monsterIds) {
     const monster = ctx.monsters.find((m) => m.id === id);
@@ -62,24 +68,29 @@ export function grantVictoryRewards(combat: CombatState, state: GameState, ctx: 
     coinsGained += rollCoinDrop(monster, rewardRng);
     const itemId = rollItemDrop(monster.archetypeId, rewardRng);
     if (itemId && addItem(state, itemId, 1) > 0) droppedItemIds.push(itemId);
-    if (monster.tier === "elite" || monster.tier === "boss") {
+    // The elite pair's chest is its whole reward: neither elite pays as a guard.
+    if ((monster.tier === "elite" || monster.tier === "boss") && !room.guardPair) {
       // Only a real Boss kill may roll boss-restricted artifacts; Collapsed Floor rolls the same table without qualifying.
       const artifactId = rollArtifact(monster.tier, rewardRng, state.floor.depth, monster.tier === "boss" ? "boss" : undefined);
       grantArtifact(state, artifactId);
       droppedArtifactIds.push(artifactId);
 
-      const profile = loadProfile(saveSlot);
-      const abilityId = rollAbility(monster.tier, state.floor.depth, rewardRng, profile.unlockedAbilityIds);
-      if (abilityId) {
-        unlockAbility(profile, abilityId);
-        saveProfile(saveSlot, profile);
-        droppedAbilityIds.push(abilityId);
+      const paid = payGuard(memory, { archetypeId: monster.archetypeId, tier: monster.tier }, { runId: state.runId, depth: state.floor.depth }, rewardRng);
+      if (paid) {
+        memoryPaid = true;
+        stardustGained += paid.stardust;
+        if (paid.abilityId) droppedAbilityIds.push(paid.abilityId);
+        if (paid.abilityId && paid.isNew) newAbilityIds.push(paid.abilityId);
+        combat.log.push({ text: t("game.stardustGained", { amount: paid.stardust }), kind: "info" });
       }
-      if (monster.tier === "boss") {
-        state.runStardust += 1;
-        combat.log.push({ text: t("game.stardustGained"), kind: "info" });
-        onBossFelled();
-      }
+    }
+  }
+  if (room.guardPair) {
+    const chest = payChest(memory, rollStardustChest(room.guardPair, rewardRng), { runId: state.runId, depth: state.floor.depth, roomId: room.id });
+    if (chest !== null) {
+      memoryPaid = true;
+      stardustGained += chest;
+      combat.log.push({ text: t("game.chestStardust", { amount: chest }), kind: "info" });
     }
   }
   if (coinsGained > 0) {
@@ -89,12 +100,15 @@ export function grantVictoryRewards(combat: CombatState, state: GameState, ctx: 
     state.coins += coinsGained;
     combat.log.push({ text: t("game.coinsEarned", { amount: coinsGained }), kind: "info" });
   }
-  if (room.type === "event" && room.rolledEventId && getEvent(room.rolledEventId).kind === "combatReward") {
+  const eventKind = room.type === "event" && room.rolledEventId ? getEvent(room.rolledEventId).kind : undefined;
+  if (eventKind === "combatReward") {
     const artifactId = rollArtifact("treasureOrEvent", rewardRng, state.floor.depth);
     grantArtifact(state, artifactId);
     droppedArtifactIds.push(artifactId);
-    // This win path never reaches closeEvent(), so its outcome tag and lore count are written here.
-    state.eventOutcomes[room.rolledEventId] = "resolved";
+  }
+  // A won event fight never reaches closeEvent(), so its outcome tag and lore count are written here.
+  if (eventKind === "combatReward" || eventKind === "guardPair") {
+    state.eventOutcomes[room.rolledEventId!] = "resolved";
     state.loreExposureCount += 1;
   }
   // Deduped: some of these ids are onceLifetime and may have fired already.
@@ -104,10 +118,11 @@ export function grantVictoryRewards(combat: CombatState, state: GameState, ctx: 
     }
   }
   state.lastRoomDrops =
-    droppedItemIds.length > 0 || droppedArtifactIds.length > 0 || droppedAbilityIds.length > 0
-      ? { itemIds: droppedItemIds, artifactIds: droppedArtifactIds, abilityIds: droppedAbilityIds }
+    droppedItemIds.length > 0 || droppedArtifactIds.length > 0 || droppedAbilityIds.length > 0 || stardustGained > 0
+      ? { itemIds: droppedItemIds, artifactIds: droppedArtifactIds, abilityIds: droppedAbilityIds, newAbilityIds, stardust: stardustGained }
       : null;
   // Tag the reward block like resolveRound tags its actions, so the reveal shows these values when it reaches them.
   tagLogRange(combat, rewardBlockStart, snapshotCombatants(combat, ctx));
   tagPartySnapshotRange(combat, rewardBlockStart, partySnapshot(state));
+  return memoryPaid;
 }

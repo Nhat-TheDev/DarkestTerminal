@@ -472,7 +472,7 @@ test.each([0, 1] as const)("Sleepless Watch grade %i protects an ultimate and fr
   enemy.speed = 1100;
   game.ctx.rng.next = () => 0.5;
   const before = wearer.survival.fear;
-  const roundFearGain = fearGainForRound(wearer, game.state.floor.depth, game.state.faith);
+  const roundFearGain = fearGainForRound(wearer, game.state.floor.depth, game.state.faith, game.state.party);
   game.resolve();
   if (grade === 0) expect(wearer.survival.fear).toBeGreaterThan(roundFear(before + roundFearGain));
   else expect(wearer.survival.fear).toBe(roundFear(before + roundFearGain));

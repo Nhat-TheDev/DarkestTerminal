@@ -1,4 +1,4 @@
-import { artifactFixtures, pinData } from "./helpers";
+import { artifactFixtures, pinData, pinAbility, AUTO_STRIKE } from "./helpers";
 import { skillEffectLine } from "../src/ui/screens/combat";
 import { tickSummonLife } from "../src/engine/combatSummons";
 import { tickField } from "../src/engine/combatDevices";
@@ -31,6 +31,8 @@ import { makeCtx, spawnInto, withoutDamageRolls } from "./helpers";
 
 import { nextUiState } from "../src/ui/uiSync";
 import { canUpgradeSkill, skillEntries } from "../src/ui/state";
+
+pinAbility("lodestone", AUTO_STRIKE);
 
 pinData(
   [getClass("clockmaker").passiveSkill, { rankTokens: { gainOnBasicAttackHit: 1, upgradeCostsBySlot: { 0: 1, 1: 3, 2: 3, 3: 4, 4: 4, 5: 5, 6: 7 } }, ranks: { 1: { rankTokensOnKill: 1 }, 2: { bonusRankTokenChancePercent: 20 }, 3: { bonusRankTokenChancePercent: 40, rankTokensOnKill: 1 } } }],
@@ -314,7 +316,7 @@ describe("Gear income and persistence", () => {
 
   test.each([false, true])("Ability auto-damage grants Gear with flat damage: %s", (flat) => {
     const s = scene(5, 2);
-    const artifact = getAbility("thunderous-aura");
+    const artifact = getAbility("lodestone");
     const effect = artifact.effects.find((e) => e.kind === "autoDamage")!;
     if (effect.kind !== "autoDamage") throw new Error("Expected an auto-damage artifact");
     const percent = effect.offenseMultiplierPercent;

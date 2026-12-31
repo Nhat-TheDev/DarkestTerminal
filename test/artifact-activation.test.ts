@@ -8,8 +8,10 @@ import { Game } from "../src/engine/game";
 import { characterBaseStats, recomputeCharacterStats } from "../src/engine/party";
 import { resolveSkillEffect, tickDotEffects } from "../src/engine/resolver";
 import type { ArtifactAttackProfile, ArtifactEvent, Character, Id, LogEntry, Monster } from "../src/types";
-import { artifactFixtures, spawnInto, pinData } from "./helpers";
+import { artifactFixtures, spawnInto, pinData, pinAbility, AUTO_STRIKE } from "./helpers";
 import { BALANCE } from "../src/data/balanceConfig";
+
+pinAbility("lodestone", AUTO_STRIKE);
 
 pinData(
   [getArtifact("warriors-necklace"), { rules: { 0: { conditions: { 0: { turns: 2 } }, operations: { 0: { flatDamage: 10 } } } } }],
@@ -629,12 +631,12 @@ test.each([0, 1] as const)("grade +%i plays separate artifact effects only for a
 });
 
 test.each([
-  ["thunderous-aura", false],
+  ["lodestone", false],
   ["thunder-totem", false],
   ["thunder-totem", true],
 ] as const)("%s refunds the first actor's item only if combat ends (survivor: %s)", (source, survivor) => {
   const { game, state, owner, enemy, second } = equipped("thunder-totem");
-  if (source === "thunderous-aura") {
+  if (source === "lodestone") {
     owner.equippedArtifacts = [];
     owner.equippedAbilityId = source;
   }

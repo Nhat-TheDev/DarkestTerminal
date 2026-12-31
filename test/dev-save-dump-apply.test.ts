@@ -1,7 +1,11 @@
 import { describe, test, expect } from "bun:test";
 import { Game } from "../src/engine/game";
 import { isSaveStateValid } from "../src/engine/save";
-import { applyDump } from "../tools/dev-save-dump/applyDump";
+import { applyDump, setAbilityLevels } from "../tools/dev-save-dump/applyDump";
+import { ABILITIES, MAX_ABILITY_LEVEL } from "../src/data/abilities";
+import { loadProfile, saveProfile } from "../src/engine/profile";
+import { recomputeAllPartyStats } from "../src/engine/party";
+import { clearSlot, gameFromSave, loadSave, writeDevDumpSave } from "../src/engine/save";
 import { BALANCE } from "../src/data/balanceConfig";
 import { ENDING_CHECKPOINT_FLOOR_DEPTH, FOUNDER_FLOOR_DEPTH } from "../src/data/endings";
 
@@ -21,6 +25,46 @@ describe("dev-save-dump applyDump", () => {
       expect(c.hp).toBe(c.maxHp);
       expect(c.mp).toBe(c.maxMp);
     }
+  });
+
+  test("an ability level goes to the hero and to the slot's Memory, so it survives loading", () => {
+    const slot = "slot2";
+    clearSlot(slot);
+    const ids = ABILITIES.slice(0, 2).map((a) => a.id);
+    const game = new Game(5, PARTY, undefined, ids);
+    setAbilityLevels(game, slot, [MAX_ABILITY_LEVEL, null]);
+    writeDevDumpSave(game, slot);
+    expect(Object.keys(loadProfile(slot).memory.held)).toEqual([ids[0]!]);
+    const loaded = gameFromSave(loadSave(slot), slot);
+    expect(loaded.state.party[0]!.equippedAbilityLevel).toBe(MAX_ABILITY_LEVEL);
+    expect(loaded.memory.held[ids[0]!]).toEqual({ level: MAX_ABILITY_LEVEL, spares: 0 });
+    clearSlot(slot);
+  });
+
+  test("a level left to Memory takes the slot's level without writing to it, and +0 for an ability it does not hold", () => {
+    const slot = "slot2";
+    clearSlot(slot);
+    const held = ABILITIES.find((a) => a.effects.some((e) => e.kind === "statBoost" && e.stat === "maxHp"))!.id;
+    const unheld = ABILITIES.find((a) => a.id !== held)!.id;
+    const profile = loadProfile(slot);
+    profile.memory.held[held] = { level: MAX_ABILITY_LEVEL, spares: 1 };
+    saveProfile(slot, profile);
+    const game = new Game(5, PARTY, undefined, [held, unheld]);
+
+    setAbilityLevels(game, slot, [null, null]);
+    // As the server does before writing: a full heal at the final stats.
+    recomputeAllPartyStats(game.state);
+    for (const c of game.state.party) c.hp = c.maxHp;
+    writeDevDumpSave(game, slot);
+    expect(loadProfile(slot).memory.held).toEqual(profile.memory.held);
+    const loaded = gameFromSave(loadSave(slot), slot);
+
+    const [first, second] = loaded.state.party;
+    expect(first!.equippedAbilityLevel).toBe(MAX_ABILITY_LEVEL);
+    expect(first!.hp).toBe(first!.maxHp);
+    expect(second!.equippedAbilityLevel).toBe(0);
+    expect(loaded.memory.held).toEqual({ ...profile.memory.held, [unheld]: { level: 0, spares: 0 } });
+    clearSlot(slot);
   });
 
   test("jumps straight to the requested floor depth", () => {

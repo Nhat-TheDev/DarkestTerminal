@@ -10,14 +10,15 @@ import { App, type RunExit } from "../src/ui/app";
 import { Game } from "../src/engine/game";
 import { saveRun, loadSave, gameFromSave, listSlots, continuableSlots, clearSlot, SLOT_IDS } from "../src/engine/save";
 import { getSkill, getEffectiveSkill, getClass } from "../src/data/classes";
-import { ABILITIES } from "../src/data/abilities";
+import { ABILITIES, abilityName, MAX_ABILITY_LEVEL } from "../src/data/abilities";
 import { loadProfile, saveProfile } from "../src/engine/profile";
+import { addCopy } from "../src/engine/memory";
 import type { Character, SkillDefinition, SkillEffect } from "../src/types";
 import { getActorByRef, startCombat } from "../src/engine/combat";
-import { getMonsterSkill, spawnMonster, getArchetype, MONSTER_ARCHETYPES } from "../src/data/monsters";
+import { getMonsterSkill, spawnMonster, getArchetype, GUARD_ROOM_ARCHETYPES, MONSTER_ARCHETYPES } from "../src/data/monsters";
 import { applyStatusEffectToActor, resolveSkillEffect } from "../src/engine/resolver";
 import { wearOverlay, wearShape } from "../src/engine/forms";
-import { getRoom, enterRoom } from "../src/engine/dungeon";
+import { connectedRooms, getRoom, enterRoom } from "../src/engine/dungeon";
 import { getEvent } from "../src/data/events";
 import { GATEKEEPER_EVENT_ID } from "../src/engine/events/gatekeeper";
 import { ARTIFACTS } from "../src/data/artifacts";
@@ -44,7 +45,6 @@ import { withTempleChance } from "./setup";
 import * as eventsScreen from "../src/ui/screens/events";
 import * as campScreen from "../src/ui/screens/camp";
 import * as campReflectionScreen from "../src/ui/screens/campReflection";
-import * as abilityBuybackScreen from "../src/ui/screens/abilityBuyback";
 import { formatArtifactEffect, getArtifact } from "../src/data/artifacts";
 import { TROPHY_ICON } from "../src/ui/state";
 import { getStatusEffect } from "../src/data/statusEffects";
@@ -98,6 +98,34 @@ function prepareBossFinisher(game: Game) {
 }
 
 describe("headless UI smoke test", () => {
+  test("Stardust alone still opens the screen", async () => {
+    const { renderer, mockInput, renderOnce, captureCharFrame } = await createTestRenderer({ width: 150, height: 45 });
+    const game = new Game(7);
+    const room = getRoom(game.state.floor, game.state.currentRoomId);
+    room.type = "combat";
+    const monster = spawnMonster("skeleton-guard", 1, { tier: "normal" });
+    monster.hp = 1;
+    monster.attack = 0;
+    game.ctx.monsters.push(monster);
+    room.monsterIds = [monster.id];
+    room.cleared = false;
+    game.state.combat = startCombat(room.id, [monster.id], game.ctx, true);
+    const attacker = game.state.party[0]!;
+    game.queue({ kind: "character", id: attacker.id }, attacker.unlockedSkillIds[0]!, [{ kind: "monster", id: monster.id }]);
+    game.resolve();
+    expect(game.state.combat?.outcome).toBe("victory");
+    game.state.lastRoomDrops = { itemIds: [], artifactIds: [], abilityIds: [], stardust: 6 };
+    const app = new App(renderer, game);
+    mockInput.pressKey("RETURN");
+    await renderOnce();
+    expect(app.debugUiState.kind).toBe("roomReward");
+    const frame = captureCharFrame();
+    expect(frame).toContain("✦ Stardust +6");
+    expect(frame).toContain("[Enter] Continue");
+    expect(frame).not.toContain("[Esc] Back");
+    renderer.destroy();
+  });
+
   test("a boss kill's pending artifact decision surfaces before the floor advances", async () => {
     const { renderer, mockInput, renderOnce } = await createTestRenderer({ width: 100, height: 40 });
     onTestFinished(() => renderer.destroy());
@@ -119,20 +147,22 @@ describe("headless UI smoke test", () => {
     mockInput.pressKey("1"); // pick character 1
 
     expect(game.state.pendingArtifactDecision).toBeNull();
-    expect(app.debugUiState.kind).toBe("memoryIntro");
-    mockInput.pressKey("RETURN");
     expect(app.debugUiState.kind).toBe("campPrompt"); // after the decision, before the floor advances
     expect(game.state.floor.depth).toBe(1);
 
     mockInput.pressKey("RETURN"); // skip Camp
     await renderOnce();
+    expect(app.debugUiState.kind).toBe("restStop");
+    mockInput.pressKey("RETURN"); // leave the rest stop
+    await renderOnce();
+
     expect(game.state.floor.depth).toBe(2);
   }, 20000);
 
   // The camp offer and the floor advance are held by the App, not the save, so a run reloaded
   // between the boss kill and the advance must pick the sequence back up from the cleared boss room.
   async function bossKilledThenReloadedAt(stopAt: "artifactDecision" | "campPrompt") {
-    saveProfile("slot1", { ...loadProfile("slot1"), memoryUnlocked: true, memoryIntroShown: true });
+    saveProfile("slot1", { ...loadProfile("slot1"), memoryIntroShown: true });
     let game = new Game(7, ["knight", "mage", "rogue", "acolyte"], undefined, undefined, false, "slot1");
     const room = getRoom(game.state.floor, game.state.currentRoomId);
     room.type = "boss";
@@ -172,6 +202,9 @@ describe("headless UI smoke test", () => {
 
     setup.mockInput.pressKey("RETURN"); // skip Camp
     await setup.renderOnce();
+    expect(app.debugUiState.kind).toBe("restStop");
+    setup.mockInput.pressKey("RETURN"); // leave the rest stop
+    await setup.renderOnce();
     expect(game.state.floor.depth).toBe(2);
     clearSlot("slot1");
   }, 20000);
@@ -182,6 +215,9 @@ describe("headless UI smoke test", () => {
     expect(game.state.floor.depth).toBe(1);
 
     setup.mockInput.pressKey("RETURN"); // skip Camp
+    await setup.renderOnce();
+    expect(app.debugUiState.kind).toBe("restStop");
+    setup.mockInput.pressKey("RETURN"); // leave the rest stop
     await setup.renderOnce();
     expect(game.state.floor.depth).toBe(2);
     clearSlot("slot1");
@@ -466,7 +502,6 @@ describe("game over", () => {
     saveRun(game);
     game.state.combat = null;
     game.state.gameOver = "defeat";
-    game.state.abilityDeathResults = [];
     const exits: RunExit[] = [];
     const app = new App(setup.renderer, game, { onExit: (next) => exits.push(next) });
     await setup.renderOnce();
@@ -649,26 +684,6 @@ describe("playtest fixes", () => {
       expect(text).toContain(`[${i + 1}] ${a.name} (${a.rarity})\n      Result: Receive ${a.name}; the other altar shatters ${marker}\n`);
       expect(text).toContain(`\n${marker} ${a.name} (${a.rarity}${a.isCursed ? ", cursed" : ""}): ${formatArtifactEffect(a)}\n${" ".repeat(marker.length + 1)}${a.description}`);
     }
-  });
-
-  test("ability buyback: Reclaim is locked and [1] does nothing without enough Stardust", () => {
-    const game = new Game(1);
-    const ability = ABILITIES.find((a) => a.rarity === "rare")!;
-    const cost = BALANCE.abilities.stardustCostByRarity.rare;
-    game.state.pendingAbilityBuyback = { entries: [{ characterId: game.state.party[0]!.id, lostAbilityId: ability.id, rarity: "rare" }], resolvedIndex: 0 };
-    game.state.runStardust = cost - 1;
-    expect(abilityBuybackScreen.renderMain(game)).toContain(t("ui.abilityBuybackReclaimLocked", { cost, current: cost - 1 }));
-    expect(abilityBuybackScreen.renderMain(game)).not.toContain("[1]");
-    expect(abilityBuybackScreen.renderFooter(game)).toBe(t("ui.footerAbilityBuybackSkipOnly"));
-    let synced = 0;
-    const ctx = { game, syncUiToGameState: () => synced++, reportUnusable: () => synced++ } as unknown as Parameters<typeof abilityBuybackScreen.handleKey>[0];
-    abilityBuybackScreen.handleKey(ctx, { kind: "abilityBuyback" }, {} as KeyEvent, 1);
-    expect(game.state.pendingAbilityBuyback).not.toBeNull();
-    expect(synced).toBe(0);
-
-    game.state.runStardust = cost;
-    expect(abilityBuybackScreen.renderMain(game)).toContain(t("ui.abilityBuybackReclaimOption", { cost }));
-    expect(abilityBuybackScreen.renderFooter(game)).toBe(t("ui.footerAbilityBuyback"));
   });
 
   test("the artifact list and the wearer/replace pickers advertise [Esc] Back", () => {
@@ -963,6 +978,110 @@ describe("event choices show their Cost and Result", () => {
     expect(frame).toContain("[1] Accept");
     expect(frame).not.toContain(t("ui.panelMainMoreBelow"));
     expect(frame).not.toContain(t("ui.panelMainMoreAbove"));
+    renderer.destroy();
+  });
+});
+
+describe("the elite pair's screen", () => {
+  const PAIR: [string, string] = ["vampire-lord", "skeleton-guard"];
+  const event = EVENTS.find((e) => e.kind === "guardPair")!;
+  const plain = (out: string | StyledText) => (typeof out === "string" ? out : out.chunks.map((c) => c.text).join(""));
+  const description = event.description.replaceAll("[[", "").replaceAll("]]", "");
+
+  const fourGame = (slot?: "slot1") => new Game(7, CLASSES.slice(0, BALANCE.party.size).map((c) => c.id), undefined, undefined, false, slot);
+
+  async function pairApp(pair: [string, string] = PAIR, game = fourGame()) {
+    game.state.combat = null;
+    const room = connectedRooms(game.state.floor, game.state.currentRoomId)[0]!;
+    Object.assign(room, { type: "event", cleared: false, monsterIds: [], rolledEventId: event.id, guardPair: pair });
+    game.move(room.id);
+    const setup = await createTestRenderer({ width: 150, height: 45 });
+    const app = new App(setup.renderer, game, { autoReveal: false });
+    const press = async (key: string) => {
+      setup.mockInput.pressKey(key);
+      if (key === "ESCAPE") await Bun.sleep(30);
+      await setup.renderOnce();
+    };
+    await setup.renderOnce();
+    return { ...setup, app, game, room, press };
+  }
+
+  test("names both guards under Fight, in the saved order, with the footer for two choices", async () => {
+    const { app, game, renderer, captureCharFrame } = await pairApp();
+    expect(app.debugUiState.kind).toBe("eventGuardPair");
+    expect(plain(eventsScreen.renderMain(game, { kind: "eventGuardPair" }))).toBe(
+      [
+        "Two at the Chest",
+        "",
+        description,
+        "",
+        "  [1] Fight",
+        "      Cost: a fight with Vampire Lord (Elite) and Skeleton Guard (Elite)",
+        "      Result: a chest of Stardust if you win",
+        "  [2] Leave",
+      ].join("\n")
+    );
+    expect(eventsScreen.renderFooter({ kind: "eventGuardPair" }, game)).toBe("[1-2] Choose");
+    expect(captureCharFrame()).toContain("[1-2] Choose");
+    renderer.destroy();
+  });
+
+  test("a reload in the room shows the same pair", async () => {
+    const game = fourGame("slot1");
+    const { renderer } = await pairApp([PAIR[1], PAIR[0]], game);
+    try {
+      saveRun(game);
+      const restored = gameFromSave(loadSave("slot1"), "slot1");
+      expect(plain(eventsScreen.renderMain(restored, { kind: "eventGuardPair" }))).toContain("a fight with Skeleton Guard (Elite) and Vampire Lord (Elite)");
+    } finally {
+      clearSlot("slot1");
+      renderer.destroy();
+    }
+  });
+
+  test("the two longest guard names fit the smallest terminal", async () => {
+    const [first, second] = [...GUARD_ROOM_ARCHETYPES].sort((a, b) => b.name.length - a.name.length);
+    const { renderer, captureCharFrame } = await pairApp([first!.id, second!.id]);
+    const frame = captureCharFrame();
+    expect(frame).toContain(`Cost: a fight with ${first!.name} (Elite) and ${second!.name} (Elite)`);
+    expect(frame).toContain("[2] Leave");
+    expect(frame).not.toContain(t("ui.panelMainMoreBelow"));
+    renderer.destroy();
+  });
+
+  test("Fight asks twice, shows its passage, and the win lists the chest's Stardust", async () => {
+    const { app, game, renderer, press, captureCharFrame } = await pairApp();
+    await press("1");
+    expect(captureCharFrame()).toContain(t("ui.footerConfirm", { key: "1" }));
+    expect(game.state.combat).toBeNull();
+    await press("1");
+    expect(app.debugUiState.kind).toBe("choiceNarration");
+    expect(captureCharFrame()).toContain(event.narration!.fight!);
+    await press("RETURN");
+    expect(app.debugUiState.kind).toBe("pickAction");
+    for (const monster of game.ctx.monsters) monster.hp = Math.min(monster.hp, 1);
+    for (let step = 0; step < 100 && app.debugUiState.kind !== "roomReward"; step++) {
+      const kind = app.debugUiState.kind;
+      await press(kind === "roundResolved" || kind === "combatOver" || kind === "skillDetail" ? "RETURN" : "1");
+    }
+    expect(app.debugUiState.kind).toBe("roomReward");
+    const paid = BALANCE.events.stardustChest.sizes.filter((amount) => captureCharFrame().includes(t("ui.roomRewardStardustLine", { amount }).trim()));
+    expect(paid).toHaveLength(1);
+    renderer.destroy();
+  });
+
+  test.each(["2", "ESCAPE"])("%s asks twice, leaves and shows its passage", async (key) => {
+    const { app, game, room, renderer, press, captureCharFrame, captureSpans } = await pairApp();
+    await press(key);
+    expect(captureCharFrame()).toContain(t("ui.footerConfirm", { key: key === "ESCAPE" ? "Esc" : key }));
+    const leave = captureSpans().lines.flatMap((line) => line.spans).find((span) => span.text.includes("[2] Leave"))!;
+    expect(leave.fg).toEqual(RGBA.fromHex(PALETTE.title));
+    expect(room.cleared).toBe(false);
+    await press(key);
+    expect(room.cleared).toBe(true);
+    expect(game.state.combat).toBeNull();
+    expect(app.debugUiState.kind).toBe("choiceNarration");
+    expect(captureCharFrame()).toContain(event.narration!.leave!);
     renderer.destroy();
   });
 });
@@ -1804,64 +1923,74 @@ describe("layout", () => {
 
 describe("memory screen", () => {
   const SLOT = "slot1";
+  const escape = () => new KeyEvent({ name: "escape", ctrl: false, meta: false, shift: false, option: false, sequence: "\x1b", number: false, raw: "\x1b", eventType: "press", source: "raw" });
 
-  async function bossWinInSlot(memoryUnlocked: boolean) {
-    const { renderer, mockInput, renderOnce, captureCharFrame } = await createTestRenderer({ width: 100, height: 40 });
-    onTestFinished(() => renderer.destroy());
-    const profile = loadProfile(SLOT);
-    profile.unlockedAbilityIds = ["bloodletting"];
-    profile.memoryUnlocked = memoryUnlocked;
-    saveProfile(SLOT, profile);
-    const game = new Game(7, undefined, undefined, undefined, false, SLOT);
-    prepareBossFinisher(game);
-    const app = new App(renderer, game, { autoReveal: false });
-    await renderOnce();
-    return { game, renderer, app, mockInput, renderOnce, captureCharFrame };
-  }
-
-  test("the first boss win shows the intro, then [m] opens the slot's held abilities and Esc returns", async () => {
+  test("floor 1 of the first run: the intro before the entry fight, then [m] opens Memory and Esc returns", async () => {
     try {
-      const { renderer, app, mockInput, renderOnce, captureCharFrame } = await bossWinInSlot(false);
-      let guard = 0;
-      while (app.debugUiState.kind !== "memoryIntro" && guard < 80) {
-        guard++;
-        const kind = app.debugUiState.kind;
-        // Unlocked by now, but not offered until the intro has introduced it.
-        if (kind === "roomReward") {
-          await renderOnce();
-          expect(captureCharFrame()).not.toContain("[m] Memory");
-        }
-        mockInput.pressKey(kind === "roomReward" || kind === "skillDetail" ? "RETURN" : "1");
+      const { renderer, mockInput, renderOnce, captureCharFrame } = await createTestRenderer({ width: 150, height: 45 });
+      const profile = loadProfile(SLOT);
+      addCopy(profile.memory, "bloodletting");
+      saveProfile(SLOT, profile);
+      const game = new Game(7, undefined, undefined, undefined, true, SLOT);
+      const app = new App(renderer, game);
+      const press = async (key: string) => {
+        mockInput.pressKey(key);
+        await renderOnce();
+      };
+      await renderOnce();
+      for (const key of ["2", "1"]) {
+        await press("m");
+        expect(app.debugUiState.kind).toBe("gatekeeper");
+        expect(captureCharFrame()).not.toContain("[m] Memory");
+        await press(key);
       }
+      await press("1");
+
       expect(app.debugUiState.kind).toBe("memoryIntro");
-      mockInput.pressKey("m");
-      await renderOnce();
+      expect(game.state.combat).toBeNull();
+      expect(captureCharFrame()).toContain("Before the first stair");
+      expect(captureCharFrame()).not.toContain("[m] Memory");
+      await press("m");
       expect(app.debugUiState.kind).toBe("memoryIntro");
 
-      mockInput.pressKey("RETURN");
-      await renderOnce();
-      expect(app.debugUiState.kind).not.toBe("memoryIntro");
-      const before = app.debugUiState.kind;
+      await press("RETURN");
+      expect(game.state.combat).not.toBeNull();
+      expect(app.debugUiState.kind).toBe("pickAction");
+      expect(captureCharFrame()).toContain("[m] Memory");
 
-      mockInput.pressKey("m");
-      await renderOnce();
+      await press("m");
       expect(app.debugUiState.kind).toBe("memory");
       expect(captureCharFrame()).toContain("Bloodletting");
 
       // A lone Esc from the mock input waits on the parser's escape-sequence timeout; emitting the event directly keeps the test off the clock.
-      renderer.keyInput.emit("keypress", new KeyEvent({ name: "escape", ctrl: false, meta: false, shift: false, option: false, sequence: "\x1b", number: false, raw: "\x1b", eventType: "press", source: "raw" }));
+      renderer.keyInput.emit("keypress", escape());
       await renderOnce();
-      expect(app.debugUiState.kind).toBe(before);
+      expect(app.debugUiState.kind).toBe("pickAction");
+      renderer.destroy();
     } finally {
       clearSlot(SLOT);
     }
   }, 20000);
 
+  test("the header shows the Stardust the slot holds", async () => {
+    try {
+      saveProfile(SLOT, { ...loadProfile(SLOT), memory: { ...loadProfile(SLOT).memory, stardust: 4 } });
+      const { renderer, renderOnce, captureCharFrame } = await createTestRenderer({ width: 150, height: 45 });
+      new App(renderer, new Game(7, undefined, undefined, undefined, false, SLOT));
+      await renderOnce();
+      expect(captureCharFrame()).toContain(t("ui.stardustStat", { stardust: 4 }));
+      renderer.destroy();
+    } finally {
+      clearSlot(SLOT);
+    }
+  });
+
   test("every Memory page fits the Dungeon panel at the minimum 150x45 terminal", async () => {
     try {
       const { renderer, mockInput, renderOnce, captureCharFrame } = await createTestRenderer({ width: 150, height: 45 });
-      const held = ABILITIES.filter((a) => a.rarity !== "common");
-      saveProfile(SLOT, { ...loadProfile(SLOT), unlockedAbilityIds: held.map((a) => a.id), memoryUnlocked: true, memoryIntroShown: true });
+      const profile = loadProfile(SLOT);
+      for (const ability of ABILITIES) profile.memory.held[ability.id] = { level: MAX_ABILITY_LEVEL, spares: 12 };
+      saveProfile(SLOT, profile);
       const game = new Game(7, undefined, undefined, undefined, false, SLOT);
       game.state.combat = null;
       const app = new App(renderer, game);
@@ -1869,32 +1998,21 @@ describe("memory screen", () => {
       mockInput.pressKey("m");
       await renderOnce();
       expect(app.debugUiState.kind).toBe("memory");
+      const rows = ABILITIES.map((a) => ({ id: a.id, row: `${abilityName(a.id, MAX_ABILITY_LEVEL)} (${a.rarity})   12 spare` }));
       const seen = new Set<string>();
       let previous = "";
-      for (let guard = 0; guard < 20 && captureCharFrame() !== previous; guard++) {
+      for (let guard = 0; guard < ABILITIES.length && captureCharFrame() !== previous; guard++) {
         previous = captureCharFrame();
-        for (const ability of held) if (previous.includes(`${ability.name} (${ability.rarity})`)) seen.add(ability.id);
+        for (const { id, row } of rows) if (previous.includes(row)) seen.add(id);
         mockInput.pressArrow("right");
         await renderOnce();
       }
-      expect([...seen].sort()).toEqual(held.map((a) => a.id).sort());
+      expect([...seen].sort()).toEqual(ABILITIES.map((a) => a.id).sort());
+      renderer.destroy();
     } finally {
       clearSlot(SLOT);
     }
   }, 20000);
-
-  test("a slot that has not unlocked Memory advertises nothing and ignores [m]", async () => {
-    try {
-      const { game, app, mockInput, renderOnce, captureCharFrame } = await bossWinInSlot(false);
-      expect(game.memoryUnlocked).toBe(false);
-      mockInput.pressKey("m");
-      await renderOnce();
-      expect(app.debugUiState.kind).not.toBe("memory");
-      expect(captureCharFrame()).not.toContain("[m] Memory");
-    } finally {
-      clearSlot(SLOT);
-    }
-  });
 });
 
 describe("the torch on the Battlefield", () => {

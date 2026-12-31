@@ -4680,6 +4680,7 @@
     "storm-empowered-iii": "buff",
     "storm-recoil": "debuff",
     "bleeding": "bleed",
+    "wound": "bleed",
     "deep-wound": "bleed",
     "deep-wound-ii": "bleed",
     "stealthed": "smoke",

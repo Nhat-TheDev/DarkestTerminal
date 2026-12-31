@@ -33,8 +33,6 @@ const LOG_TEXT_WIDTH = SIDE_PANEL_WIDTH - 3;
 
 export type RunExit = "newRun" | "menu";
 
-const isRunOverScreen = (ui: UiState) => ui.kind === "gameover" || ui.kind === "abilityBuyback";
-
 export class App implements ScreenContext {
   game: Game;
   private ui: UiState = { kind: "room" };
@@ -190,6 +188,10 @@ export class App implements ScreenContext {
           this.ui = { kind: "campPrompt" };
           return;
         }
+        if (postBoss.stage === "rest") {
+          this.setUi({ kind: "restStop" });
+          return;
+        }
         if (postBoss.stage === "forge") {
           this.setUi({ kind: postBoss.forgeReceipt ? "forgeResult" : "forgeTarget" });
           return;
@@ -205,8 +207,7 @@ export class App implements ScreenContext {
       this.setUi({ kind: "room" });
       return;
     }
-    // Cleared once, on the first transition into either post-death screen: this re-runs throughout the buyback.
-    if (isRunOverScreen(next) && !isRunOverScreen(this.ui) && s.gameOver !== "victory" && this.game.currentSaveSlot) {
+    if (next.kind === "gameover" && this.ui.kind !== "gameover" && s.gameOver !== "victory" && this.game.currentSaveSlot) {
       recordRunEnd(this.game.currentSaveSlot, this.game.playTimeSec());
       deleteSlot(this.game.currentSaveSlot);
       this.pushToast(t("ui.saveDeletedMsg"));
@@ -263,8 +264,8 @@ export class App implements ScreenContext {
       this.playback.flush();
       return;
     }
-    if (key.name === "m" && this.memoryAvailable() && canOpenMemory(this.ui.kind)) {
-      this.ui = { kind: "memory", previous: this.ui, previousPage: this.listPage, pages: memoryScreen.memoryPages(this.game.memoryAbilityIds()) };
+    if (key.name === "m" && canOpenMemory(this.ui.kind)) {
+      this.ui = { kind: "memory", previous: this.ui, previousPage: this.listPage, pages: memoryScreen.memoryPages(this.game.memory) };
       this.listPage = 0;
       this.render();
       return;
@@ -347,11 +348,6 @@ export class App implements ScreenContext {
   /** A fight to inspect, or a bestiary entry to read. */
   private monstersAvailable(): boolean {
     return monsterInfoScreen.fightMonsters(this.game).length > 0 || this.game.seenMonsterIds.length > 0;
-  }
-
-  /** Unlocked, and the intro that introduces it has been read. */
-  private memoryAvailable(): boolean {
-    return this.game.memoryUnlocked && this.game.memoryIntroShown;
   }
 
   /** Hands the renderer back to `main`, which starts the next run or shows the menu. */
@@ -469,7 +465,9 @@ export class App implements ScreenContext {
         const rows = this.layout.main.lineInfo.lineSources;
         const first = rows.indexOf(confirmation.selectedLine);
         const last = rows.lastIndexOf(confirmation.selectedLine);
-        if (first >= 0) this.layout.main.scrollY = Math.min(first, Math.max(this.layout.main.scrollY, last - this.layout.main.height + 1));
+        // The panel's rows, not the text's: the text is still as tall as it was without the prompt.
+        const height = this.layout.mainBox.height - 2;
+        if (first >= 0) this.layout.main.scrollY = Math.min(first, Math.max(this.layout.main.scrollY, last - height + 1));
       }
       if (this.ui.kind === "choiceNarration" && this.ui !== this.mainUi) this.layout.main.scrollY = this.narrationScroll;
       this.showMainScroll();
@@ -477,7 +475,7 @@ export class App implements ScreenContext {
         highlightKeyHints(
           pending !== null
             ? t("ui.footerConfirm", { key: confirmKeyLabel(pending) }) + GROUP_SEP + t("ui.hintQuit")
-            : composeFooter(this.renderFooter(), this.ui.kind, this.isPaginated(), true, this.memoryAvailable(), this.game.hasJournalEntries(), this.monstersAvailable())
+            : composeFooter(this.renderFooter(), this.ui.kind, this.isPaginated(), true, this.game.hasJournalEntries(), this.monstersAvailable())
         ),
       ]);
     }
